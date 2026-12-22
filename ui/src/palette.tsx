@@ -7,6 +7,7 @@ import { keysOpen } from './frame'
 import { B, clock, count, cx, Dialog, Icon, Mark, signOf } from './kit/kit'
 import { change, keyOf } from './theme'
 import type { IconName } from './kit/icons'
+import { askLook, canAsk } from './ai-review'
 import { asked, fold, hold, OwnIcon, type Recent, search, sSearch, toggle, toOverview, useAnswers, when } from './nav'
 import { askedFor, isTerm, stepsOf } from './plain'
 import { shown, shownText } from './shown'
@@ -122,7 +123,7 @@ const says = (t: Task) => {
   if (t.put?.archived) return 'in the archive'
   const q = t.question
   if (q) return q.kind === 'plan' ? 'has a plan for you' : q.kind === 'choice' ? 'asks you something' : q.step?.kind === 'command' ? 'wants to run a command' : q.step?.kind === 'edit' ? stepsOf(q).length > 1 ? `wants to change ${stepsOf(q).length} files` : 'wants to change a file' : q.step?.kind === 'page' ? (isTerm(q.step) ? 'wants to read your terminal' : 'wants to use the page') : 'asks if it may go on'
-  return { starting: 'is starting', working: 'is working', question: 'asks you something', stopped: 'stopped', failed: 'failed', ready: 'ready to review', answered: 'answered', done: 'done', merging: 'is merging', merged: `merged ${clock(t.since)}` }[t.state]
+  return { starting: 'is starting', working: 'is working', question: 'asks you something', stopped: 'stopped', failed: 'failed', ready: 'has changes to read', answered: 'answered', done: 'done', merging: 'is merging', merged: `merged ${clock(t.since)}` }[t.state]
 }
 const tasks = new Finder<Task>(), known = new WeakMap<Task, { name: string; e: Entry<Task> }>()
 let fresh = false
@@ -133,7 +134,7 @@ export function taskFinder() {
   tasks.list = [...world.tasks.values()].map((t) => {
     const name = placeName(t), was = known.get(t)
     if (was?.name === name) return was.e
-    const e = tasks.entry(t, t.title, `${name} ${agentName(t.agent)} ${says(t)}`, t.since, t.deleted ? -30 : needsYou(t) ? 12 : t.state === 'merged' ? -8 : 0); known.set(t, { name, e })
+    const e = tasks.entry(t, t.title, `${name} ${agentName(t.agent)} ${says(t)}${t.state === 'ready' ? ' review' : ''}`, t.since, t.deleted ? -30 : needsYou(t) ? 12 : t.state === 'merged' ? -8 : 0); known.set(t, { name, e })
     return e
   })
   fresh = true
@@ -150,6 +151,7 @@ function actions(): Action[] {
     { t: 'Overview', icon: 'overview', also: 'all tasks home list', first: (v.at as string) !== 'overview', do: toOverview },
     ...(t ? [
       ...(t.lines.files ? [{ t: 'Read the changes', icon: 'eye', also: 'review diff files merge', first: true, do: () => go({ at: 'review', task: t.id }) } as const] : []),
+      ...(canAsk(t) ? [{ t: 'Get a second opinion', icon: 'bot', also: 'review another agent look check changes mistakes', do: () => askLook(t) } as const] : []),
       { t: 'Rename this task', icon: 'pencil', keys: keyOf('rename'), also: 'title name', do: () => rename(t) } as const,
       { t: allPinned([t]) ? 'Take this task off the top' : 'Pin this task', icon: 'pin', keys: keyOf('pin'), also: 'pinned star favourite favorite top', do: () => void pin([t]) } as const,
       ...(shelved(t) ? [{ t: 'Bring this task back', icon: 'undo-2', also: 'later archive unarchive put away snooze', do: () => void comeBack([t]) } as const] : []),

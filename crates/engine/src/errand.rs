@@ -319,11 +319,15 @@ async fn review(
     let name = agents::name(agent);
     let note = match n {
         _ if review.text.is_some() => {
-            format!("{name} looked at the changes. Its answer is in Review.")
+            format!("{name} looked at the changes. Its answer is with the changes.")
         }
         0 => format!("{name} looked at the changes and found nothing to fix."),
-        1 => format!("{name} looked at the changes and found 1 thing. It's in Review."),
-        n => format!("{name} looked at the changes and found {n} things. They're in Review."),
+        1 => {
+            format!("{name} looked at the changes and found 1 thing. It's listed with the changes.")
+        }
+        n => format!(
+            "{name} looked at the changes and found {n} things. They're listed with the changes."
+        ),
     };
     e.call(
         Call::TaskAside {

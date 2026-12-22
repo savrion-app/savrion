@@ -35,7 +35,7 @@ pub const GIT: Why =
 pub const KEYS: Why = "It’s about a file that can hold keys or passwords.";
 pub const LATER: Why =
     "This kind of file can run by itself later, such as a hook, an editor setting or CI.";
-pub const UNSEEN: Why = "Git leaves this file out, so you wouldn’t see the change in Review.";
+pub const UNSEEN: Why = "Git leaves this file out, so you wouldn’t see it among the changes.";
 pub const EXTRA: Why = "It asks for something extra that Savrion doesn’t know.";
 const UNKNOWN: Why = "Savrion doesn’t know what this program does.";
 const ARGS: Why = "Savrion doesn’t know what one of its options does.";

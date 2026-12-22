@@ -98,7 +98,7 @@ const screens = [
   ['Sidebar 5000 tasks', '?full&tasks&still', (p) => there(p, '.box textarea', 'the box')],
   ['Sidebar update ready', '?full&still&newversion', (p) => there(p, '.box textarea', 'the box')],
   // Review and Overview
-  ['Review', '?full&still', async (p) => { await task(p, 'Fix double'); await p.run(() => [...document.querySelectorAll('[role=tab], .seg button, .b, button')].find((x) => /^(Review|Changes)/.test(x.innerText.trim()))?.click()); await there(p, '.review', 'review'); await wait(400) }],
+  ['Review', '?full&still', async (p) => { await task(p, 'Fix double'); await p.run(() => [...document.querySelectorAll('[role=tab], .seg button, .b, button')].find((x) => /^(Read the changes|Changes)/.test(x.innerText.trim()))?.click()); await there(p, '.review', 'review'); await wait(400) }],
   ['Overview', '?full&still', (p) => side(p, 'Overview', '.ov')],
   ['Overview, nothing yet', '?empty&still', (p) => side(p, 'Overview', '.ov')],
   // Plugins and Automations

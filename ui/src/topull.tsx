@@ -65,7 +65,7 @@ function Page({ task }: { task: Task }) {
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === 'Enter' && e.ctrlKey && !e.defaultPrevented && !sent && !theirs) { e.preventDefault(); if (why) say(why, { bad: true }); else send() } }; addEventListener('keydown', key); return () => removeEventListener('keydown', key) })
 
   const stop = problem && !d
-  if (stop) return <div className="review"><div className="gh-none"><span className="gh-none-i"><GhIcon n="pull" z={26} /></span><h2>{problem.kind === 'github_none' ? 'This project isn’t on GitHub' : 'It can’t go to GitHub now'}</h2><p>{problem.text}</p><div>{problem.kind === 'github_missing' || problem.kind === 'github_signed_out' ? <B k="pri" h={34} onClick={connect}>Connect GitHub</B> : <B h={34} onClick={() => void load()}>Try again</B>}<B k="gho" h={34} onClick={() => go({ at: 'review', task: task.id })}>Back to the review</B></div></div><ConnectHost /></div>
+  if (stop) return <div className="review"><div className="gh-none"><span className="gh-none-i"><GhIcon n="pull" z={26} /></span><h2>{problem.kind === 'github_none' ? 'This project isn’t on GitHub' : 'It can’t go to GitHub now'}</h2><p>{problem.text}</p><div>{problem.kind === 'github_missing' || problem.kind === 'github_signed_out' ? <B k="pri" h={34} onClick={connect}>Connect GitHub</B> : <B h={34} onClick={() => void load()}>Try again</B>}<B k="gho" h={34} onClick={() => go({ at: 'review', task: task.id })}>Back to the changes</B></div></div><ConnectHost /></div>
   const line = (path: string, inn: boolean) => { const f = can.find((x) => x.path === path)!, name = shownName(path); return <button key={path} type="button" className="check gh-file" role="checkbox" aria-checked={inn} title={name} onClick={() => save({ leave: inn ? [...leave, path] : leave.filter((p) => p !== path) })}><i className={cx(inn && 'in')}>{inn && <Icon n="check" z={13} />}</i><code>{name}</code><Pm a={f.added} d={f.removed} /></button> }
   const checks = task.checks.filter((c) => !c.edited_after), old = task.checks.length - checks.length
   const side = <div className="scroll gh-l" tabIndex={-1}>
@@ -77,7 +77,7 @@ function Page({ task }: { task: Task }) {
     <h3>Checked before this</h3>
     {checks.map((c) => <div key={c.step + c.command} className="gh-file" title={c.command}><Mark s={c.ok ? 'ready' : 'fail'} /><span>{checkName[c.kind]} {c.ok ? 'passed' : 'failed'}</span><small>{took(c.ms)}</small></div>)}
     {!checks.length && <div className="gh-file"><Mark s="warn" /><span>{old ? 'Files changed after the last check' : 'Nothing was run yet'}</span></div>}
-    <B k="gho" h={30} icon="eye" className="gh-rev" onClick={() => go({ at: 'review', task: task.id })}>Open Review</B>
+    <B k="gho" h={30} icon="eye" className="gh-rev" onClick={() => go({ at: 'review', task: task.id })}>Read the changes</B>
   </div>
   const first = theirs?.commits[0], by = first ? person(first.by) : 'Someone', safe = theirs && !theirs.clash.length && number !== null
   return <div className="review gh-send">

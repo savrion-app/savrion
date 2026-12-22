@@ -15,7 +15,7 @@ export function allowedDemo(world: World, changes: (c: Change) => void, on: (k: 
       const all = q.steps.length ? q.steps : [s], far = all.some((x) => x.file && /^([a-z]:|\/|\\)/i.test(x.file)), never = s.kind === 'command' ? (/\bpush\b/.test(s.title) ? 'Pushing sends your work somewhere else.' : s.more.length || /[^\x20-\x7e]/.test(s.title) || s.title.length > 140 ? 'Savrion can’t fully read this command.' : null) : null
       if (far || (s.kind !== 'command' && s.kind !== 'edit')) return q
       if (never) return { ...q, parts: [{ ...p, line: `${p.line}\nThis one asks every time. ${never}` }] }
-      const more = s.kind === 'edit' ? [{ id: 'allow_task', label: 'Allow all edits in this task', line: 'In its own copy. You still see each change in Review before a merge.', main: false }]
+      const more = s.kind === 'edit' ? [{ id: 'allow_task', label: 'Allow all edits in this task', line: 'In its own copy. You still see each change before a merge.', main: false }]
         : [{ id: 'allow_task', label: 'Always allow in this task', line: 'Only exactly this command.', main: false }, { id: 'allow_project', label: `Always allow in ${project}`, line: 'Only exactly this command. In its other tasks and new ones too.', main: false }]
       return { ...q, parts: [{ ...p, answers: [{ ...p.answers[0], label: 'Allow once' }, ...more, p.answers[1]] }] }
     },

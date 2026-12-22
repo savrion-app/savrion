@@ -10,7 +10,7 @@ import './set-meters.css'
 
 /// Settings, Resources: what each task takes of this computer now.
 
-const words: Record<TaskState, string> = { starting: 'Starting', working: 'Working', question: 'Waiting for you', stopped: 'Stopped by you', failed: 'Failed', ready: 'Ready to review', answered: 'Answered', done: 'Done', merging: 'Merging', merged: 'Merged' }
+const words: Record<TaskState, string> = { starting: 'Starting', working: 'Working', question: 'Waiting for you', stopped: 'Stopped by you', failed: 'Failed', ready: 'Changes to read', answered: 'Answered', done: 'Done', merging: 'Merging', merged: 'Merged' }
 export function Resources() {
   const w = useWorld(); useSignal(sAny)
   const { data, problem, again } = useAsk({ cmd: 'resources.read', args: {} }, 'resources', 2000), drive = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), disk = drive.data?.storage, r = data?.resources

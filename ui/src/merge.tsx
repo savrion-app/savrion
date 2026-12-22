@@ -47,7 +47,7 @@ export function useMerge(task: Task, failed: (p: Problem) => void, done?: () => 
 const offers = new Map<string, { turn: string; state: string }>()
 const turnOf = (task: Task) => chatOf(task).rows.list.findLast((r) => r.k === 'foot')?.key ?? ''
 export const offer = (task: Task, state: string) => offers.set(task.id, { turn: turnOf(task), state })
-/// Review and Merge of a task that is ready, next to each other: reading the changes is up to you. There is one at a time on the screen.
+/// Read the changes and Merge of a task that is ready, next to each other: reading the changes is up to you. There is one at a time on the screen.
 export function ReadyActs({ task }: { task: Task }) {
   const chat = chatOf(task), { files, state } = useFiles(task), [going, once] = useOnce(), [late, setLate] = useState(false)
   useSignal(chat.signal)
@@ -69,7 +69,7 @@ export function ReadyActs({ task }: { task: Task }) {
     const on = (e: KeyboardEvent) => { if (!appShortcut(e) || e.repeat || layerOpen() || !e.ctrlKey || !e.shiftKey || e.altKey || e.key.toLowerCase() !== 'm') return; e.preventDefault(); act.merge?.() }
     addEventListener('keydown', on); return () => removeEventListener('keydown', on)
   }, [])
-  return <><B k="pri" icon="eye" onClick={() => go({ at: 'review', task: task.id })}>Review</B>
+  return <><B k="pri" icon="eye" onClick={() => go({ at: 'review', task: task.id })}>Read the changes</B>
     {stuck ? <small className="late">It clashes with {task.solve!.into}</small> : newer ? <small className="late">Files changed since {agentName(task.agent)} was done. Look at them before you merge.</small>
       : <B icon="git-merge" className="to-main" off={off} title={run ? 'Waits until your checks are done' : git.needsName ? undefined : `Without reading the changes first. You have 10 seconds to undo it`} keys={off || medium() ? undefined : keyOf('merge')} onClick={merge}>{git.needsName ? 'Set Git name' : tight() ? 'Merge' : `Merge into ${into}`}</B>}{git.dialog}</>
 }

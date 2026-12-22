@@ -24,7 +24,7 @@ export default [
     assert.match(readFileSync(join(copy, 'src/cart.js'), 'utf8'), /item\.price \* item\.quantity/, 'the change is in the copy')
     assert.doesNotMatch(readFileSync(join(dir, 'src/cart.js'), 'utf8'), /item\.price \* item\.quantity/, 'and not yet in the folder')
     const lines = readFileSync(join(copy, 'src/cart.js'), 'utf8').split('\n').length
-    await t.click('button.b.pri', 'Review')
+    await t.click('button.b.pri', 'Read the changes')
     const sect = '.review .sect[data-path="src/cart.js"]'
     await t.until(`!!document.querySelector(${str(sect + ' .dl.add')})`, 'the changed line in Review')
     const n = await t.run(`document.querySelector(${str(sect + ' .dl.add button.num')}).ariaLabel`)

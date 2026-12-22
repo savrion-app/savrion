@@ -26,7 +26,7 @@ await withEdge(async (p) => {
     await open('?empty&speed=8'); await sees('What do you want to work on?'); assert.equal(await p.run(`document.activeElement.tagName`), 'TEXTAREA', 'the box has the keyboard'); assert.match(await text('.box-u'), /No folder/)
     await p.type('Is it fine to round per line?'); await p.key('Enter'); await sees('Short answer: yes')
     const [s] = await cmds('task.start'); assert.equal(s.project, ''); assert.equal(s.works, 'alone')
-    assert.deepEqual(await heads(), ['Chats']); assert.ok(!/needs you|Review|Merge|ready/i.test(await text('.chat')))
+    assert.deepEqual(await heads(), ['Chats']); assert.ok(!/needs you|Read the changes|second opinion|Merge|ready/i.test(await text('.chat')))
     // The rest of the app works without a project as well.
     await press('.side .nav', 'Overview'); await sees('Nothing needs you'); await sees('Done')
     await p.key('k', { ctrl: true }); await there('.find-h input'); await p.type('round'); await sees('Chats, answered'); await p.key('Escape')
@@ -47,7 +47,7 @@ await withEdge(async (p) => {
 
   await part('done', async () => {
     await open('?full&folder&speed=8', 'Charge an order')
-    assert.ok(!(await p.run(`[...document.querySelectorAll('.b')].some((b) => b.offsetParent && /^(Review|Merge)/.test(b.innerText))`)), 'no Review and no Merge'); await sees('2 files changed')
+    assert.ok(!(await p.run(`[...document.querySelectorAll('.b')].some((b) => b.offsetParent && /^(Read the changes|Merge)/.test(b.innerText))`)), 'no Read the changes and no Merge'); await sees('2 files changed')
     assert.ok(await p.run(`!document.querySelector('.nav.task.you[title^="Charge"]')`)); assert.ok(!(await p.run(`[...document.querySelectorAll('.nav.task.you')].some((b) => /Use cents|newsletter|round per/i.test(b.title))`)), 'none of them asks for you')
     // Only this message, and one of its files can't go back, so there is one question.
     await asked(); await press('.done-l .b', 'Undo'); await sees('1 file can’t be put back'); await sees('Git leaves this file out'); await shot('undo-left')

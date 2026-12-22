@@ -33,7 +33,7 @@ await withEdge(async (p) => {
     await rclick('.row[data-i] .md p, .row[data-i] p', ''); await shot('06-answer-menu'); await esc()
     // Main screens
     log.push(`${pre}chat sideways=${J(await sideways())} cut=${await cutOff()}`); await shot('10-chat')
-    if (await clickText('button', 'Review')) { await wait(700); log.push(`${pre}review sideways=${J(await sideways())} cut=${await cutOff()}`); await shot('11-review') }
+    if (await clickText('button', 'Read the changes')) { await wait(700); log.push(`${pre}review sideways=${J(await sideways())} cut=${await cutOff()}`); await shot('11-review') }
     await clickText('.nav', 'Overview'); await wait(600); log.push(`${pre}overview sideways=${J(await sideways())} cut=${await cutOff()}`); await shot('12-overview')
     await clickText('.nav', 'Automations'); await wait(600); log.push(`${pre}autos sideways=${J(await sideways())} cut=${await cutOff()}`); await shot('13-automations')
     await clickText('.nav', 'Settings'); await wait(700); log.push(`${pre}settings sideways=${J(await sideways())} cut=${await cutOff()}`); await shot('14-settings')

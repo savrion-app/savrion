@@ -87,7 +87,7 @@ function itemsFor(e: MouseEvent): MenuItem[] {
     const i = +line.dataset.l!, text = line.querySelector('span')?.textContent ?? ''
     out.push([...(act.comment && path && at('.sect') ? [{ t: 'Comment on this line', icon: 'pencil', do: () => act.comment!(path, i, i) } as const] : []), { t: 'Copy this line', icon: 'copy', do: () => copy(text) }])
   }
-  if (path) out.push([...(v.at !== 'review' && chat ? [{ t: 'Open in Review', icon: 'eye', do: () => go({ at: 'review', task: chat.id, file: path }) } as const] : []), { t: 'Copy path', icon: 'copy', do: () => copy(path) }])
+  if (path) out.push([...(v.at !== 'review' && chat ? [{ t: 'Read the changes', icon: 'eye', do: () => go({ at: 'review', task: chat.id, file: path }) } as const] : []), { t: 'Copy path', icon: 'copy', do: () => copy(path) }])
   const code = at('.codebox')?.querySelector('pre'), row = at('.row[data-i]'), r = row && chat ? chatOf(chat).rows.list[+row.dataset.i!] : undefined
   if (code && r) {
     const i = [...row!.querySelectorAll('.codebox pre, [data-drawn]')].indexOf(code), all = () => codeAt(r.k === 'say' || r.k === 'plan' ? r.text : '', i) ?? code.innerText

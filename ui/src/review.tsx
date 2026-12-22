@@ -340,7 +340,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
             {files?.length === 0 && (since ? <div className="empty"><p>Nothing has changed since that message.</p></div>
               // A chat that only answered: nothing to read or merge, so the way on is the chat.
               : <div className="rv-none"><span className="rv-none-i"><Icon n="file-diff" z={22} /></span><h3>{waits ? `${who} hasn’t changed any files yet` : `${who} didn’t change any files`}</h3>
-                <p>{waits ? 'What it changes shows up here as it works.' : 'Nothing to read or merge here. Ask for a change in the chat, and it shows up here to review.'}</p>
+                <p>{waits ? 'What it changes shows up here as it works.' : 'Nothing to read or merge here. Ask for a change in the chat, and it shows up here.'}</p>
                 {!waits && <B k="pri" icon="message-square" onClick={toChat}>Go on in the chat</B>}</div>)}
             {shown.map((f) => <Section key={f.path + since} as={waits ? null : state} task={task} f={f} from={since} box={box} parts={parts} read={isRead(f)} mark={() => read(f)} eKey={f === eFile} cur={cur?.file === f.path ? cur : null} cols={cols}
               comments={mine.comments.filter((c) => c.file === f.path)} pick={(a, b, done) => { if (done) comment(f.path, a, b); else setCur({ file: f.path, a, b }) }} change={change} first={f === shown[0]} />)}</Over>

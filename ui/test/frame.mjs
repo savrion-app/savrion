@@ -68,7 +68,7 @@ await withEdge(async (p) => {
     await until(p, () => document.querySelector('.review .sect, .row[data-i]'), 'the task'); await wait(500)
     const near = (a, b, what) => assert.ok(a.slice(0, -1).join() === b.slice(0, -1).join() && Math.abs(a.at(-1) - b.at(-1)) <= 8, `${what}: ${a} then ${b}`)
     if (await p.run(() => !!document.querySelector('.review'))) { near(review, await inReview(), 'Review'); await chat(); await there('.row[data-i]'); await wait(400); near(row, await inChat(), 'the chat') }
-    else { near(row, await inChat(), 'the chat'); await p.run(() => [...document.querySelectorAll('main button')].find((b) => /^Review/.test(b.innerText.trim())).click()); await there('.review .sect'); await wait(500); near(review, await inReview(), 'Review') }
+    else { near(row, await inChat(), 'the chat'); await p.run(() => [...document.querySelectorAll('main button')].find((b) => /^Read the changes/.test(b.innerText.trim())).click()); await there('.review .sect'); await wait(500); near(review, await inReview(), 'Review') }
     await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }); await p.size(1440, 900)
   })
 
