@@ -45,6 +45,7 @@ pub struct Engine {
     pub clashes: crate::clashes::Clashes,
     /// Chats of Claude Code and Codex.
     pub bring: crate::bring::Bring,
+    pub updates: crate::updates::Updates,
     /// Clones that run now, by the window's id, with their Stop.
     clones: Mutex<HashMap<Id, Arc<AtomicBool>>>,
     /// A sign-in of an agent that waits for the browser: its Stop, and where a code goes.
@@ -277,6 +278,7 @@ impl Engine {
             project_changes: Mutex::default(),
             count_saved: Condvar::new(),
             differs: Mutex::default(),
+            updates: Default::default(),
             clones: Mutex::default(),
             signing: Mutex::default(),
             trees: Default::default(),
@@ -897,6 +899,7 @@ impl Engine {
             | TaskSolveBack { ref task }
             | TaskClashes { ref task, .. }
             | TaskLifted { ref task, .. }
+            | TaskRest { ref task }
             | TaskProgramStart { ref task, .. }
             | TaskProgramStop { ref task, .. }
             | TaskProgramForget { ref task, .. }
@@ -934,6 +937,7 @@ impl Engine {
             ResetLook { .. } | ResetUse { .. } | ResetBack { .. } => {
                 crate::resets::call(self, call, to)
             }
+            AgentUpdate { .. } | AgentUpdateStop {} => crate::updates::call(self, call, to),
             CapSet { cap } => self.later(to, move |e| e.caps.set(e, cap)),
             CapRemove { id } => self.later(to, move |e| e.caps.remove(e, &id)),
             PluginsRead { .. }
@@ -1052,6 +1056,12 @@ impl Engine {
         if let Some(title) = self.hub.working() {
             return Some(format!(
                 "“{title}” is still working. Stop it first, or wait until it's done."
+            ));
+        }
+        if let Some(agent) = self.updates.any() {
+            return Some(format!(
+                "{} is being updated. Wait until that's done.",
+                agents::name(agent)
             ));
         }
         let task = self.hub.task(&self.terms.working()?)?;
@@ -1241,6 +1251,15 @@ impl Engine {
                 stand_in.kind = kind;
                 stand_in.version = Some("pretend".into());
                 stand_in.limits.clear();
+                // For a test: its Claude is old until this command wrote the new version in the file `updated`.
+                if kind == AgentKind::Claude
+                    && let Ok(line) = std::env::var("SAVRION_FAKE_OLD")
+                {
+                    let new = std::fs::read_to_string(self.data.join("updated")).ok();
+                    stand_in.old = new.is_none().then_some(line);
+                    let new = new.map(|n| n.trim().to_owned());
+                    stand_in.version = new.or(stand_in.version);
+                }
                 agents.push(stand_in);
             }
             // The plan of a pretend Codex, when a test brings one.
@@ -1884,7 +1903,8 @@ fn task_of(call: &Call) -> Option<Id> {
     // These never leave the engine, so they can't be written down.
     if let Call::PullMerged { task, .. }
     | Call::TaskClashes { task, .. }
-    | Call::TaskLifted { task, .. } = call
+    | Call::TaskLifted { task, .. }
+    | Call::TaskRest { task } = call
     {
         return Some(task.clone());
     }

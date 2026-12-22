@@ -27,6 +27,7 @@ mod signin;
 mod step;
 mod subagent_model;
 mod too_long;
+pub mod update;
 
 use protocol::*;
 use std::collections::HashSet;

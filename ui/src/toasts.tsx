@@ -17,7 +17,7 @@ function Small({ t }: { t: Told }) {
   useEffect(() => { if (held) return; const i = setTimeout(gone, t.undo || t.act || t.bad ? 10_000 : 2500 + t.text.length * 45); return () => clearTimeout(i) }, [held, t])
   return <div className="toast" aria-live={t.mute ? 'off' : undefined} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)} onFocus={() => setOn(true)} onBlur={() => setOn(false)}>{mark && <span className="toast-m"><Mark s={mark} z={16} /></span>}<span dir="auto">{t.text}</span>
     {t.act && <B h={26} icon={t.act.icon ?? 'retry'} onClick={() => { gone(); t.act!.do() }}>{t.act.t}</B>}
-    {t.undo && <B h={26} icon="undo-2" keys="Ctrl Z" onClick={() => { gone(); t.undo!() }}>Undo</B>}<B k="gho" h={26} icon="x" lab="Close" onClick={gone} /></div>
+    {t.undo && <B h={26} icon="undo-2" keys={told.findLast((x) => x.undo) === t ? 'Ctrl Z' : undefined} onClick={() => { gone(); t.undo!() }}>Undo</B>}<B k="gho" h={26} icon="x" lab="Close" onClick={gone} /></div>
 }
 /// A merge that counts down follows you to every screen, until a moment after it's done. Where its own line is in view it isn't said twice.
 function Merge({ t, done }: { t: Task; done: boolean }) {
@@ -58,7 +58,7 @@ export function Toast() {
         fit(); return
       }
       if (toasts.parentElement !== document.body) document.body.append(toasts)
-      const m = (on ?? document.querySelector('.app > main, main.app, .set-page'))?.getBoundingClientRect(), low = (on ?? document).querySelector('.dock, .review > .bar, .start .first-m:not(.short)')?.getBoundingClientRect()
+      const m = (on ?? document.querySelector('.app > main, main.app, .set-page'))?.getBoundingClientRect(), low = (on ?? document).querySelector('.dock, .review > .bar, .au-f, .start .first-m:not(.short)')?.getBoundingClientRect()
       Object.assign(toasts.style, { left: `${m?.left ?? 0}px`, width: `${m?.width ?? innerWidth}px`, bottom: `${Math.min(innerHeight - 160, low ? innerHeight - low.top + 10 : 24)}px` })
     }
     place(); addEventListener('resize', place); return () => removeEventListener('resize', place)

@@ -79,7 +79,7 @@
 .mini-g { position: absolute; inset: 0 } .mini-g.half { clip-path: inset(0 0 0 50%) } .mini { position: absolute; inset: 12% 0 0 10%; display: flex; overflow: hidden; border-radius: var(--rd-2) 0 0 0; box-shadow: 0 6px 18px rgba(0, 0, 0, .3) } .mini i { display: block; height: 4px; flex: none; border-radius: var(--rd-round) } .mini > i { width: 32%; height: auto; border-radius: 0; padding: var(--sp-3) var(--sp-2); display: grid; gap: 7px; align-content: start } .mini > b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px } .mini .mini-m { width: 48%; height: 10px; margin-left: auto } .mini .mini-b { height: 18px; margin-top: auto; border-radius: 7px; display: flex; align-items: center; justify-content: flex-end; padding: 0 var(--sp-1) } .mini .mini-b i { width: 10px; height: 10px; background: var(--ion) }
 div.pics:not(.answers) { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2) var(--sp-2); min-width: 0 } .own-logo { object-fit: contain } .pic-n { max-width: 160rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--s) }
 .pics > svg:first-child, .pics > .taskbars, .pics > .back-p { margin-right: var(--sp-1) }
-.taskbars { display: flex; flex: none; border-radius: var(--rd-1); overflow: hidden } .taskbars i { display: grid; place-items: center; width: 32px; height: 28px; background: #1C2233 } .taskbars i + i { background: #E6EBF5 } .taskbars canvas { width: 20px; height: 20px }
+.taskbars { display: flex; flex: none; border-radius: var(--rd-1); overflow: hidden } .taskbars i { display: grid; place-items: center; width: 32px; height: 28px; background: var(--f) } .taskbars canvas { width: 20px; height: 20px }
 .back-p { width: 52px; height: 30px; flex: none; border-radius: var(--rd-1); object-fit: cover; background: var(--bg) }
 /* The colours: flat discs, the chosen one in a ring. */
 .orbs { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2) } .orbs > span { margin-right: var(--sp-2); color: var(--s) }
@@ -221,7 +221,7 @@ li.held { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) 
 .tab-g + .tab-r { border-top: 0 }
 @container set (width < 420rem) { .skins { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 .skins { gap: var(--sp-3) var(--sp-2) }
-.taskbars { gap: var(--sp-1); border-radius: 0; overflow: visible } .taskbars i { width: 28px; height: 28px; border-radius: var(--rd-1) } .taskbars i:only-child { background: var(--f) }
+.taskbars { gap: var(--sp-1); border-radius: 0; overflow: visible } .taskbars i { width: 28px; height: 28px; border-radius: var(--rd-1) }
 /* Shortcuts: one quiet keycap, a step above the page, so a long list of keys doesn't read as a wall of buttons. */
 .set-page .keys kbd { background: var(--ctl); color: var(--s) }
 button.sc:hover kbd { background: var(--ctl-h) }

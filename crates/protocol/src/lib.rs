@@ -297,7 +297,7 @@ pub struct Problem { pub kind: ProblemKind, pub text: String, /** The raw messag
 /// `chat_lost`: the agent doesn't have its own copy of the chat anymore, so it can't go on with it.
 /// The ones with `github`: GitHub's own program isn't installed; nobody is signed in there; the account may not do this;
 /// GitHub asked to wait; the project isn't on GitHub; the pull request or branch changed since the user looked.
-pub enum ProblemKind { AgentMissing, SignedOut, PlanLimit, Offline, AgentCrashed, EngineRestarted, MergeConflict, FolderBusy, Git, ChatLost, GithubMissing, GithubSignedOut, GithubNoRights, GithubWait, GithubNone, GithubMoved, GitMissing, GitUntrusted, FolderPrograms, GitName, FolderGone, Taken, Other }
+pub enum ProblemKind { AgentMissing, /** It's here, but this version can't work with Savrion. */ AgentOld, SignedOut, PlanLimit, Offline, AgentCrashed, EngineRestarted, MergeConflict, FolderBusy, Git, ChatLost, GithubMissing, GithubSignedOut, GithubNoRights, GithubWait, GithubNone, GithubMoved, GitMissing, GitUntrusted, FolderPrograms, GitName, FolderGone, Taken, Other }
 
 pub struct AgentInfo {
     pub kind: AgentKind,
@@ -320,7 +320,7 @@ pub struct AgentInfo {
     /// Claude only: there is an API key for it on this computer, which is paid per use. None: there isn't.
     #[serde(default)] #[ts(optional = nullable)] pub key: Option<AgentKey>,
     /// This version is older than any that Savrion was tried with: the program's own command to update it. Savrion never
-    /// updates it by itself. With `found` false: there is one, but so old that Savrion can't start it.
+    /// updates it by itself, only when the user clicks (`agent.update`). With `found` false: there is one, but so old that Savrion can't start it.
     #[serde(default)] #[ts(optional = nullable)] pub old: Option<String>,
     /// Only for an agent that speaks the Agent Client Protocol: OpenCode, and what the user added.
     #[serde(default)] #[ts(optional = nullable)] pub acp: Option<AcpInfo>,
@@ -788,6 +788,8 @@ pub enum Call {
     /// Ends it with everything that it started, and takes it away.
     #[serde(rename = "term.close")] TermClose { term: Id },
     #[serde(rename = "task.diff")] TaskDiff { task: Id, file: String, #[serde(default)] from: Option<String> },
+    /// Its agent has to close when it has nothing to do, because its program is about to be replaced. A window can't send it.
+    #[serde(skip)] #[ts(skip)] TaskRest { task: Id },
     /// Starts the 10 seconds. Does one commit on the base branch of the user's own folder afterwards. `seen` is the `state`
     /// of the `Files` that the user looked at. An error when the copy is different by now, also after the 10 seconds.
     #[serde(rename = "task.merge")] TaskMerge { task: Id, seen: String, message: Option<String> },
@@ -949,6 +951,12 @@ pub enum Call {
     /// Whether the API key on this computer pays for this agent, and not the plan. Holds for what starts from now on. The
     /// reply is `Agents`.
     #[serde(rename = "agent.key")] AgentKey { agent: AgentKind, used: bool },
+    /// Only on the user's click, after the window showed `command`: runs that, the agent's own way to update (`AgentInfo.old`).
+    /// Another text than the engine knows is refused, and so is one while that agent works. A message that comes meanwhile
+    /// waits. The reply is `AgentUpdated`, also when it didn't work.
+    #[serde(rename = "agent.update")] AgentUpdate { agent: AgentKind, command: String },
+    /// Ends that command and all it started, also halfway.
+    #[serde(rename = "agent.update.stop")] AgentUpdateStop {},
     /// Only for OpenCode and what the user added: whether it can be used. Off: Savrion starts nothing of it. The reply is
     /// `Agents`.
     #[serde(rename = "agent.switch")] AgentSwitch { agent: AgentKind, on: bool },
@@ -1044,6 +1052,9 @@ pub enum Reply {
     Look { look: FileLook },
     /// `state` names exactly what is in the copy now. Give it to `task.merge`.
     Files { files: Vec<FileChange>, state: String },
+    /// `ended`: why it isn't done, in our words. None: the command says that it worked. `said`: the end of what it wrote.
+    /// Whether there is a new version, `before` and `after` tell.
+    AgentUpdated { agents: Vec<AgentInfo>, before: Option<String>, after: Option<String>, ended: Option<String>, said: String },
     Undo { undo: Undo },
     Calm { calm: Calm },
     Back { look: BackLook },

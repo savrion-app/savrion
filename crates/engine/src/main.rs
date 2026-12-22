@@ -66,6 +66,7 @@ mod terms;
 mod time;
 mod tree;
 mod turns;
+mod updates;
 mod used;
 mod waits;
 

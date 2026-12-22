@@ -503,6 +503,14 @@ test('your own checks are one quiet row of steps between the turns, with the wor
 })
 
 const { writes, plainly, brief, stepsOf, askedFor } = await load('plain.ts'), { StepLine } = await load('rowview.tsx')
+test('how an update of an agent went', async () => {
+  const { went } = await load('agent-update.tsx'), r = { before: '1.0', after: '1.1', ended: null, said: ' ok\n' }
+  assert.equal(went('Codex', r), null)
+  assert.deepEqual(went('Codex', { ...r, after: '1.0' }), { why: 'The command ran, but nothing changed. Codex is still 1.0.', said: 'ok' })
+  assert.equal(went('Codex', { ...r, after: '1.0', ended: 'You stopped it.' }).why, 'You stopped it. Codex is still 1.0.')
+  assert.equal(went('Codex', { ...r, ended: 'It ended with code 1.' }).why, 'It ended with code 1. Codex is 1.1 now.')
+  assert.match(went('Codex', { ...r, after: null }).why, /doesn’t answer now/)
+})
 const here = (text, to) => `@'\n${text}\n'@ | ${to}`
 test('a command that writes files says so in plain words, and only when that is really all it does', () => {
   const page = '<!doctype html>\n<p>It’s $5</p>'
@@ -1311,6 +1319,7 @@ test('where a task stands: the branch, how far behind, and whether it merges, on
   assert.match(branchLine(t({ works: 'folder' }), 'main', 'old').title, /At the last commit it was old/)
   assert.deepEqual(b({}), ['copy of', 'main', true]); assert.equal(branchLine(t(), null), null, 'a copy of a folder without commits')
   assert.equal(branchLine(t({ works: 'alone' }), 'main'), null)
+  assert.equal(branchLine(t({ works: 'folder' }), null), null, 'a folder without Git has no branch to wait for')
   assert.deepEqual(b({ works: 'folder', head: { branch: 'main' }, github: { branch: 'fix-retry', repo: 'a/b', merged: false } }), ['', 'fix-retry', true])
   // Changes: how far behind.
   const behind = (o, base = 'main') => behindLine(t(o), base)?.text ?? null

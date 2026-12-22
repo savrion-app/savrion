@@ -1191,7 +1191,7 @@ impl Chat {
                 let text =
                     "This version of Claude Code doesn't work with Savrion. Update Claude Code.";
                 self.over = Some(Some(problem(
-                    ProblemKind::Other,
+                    ProblemKind::AgentOld,
                     text,
                     r["error"].as_str().map(Into::into),
                 )));

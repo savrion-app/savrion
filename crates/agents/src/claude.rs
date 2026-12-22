@@ -724,6 +724,41 @@ mod tests {
     }
 
     #[test]
+    fn a_model_is_shown_with_its_version() {
+        let new = |shown, id| named(shown, Some(id), "");
+        assert_eq!(new("Opus", "claude-opus-5-6"), "Opus 5.6");
+        assert_eq!(new("Haiku", "claude-haiku-5-5-20261015"), "Haiku 5.5");
+        assert_eq!(
+            new("Sonnet (1M context)", "claude-sonnet-5-6[1m]"),
+            "Sonnet 5.6 (1M context)"
+        );
+        assert_eq!(
+            new("Default (recommended)", "claude-opus-5-6"),
+            "Default · Opus 5.6"
+        );
+        assert_eq!(new("Opus 5.6", "claude-opus-5-6"), "Opus 5.6");
+        assert_eq!(
+            new("Mine", "us.anthropic.claude-3-5-haiku-20241022-v1:0"),
+            "Mine"
+        );
+        assert_eq!(new("Opus", "my-own-model"), "Opus");
+        // Before 2.1.197 only its description says it.
+        let old = |shown, about| named(shown, None, about);
+        assert_eq!(
+            old("Sonnet", "Sonnet 5.6 · Best for everyday tasks"),
+            "Sonnet 5.6"
+        );
+        assert_eq!(
+            old(
+                "Default (recommended)",
+                "Use the default model (currently Opus 5.6) · $5/$25"
+            ),
+            "Default · Opus 5.6"
+        );
+        assert_eq!(old("Opus", "Most capable"), "Opus");
+    }
+
+    #[test]
     fn a_chat_from_another_folder_is_found_by_its_file() {
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("projects/C--my-project");

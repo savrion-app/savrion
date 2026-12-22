@@ -1,3 +1,4 @@
+import { UpdateIt } from './agent-update'
 import { useEffect, useRef, useState } from 'react'
 import { tell } from './ask'
 import { howToSetUp, isReady, notThere } from './composer'
@@ -13,7 +14,14 @@ import './set-agents.css'
 
 /// Settings, Agents: OpenCode, and any other agent that speaks the Agent Client Protocol. Only you can add one.
 
-const GET = 'npm i -g opencode-ai@latest'
+const OPENCODE = { id: 'opencode', name: 'OpenCode', get: 'npm i -g opencode-ai@latest', link: 'https://opencode.ai/docs' }
+/// Starting one can take up to 2 minutes, because it may have to get or unpack something first. So the words move on, and the
+/// engine always ends it with a result: on, or why it doesn't work.
+function Trying() {
+  const [n, setN] = useState(0)
+  useEffect(() => { const a = setTimeout(() => setN(1), 4000), b = setTimeout(() => setN(2), 30_000); return () => { clearTimeout(a); clearTimeout(b) } }, [])
+  return <span role="status" className="not"><Mark s="work" />{['Trying it', 'Still starting. The first time can take a minute', 'No answer yet. Savrion stops trying by itself after a few minutes'][n]}</span>
+}
 /// Before Savrion said which agents it knows. The same names and commands.
 const starting: KnownAgent[] = ([
   ['copilot', 'Copilot CLI', 'copilot --acp --stdio'],
@@ -29,14 +37,14 @@ const asksText = (k: KnownAgent) => (k.asks === 'yes' ? 'Asks before each step' 
 function One({ a, check }: { a: AgentInfo; check: () => void }) {
   useSignal(agentPrefs.s)
   const [menu, setMenu] = useState<'model' | 'more' | null>(null), [wait, setWait] = useState(false), name = agentName(a.kind), { on, command, trouble } = a.acp!, own = command !== null
-  const ok = on && !trouble && isReady(a), cur = ok ? modelOf(a.kind, agentPrefs.model[a.kind] ?? null) ?? modelOf(a.kind, null) : undefined
+  const ok = on && !trouble && isReady(a), again = async () => { setWait(true); await tell({ cmd: 'agents.check', args: {} }); setWait(false) }, cur = ok ? modelOf(a.kind, agentPrefs.model[a.kind] ?? null) ?? modelOf(a.kind, null) : undefined
   const turn = async (to: boolean) => { setWait(true); await tell({ cmd: 'agent.switch', args: { agent: a.kind, on: to } }); setWait(false) }
   const pick = (id: string) => {
     agentPrefs.set({ model: { ...agentPrefs.model, [a.kind]: id } })
     const c = keep.get<{ agent: string } | null>('choice', null); if (c?.agent === a.kind) keep.set('choice', { ...c, model: null, effort: null })
   }
   const remove = async () => { if (await tell({ cmd: 'agent.remove', args: { agent: a.kind } })) say(`${name} is off the list`, { undo: () => void tell({ cmd: 'agent.add', args: { name, command: command! } }) }) }
-  const state = wait ? <span role="status">One moment</span> : !a.found && !own ? <span>Not installed</span> : !on ? <span>{own ? 'Off' : 'Found on this computer'}</span> : ok ? <span>{says(a)}</span> : <span className="not"><Mark s="warn" />{notThere(a)}</span>
+  const state = wait ? <Trying /> : !on ? <span>{own ? 'Off' : 'Found on this computer'}</span> : ok ? <span>{says(a)}</span> : <span className="not"><Mark s="warn" />{notThere(a)}</span>
   return <>
     <div className={`agent ag one${on ? '' : ' off'}`} data-agent={a.kind}><AgentLogo a={a.kind} z={20} /><span><b>{name}</b>{a.version && <i>{a.version}</i>}</span>
       {state}
@@ -46,10 +54,9 @@ function One({ a, check }: { a: AgentInfo; check: () => void }) {
       {on || own ? <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} />
         {menu === 'more' && <Menu className="end" label={`More for ${name}`} close={() => setMenu(null)} items={[{ t: 'Check again', icon: 'refresh-cw', do: check }, ...(own ? [{ t: 'Copy its command', icon: 'copy' as const, do: () => copy(command) }, { t: 'Take it off the list', icon: 'trash' as const, do: () => void remove() }] : [])]} />}</span> : <span />}
       {a.found || own ? <Switch label={`Use ${name}`} on={on} set={(to) => void turn(to)} /> : <span />}</div>
-    {!a.found && !own ? <div className="agent-more"><span>Get it with <code>{GET}</code> in a terminal, then check again.</span><B h={28} icon="copy" onClick={() => copy(GET)}>Copy</B></div>
-      : on && a.signed_in === false ? <div className="agent-more"><span><SignHow a={a} /></span></div>
-      : on && !ok && !wait ? <div className="agent-more"><span>{trouble ?? howToSetUp(a)}</span></div>
-      : a.old && <div className="agent-more"><span>{name} {a.version} is older than what Savrion was tried with. Type <code>{a.old}</code> in a terminal to update it.</span><B h={28} icon="copy" onClick={() => copy(a.old!)}>Copy</B></div>}
+    {wait ? null : on && a.signed_in === false ? <div className="agent-more"><span><SignHow a={a} /></span><B h={28} icon="refresh-cw" onClick={() => void again()}>Check again</B></div>
+      : on && !ok ? <div className="agent-more"><span>{trouble ?? howToSetUp(a)}</span><B h={28} icon="refresh-cw" onClick={() => void again()}>Check again</B></div>
+      : a.old && <div className="agent-more"><span>{name} {a.version} is older than what Savrion was tried with. Its own command to update is <code>{a.old}</code>.</span><UpdateIt a={a} h={28} /></div>}
   </>
 }
 
@@ -60,24 +67,27 @@ function Found({ k }: { k: KnownAgent }) {
     setWait(true); setBad('')
     try {
       const r = await ask({ cmd: 'agent.add', args: { name: k.name, command: k.command } }), a = r.is === 'agents' ? r.agents.find((x) => x.acp?.preset === k.id) : undefined
-      if (a && (!a.acp?.on || a.acp.trouble || !isReady(a))) say(`${k.name} is on, but it doesn’t work yet`)
+      if (a && (!a.acp?.on || a.acp.trouble || !isReady(a))) say(`${k.name} doesn’t work yet. Its row says why`, { bad: true })
       else if (a) say(`${k.name} is on`)
     } catch (p) { setBad((p as Problem).text) }
     setWait(false)
   }
   return <>
     <div className="agent ag one off found" data-known={k.id}><BrandLogo id={k.id} z={20} /><span><b>{k.name}</b></span>
-      {wait ? <span role="status">Trying it</span> : <span title={`${asksText(k)}. ${k.command}`}>Found on this computer</span>}
+      {wait ? <Trying /> : <span title={`${asksText(k)}. ${k.command}`}>Found on this computer</span>}
       <span className="ag-sw" title={`Starts it as you to check it. ${k.sign_in}`}><Switch label={`Turn on ${k.name}`} on={wait} set={() => { if (!wait) void turn() }} /></span></div>
     {bad && <div className="agent-more"><span role="alert" className="not"><Mark s="warn" />{bad}</span></div>}
   </>
 }
 
-/// A curated agent that isn't on this computer: its name, and where to get it.
-function Missing({ k }: { k: KnownAgent }) {
-  return <div className="agent ag one missing" data-known={k.id}><BrandLogo id={k.id} z={20} /><span><b>{k.name}</b></span><span>Not on this computer</span>
-    {k.get ? <B title={`Copies ${k.get}. Run it in a terminal, then check again.`} onClick={() => { copy(k.get!); say(`Copied ${k.get}`) }}>Get it</B>
-      : <B title="Opens its page in your browser" onClick={() => shell()?.openUrl(k.link)}>Get it</B>}</div>
+/// A curated agent that isn't on this computer. The same for each: Get it opens one line under it with what to do.
+function Missing({ k, check }: { k: Pick<KnownAgent, 'id' | 'name' | 'get' | 'link'>; check: () => void }) {
+  const [open, setOpen] = useState(false), page = () => shell()?.openUrl(k.link)
+  return <><div className="agent ag one missing" data-known={k.id}>{k.id === 'opencode' ? <AgentLogo a="opencode" z={20} /> : <BrandLogo id={k.id} z={20} />}<span><b>{k.name}</b></span><span>Not on this computer</span>
+    <B aria-expanded={open} aria-label={`Get ${k.name}`} onClick={() => setOpen(!open)}>Get it</B></div>
+    {open && <div className="agent-more get">{k.get ? <><span>Paste <code>{k.get}</code> in a terminal, or follow <button type="button" className="a" onClick={page}>its instructions</button>.</span><B h={28} icon="copy" onClick={() => copy(k.get!)}>Copy</B></>
+      : <><span>Its page says how to install it on this computer.</span><B h={28} icon="external-link" onClick={page}>Open its page</B></>}
+      <B h={28} icon="refresh-cw" title="When it’s installed" onClick={check}>Check again</B></div>}</>
 }
 
 function Add({ known, close }: { known: KnownAgent[]; close: () => void }) {
@@ -124,8 +134,8 @@ export function More({ check }: { check: () => void }) {
   // Up front, in a fixed order: the curated agents, whether they are added, found or not here yet, then every agent that you added.
   const isAdded = (id: string) => all.find((a) => a.acp?.preset === id || a.kind === `acp:${id}`)
   const mine = shownAgents(all, (a) => !!a.acp?.on || a.acp?.command !== null).filter((a) => !curatedIds.some((id) => isAdded(id) === a) && a.kind !== 'opencode')
-  const rows = [...curatedIds.map((id) => { const a = isAdded(id), k = known?.find((x) => x.id === id); return a ? <One key={id} a={a} check={check} /> : k ? (k.found ? <Found key={id} k={k} /> : <Missing key={id} k={k} />) : null }),
-    ...all.filter((a) => a.kind === 'opencode').map((a) => <One key={a.kind} a={a} check={check} />), ...mine.map((a) => <One key={a.kind} a={a} check={check} />)]
+  const rows = [...curatedIds.map((id) => { const a = isAdded(id), k = known?.find((x) => x.id === id); return a ? <One key={id} a={a} check={check} /> : k ? (k.found ? <Found key={id} k={k} /> : <Missing key={id} k={k} check={check} />) : null }),
+    ...all.filter((a) => a.kind === 'opencode').map((a) => (a.found ? <One key={a.kind} a={a} check={check} /> : <Missing key={a.kind} k={OPENCODE} check={check} />)), ...mine.map((a) => <One key={a.kind} a={a} check={check} />)]
   const rest = (known ?? []).filter((k) => k.found && !added.has(k.id) && !(curatedIds as readonly string[]).includes(k.id))
   return <Block t="More agents">
     {rows}

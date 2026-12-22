@@ -127,6 +127,5 @@
 .sect > .sect-why { font-size: var(--fs-2); line-height: var(--lh-2); color: var(--s); max-width: 90ch }
 /* Checks: one grid for its rows and its buttons, icon under icon and word under word. */
 .review-l .checks { margin-top: var(--sp-4) } .review-l .checks :is(.own-first, .own-fix) .b { width: 100%; height: 30rem; justify-content: flex-start; gap: 10px; padding: 0 10px } .review-l .checks :is(.own-first, .own-fix) .b > .i { width: 16rem; height: 16rem; flex: none }
-/* This pane has its own plain ground, also with Glass on. So it keeps the normal greys: the brighter ones are for text on a picture. */
-:root[data-glass]:not([data-skin], [data-contrast=high]) :is(.review-l, .review-d) { --s: #A8ABB2; --d: #868A92; --q: #565A62 }
+/* In the light theme this pane keeps the normal greys with Glass on: it has its own plain ground. */
 :root[data-theme=light][data-glass]:not([data-skin], [data-contrast=high]) :is(.review-l, .review-d) { --s: #4C5058; --d: #62666E; --q: #9A9EA6 }

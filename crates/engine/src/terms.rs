@@ -2,6 +2,9 @@
 //! opens them and types in them, and nothing of them goes to an agent, the chat or the disk. Each one is the user's
 //! shell on a pseudo console, so no window shows, in a job that ends all of it.
 
+mod text;
+pub use text::plain;
+
 use crate::engine::{Asker, Engine, blocking};
 use crate::hub::{Window, lock};
 use crate::tree::{Trees, copy_of};

@@ -2,10 +2,26 @@ import { skillsOf } from './demo-prompt'
 import type { AgentKind, BroughtItem, Change, Id, Plug, PlugFrom, PlugOf, PlugPlan, PlugState, Reply, Request, World } from './types'
 
 /// Skills, tool servers and plugins. Like demo.ts it's never part of the real app.
-/// ?noplugs: none. ?plugbad: a file can't be read. ?plugfail: the list can't be read, the first time. ?manyplugs: 60 skills and 10 servers more. ?plugswitchfail: the first switch doesn't work.
+/// ?noplugs: none. ?plugbad: a file can't be read. ?plugfail: the list can't be read, the first time. ?manyplugs: 60 skills and 10 servers more. ?messy: a real computer, with 12 plugins, 9 servers of which 5 want a sign-in, and 40 skills. ?plugswitchfail: the first switch doesn't work.
 
 type Needs = { brought: (project: Id) => BroughtItem[]; on: (k: string) => boolean; wait: (ms: number) => Promise<unknown>; no: (text: string) => never; long: (s: string) => string; changes: (c: Change) => void; world: World }
 const STUCK = { asks: 'It’s in the folder of this project. It’s used when you say yes to it.', changed: 'It changed since you said yes, so it waits until you say yes to it again.', no: 'You said no to this one.' }
+/// A computer that was used for a year: many of everything, long names, old ones that broke, and half of it signed out.
+function messy(plug: (id: string, name: string, about: string, l: PlugOf[], c?: Partial<Plug>) => Plug, of: (agent: AgentKind, from: PlugFrom, c?: Partial<PlugOf>) => PlugOf, you: PlugFrom, seen: (state: PlugState, min: number) => PlugOf['seen']): Plug[] {
+  const both = (i: number, c: Partial<PlugOf> = {}) => (i % 3 === 2 ? [of('claude', you, c), of('codex', you, c)] : [of(i % 3 ? 'codex' : 'claude', you, c)])
+  const signs = [['sentry', 'mcp.sentry.dev'], ['linear', 'mcp.linear.app'], ['notion-workspace-of-the-old-company', 'mcp.notion.com'], ['figma', 'mcp.figma.com'], ['atlassian', 'mcp.atlassian.com']]
+  const packs = ['frontend-design', 'commit-commands', 'code-review', 'feature-dev', 'security-guidance', 'pr-review-toolkit', 'hookify', 'plugin-dev', 'ralph-loop', 'typescript-lsp', 'explanatory-output-style', 'claude-md-management']
+  const words = ['release-notes', 'db-migrate', 'pdf', 'docx', 'xlsx', 'pptx', 'brand-guidelines', 'canvas-design', 'mcp-builder', 'webapp-testing']
+  return [
+    ...signs.map(([n, at], i) => plug(`server:${n}`, n, `Online, at ${at}`, [of(i % 2 ? 'codex' : 'claude', you, { runs: `https://${at}/mcp`, seen: seen({ is: 'sign_in', how: `${i % 2 ? 'codex' : 'claude'} mcp login ${n}` }, 12 + i) })])),
+    plug('server:postgres', 'postgres', 'Runs postgres-mcp on this computer', both(1, { runs: 'uvx postgres-mcp …', names: ['DATABASE_URL'], seen: seen({ is: 'failed', why: 'Its program isn’t on this computer.' }, 300) })),
+    plug('server:filesystem', 'filesystem', 'Runs @modelcontextprotocol/server-filesystem on this computer', both(2, { runs: 'npx -y @modelcontextprotocol/server-filesystem "D:\\Old laptop\\Documents"', seen: seen({ is: 'failed', why: 'It stopped right away: Error accessing directory D:\\Old laptop\\Documents: ENOENT: no such file or directory' }, 1500) })),
+    plug('server:playwright', 'playwright', 'Runs @playwright/mcp on this computer', both(2, { runs: 'npx -y @playwright/mcp@latest', seen: seen({ is: 'works' }, 12) })),
+    plug('server:context7', 'context7', 'Runs @upstash/context7-mcp on this computer', both(0, { runs: 'npx -y @upstash/context7-mcp', seen: seen({ is: 'works' }, 12) })),
+    ...packs.map((n, i) => plug(`plugin:${n}`, n, i % 4 ? 'From the marketplace claude-plugins-official' : '', [of('claude', you, { off: i % 5 === 4 })], { brings: [`${i + 1} skills`] })),
+    ...Array.from({ length: 40 }, (_, i) => plug(`skill:${words[i % 10]}-${i}`, i < 10 ? words[i] : `${words[i % 10]}-${['old', 'v2', 'copy'][Math.floor(i / 10) - 1]}`, i % 7 === 3 ? '' : i % 7 === 5 ? 'Use this skill whenever the user wants to do anything with these files. This includes reading, combining, splitting, rotating, watermarking, filling in forms, and also when the user only mentions such a file without asking for something.' : 'Use this when the user asks for it by name', both(i))),
+  ]
+}
 export function plugsDemo({ brought, on, wait, no, long, changes, world }: Needs) {
   const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
   const of = (agent: AgentKind, from: PlugFrom, c: Partial<PlugOf> = {}): PlugOf => ({ agent, from, stuck: null, never: false, off: false, runs: null, names: [], seen: null, ...c })
@@ -28,6 +44,7 @@ export function plugsDemo({ brought, on, wait, no, long, changes, world }: Needs
       ...Array.from({ length: 60 }, (_, i) => plug(`skill:many-${i}`, `skill-${i}`, 'One of many', [of(i % 2 ? 'codex' : 'claude', you)])),
     ] : []),
   ]
+  if (on('messy')) list.splice(0, list.length, ...messy(plug, of, you, seen))
   const own: Plug[] = [
     plug('skill:orders', 'orders', 'How an order goes through this shop', [of('codex', { is: 'project' })]),
     plug('server:shop-db', 'shop-db', 'Runs scripts/db.js on this computer', [of('claude', { is: 'project' }, { runs: 'node scripts/db.js' })]),

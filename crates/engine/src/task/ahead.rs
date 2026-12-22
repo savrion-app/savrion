@@ -41,7 +41,7 @@ pub(crate) fn ready(e: &Engine, agent: AgentKind, account: &Id) -> bool {
         agent,
         AgentKind::Claude | AgentKind::Codex | AgentKind::Fake
     );
-    known && !e.caps.in_money(agent) && signed_in(e, agent, account)
+    known && e.updates.any().is_none() && !e.caps.in_money(agent) && signed_in(e, agent, account)
 }
 
 /// False: it's known that this account isn't signed in, or that the agent isn't there.

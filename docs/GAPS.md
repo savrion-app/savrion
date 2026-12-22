@@ -66,7 +66,7 @@ Tests cover simulated requests for information from tools and simulated provider
 ## Agent versions and billing
 
 - The integration tests cover Claude Code 2.1.206 and Codex 0.144.4 with simulated services. Support for later versions relies in part on documented interfaces. Check the version shown in Settings if behaviour differs.
-- A model marked “Hidden by Codex” may be unavailable to your account. We tested the list with simulated replies. We have not sent a live request to those models.
+- Codex keeps some of its models out of its own list. Savrion shows those with a version number last, without a remark. One of them may be unavailable to your account. We tested the list with simulated replies. We have not sent a live request to those models.
 - Live subscription usage compared with a terminal session has not been measured. Claude's choice between a plan and an API key has not been verified with a paid account. Codex manages billing through its own settings.
 - Savrion switches Claude Code's tool search off (`ENABLE_TOOL_SEARCH=false`), so the descriptions of every tool of every MCP server go with each request. With many servers that costs tokens and makes the first word come later. Switching it on needs a test with a real agent first.
 - The first turn of Claude Code waits at most 2 seconds for MCP servers that are still starting; tools of slower servers come later in the chat. That needs Claude Code 2.1.274 or newer: older versions can wait up to 30 seconds. This follows its documentation and has not been measured with a real agent.
@@ -78,6 +78,9 @@ Tests cover simulated requests for information from tools and simulated provider
 
 - The brief status line uses simulated messages. A summary can be mistaken for an update, and the note before a question may appear only after the answer.
 - Savrion supplies plan mode and skills directly. How well a live model uses these instructions over long conversations is unverified.
+
+## Updating an agent
+`claude update`, `codex update` and `opencode upgrade` were never run by a test: that changes real programs. To see by hand, for each way to install (own installer, npm, WinGet, Scoop): whether it needs an answer or more rights (it gets no input, and then ends or waits until you stop it), whether it waits for its own program to close, and what WinGet installs say. The button only shows for a version older than what Savrion was tried with, because Savrion doesn't ask anywhere whether there is a newer one. A program of the agent that you started outside Savrion isn't seen, and can be in the way. Agents that you added yourself have no known command.
 
 ## Queued messages
 

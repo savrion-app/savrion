@@ -81,6 +81,7 @@
 .au-risk.au-risk { color: var(--t); max-width: 90ch; text-wrap: pretty } .au-gh.au-gh { display: flex; gap: var(--sp-2); align-items: flex-start; color: var(--t) } .au-gh > :first-child { flex: none; margin-top: 3rem }
 .au-says { width: 100%; display: grid; gap: 14px } .au-says h4 { font-size: inherit; font-weight: var(--fw-1); color: var(--s) } .au-says h4 b { font-weight: var(--fw-2); color: var(--t) } .au-says section > p { margin-top: var(--sp-1); white-space: pre-line; overflow-wrap: anywhere; user-select: text; max-width: 90ch } .au-says textarea { display: block; width: 100%; margin-top: 6px; padding: 9px var(--sp-3); resize: none; field-sizing: content; min-height: 60rem; border-radius: var(--rd-2); background: var(--f); color: var(--t); font: inherit; line-height: 20rem; user-select: text } .au-says .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--sp-2) }
 .au-link { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; color: var(--s); text-align: left } .au-link:hover { color: var(--t); text-decoration: underline } .au-lf code { font: var(--fs-1)/var(--lh-1) var(--mono); padding: 1px 5px; border-radius: var(--rd-1); background: var(--f) }
-/* This pane has its own plain ground, also with Glass on. So it keeps the normal greys: the brighter ones are for text on a picture. */
-:root[data-glass]:not([data-skin], [data-contrast=high]) :is(.au, .au-e) { --s: #A8ABB2; --d: #868A92; --q: #565A62 }
+/* In the light theme this pane keeps the normal greys with Glass on: it has its own plain ground. */
 :root[data-theme=light][data-glass]:not([data-skin], [data-contrast=high]) :is(.au, .au-e) { --s: #4C5058; --d: #62666E; --q: #9A9EA6 }
+/* In light the box to write in has the soft shadow of the message box, or it is white on white. */
+[data-theme=light] :is(.au-ask, .au-w > .au-text) { box-shadow: 0 1px 2px rgba(20, 22, 26, .05), 0 4px 18px rgba(20, 22, 26, .07) }

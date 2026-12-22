@@ -6,7 +6,7 @@ await withEdge(async (p) => {
   const names = async (lists) => {
     await p.size(1280, 800); await p.open('?empty&still'); await until(p, `document.documentElement.dataset.parts !== undefined && document.querySelector('.box textarea')`, 'the box')
     await p.run((l) => { localStorage.setItem('skills', JSON.stringify(l)) }, lists)
-    await p.open('?empty&still', true); await until(p, `document.documentElement.dataset.parts !== undefined && document.querySelector('.box textarea')`, 'the box')
+    await p.open('?empty&still&keep', true); await until(p, `document.documentElement.dataset.parts !== undefined && document.querySelector('.box textarea')`, 'the box')
     const kind = await p.run(() => JSON.parse(localStorage.getItem('choice') ?? 'null')?.agent ?? 'claude'); assert.equal(kind, 'claude')
     await p.run(() => document.querySelector('.box textarea').focus()); await p.type('/'); await until(p, `document.querySelectorAll('.pmt-i').length > 3`, 'the list'); await wait(100)
     const l = await p.run(() => [...document.querySelectorAll('.pmt-i')].map((b) => b.innerText.replace(/\s+/g, ' ').trim())); return l
