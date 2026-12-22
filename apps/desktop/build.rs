@@ -20,6 +20,7 @@ fn main() {
 /// Tauri's own script that sends commands, and that holds the key for them, but only for the page itself. WebView2 gives the start
 /// scripts of a window to its frames too, and there it would hand that key to a web page or a PDF. Made from the files of the Tauri
 /// that is built with, so it's never one of another version.
+/// Every version that shows a page, a PDF or a drawing in a frame needs this. Take it along when you bring frames to an older branch.
 fn way_in() {
     const FROM: &str = "DEP_TAURI_GLOBAL_API_SCRIPT_PATH";
     println!("cargo:rerun-if-env-changed={FROM}");
