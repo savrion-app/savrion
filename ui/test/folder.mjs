@@ -88,7 +88,7 @@ await withEdge(async (p) => {
     await press('.panel .made-b', 'Newsletter preview'); let ed = await p.run(`window.edited.at(-1)`); assert.equal(ed.path, 'Newsletter preview.html'); assert.equal(ed.own, true); assert.match(await text('.panel [role=tab][aria-selected=true]'), /Made/)
     await p.run(`document.querySelector('.panel .b[aria-label="More for Newsletter preview.html"]').click()`); await press('.menu .mi', 'Look at the code'); await until(p, `/Files/.test(document.querySelector('.panel [role=tab][aria-selected=true]')?.innerText ?? '')`, 'the code next to the chat'); await sees('Autumn at the pool'); await press('.panel [role=tab]', 'Made')
     // A folder for this chat: from its title, with its files.
-    await press('.title .place .b', 'Give this chat'); await there('.menu.projects'); await shot('give-folder'); await press('.menu .mi', 'docs-site'); await sees('This chat now works in docs-site'); const [pl] = await cmds('task.place'); assert.equal(pl.works, 'folder'); assert.equal(pl.bring, true)
+    await press('.title .place .b', 'Add a folder'); await there('.menu.projects'); await shot('give-folder'); await press('.menu .mi', 'docs-site'); await sees('This chat now works in docs-site'); const [pl] = await cmds('task.place'); assert.equal(pl.works, 'folder'); assert.equal(pl.bring, true)
     await sees('came along'); await press('.info button', 'Works in docs-site'); await sees('already has a file with this name'); await shot('placed')
     assert.ok(!(await p.run(`document.querySelector('.side-l [data-key=":chats"] ~ *') && [...document.querySelectorAll('.side-l [data-line]')].some((x, i, l) => x.innerText.startsWith('Chats') && l[i + 1]?.innerText.startsWith('Autumn'))`)))
     // And taken away again.
