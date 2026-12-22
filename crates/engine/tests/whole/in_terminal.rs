@@ -274,6 +274,15 @@ async fn a_chat_that_cant_come_back_doesnt_leave() {
         .unwrap();
     let busy = w.ask(call(&task)).await.unwrap_err();
     assert!(busy.text.contains("still working"), "{}", busy.text);
+    // The state of before can still be on its way out, so the chat says when this turn is done.
+    let done = |e: &Event| matches!(e.body, Body::TurnDone { .. });
+    for _ in 0..200 {
+        w.allow_all(&task, TaskState::Ready).await;
+        if w.chat(&task).await.into_iter().filter(done).count() > 1 {
+            break;
+        }
+        sleep(Duration::from_millis(100)).await;
+    }
     w.allow_all(&task, TaskState::Ready).await;
     let term = open(&mut w, &task).await;
     // Delete ends it too.

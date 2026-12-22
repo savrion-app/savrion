@@ -74,6 +74,9 @@ const OUTPUT: usize = 4000;
 const GO_ON: &str =
     "Continue where you stopped. The last step may be half done, so check that first.";
 
+/// When so many agents in a row ended before they got the message, no other one starts by itself.
+const EARLY_ENDS: u8 = 3;
+
 /// An answer that can still be taken back, and what happened since.
 struct Past {
     at: Instant,
@@ -121,6 +124,8 @@ pub struct Worker {
     unasked: bool,
     /// Such an agent didn't start, or it ended by itself. The next message says what is wrong.
     no_ahead: bool,
+    /// So many agents in a row ended before they got the message that waits for them.
+    early_ends: u8,
     /// The setting, model and effort that the last start had. They can change while it starts.
     as_chosen: (Setting, Option<String>, Option<Effort>),
     /// Git, or a start of the agent. While it runs, the agent has to wait.
@@ -531,6 +536,7 @@ impl Worker {
             ahead: false,
             unasked: false,
             no_ahead: false,
+            early_ends: 0,
             as_chosen: (task.setting, None, None),
             job: None,
             action: None,
@@ -628,6 +634,7 @@ impl Worker {
             let away = self.away_at();
             let net = self.net_at();
             let timers = [alarm, hold, removal, moves, goes, away, net];
+            let heard_all = self.end_waits();
             // Each task that was used would otherwise keep its worker, and with it all it knows, until the engine ends.
             if timers.iter().all(Option::is_none)
                 && self.can_end()
@@ -643,7 +650,8 @@ impl Worker {
                 },
                 done = finish(&mut self.job) => if self.done(done) { return },
                 // Also during a Git job, so that what the agent said is saved at once. A kill would lose it.
-                out = hear(&mut self.agent) => self.hear(out),
+                // Not one whose end already waits for that job: it would say so again without a pause.
+                out = hear(&mut self.agent), if !heard_all => self.hear(out),
                 _ = until(alarm) => self.ring(),
                 // A message that was held back may go now: `next` sends it.
                 _ = until(hold) => {}
@@ -1714,6 +1722,7 @@ impl Worker {
 
     fn stopped(&mut self) {
         self.stopping = None;
+        self.early_ends = 0;
         if self.undoing.is_some() {
             self.reopen();
             return self.count_if_copied();
@@ -1754,6 +1763,12 @@ impl Worker {
     }
 
     fn fail(&mut self, p: Problem) {
+        self.fail_with(p, true)
+    }
+
+    /// `back`: what the agent never read goes back to the user. Without it that waits for Try again.
+    fn fail_with(&mut self, p: Problem, back: bool) {
+        self.early_ends = 0;
         let waits = self.keeps_waiting(&p);
         self.hold();
         self.goes_on_waiting(waits);
@@ -1765,7 +1780,9 @@ impl Worker {
         if self.back_goes_on() {
             return;
         }
-        self.give_back();
+        if back {
+            self.give_back();
+        }
         self.state(TaskState::Failed, Some(p.clone()));
         self.stopped_by_limit(&p);
         if p.kind == ProblemKind::PlanLimit {
@@ -1802,10 +1819,7 @@ impl Worker {
             return self.begins_again();
         }
         self.extra.session = None;
-        let name = match self.task.agent {
-            AgentKind::Fake => "The agent".into(),
-            agent => agents::name(agent),
-        };
+        let name = self.agent_name();
         let text = format!(
             "{name} lost its own copy of this chat, so Savrion continued from its own copy."
         );
@@ -1829,6 +1843,14 @@ impl Worker {
         self.state(TaskState::Starting, None);
     }
 
+    /// At the start of a sentence.
+    fn agent_name(&self) -> String {
+        match self.task.agent {
+            AgentKind::Fake => "The agent".into(),
+            agent => agents::name(agent),
+        }
+    }
+
     fn count_if_copied(&mut self) {
         if !self.extra.start.is_empty() && self.job.is_none() {
             self.count(None);
@@ -1847,6 +1869,7 @@ impl Worker {
             Out::Session { id } => self.has_session(id),
             Out::Point { at, whole } => self.extra.at = Some((at, whole)),
             Out::Read { id } => {
+                self.early_ends = 0;
                 if self.own.remove(&id) {
                     self.sent.remove(&id);
                     self.begin_turn();
@@ -2005,9 +2028,40 @@ impl Worker {
                         text: "The agent stopped by itself. Your files and the chat are still here.".into(),
                         detail: None,
                     }));
+                } else if self.nudge.is_some() || self.task.queue.iter().any(|q| self.can_go(q)) {
+                    self.ended_early(p);
                 }
             }
         }
+    }
+
+    /// The agent ended while its message still waited, for example for the look at the files before it goes. `next` starts
+    /// another one: a single crash passes. When they keep ending the user hears why, or it would go on without an end.
+    fn ended_early(&mut self, p: Option<Problem>) {
+        self.early_ends += 1;
+        if self.early_ends < EARLY_ENDS {
+            return;
+        }
+        let p = match p {
+            // It said itself what is wrong, such as a sign-in.
+            Some(p) if p.kind != ProblemKind::AgentCrashed => p,
+            p => Problem {
+                kind: ProblemKind::AgentCrashed,
+                text: format!(
+                    "{} stopped {EARLY_ENDS} times right after it started.",
+                    self.agent_name()
+                ),
+                detail: p.map(|p| p.detail.unwrap_or(p.text)),
+            },
+        };
+        // None of them got the message, so it stays: Try again sends it.
+        self.fail_with(p, false);
+    }
+
+    /// The agent ended during a Git job, and that is handled after it. Nothing comes from it anymore.
+    fn end_waits(&self) -> bool {
+        let ended = |o: &Out| matches!(o, Out::Gone { .. });
+        self.deferred.iter().any(ended)
     }
 
     /// What can only go on once the Git job is done: it starts a job itself, or it ends the turn.
@@ -3053,7 +3107,7 @@ impl Worker {
                 Ok(Reply::Done)
             }
             TaskMergeUndo { .. } => self.undo_merge(),
-            TaskTerminal { cols, rows, .. } => return self.to_terminal((cols, rows), to),
+            TaskTerminal { cols, rows, .. } => return self.open_in_terminal((cols, rows), to),
             ConnectAgain { id, .. } => self.make_again(&id),
             TaskMergeNow { .. } => self.merge_soon(),
             TaskMove {
@@ -3132,6 +3186,9 @@ impl Worker {
         q.until = self.moment(until, limit.as_deref())?;
         q.limit = limit;
         q.offline = self.waits_at_once(&q).then_some(true);
+        if q.offline.is_some() {
+            self.net_is_gone();
+        }
         self.prepare_masks()?;
         files::belongs(&self.e.data, &self.task.id, &q.files);
         self.task.put.archived = None;
@@ -4738,6 +4795,90 @@ mod tests {
         assert!(events.iter().any(|e| matches!(&e.body,
             Body::Unsent { text: returned, .. } if returned == text
         )));
+    }
+
+    #[tokio::test]
+    async fn a_message_waits_when_the_internet_went_just_after_a_look() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        w.net_said(true);
+        std::fs::write(tmp.path().join("pretend-offline"), "").unwrap();
+        w.send("later".into(), vec![], When::AfterStep, (None, None))
+            .unwrap();
+        assert_eq!(w.task.queue[0].offline, Some(true));
+        assert!(!w.can_go(&w.task.queue[0]) && w.job.is_none());
+        assert_eq!(w.task.state, TaskState::Ready);
+        assert!(orders.try_recv().is_err(), "the agent got nothing");
+    }
+
+    /// It was heard again and again until the job was done, and each time counted as another agent that ended.
+    #[tokio::test]
+    async fn an_agent_that_ends_during_a_job_is_heard_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, says) = worker(tmp.path());
+        w.extra.start.clear();
+        w.task.state = TaskState::Starting;
+        let q = message("fix the date".into(), vec![], When::AfterStep).unwrap();
+        w.auto.insert(q.id.clone());
+        w.task.queue.push(q);
+        says.send(Out::Gone { problem: None }).unwrap();
+        drop(says);
+        w.job = Some(tokio::spawn(std::future::pending()));
+        for _ in 0..5 {
+            if !w.end_waits() {
+                let out = hear(&mut w.agent).await;
+                w.hear(out);
+            }
+        }
+        assert_eq!(w.deferred.len(), 1);
+        w.job.take().unwrap().abort();
+        let out = w.deferred.pop_front().unwrap();
+        w.hear(out);
+        assert_eq!((w.early_ends, w.task.state), (1, TaskState::Starting));
+        assert!(w.agent.is_none() && !w.end_waits());
+    }
+
+    #[tokio::test]
+    async fn agents_that_end_before_they_get_the_message_stop_after_a_few() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        w.task.state = TaskState::Starting;
+        w.extra.start.clear(); // No copy to count after the failure.
+        let q = message("fix the date".into(), vec![], When::AfterStep).unwrap();
+        w.auto.insert(q.id.clone());
+        w.task.queue.push(q.clone());
+        let ends = |w: &mut Worker| {
+            let ((tx, _), (_, rx)) = (unbounded_channel(), unbounded_channel());
+            w.agent = Some(Session { tx, rx });
+            let p = Problem {
+                kind: ProblemKind::AgentCrashed,
+                text: "It stopped.".into(),
+                detail: Some("exit code 1".into()),
+            };
+            w.hear(Out::Gone { problem: Some(p) });
+            assert!(w.agent.is_none());
+        };
+        // One that worked in between: they aren't in a row.
+        ends(&mut w);
+        ends(&mut w);
+        w.own.insert("mine".into());
+        w.hear(Out::Read { id: "mine".into() });
+        w.end_turn(Body::TurnStopped { ms: 1, text: None });
+        w.task.state = TaskState::Starting;
+        for _ in 1..EARLY_ENDS {
+            ends(&mut w);
+            assert_eq!(w.task.state, TaskState::Starting, "a single crash passes");
+            assert!(w.can_go(&q));
+        }
+        ends(&mut w);
+        assert_eq!(w.task.state, TaskState::Failed);
+        let p = w.task.problem.clone().unwrap();
+        assert_eq!(p.kind, ProblemKind::AgentCrashed);
+        assert_eq!(p.text, "The agent stopped 3 times right after it started.");
+        assert_eq!(p.detail.as_deref(), Some("exit code 1"));
+        // It waits for Try again, and doesn't go by itself.
+        assert_eq!(w.task.queue.len(), 1);
+        assert!(!w.can_go(&q) && w.held == [q.id.clone()]);
     }
 
     #[tokio::test]

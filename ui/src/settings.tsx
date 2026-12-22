@@ -24,7 +24,7 @@ import { asKeys, fonts, keyList, refused, sameKeys, type Shortcut as Short, shor
 import { shownName } from './shown'
 import type { AgentInfo, Id } from './types'
 import { planNow, usageTitle, useUsageNow } from './usage'
-import { isLight, narrow, say, type SetPage as Page, set, themes, useLayer, useUi } from './ui'
+import { isLight, narrow, say, type SetPage as Page, set, themes, useLayer, useUi, view } from './ui'
 
 // The other pages come in files of their own, read as soon as the settings open.
 const Models = part(() => import('./set-models').then((m) => m.Models)), Rules = part(() => import('./set-rules').then((m) => m.Rules)), Usage = part(() => import('./set-usage').then((m) => m.Usage))
@@ -38,6 +38,8 @@ const Accounts = part(() => import('./set-accounts').then((m) => m.Accounts))
 const PayRow = part(() => import('./pays').then((m) => m.PayRow))
 const More = part(() => import('./set-agents').then((m) => m.More))
 const Connections = part(() => import('./set-connections').then((m) => m.Connections))
+// A screen of its own beside your work, and here a page of the settings.
+const Plugins = part(() => import('./plugins').then((m) => m.Plugins))
 const CheckB = part(() => import('./set-agents').then((m) => m.CheckB))
 const RuleRow = part(() => import('./set-rules').then((m) => m.RuleRow))
 
@@ -269,6 +271,8 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
   // The title stands on the page, in the column, with what belongs to the whole page on its right.
   const tabs = !hit && look && <Tabs page={page} open={open} />, back = !hit && look && <Reset icon="undo-2" to={usual(page)}>Back to default</Reset>
   const go = (p: Page) => <B k="gho" h={26} after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => to(p)}>Open page</B>
+  // It has its own title and buttons in the bar of the window. A search shows what it found instead.
+  const now = view(), plugins = !hit && page === 'plugins'
   // On the right the sidebar also comes last in the page, so that Tab goes the way you see.
   const side = (over ? u.over === 'side' : u.side) && <>{over && <div className="scrim side" onPointerDown={() => set('over', null)} />}
       <aside className={cx('side', over && 'over')} aria-label="Settings" data-part="side">
@@ -288,7 +292,7 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
       </aside></>
   return <>
     {s.sidebar === 'left' && side}
-    <main data-part="chat">
+    <main data-part="chat">{plugins ? <Suspense fallback={<TitleBar />}><Plugins item={now.at === 'settings' ? now.item : undefined} /></Suspense> : <>
       <TitleBar />
       <div className="body"><section ref={box} className="set-page scroll">
         <header className="set-h"><div className="set-t"><h1 title={title}>{title}</h1></div>{back}{tabs && <div className="set-tabs">{tabs}</div>}</header>
@@ -301,7 +305,7 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
           {hit.projects.length > 0 && <Block t="Projects">{hit.projects.map((x) => <button key={x.id} type="button" className="ln to" onClick={() => to('project', x.id)}><span className="ln-t"><b><Found t={shownName(x.name)} q={q.trim()} /></b><span><Found t={shownName(x.folder)} q={q.trim()} /></span></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>}
           {!sum && <Empty k="low" live t={`Nothing found for “${q.trim()}”`} help="Try another word, such as “dark” or “font”." act={<B h={30} icon="x" onClick={() => setQ('')}>Clear the search</B>} />}
         </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : <Suspense fallback={<div className="set-in"><p className="dim" role="status">Loading settings…</p></div>}>{page === 'agents' ? <Agents /> : page === 'computers' ? <Computers /> : page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'connections' ? <Connections /> : page === 'support' ? <Support /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
-      </section></div>
+      </section></div></>}
     </main>
     {s.sidebar === 'right' && side}
   </>

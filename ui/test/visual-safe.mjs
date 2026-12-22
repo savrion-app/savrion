@@ -40,7 +40,7 @@ const app = JSON.parse(readFileSync(join(import.meta.dirname, '../../apps/deskto
 
 const pages = async (p) => (await p.cdp('Target.getTargets')).targetInfos.filter((t) => t.type === 'page')
 const click = async (p, x, y) => { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 }) }
-const start = async (p) => { await p.size(1200, 900); await p.open('?full&still&visuals'); await until(p, `window.rawVisual && document.querySelector('.nav.task')`, 'the app'); await p.run(() => { window.here = 1; localStorage.removeItem('got'); window.addEventListener('message', (e) => { if (e.data?.cmd) document.title = 'out' }) }) }
+const start = async (p) => { await p.size(1200, 900); await p.open('?full&still&visuals'); await until(p, `window.rawVisual && document.querySelector('.nav.task') && document.title !== 'Savrion'`, 'the app, with its own title'); await p.run(() => { window.here = 1; localStorage.removeItem('got'); window.addEventListener('message', (e) => { if (e.data?.cmd) document.title = 'out' }) }) }
 /// What an attack did, and everything back as it was.
 const seen = async (p, title) => {
   const all = await pages(p), out = new Set([...(asked.length ? ['asked'] : []), ...(calls ? ['opened'] : [])])

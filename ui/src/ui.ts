@@ -7,7 +7,7 @@ import { busy, chatOf, elsewhere, isEarly, keep, mine, needsYou, sAny, seen, she
 /// What is on the screen: which view, and how the window is set up. Nothing here knows the engine.
 
 export type SetPage = 'general' | 'look' | 'layout' | 'keys' | 'agents' | 'computers' | 'models' | 'allowed' | 'connections' | 'rules' | 'usage' | 'resources' | 'privacy' | 'old' | 'plugins' | 'support' | 'project'
-export type View = { at: 'new'; project?: Id } | { at: 'overview' } | { at: 'autos' } | { at: 'plugins'; /** One of them, by the key of its row. */ item?: string } | { at: 'auto'; /** None: a new one. */ id?: Id } | { at: 'chat'; task: Id } | { at: 'review'; task: Id; file?: string } | { at: 'pulls' } | { at: 'issues' } | { at: 'pull'; project: Id; number: number } | { at: 'send'; task: Id } | { at: 'settings'; page: SetPage; project?: Id }
+export type View = { at: 'new'; project?: Id } | { at: 'overview' } | { at: 'autos' } | { at: 'plugins'; /** One of them, by the key of its row. */ item?: string } | { at: 'auto'; /** None: a new one. */ id?: Id } | { at: 'chat'; task: Id } | { at: 'review'; task: Id; file?: string } | { at: 'pulls' } | { at: 'issues' } | { at: 'pull'; project: Id; number: number } | { at: 'send'; task: Id } | { at: 'settings'; page: SetPage; project?: Id; /** On the page Plugins: one of them. */ item?: string }
 export const sView = new Signal()
 
 let past: View[] = [{ at: 'new' }]
@@ -65,8 +65,6 @@ const away = (v: View) => {
 /// While a first message is being sent, New task gives an empty box, and that message no longer takes you to its chat. See start.tsx.
 export const another: { f?: () => void } = {}
 export function go(v: View) {
-  // Plugins was a page of the settings. It's a screen of its own now, next to the sidebar with your work.
-  if (v.at === 'settings' && v.page === 'plugins') v = { at: 'plugins' }
   if (v.at === 'new' && another.f) { asked++; another.f() }
   if (same(v, view())) return stay()
   if (away(v)) return

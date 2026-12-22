@@ -1,11 +1,12 @@
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import './picker.css'
 import { Newer, openUpdate } from './agent-update'
-import { accountName, asAccount, eachAccount, type PickAccount, type Seen } from './accounts'
+import { accountName, accountOf, asAccount, eachAccount, type PickAccount, type Seen } from './accounts'
 import { tell } from './ask'
 import { helperModels } from './helper-model'
 import { type ModelMenuProps, estimateOf, howToSetUp, isReady, notThere } from './composer'
-import { upFront } from './curated'
+import { inUse, upFront } from './curated'
+import { going } from './going'
 import { AgentLogo, B, cx, Icon, Meter, usePop } from './kit/kit'
 import { icons } from './mode'
 import { brief, ModeList } from './modemenu'
@@ -13,7 +14,7 @@ import { keyOf } from './theme'
 import { MenuResets } from './resets'
 import { GetCodex, SignB } from './signs'
 import { agentName, agentPrefs, effortName, modelOf, settingName, useSignal, useWorld } from './store'
-import type { AgentInfo, Effort, Model } from './types'
+import type { AgentInfo, AgentKind, Effort, Model } from './types'
 import { go, scale } from './ui'
 import { planNow, usageTitle, useUsageNow } from './usage'
 
@@ -97,10 +98,16 @@ function Fix({ a }: { a: Seen }) {
 /// The one menu behind the composer's model button: a rail of agent logos, a search, the models grouped by agent, the effort,
 /// and at the bottom how much the agent may decide, which opens as a page of its own. Elsewhere (automations, issues, going back)
 /// it's only models and effort. Only the agents most people know, and any other that is installed and on, are listed; a search finds the rest.
+/// A running chat has its own agent first, and then the others on this computer: one of those gets the chat handed over.
 export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, also }: ModelMenuProps) {
   const box = usePop(close), [page, setPage] = useState(mode?.page ?? 'models'), scroller = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null)
   // Each agent only with the models the engine says it has. One that can't work yet shows how to set it up instead.
-  const w = useWorld(), all = w.agents.map((a) => (accounts ? asAccount(a, accounts.of(a.kind)) : a)).filter((a) => (!fixed || a.kind === value.agent) && (!agentPrefs.off.includes(a.kind) || a.kind === value.agent) && (!isReady(a) ? a.kind !== 'fake' : a.acp || a.models.length > 0 || a.kind !== 'fake'))
+  const w = useWorld(), chat = fixed && mode?.task ? w.tasks.get(mode.task) : undefined
+  // The same chats as "Hand over to another agent" in its menu, and the same window: that one says what the new agent is told, and that one that works stops first.
+  const moves = !!chat && chat.seq > 0 && !chat.deleted && !chat.spot && chat.state !== 'merging', other = (a: AgentInfo) => fixed && a.kind !== value.agent
+  const hand = (a: AgentKind, m: Model | null, account = accountOf(a, chat?.project)) => { close(); going.set({ is: 'hand', task: chat!.id, to: { agent: a, model: m?.id ?? null, effort: effortFor(m, value.effort) }, account }) }
+  const theirs: PickAccount = { of: (k) => accountOf(k, chat?.project), set: (k, id) => hand(k, null, id) }
+  const all = w.agents.map((a) => (accounts ? asAccount(a, (other(a) ? theirs : accounts).of(a.kind)) : a)).filter((a) => (!other(a) || (moves && a.kind !== 'fake' && (isReady(a) || inUse(a)))) && (!agentPrefs.off.includes(a.kind) || a.kind === value.agent) && (!isReady(a) ? a.kind !== 'fake' : a.acp || a.models.length > 0 || a.kind !== 'fake')).sort((a, b) => +other(a) - +other(b))
   const [q, setQ] = useState(''), f = q.trim().toLowerCase(), fits = (a: AgentInfo, name: string) => !f || `${name} ${agentName(a.kind)}`.toLowerCase().includes(f)
   // A search also looks through the agents that aren't listed up front.
   const list = f ? all : all.filter((a) => a.kind === 'fake' || a.kind === value.agent || upFront(a))
@@ -111,17 +118,18 @@ export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, a
   const [two, setTwo] = also ?? [null, null], isTwo = (a: AgentInfo, m: Model | null) => !!two && two.agent === a.kind && two.model === (m?.id ?? null)
   useEffect(() => { if (mode?.page) setPage(mode.page) }, [mode?.page])
   const pick = (a: AgentInfo, m: Model | null) => {
+    if (other(a)) return hand(a.kind, m)
     // The second one you chose becomes the first, and the first the second.
     if (setTwo && isTwo(a, m)) setTwo({ agent: value.agent, model: value.model, effort: value.effort })
     set({ agent: a.kind, model: m?.id ?? null, effort: effortFor(m, value.effort) })
   }
   useSignal(agentPrefs.s)
   // Your favourites stand on top, also in their own place below. Not while you search, and only what can be chosen here now.
-  const favs = f ? [] : agentPrefs.fav.flatMap((k) => all.flatMap((a) => (isReady(a) ? a.models.filter((m) => favOf(a, m) === k).map((m) => [a, m] as const) : [])))
+  const favs = f ? [] : agentPrefs.fav.flatMap((k) => all.flatMap((a) => (isReady(a) && !other(a) ? a.models.filter((m) => favOf(a, m) === k).map((m) => [a, m] as const) : [])))
   /// One model. With a plus beside it you ask this one too: a second task with the same message.
   const row = (a: AgentInfo, m: Model | null, lead = false) => {
     const on = a.kind === value.agent && (m ? m.id === now?.id : !now), second = isTwo(a, m), name = m?.name ?? (a.acp ? `Set in ${agentName(a.kind)}` : 'Agent decides'), k = m && favOf(a, m), fav = !!k && agentPrefs.fav.includes(k)
-    return <div key={m?.id ?? ''} className="pk-row" role="none"><button type="button" role="option" aria-selected={on} aria-keyshortcuts={[setTwo && !on && '+', k && '*'].filter(Boolean).join(' ') || undefined} aria-description={fav && !lead ? 'Favourite' : undefined} className={cx('model pk-o', on && 'on', second && 'two', lead && 'pk-led')} title={m?.default && a.models.length > 1 ? `${name}, the default` : name} onClick={() => pick(a, m)}>
+    return <div key={m?.id ?? ''} className="pk-row" role="none"><button type="button" role="option" aria-selected={on} aria-keyshortcuts={[setTwo && !on && '+', k && '*'].filter(Boolean).join(' ') || undefined} aria-description={fav && !lead ? 'Favourite' : undefined} className={cx('model pk-o', on && 'on', second && 'two', lead && 'pk-led')} title={other(a) ? `Hand this chat over to ${agentName(a.kind)}, ${name}` : m?.default && a.models.length > 1 ? `${name}, the default` : name} onClick={() => pick(a, m)}>
       {lead && <AgentLogo a={a.kind} z={16} />}<b>{m ? lit(name, f) : name}</b>{lead && <span className="hidden">{agentName(a.kind)}</span>}{second && <em className="pk-tag">Also</em>}{on && <Icon n="check" z={16} />}</button>
       {setTwo && !on && <button type="button" tabIndex={-1} aria-hidden className={cx('pk-add pk-two', second && 'on')} title={second ? 'Ask only one' : 'Also ask this one, in a second task'} onClick={() => setTwo(second ? null : { agent: a.kind, model: m?.id ?? null, effort: effortFor(m, value.effort) })}><Icon n={second ? 'x' : 'plus'} z={14} /></button>}
       {k && <button type="button" tabIndex={-1} aria-hidden className={cx('pk-add pk-star', fav && 'on')} title={fav ? 'Not a favourite anymore' : 'Keep on top as a favourite'} onClick={() => star(k)}><Icon n="star" z={14} /></button>}</div>
@@ -199,7 +207,8 @@ export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, a
             const own = a.models.some((m) => !m.id.startsWith('openrouter:'))
             // Each agent: its head, then a list of only its models, so a reader hears a clean list.
             return <div key={a.kind} className="pk-g" role="group" aria-label={agentName(a.kind)} data-agent={a.kind}>
-              {accounts && a.accounts?.length ? <><Head a={a} /><AccountLines a={w.agents.find((x) => x.kind === a.kind)!} p={accounts} fixed={fixed} /></> : <Head a={a} />}
+              {accounts && a.accounts?.length ? <><Head a={a} /><AccountLines a={w.agents.find((x) => x.kind === a.kind)!} p={other(a) ? theirs : accounts} fixed={fixed && !other(a)} /></> : <Head a={a} />}
+              {other(a) && isReady(a) && <p className="plan-how">Takes over this chat when you choose it.</p>}
               <MenuResets a={a} />
               {!isReady(a) ? <Fix a={a} />
                 : <div role="listbox" aria-label={`${agentName(a.kind)} models`}>{(own ? ms : [null, ...ms]).map((m) => row(a, m))}</div>}
