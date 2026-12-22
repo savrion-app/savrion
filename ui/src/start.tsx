@@ -14,7 +14,7 @@ import { shownName } from './shown'
 import { piece } from './part'
 import { agentTells } from './paysay'
 import { own as starts } from './starts'
-import { agentName, agentPrefs, drop, effortName, elsewhere, isEarly, keep, modelLabel, modelOf, shell, Signal, startEffort, useSignal, useWorld, world } from './store'
+import { agentName, agentPrefs, drop, elsewhere, isEarly, keep, modelOf, modelShort, shell, Signal, startEffort, useSignal, useWorld, world } from './store'
 import { Timer } from './row-tools'
 import { act, another, go, isLight, navigationRequest, say, screens, useUi, useView, view } from './ui'
 import { accountOf, asAccount, type PickAccount } from './accounts'
@@ -118,7 +118,7 @@ export const Starting = ({ text, files, at, kind, kept, follow, value, project }
       }} />
       <div className="box-r" inert>
         <span className="drop"><B k="gho" icon="plus" lab="Files, commands and more" data-plus /></span><span className="gap" />
-        <span className="drop pk"><Pick className={value.setting === 'on_its_own' ? 'full' : undefined} lead={<AgentLogo a={value.agent} />}>{modelLabel(value.agent, value.model, null) || agentName(value.agent)}{value.effort && ' · ' + effortName[value.effort]}<i className="perm" aria-hidden><Icon n={modeIcons[value.setting]} z={14} /></i></Pick></span>
+        <span className="drop pk"><Pick className={value.setting === 'on_its_own' ? 'full' : undefined} lead={<AgentLogo a={value.agent} />}>{modelShort(value.agent, value.model, value.effort)}<i className="perm" aria-hidden><Icon n={modeIcons[value.setting]} z={14} /></i></Pick></span>
         <SendButton run={false} full={false} onClick={() => {}} /></div></div>
     <div className="box-u" inert>{world.projects.get(project) && <span title={world.projects.get(project)!.folder}><Icon n="folder" z={14} /><i>{shownName(world.projects.get(project)!.name)}</i></span>}</div>
   </div>

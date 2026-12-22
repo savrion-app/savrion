@@ -69,6 +69,12 @@ export const modelLabel = (k: AgentKind, id: string | null, effort: Effort | nul
   return [m?.name ?? known[key], effort && effortName[effort].toLowerCase()].filter(Boolean).join(', ')
 }
 
+/// On a button: "Opus 5.6 · High". That it's the default is something for the menu.
+export const modelShort = (k: AgentKind, id: string | null, effort: Effort | null, from?: Seen) => {
+  const name = modelLabel(k, id, null, from).replace(/^Default · /, '') || agentName(k)
+  return effort ? `${name} · ${effortName[effort]}` : name
+}
+
 /// A deleted task stays in the list for 30 days, so that it can come back. Until then it asks for nothing.
 /// In your own folder, or without one, what is done is simply done: a dot says it's new, and nothing waits for you.
 /// Put away or in the archive: it stands in Later, and asks for nothing.

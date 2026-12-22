@@ -9,7 +9,7 @@ import { endOf, type Typed, typedAt } from './mention'
 import { icons, menu as modeMenu } from './mode'
 import { part } from './part'
 import type { Hold, Host, Sheet } from './prompt'
-import { agentName, draftFiles, drop, effortName, elsewhere, keep, modelLabel, onMoment, settingName, shell, world } from './store'
+import { agentName, draftFiles, drop, effortName, elsewhere, keep, modelLabel, modelShort, onMoment, settingName, shell, world } from './store'
 import type { AgentInfo, AgentKind, Context, Effort, Setting, When, WorksIn } from './types'
 import { act, justClosed, layerOpen, say, useCol } from './ui'
 import { asAccount, type PickAccount } from './accounts'
@@ -636,8 +636,8 @@ export function Composer(p: Props) {
   }, [p.id, some, helper, p.value.agent, p.value.model, p.value.effort, p.value.setting, account, p.project, p.draftProject, p.draftWorks, world.agents.length])
   const seen = agent && asAccount(agent, account), model = modelLabel(p.value.agent, p.value.model, p.value.effort, seen) || agentName(p.value.agent)
   // In the box: the agent's logo, then "Opus 5.5 · High" in plain words. That it's the default is something for the menu.
-  const two = p.also?.[0], one = modelLabel(p.value.agent, p.value.model, null, seen).replace(/^Default · /, '') || agentName(p.value.agent)
-  const shown = two ? `${one} + ${modelLabel(two.agent, two.model, null) || agentName(two.agent)}` : one + (p.value.effort ? ' · ' + effortName[p.value.effort] : '')
+  const two = p.also?.[0], one = modelShort(p.value.agent, p.value.model, null, seen)
+  const shown = two ? `${one} + ${modelShort(two.agent, two.model, null)}` : one + (p.value.effort ? ' · ' + effortName[p.value.effort] : '')
   const menuOn = open === 'model' || open === 'mode', mode = p.value.setting, who = p.value.agent === 'fake' ? 'the agent' : agentName(p.value.agent)
   const box = (
     <div className={cx('box', over && 'over')} onPointerDown={(e) => { if (e.target === e.currentTarget || (e.target as Element).classList.contains('box-f')) { e.preventDefault(); el.current?.focus() } }}>
