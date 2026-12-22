@@ -78,6 +78,9 @@ Tests cover simulated requests for information from tools and simulated provider
 - The brief status line uses simulated messages. A summary can be mistaken for an update, and the note before a question may appear only after the answer.
 - Savrion supplies plan mode and skills directly. How well a live model uses these instructions over long conversations is unverified.
 
+## Updating an agent
+`claude update`, `codex update` and `opencode upgrade` were never run by a test: that changes real programs. To see by hand, for each way to install (own installer, npm, WinGet, Scoop): whether it needs an answer or more rights (it gets no input, and then ends or waits until you stop it), whether it waits for its own program to close, and what WinGet installs say. The button only shows for a version older than what Savrion was tried with, because Savrion doesn't ask anywhere whether there is a newer one. A program of the agent that you started outside Savrion isn't seen, and can be in the way. Agents that you added yourself have no known command.
+
 ## Queued messages
 
 Removal, restart and timed release have simulated coverage. Real provider behavior during cancellation, sleep and changes of account needs manual verification. Older versions do not understand pending removal markers.

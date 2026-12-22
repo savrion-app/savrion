@@ -1,0 +1,4 @@
+/* The command that updates an agent, and what it said. */
+.up-a { width: 520rem } .up-a pre { margin-top: var(--sp-3); padding: 10px var(--sp-3); border-radius: var(--rd-2); background: var(--bg); font: var(--fs-2)/var(--lh-2) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text } [data-theme=light] .up-a pre { background: var(--r) }
+.up-a .up-s { max-height: 34vh; overflow: auto; color: var(--s); font-size: var(--fs-1) } .up-a pre code { background: none; padding: 0; font: inherit }
+@media (forced-colors: active) { .up-a pre { outline: 1px solid CanvasText } }

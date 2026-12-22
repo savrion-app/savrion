@@ -585,10 +585,7 @@ fn named(shown: &str, resolved: Option<&str>, about: &str) -> String {
         let number: Vec<&str> = parts.iter().copied().filter(|p| version(p)).collect();
         (!number.is_empty()).then(|| {
             let (first, rest) = family.split_at(1);
-            (
-                format!("{}{rest}", first.to_uppercase()),
-                number.join("."),
-            )
+            (format!("{}{rest}", first.to_uppercase()), number.join("."))
         })
     });
     let words: Vec<&str> = about.split_whitespace().collect();
@@ -700,6 +697,41 @@ mod tests {
         );
         env.push(("ANTHROPIC_API_KEY".into(), "dummy-not-a-key".into()));
         assert_eq!(check(&env).await.signed_in, Some(true));
+    }
+
+    #[test]
+    fn a_model_is_shown_with_its_version() {
+        let new = |shown, id| named(shown, Some(id), "");
+        assert_eq!(new("Opus", "claude-opus-5-6"), "Opus 5.6");
+        assert_eq!(new("Haiku", "claude-haiku-5-5-20261015"), "Haiku 5.5");
+        assert_eq!(
+            new("Sonnet (1M context)", "claude-sonnet-5-6[1m]"),
+            "Sonnet 5.6 (1M context)"
+        );
+        assert_eq!(
+            new("Default (recommended)", "claude-opus-5-6"),
+            "Default · Opus 5.6"
+        );
+        assert_eq!(new("Opus 5.6", "claude-opus-5-6"), "Opus 5.6");
+        assert_eq!(
+            new("Mine", "us.anthropic.claude-3-5-haiku-20241022-v1:0"),
+            "Mine"
+        );
+        assert_eq!(new("Opus", "my-own-model"), "Opus");
+        // Before 2.1.197 only its description says it.
+        let old = |shown, about| named(shown, None, about);
+        assert_eq!(
+            old("Sonnet", "Sonnet 5.6 · Best for everyday tasks"),
+            "Sonnet 5.6"
+        );
+        assert_eq!(
+            old(
+                "Default (recommended)",
+                "Use the default model (currently Opus 5.6) · $5/$25"
+            ),
+            "Default · Opus 5.6"
+        );
+        assert_eq!(old("Opus", "Most capable"), "Opus");
     }
 
     #[test]

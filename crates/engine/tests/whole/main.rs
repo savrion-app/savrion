@@ -44,6 +44,7 @@ mod tabs;
 #[allow(unused)]
 #[path = "../../src/time.rs"]
 mod time;
+mod updates;
 mod window;
 
 use protocol::*;

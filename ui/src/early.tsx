@@ -172,7 +172,7 @@ export function Early({ id }: { id: Id }) {
   if (!w) return <div className="chat"><div className="chat-mid loading" /></div>
   const g = going.get(id)
   // Kept at every key, like any other draft: also when you look elsewhere, and when the window closes.
-  if (w.tried) return <Starting key={id} text={w.text} files={w.files} at={w.began ?? w.at} kind={w.agent} kept={w.follow} follow={{
+  if (w.tried) return <Starting key={id} text={w.text} files={w.files} at={w.began ?? w.at} kind={w.agent} value={w} project={w.project} kept={w.follow} follow={{
     write: (t) => { w.follow = t; save() }, begin: () => { if (g) g.writing ??= new Promise((yes) => { g.end = yes }) }, end: () => { g?.end?.(); if (g) g.writing = g.end = undefined },
   }} />
   // Only once the engine has looked: right after it starts its list is empty.
