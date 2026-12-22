@@ -638,6 +638,9 @@ pub enum Call {
     #[serde(rename = "held.delete")] HeldDelete { id: Id },
     /// `until` and `limit` hold it back, as `queue.hold` does: also when the agent has nothing to do.
     #[serde(rename = "task.send")] TaskSend { task: Id, text: String, files: Vec<String>, when: When, #[serde(default)] #[ts(optional = nullable)] until: Option<Time>, #[serde(default)] #[ts(optional = nullable)] limit: Option<String> },
+    /// The user types in this chat. When its agent isn't there it starts now, so that it's ready at `task.send`. No message
+    /// goes and nothing of a plan is used, and nothing shows it. When that can't be, nothing happens. The reply is `Done`.
+    #[serde(rename = "task.warm")] TaskWarm { task: Id },
     #[serde(rename = "task.unqueue")] TaskUnqueue { task: Id, queued: Id },
     /// Confirm the exact scheduled draft and current destination after reviewing them.
     #[serde(rename = "queue.approve")] QueueApprove { task: Id, queued: Id, revision: String },

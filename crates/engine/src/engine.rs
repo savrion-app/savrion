@@ -838,6 +838,11 @@ impl Engine {
                 }
                 Some(text) => to.reply(Err(problem(&text, None))),
             },
+            // Only a wish: when it can't be, nothing is wrong and nothing changes.
+            TaskWarm { ref task } => match crate::task::ahead::may(self, task) {
+                true => self.to_worker(call, to),
+                false => to.reply(Ok(Reply::Done)),
+            },
             TaskPull { ref task, .. }
             | TaskPush { ref task, .. }
             | PullMerged { ref task, .. }

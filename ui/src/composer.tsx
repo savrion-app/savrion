@@ -9,7 +9,7 @@ import { endOf, type Typed, typedAt } from './mention'
 import { icons, menu as modeMenu } from './mode'
 import { part } from './part'
 import type { Hold, Host, Sheet } from './prompt'
-import { agentName, draftFiles, drop, effortName, elsewhere, keep, modelLabel, onMoment, settingName, shell, world } from './store'
+import { agentName, ask, draftFiles, drop, effortName, elsewhere, keep, modelLabel, onMoment, settingName, shell, world } from './store'
 import type { AgentInfo, AgentKind, Context, Effort, Setting, When, WorksIn } from './types'
 import { act, justClosed, layerOpen, say, useCol } from './ui'
 import { asAccount, type PickAccount } from './accounts'
@@ -295,7 +295,7 @@ export function Composer(p: Props) {
   const { quotes, head, rest } = quotesOf(text)
   const [open, setOpen] = useState<'mode' | 'model' | Sheet | null>(null), [over, setOver] = useState(false), [full, setFull] = useState(false), [coming, setComing] = useState(0)
   const el = useRef<HTMLTextAreaElement>(null), timer = useRef(0), sending = useRef(false), stopped = useRef(0), adding = useRef(new Set<Promise<unknown>>()), toEnd = useRef(true), reads = useRef(new Set<Promise<unknown>>()), gone = useRef(false)
-  const [menu, setMenu] = useState<Typed | null>(null), keys = useRef<((e: React.KeyboardEvent) => boolean) | null>(null), plus = useRef<number | null>(null), away = useRef(-1), warm = useRef(0)
+  const [menu, setMenu] = useState<Typed | null>(null), keys = useRef<((e: React.KeyboardEvent) => boolean) | null>(null), plus = useRef<number | null>(null), away = useRef(-1), warm = useRef(0), woke = useRef(0)
   const newTask = p.id === 'new', holdKey = `draft:${p.id}:hold`
   const where = useRef<Destination | undefined>(undefined)
   // A review can outlive a change made by another window. Keep that window’s copy intact.
@@ -650,6 +650,8 @@ export function Composer(p: Props) {
       <textarea ref={el} data-first rows={1} dir="auto" value={rest} aria-label={p.label} placeholder={over ? 'Let go to add the file' : quotes.length ? 'What do you want to know?' : p.hint} spellCheck={text.length < 5000} onChange={(e) => {
         const t = e.target.value, by = (e.nativeEvent as InputEvent).inputType?.startsWith('history'); if (by) undid.current = true; put({ text: head + t }, by ? 'undone' : 'typed'); if (open) setOpen(null); look(t, e.target.selectionStart)
         if (p.project && Date.now() - warm.current > 300_000) { warm.current = Date.now(); void readLists().then(() => lists!.warm(p.project!, p.task ?? null), () => {}) }
+        // Its agent starts while you type, so that it's ready at Send. Said again now and then, so that it doesn't close meanwhile.
+        if (p.task && !p.run && t.trim() && Date.now() - woke.current > 20_000) { woke.current = Date.now(); void ask({ cmd: 'task.warm', args: { task: p.task } }).catch(() => {}) }
       }} onSelect={(e) => { if (menu && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) look(e.currentTarget.value, e.currentTarget.selectionStart) }} onKeyDown={typed} onPaste={pasted} />
       {menu && lists && <lists.PromptMenu key={menu.kind} at={menu} host={host} keys={keys} shut={shutMenu} />}
       <div className="box-r">

@@ -8,6 +8,10 @@ Linux account folders use device and inode identity when both exist. An absolute
 
 The agent launcher creates a single command for each invocation. On macOS a recognised Node wrapper can use a resolved interpreter with the wrapper path as its first argument. Windows still uses the shared hidden process flags.
 
+**It starts while the user types.** The first time you type in a chat, and every 20 seconds while you go on, the window sends `task.warm`. If the agent of that chat isn't running, its worker starts it (`crates/engine/src/task/ahead.rs`). No message goes, so nothing of a plan is used, and nothing shows it. Send then finds the agent there, or waits for that same start. It goes to sleep as usual when nothing is sent. Only opening a chat starts nothing.
+
+Nothing starts ahead for a chat that works, waits, has a problem, is merged, put away, archived or deleted, for an agent that is known to be signed out or missing, while a limit in money counts, or for agents through ACP: those can open a browser when they start. A start that fails says nothing and isn't tried again until the next message, which goes as if nobody had typed. A setting or model that changes during the start ends it, and one starts with the new choice. Tests: `crates/engine/tests/whole/ahead.rs` and `ui/test/typing-starts.mjs`. `cargo test -p engine --test whole ahead::how -- --ignored --nocapture` says what it saves.
+
 ## What a new task starts with
 
 A new task takes the agent from your last pick (`choice` in local storage), or else the first ready one. Its model is the one picked in the box; without that, the one set in Settings > Models (`agent-models`), or else the agent's own default. Its effort comes the same way: the box, then Settings > Models (`agent-efforts`, through `startEffort` in `ui/src/store.ts`), then High when the model has it. A project's own start (`project-starts`) comes before all of these. Settings > Models shows the result with helpers in `ui/src/start-of.ts`, kept out of the first script.
