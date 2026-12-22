@@ -698,7 +698,7 @@ impl Worker {
             let (e, task) = (self.e.clone(), self.task.clone());
             let work = move || {
                 let began = Instant::now();
-                let project = e.hub.project(&task.project).ok_or_else(gone)?;
+                let project = e.project_of(&task).ok_or_else(gone)?;
                 let copy = pull::copy(&e, &project, &task)?;
                 Ok((copy, began.elapsed().as_millis() as u64))
             };
@@ -710,7 +710,7 @@ impl Worker {
             self.state(TaskState::Starting, None);
             let (e, task) = (self.e.clone(), self.task.clone());
             let work = move || {
-                let project = e.hub.project(&task.project).ok_or_else(gone)?;
+                let project = e.project_of(&task).ok_or_else(gone)?;
                 e.git.renew(&project, &task.id)
             };
             self.work_alone(work, Done::Renewed);
@@ -2294,8 +2294,7 @@ impl Worker {
     /// The branch. A folder without Git has none, and gets the files themselves.
     fn merges_into(&self) -> String {
         self.e
-            .hub
-            .project(&self.task.project)
+            .project_of(&self.task)
             .map(|p| p.base.unwrap_or(p.name))
             .unwrap_or_default()
     }
@@ -3894,7 +3893,7 @@ impl Worker {
             self.count_if_copied();
             return to.reply(Err(p));
         }
-        let Some(project) = self.e.hub.project(&self.task.project) else {
+        let Some(project) = self.e.project_of(&self.task) else {
             return to.reply(Err(gone()));
         };
         if self.checker.is_some() {
@@ -3980,7 +3979,7 @@ impl Worker {
         let Some((_, seen, message)) = self.merge.take() else {
             return;
         };
-        let Some(project) = self.e.hub.project(&self.task.project) else {
+        let Some(project) = self.e.project_of(&self.task) else {
             self.task.merge = None;
             return self.state(TaskState::Ready, Some(gone()));
         };
@@ -4269,6 +4268,7 @@ mod tests {
             head: None,
             behind: None,
             send: None,
+            from: None,
         };
         let extra = Extra {
             start: "0".repeat(40),

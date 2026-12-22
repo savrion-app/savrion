@@ -57,6 +57,26 @@ fn the_send_id_of_a_task_is_kept_and_old_rows_have_none() {
     assert_eq!(get("old").send, None);
 }
 
+#[test]
+fn the_branch_a_task_began_at_is_kept_and_old_rows_have_none() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store::open(d.path()).unwrap();
+    let mut other = task("other");
+    other.from = Some("-f 🚀/שלום".into());
+    s.put_task(&other, &Extra::default()).unwrap();
+    s.put_task(&task("old"), &Extra::default()).unwrap();
+    drop(s);
+    // A task of an older version has no such field, and one without it is written as before.
+    let list = fs::read_to_string(d.path().join("list.jsonl")).unwrap();
+    let rows: Vec<serde_json::Value> = list.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let row = |id: &str| rows.iter().rev().find(|r| r["task"]["task"]["id"] == id).unwrap()["task"]["task"].clone();
+    assert_eq!(row("other")["from"], "-f 🚀/שלום");
+    assert!(row("old").get("from").is_none());
+    let tasks = Store::open(d.path()).unwrap().tasks().unwrap();
+    let from = |id: &str| tasks.iter().find(|t| t.0.id == id).unwrap().0.from.clone();
+    assert_eq!((from("other").as_deref(), from("old")), (Some("-f 🚀/שלום"), None));
+}
+
 fn said(text: &str) -> Body {
     Body::Agent { id: id("m"), text: text.into() }
 }
@@ -128,6 +148,7 @@ fn task(name: &str) -> Task {
         head: None,
         behind: None,
         send: None,
+        from: None,
     }
 }
 

@@ -253,7 +253,7 @@ fn after_merge(
     if !merge.started {
         return undone(None);
     }
-    let Some(project) = e.hub.project(&task.project) else {
+    let Some(project) = e.project_of(task) else {
         return undone(None);
     };
     match e.git.repair(&project, &task.id) {

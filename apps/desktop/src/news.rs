@@ -778,6 +778,7 @@ mod tests {
             head: None,
             behind: None,
             send: None,
+            from: None,
         }
     }
 

@@ -622,6 +622,15 @@ impl Engine {
                 self.later(to, move |e| e.clashes.answer(e, &id, first, text))
             }
             ProjectPull { project } => self.later(to, move |e| crate::clashes::bring(e, &project)),
+            ProjectBranches { project } => {
+                self.later(to, move |e| crate::branches::list(e, &project))
+            }
+            ProjectBranchOpen { project, branch } => self.later(to, move |e| {
+                crate::branches::open(e, &project, git::Open::There(&branch))
+            }),
+            ProjectBranchNew { project, name } => self.later(to, move |e| {
+                crate::branches::open(e, &project, git::Open::New(&name))
+            }),
             GitLook { task } => {
                 self.clashes.look_at(task);
                 to.reply(Ok(Reply::Done));
@@ -1645,6 +1654,7 @@ impl Engine {
                 account,
                 at,
                 send,
+                from,
             } => {
                 if account.is_none() {
                     return Err(problem(
@@ -1672,6 +1682,7 @@ impl Engine {
                     after_plan,
                     account,
                     send,
+                    from,
                 };
                 (start, Some(at))
             }
@@ -1690,6 +1701,7 @@ impl Engine {
             after_plan,
             account,
             send,
+            from,
         } = call
         else {
             return Err(problem("This isn't a new task.", None));
@@ -1727,6 +1739,7 @@ impl Engine {
             return Err(problem(text, None));
         }
         let first = task::message(text, files, When::AfterStep)?;
+        let from = crate::branches::begin(self, project.as_ref(), works, from)?;
         let chat = time::new_id();
         if let Some(p) = &project {
             task::hide_files(self, p, &chat, &[])?;
@@ -1808,6 +1821,7 @@ impl Engine {
             behind: None,
             // Only to find the task again. A send ID is short, so anything else is left out.
             send: send.filter(|s| !s.is_empty() && s.len() <= 100),
+            from,
         };
         let extra = Extra {
             session: None,

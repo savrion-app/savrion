@@ -447,6 +447,45 @@ account?: MovedAccount | null, } } | { "type": "setting.changed", "data": { sett
  */
 project: string | null, folder: string | null, brought: Array<string>, stayed: Array<LeftAlone>, } } | { "type": "files.undone", "data": { undo: Undo, commit: string, } } | { "type": "chat.point", "data": { agent: AgentKind, account: string, model: string | null, effort: Effort | null, session: string | null, at: string | null, whole: boolean, } } | { "type": "chat.back", "data": { kept: string | null, messages: number, undo: Undo | null, forgets: Forgets, brought: boolean, problem?: Problem | null, } } | { "type": "chat.branched", "data": { task: string, title: string, } } | { "type": "goes.on", "data": Record<symbol, never> } | { "type": "commit.done", "data": { commit: string, branch: string, message: string, lines: Lines, } } | { "type": "note", "data": { text: string, } } | { "type": "unknown", "data": { raw: unknown, } };
 
+export type BranchInfo = { name: string, 
+/**
+ * As in `BranchRef`. A branch on a remote that is here too is in the list once, without it.
+ */
+remote?: string | null, 
+/**
+ * Another folder (a Git worktree) has it open, so it can't be opened here.
+ */
+elsewhere?: string | null, };
+
+/**
+ * Another branch is open in the folder now.
+ */
+export type BranchOpened = { branch: string, 
+/**
+ * So many files with changes that aren't committed came along. They are the same as before.
+ */
+along: number, 
+/**
+ * Files that another program held on to. They still have the text of the branch before.
+ */
+stuck: Array<string>, };
+
+/**
+ * One branch by its own name, such as `main`. `remote` None: it's on this computer. Otherwise the user has it only as
+ * what they last heard of that remote, such as `origin`.
+ */
+export type BranchRef = { name: string, remote?: string | null, };
+
+export type Branches = { 
+/**
+ * What is open in the folder. None: the project has no branches, because it has no Git of its own or no commit yet.
+ */
+open: Head | null, 
+/**
+ * The one with the newest commit first.
+ */
+list: Array<BranchInfo>, };
+
 export type Brought = { project: string, items: Array<BroughtItem>, 
 /**
  * Names exactly what is in here now. Give it along with the answer.
@@ -493,7 +532,12 @@ account?: string | null,
 /**
  * The window's own ID for this send, kept on the task as `Task::send`. The window finds the task by it after a crash.
  */
-send?: string | null, } } | { "cmd": "task.schedule", "args": { project: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, subagent_model?: string | null, effort: Effort | null, setting: Setting, at: number, works?: WorksIn | null, after_plan?: Setting | null, account?: string | null, send?: string | null, } } | { "cmd": "task.place", "args": { task: string, project: string, works: WorksIn, bring: boolean, } } | { "cmd": "task.undo", "args": { task: string, from: string | null, files: Array<string> | null, look: boolean, } } | { "cmd": "task.commit.draft", "args": { task: string, } } | { "cmd": "task.commit", "args": { task: string, seen: string, message: string, leave: Array<string>, } } | { "cmd": "task.save", "args": { task: string, path: string, to: string, over: boolean, } } | { "cmd": "task.lost", "args": { task: string, paths: Array<string>, } } | { "cmd": "held.read", "args": Record<symbol, never> } | { "cmd": "held.back", "args": { id: string, name?: string | null, } } | { "cmd": "held.delete", "args": { id: string, } } | { "cmd": "task.send", "args": { task: string, text: string, files: Array<string>, when: When, until?: string | null, limit?: string | null, } } | { "cmd": "task.unqueue", "args": { task: string, queued: string, } } | { "cmd": "queue.approve", "args": { task: string, queued: string, revision: string, } } | { "cmd": "queue.promote", "args": { task: string, queued: string, } } | { "cmd": "task.answer", "args": { task: string, question: string, given: Array<Given>, } } | { "cmd": "task.answer.undo", "args": { task: string, question: string, } } | { "cmd": "question.wait", "args": { task: string, question: string, } } | { "cmd": "queue.edit", "args": { task: string, queued: string, text: string, } } | { "cmd": "queue.move", "args": { task: string, queued: string, before: string | null, } } | { "cmd": "queue.hold", "args": { task: string, queued: string, until: string | null, limit: string | null, } } | { "cmd": "task.stop", "args": { task: string, } } | { "cmd": "task.move", "args": { task: string, agent: AgentKind, model: string | null, until?: string | null, limit?: string | null, 
+send?: string | null, 
+/**
+ * Only with an own copy: the branch it begins at, and merges into. None: `Project::base`. One that is only on a remote
+ * also becomes a branch on this computer. Nothing is opened in the user's folder.
+ */
+from?: BranchRef | null, } } | { "cmd": "task.schedule", "args": { project: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, subagent_model?: string | null, effort: Effort | null, setting: Setting, at: number, works?: WorksIn | null, after_plan?: Setting | null, account?: string | null, send?: string | null, from?: BranchRef | null, } } | { "cmd": "task.place", "args": { task: string, project: string, works: WorksIn, bring: boolean, } } | { "cmd": "task.undo", "args": { task: string, from: string | null, files: Array<string> | null, look: boolean, } } | { "cmd": "task.commit.draft", "args": { task: string, } } | { "cmd": "task.commit", "args": { task: string, seen: string, message: string, leave: Array<string>, } } | { "cmd": "task.save", "args": { task: string, path: string, to: string, over: boolean, } } | { "cmd": "task.lost", "args": { task: string, paths: Array<string>, } } | { "cmd": "held.read", "args": Record<symbol, never> } | { "cmd": "held.back", "args": { id: string, name?: string | null, } } | { "cmd": "held.delete", "args": { id: string, } } | { "cmd": "task.send", "args": { task: string, text: string, files: Array<string>, when: When, until?: string | null, limit?: string | null, } } | { "cmd": "task.unqueue", "args": { task: string, queued: string, } } | { "cmd": "queue.approve", "args": { task: string, queued: string, revision: string, } } | { "cmd": "queue.promote", "args": { task: string, queued: string, } } | { "cmd": "task.answer", "args": { task: string, question: string, given: Array<Given>, } } | { "cmd": "task.answer.undo", "args": { task: string, question: string, } } | { "cmd": "question.wait", "args": { task: string, question: string, } } | { "cmd": "queue.edit", "args": { task: string, queued: string, text: string, } } | { "cmd": "queue.move", "args": { task: string, queued: string, before: string | null, } } | { "cmd": "queue.hold", "args": { task: string, queued: string, until: string | null, limit: string | null, } } | { "cmd": "task.stop", "args": { task: string, } } | { "cmd": "task.move", "args": { task: string, agent: AgentKind, model: string | null, until?: string | null, limit?: string | null, 
 /**
  * Also to another account of the same agent. None: what the project uses.
  */
@@ -513,7 +557,7 @@ setting: Setting, } } | { "cmd": "said.find", "args": { text: string, limit: num
 /**
  * It clashes with the branch it goes into: the agent puts them together first, as `task.solve` does. 
  */
-solve?: boolean, } } | { "cmd": "github.draft", "args": { task: string, } } | { "cmd": "task.pull", "args": { task: string, seen: string, repo: string, branch_repo: string, branch: string, into: string, title: string, text: string, message: string, leave: Array<string>, reviewers: Array<string>, draft: boolean, } } | { "cmd": "task.push", "args": { task: string, seen: string, branch_repo: string, branch: string, message: string, leave: Array<string>, after: string | null, } } | { "cmd": "github.signin", "args": Record<symbol, never> } | { "cmd": "github.signin.stop", "args": Record<symbol, never> } | { "cmd": "task.solve", "args": { task: string, text?: string | null, } } | { "cmd": "task.solve.back", "args": { task: string, } } | { "cmd": "git.look", "args": { task?: string | null, } } | { "cmd": "clash.answer", "args": { id: string, first: string | null, text?: string | null, } } | { "cmd": "project.pull", "args": { project: string, } } | { "cmd": "file.keep", "args": { name: string, data: string, } } | { "cmd": "file.look", "args": { file: string, 
+solve?: boolean, } } | { "cmd": "github.draft", "args": { task: string, } } | { "cmd": "task.pull", "args": { task: string, seen: string, repo: string, branch_repo: string, branch: string, into: string, title: string, text: string, message: string, leave: Array<string>, reviewers: Array<string>, draft: boolean, } } | { "cmd": "task.push", "args": { task: string, seen: string, branch_repo: string, branch: string, message: string, leave: Array<string>, after: string | null, } } | { "cmd": "github.signin", "args": Record<symbol, never> } | { "cmd": "github.signin.stop", "args": Record<symbol, never> } | { "cmd": "task.solve", "args": { task: string, text?: string | null, } } | { "cmd": "task.solve.back", "args": { task: string, } } | { "cmd": "git.look", "args": { task?: string | null, } } | { "cmd": "clash.answer", "args": { id: string, first: string | null, text?: string | null, } } | { "cmd": "project.pull", "args": { project: string, } } | { "cmd": "project.branches", "args": { project: string, } } | { "cmd": "project.branch.open", "args": { project: string, branch: BranchRef, } } | { "cmd": "project.branch.new", "args": { project: string, name: string, } } | { "cmd": "file.keep", "args": { name: string, data: string, } } | { "cmd": "file.look", "args": { file: string, 
 /**
  * Used once. 
  */
@@ -1675,7 +1719,7 @@ more: boolean, } | { "is": "text", text: string, } | { "is": "look", look: FileL
 /**
  * There are older ones. 
  */
-more: boolean, } | { "is": "auto_week", next: string | null, week: Array<AutoMoment>, note: string | null, } | { "is": "auto_look", ok: boolean, output: string, ms: number, } | { "is": "term_text", at: number, data: string, } | { "is": "github", github: GitHub, } | { "is": "pull", page: PullPage, } | { "is": "issue", page: IssuePage, } | { "is": "why", why: CiWhy, } | { "is": "quote", path: string, text: string, } | { "is": "pull_draft", draft: PullDraft, } | { "is": "pulled", commits: number, files: number, from: string, } | { "is": "theirs", theirs: Theirs, } | { "is": "rules", rules: Array<HouseRule>, } | { "is": "usage", rows: Array<UsageRow>, limits: Array<UsageLimit>, } | { "is": "resources", resources: Resources, } | { "is": "storage", storage: Storage, } | { "is": "subagents", subagents: Array<Subagent>, } | { "is": "extras", extras: Extras, } | { "is": "old", old: OldChats, } | { "is": "plugins", page: PlugPage, } | { "is": "brings", brought: Brought, } | { "is": "plugin_plan", plan: PlugPlan, } | { "is": "brought", chats: number, projects: number, } | { "is": "said", said: Array<SaidLine>, fresh: boolean, } | { "is": "posted", url: string | null, number: number | null, };
+more: boolean, } | { "is": "auto_week", next: string | null, week: Array<AutoMoment>, note: string | null, } | { "is": "auto_look", ok: boolean, output: string, ms: number, } | { "is": "term_text", at: number, data: string, } | { "is": "github", github: GitHub, } | { "is": "pull", page: PullPage, } | { "is": "issue", page: IssuePage, } | { "is": "why", why: CiWhy, } | { "is": "quote", path: string, text: string, } | { "is": "pull_draft", draft: PullDraft, } | { "is": "pulled", commits: number, files: number, from: string, } | { "is": "branches", branches: Branches, } | { "is": "branch_opened", opened: BranchOpened, } | { "is": "theirs", theirs: Theirs, } | { "is": "rules", rules: Array<HouseRule>, } | { "is": "usage", rows: Array<UsageRow>, limits: Array<UsageLimit>, } | { "is": "resources", resources: Resources, } | { "is": "storage", storage: Storage, } | { "is": "subagents", subagents: Array<Subagent>, } | { "is": "extras", extras: Extras, } | { "is": "old", old: OldChats, } | { "is": "plugins", page: PlugPage, } | { "is": "brings", brought: Brought, } | { "is": "plugin_plan", plan: PlugPlan, } | { "is": "brought", chats: number, projects: number, } | { "is": "said", said: Array<SaidLine>, fresh: boolean, } | { "is": "posted", url: string | null, number: number | null, };
 
 /**
  * What the window sends. Every request gets exactly one `Reply` with the same id.
@@ -1696,7 +1740,12 @@ account?: string | null,
 /**
  * The window's own ID for this send, kept on the task as `Task::send`. The window finds the task by it after a crash.
  */
-send?: string | null, } } | { "cmd": "task.schedule", "args": { project: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, subagent_model?: string | null, effort: Effort | null, setting: Setting, at: number, works?: WorksIn | null, after_plan?: Setting | null, account?: string | null, send?: string | null, } } | { "cmd": "task.place", "args": { task: string, project: string, works: WorksIn, bring: boolean, } } | { "cmd": "task.undo", "args": { task: string, from: string | null, files: Array<string> | null, look: boolean, } } | { "cmd": "task.commit.draft", "args": { task: string, } } | { "cmd": "task.commit", "args": { task: string, seen: string, message: string, leave: Array<string>, } } | { "cmd": "task.save", "args": { task: string, path: string, to: string, over: boolean, } } | { "cmd": "task.lost", "args": { task: string, paths: Array<string>, } } | { "cmd": "held.read", "args": Record<symbol, never> } | { "cmd": "held.back", "args": { id: string, name?: string | null, } } | { "cmd": "held.delete", "args": { id: string, } } | { "cmd": "task.send", "args": { task: string, text: string, files: Array<string>, when: When, until?: string | null, limit?: string | null, } } | { "cmd": "task.unqueue", "args": { task: string, queued: string, } } | { "cmd": "queue.approve", "args": { task: string, queued: string, revision: string, } } | { "cmd": "queue.promote", "args": { task: string, queued: string, } } | { "cmd": "task.answer", "args": { task: string, question: string, given: Array<Given>, } } | { "cmd": "task.answer.undo", "args": { task: string, question: string, } } | { "cmd": "question.wait", "args": { task: string, question: string, } } | { "cmd": "queue.edit", "args": { task: string, queued: string, text: string, } } | { "cmd": "queue.move", "args": { task: string, queued: string, before: string | null, } } | { "cmd": "queue.hold", "args": { task: string, queued: string, until: string | null, limit: string | null, } } | { "cmd": "task.stop", "args": { task: string, } } | { "cmd": "task.move", "args": { task: string, agent: AgentKind, model: string | null, until?: string | null, limit?: string | null, 
+send?: string | null, 
+/**
+ * Only with an own copy: the branch it begins at, and merges into. None: `Project::base`. One that is only on a remote
+ * also becomes a branch on this computer. Nothing is opened in the user's folder.
+ */
+from?: BranchRef | null, } } | { "cmd": "task.schedule", "args": { project: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, subagent_model?: string | null, effort: Effort | null, setting: Setting, at: number, works?: WorksIn | null, after_plan?: Setting | null, account?: string | null, send?: string | null, from?: BranchRef | null, } } | { "cmd": "task.place", "args": { task: string, project: string, works: WorksIn, bring: boolean, } } | { "cmd": "task.undo", "args": { task: string, from: string | null, files: Array<string> | null, look: boolean, } } | { "cmd": "task.commit.draft", "args": { task: string, } } | { "cmd": "task.commit", "args": { task: string, seen: string, message: string, leave: Array<string>, } } | { "cmd": "task.save", "args": { task: string, path: string, to: string, over: boolean, } } | { "cmd": "task.lost", "args": { task: string, paths: Array<string>, } } | { "cmd": "held.read", "args": Record<symbol, never> } | { "cmd": "held.back", "args": { id: string, name?: string | null, } } | { "cmd": "held.delete", "args": { id: string, } } | { "cmd": "task.send", "args": { task: string, text: string, files: Array<string>, when: When, until?: string | null, limit?: string | null, } } | { "cmd": "task.unqueue", "args": { task: string, queued: string, } } | { "cmd": "queue.approve", "args": { task: string, queued: string, revision: string, } } | { "cmd": "queue.promote", "args": { task: string, queued: string, } } | { "cmd": "task.answer", "args": { task: string, question: string, given: Array<Given>, } } | { "cmd": "task.answer.undo", "args": { task: string, question: string, } } | { "cmd": "question.wait", "args": { task: string, question: string, } } | { "cmd": "queue.edit", "args": { task: string, queued: string, text: string, } } | { "cmd": "queue.move", "args": { task: string, queued: string, before: string | null, } } | { "cmd": "queue.hold", "args": { task: string, queued: string, until: string | null, limit: string | null, } } | { "cmd": "task.stop", "args": { task: string, } } | { "cmd": "task.move", "args": { task: string, agent: AgentKind, model: string | null, until?: string | null, limit?: string | null, 
 /**
  * Also to another account of the same agent. None: what the project uses.
  */
@@ -1716,7 +1765,7 @@ setting: Setting, } } | { "cmd": "said.find", "args": { text: string, limit: num
 /**
  * It clashes with the branch it goes into: the agent puts them together first, as `task.solve` does. 
  */
-solve?: boolean, } } | { "cmd": "github.draft", "args": { task: string, } } | { "cmd": "task.pull", "args": { task: string, seen: string, repo: string, branch_repo: string, branch: string, into: string, title: string, text: string, message: string, leave: Array<string>, reviewers: Array<string>, draft: boolean, } } | { "cmd": "task.push", "args": { task: string, seen: string, branch_repo: string, branch: string, message: string, leave: Array<string>, after: string | null, } } | { "cmd": "github.signin", "args": Record<symbol, never> } | { "cmd": "github.signin.stop", "args": Record<symbol, never> } | { "cmd": "task.solve", "args": { task: string, text?: string | null, } } | { "cmd": "task.solve.back", "args": { task: string, } } | { "cmd": "git.look", "args": { task?: string | null, } } | { "cmd": "clash.answer", "args": { id: string, first: string | null, text?: string | null, } } | { "cmd": "project.pull", "args": { project: string, } } | { "cmd": "file.keep", "args": { name: string, data: string, } } | { "cmd": "file.look", "args": { file: string, 
+solve?: boolean, } } | { "cmd": "github.draft", "args": { task: string, } } | { "cmd": "task.pull", "args": { task: string, seen: string, repo: string, branch_repo: string, branch: string, into: string, title: string, text: string, message: string, leave: Array<string>, reviewers: Array<string>, draft: boolean, } } | { "cmd": "task.push", "args": { task: string, seen: string, branch_repo: string, branch: string, message: string, leave: Array<string>, after: string | null, } } | { "cmd": "github.signin", "args": Record<symbol, never> } | { "cmd": "github.signin.stop", "args": Record<symbol, never> } | { "cmd": "task.solve", "args": { task: string, text?: string | null, } } | { "cmd": "task.solve.back", "args": { task: string, } } | { "cmd": "git.look", "args": { task?: string | null, } } | { "cmd": "clash.answer", "args": { id: string, first: string | null, text?: string | null, } } | { "cmd": "project.pull", "args": { project: string, } } | { "cmd": "project.branches", "args": { project: string, } } | { "cmd": "project.branch.open", "args": { project: string, branch: BranchRef, } } | { "cmd": "project.branch.new", "args": { project: string, name: string, } } | { "cmd": "file.keep", "args": { name: string, data: string, } } | { "cmd": "file.look", "args": { file: string, 
 /**
  * Used once. 
  */
@@ -2229,7 +2278,11 @@ behind?: number | null,
  * The window's ID of the send that started it (`send` in `task.start` and `task.schedule`). None: started without
  * one, such as by an automation or before Savrion kept it. It stays when the task is renamed.
  */
-send?: string | null, };
+send?: string | null, 
+/**
+ * The branch its copy began at and merges into, when the user chose another one than `Project::base`.
+ */
+from?: string | null, };
 
 /**
  * Two tasks with a copy of their own that change the same lines, so the second can't merge after the first. One question

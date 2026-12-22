@@ -14,7 +14,7 @@ impl Pulls {
             .hub
             .task(id)
             .ok_or_else(|| problem("This task is gone.", None))?;
-        let project = e.hub.project(&task.project).ok_or_else(gone)?;
+        let project = e.project_of(&task).ok_or_else(gone)?;
         let extra = lock(&e.extras).get(id).cloned().ok_or_else(gone)?;
         if extra.start.is_empty() {
             return Err(problem("This task has no files yet.", None));

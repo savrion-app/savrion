@@ -13,6 +13,7 @@ mod awake;
 mod back;
 mod backup;
 mod branch;
+mod branches;
 mod bring;
 #[cfg(test)]
 mod busy;
