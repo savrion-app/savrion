@@ -29,7 +29,6 @@ export const icons = {
   "blocks": "<path d='M10 22V8a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3a2 2 0 0 0-2-2H2'/><rect x='14' y='2' width='8' height='8' rx='2'/>",
   "flask-conical": "<path d='M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2' /><path d='M6.453 15h11.094' /><path d='M8.5 2h7' />",
   "folder": "<path d='M19 20a3 3 0 0 0 3-3V9a3 3 0 0 0-3-3h-6.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H5a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3z'/>",
-  "folder-git-2": "<path d='M9 20H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h2.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H19a3 3 0 0 1 3 3v4'/><path d='M18 19c-2.8 0-5-2.2-5-5v8'/><circle cx='13' cy='12' r='2'/><circle cx='20' cy='19' r='2'/>",
   "git-merge": "<circle cx='18' cy='18' r='3' /><circle cx='6' cy='6' r='3' /><path d='M6 21V9a9 9 0 0 0 9 9' />",
   "git-branch": "<line x1='6' x2='6' y1='3' y2='15' /><circle cx='18' cy='6' r='3' /><circle cx='6' cy='18' r='3' /><path d='M18 9a9 9 0 0 1-9 9' />",
   "git-commit": "<circle cx='12' cy='12' r='3' /><line x1='3' x2='9' y1='12' y2='12' /><line x1='15' x2='21' y1='12' y2='12' />",

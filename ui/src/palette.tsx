@@ -308,7 +308,7 @@ function Window({ close }: { close: () => void }) {
     const ps = new Finder<Project>(); ps.list = [...world.projects.values()].map((x) => ps.entry(x, x.name, x.folder, x.used))
     const as = new Finder<Action>(); as.list = actions().map((a) => as.entry(a, a.t, a.also ?? ''))
     const cs = new Finder<Cmd>(); cs.list = commands(p, mine).map((c) => cs.entry(c, c.t, `${c.sub} ${c.also}`))
-    const project = (x: Project): Hit => ({ key: x.id, lead: <Icon n="folder-git-2" z={16} />, name: x.name, sub: `${count(x.tasks, 'task')}, ${x.folder}`, go: 'New task here', do: () => go({ at: 'new', project: x.id }) })
+    const project = (x: Project): Hit => ({ key: x.id, lead: <Icon n="folder" z={16} />, name: x.name, sub: `${count(x.tasks, 'task')}, ${x.folder}`, go: 'New task here', do: () => go({ at: 'new', project: x.id }) })
     const ts = taskFinder(), most = every === q ? 60 : 6, lines = heard.said.flatMap(line), real = heard.waits || lines.length > 0 || files.paths.length > 0
     // A file whose path has all the words comes right after the tasks. One the engine only found by a few letters here and there
     // comes after the settings, so that “theme” finds the setting Theme first.
