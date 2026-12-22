@@ -174,6 +174,59 @@ async fn an_agent_that_cant_start_says_so_only_after_send() {
     assert_eq!(seen(&p).0, tried.0 + 1);
 }
 
+/// It ends at once, before the look at the files is done that comes before the message. Without an end to it, one after the
+/// other started and the chat only said that it was starting.
+#[tokio::test]
+async fn an_agent_that_ends_at_once_is_not_started_without_an_end() {
+    for new in [false, true] {
+        let p = Place::new();
+        let _engine = start(&p, 0, 2500);
+        let mut w = p.window().await;
+        let broken = PathBuf::from(format!("{}.broken", list(&p).display()));
+        let task = if new {
+            let project = w.add_project(&p.project()).await;
+            std::fs::write(&broken, "all").unwrap();
+            w.start_task(&project, "fix it", Setting::OnItsOwn).await
+        } else {
+            let task = asleep(&p, &mut w, WorksIn::Copy).await;
+            std::fs::write(&broken, "").unwrap();
+            w.ask(send_call(&task, "append src/cart.js", When::AfterStep))
+                .await
+                .unwrap();
+            task
+        };
+        let before = usize::from(!new);
+        w.state(&task, TaskState::Failed).await;
+        let problem = w.task(&task).problem.clone().unwrap();
+        assert_eq!(problem.kind, ProblemKind::AgentCrashed);
+        let tried = seen(&p);
+        // One can get the message just before it ends, and that one says so at once.
+        let gave_up = problem.text.contains("stopped 3 times");
+        assert!(tried.0 > before && tried.0 <= before + 3, "{tried:?}");
+        assert!(!gave_up || tried.0 == before + 3, "{tried:?}, {problem:?}");
+        sleep(Duration::from_millis(1500)).await;
+        assert_eq!(seen(&p), tried, "nothing starts by itself anymore");
+
+        // Try again, once it works.
+        std::fs::remove_file(&broken).unwrap();
+        w.ask(Call::TaskContinue { task: task.clone() })
+            .await
+            .unwrap();
+        w.until("the answer", |w| {
+            turns(w, &task) > before && rests(w, &task)
+        })
+        .await;
+        assert_eq!(seen(&p).0, tried.0 + 1);
+        if gave_up {
+            let text = if new { "fix it" } else { "append src/cart.js" };
+            let sent = w.events.iter().filter(
+                |e| matches!(&e.body, Body::User { text: t, .. } if e.task == task && t == text),
+            );
+            assert_eq!(sent.count(), 1, "the message went, and once");
+        }
+    }
+}
+
 #[tokio::test]
 async fn it_starts_with_what_the_user_chose_last_and_ends_with_the_task() {
     let p = Place::new();

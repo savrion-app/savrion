@@ -54,6 +54,20 @@ await withEdge(async (p) => {
     assert.match(await p.run(`document.querySelector('.go-h textarea').value`), /in their own words/); await click('.go-h textarea'); await p.key('End', { ctrl: true }); await p.type('Use tabs.'); await sees('Use the first version')
     await p.run(`document.querySelector('.hand .acts .pri').click()`); await until(p, `!document.querySelector('.goback')`, 'closed'); const r = (await asked('task.move'))[0].args; assert.match(r.handover, /Use tabs\./); assert.equal(r.agent, 'codex'); await sees('Moved from Claude to')
   })
+  // The model menu of a running chat: its own agent first, then the others on this computer. One of those gets the chat, in the same window.
+  await part('menu', async () => {
+    const openMenu = async () => { await click('.box [data-shot=pick]'); await there('.menu.pk .pk-g'); await wait(200) }
+    await open('?full&still'); await toTask(T); await click('.box textarea'); await p.type('And keep this draft'); await openMenu()
+    const groups = await p.run(`[...document.querySelectorAll('.pk-g')].map((g) => [g.dataset.agent, /Takes over this chat/.test(g.innerText)])`)
+    assert.deepEqual(groups[0], ['claude', false]); assert.ok(groups.length > 1 && groups.slice(1).every(([a, says]) => a !== 'fake' && a !== 'claude')); assert.ok(groups.find(([a]) => a === 'codex')[1], 'it says so')
+    const name = await p.run(`(() => { const b = document.querySelector('.pk-g[data-agent=codex] [role=option]'); b.scrollIntoView({ block: 'center' }); return b.innerText.trim() })()`)
+    await click('.pk-g[data-agent=codex] [role=option]'); await there('.hand .go-h textarea'); assert.equal(await p.run(`!!document.querySelector('.menu.pk')`), false, 'the menu is gone')
+    assert.deepEqual(await asked('task.move'), [], 'nothing moves before you say so'); assert.ok((await text('.hand .go-to')).includes(name), 'with the model you chose'); await p.key('Escape'); await until(p, `!document.querySelector('.goback')`, 'closed'); assert.equal(await box(), 'And keep this draft')
+    await openMenu(); await click('.pk-g[data-agent=codex] [role=option]'); await there('.hand .go-h textarea'); await click('.hand .acts .pri'); await until(p, `!document.querySelector('.goback')`, 'closed')
+    const r = (await asked('task.move'))[0].args; assert.equal(r.agent, 'codex'); assert.ok(r.model); await sees('Moved from Claude to'); assert.equal(await box(), 'And keep this draft', 'the draft stays')
+    // One that works: the same rule as from the menu of the chat.
+    await open('?full&still'); await toTask('Upgrade to Vite'); await openMenu(); await click('.pk-g:not([data-agent=claude]) [role=option]'); await there('.hand .go-h textarea'); await sees('stops first, and'); assert.equal(await text('.hand .acts .pri'), 'Stop and hand over')
+  })
   await part('limit', async () => {
     await open('?full&still'); await toTask(T); await p.run(`window.failed(${str(T)}, { kind: 'plan_limit', text: 'Your Claude plan is used up', detail: null })`); await sees('Go on when it starts again'); await wait(500)
     await press('Go on when it starts again', '.halt-r'); await sees('goes on by itself at'); await wait(300); await press('Don’t go on by itself', '.halt-r'); await sees('Go on when it starts again'); await wait(300); assert.deepEqual((await asked('task.goes_on')).map((r) => r.args.on), [true, false])

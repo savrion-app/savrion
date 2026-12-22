@@ -251,7 +251,7 @@ await withEdge(async (p) => {
     for (const q of ['new', 'chat']) {
       await open('?full&still', q === 'chat' ? 'Where do' : null)
       await press('[aria-label^=Model]'); await press('.mode-r'); await press('.mode', 1); assert.ok(await inBox(), 'after the setting')
-      await press('[aria-label^=Model]'); await press('.model[role=option]', -1); assert.ok(await inBox(), 'after the model'); await p.type('x'); await wait(50); assert.equal(await p.run(() => !!document.querySelector('.models')), false); assert.equal(await box(), 'x')
+      await press('[aria-label^=Model]'); await press('.pk-list > .pk-g:first-child .model[role=option]', -1); assert.ok(await inBox(), 'after the model'); await p.type('x'); await wait(50); assert.equal(await p.run(() => !!document.querySelector('.models')), false); assert.equal(await box(), 'x')
       await press('[aria-label^=Model]'); await p.key('Escape'); await wait(50); assert.ok(await inBox(), 'after Esc')
       if (q === 'new') { await press('[aria-label^=Folder]'); await press('.mi', 1); await wait(50); assert.ok(await inBox(), 'after the project') }
     }
@@ -340,9 +340,10 @@ await withEdge(async (p) => {
     assert.match(m[1].head, /Usage unavailable/)
     assert.doesNotMatch(m[1].head, /0%/)
     assert.deepEqual(m[2].models, [], 'signed out: no models'); assert.match(m[2].head, /not signed in/i); await until(p, `/Sign in/.test(document.querySelector('.models .pk-st')?.innerText ?? '')`, 'the button to sign in'); await shut()
-    // A task: only its own agent.
+    // A task: its own agent first, then the others on this computer. One that is signed out has nothing to choose, only its sign-in.
     await open('?full&still&codexout', 'Where do'); await press('[aria-label^=Model]'); await until(p, `document.querySelector('.models')`, 'the task menu'); m = await menu()
-    assert.equal(m.length, 1, JSON.stringify(m)); assert.match(m[0].head, /^Claude/); assert.deepEqual(m[0].models, ['Opus 5.5', 'Sonnet 5.5']); await shut()
+    assert.equal(m.length, 2, JSON.stringify(m)); assert.match(m[0].head, /^Claude/); assert.deepEqual(m[0].models, ['Opus 5.5', 'Sonnet 5.5']); assert.doesNotMatch(m[0].how, /Takes over/)
+    assert.match(m[1].head, /^Codex.*not signed in/i); assert.deepEqual(m[1].models, []); assert.doesNotMatch(m[1].how, /Takes over/); await shut()
     assert.match(m[0].head, /39%/)
     // Settings: the menu of an agent has only its models, and one that isn't ready has none.
     await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click())

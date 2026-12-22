@@ -102,7 +102,10 @@ async fn messages_without_internet_wait_and_go_by_themselves() {
         .unwrap();
     w.until("the next one", |w| waits(w, &task) == ["append b.js"])
         .await;
+    // It would have gone by now. The last look said that there was internet, and that was a moment ago.
+    sleep(Duration::from_millis(600)).await;
     assert_eq!(w.task(&task).state, TaskState::Ready);
+    assert_eq!(waits(&w, &task), ["append b.js"]);
     // Send it anyway.
     let queued = w.task(&task).queue[0].id.clone();
     w.ask(hold(&task, &queued)).await.unwrap();
