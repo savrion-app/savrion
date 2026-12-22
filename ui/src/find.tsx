@@ -1,4 +1,4 @@
-import { type KeyboardEvent as Key, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type KeyboardEvent as Key, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { finds } from './chat'
 import { B, Icon } from './kit/kit'
@@ -7,7 +7,7 @@ import { fold } from './nav'
 import { called, pageLine } from './plain'
 import { type Item, readRun, type Row } from './rows'
 import { shown, shownName } from './shown'
-import { type Chat, useSignal, useTask } from './store'
+import { type Chat, useTask } from './store'
 import { chatShown } from './subagents-open'
 import { Diff } from './diff'
 import { act, scale, speak, useLayer, useUi } from './ui'
@@ -55,16 +55,24 @@ const mark = (k: string, r: Range[]) => { if (r.length) CSS.highlights.set(k, ne
 /// Remembers what you looked for, also in another task.
 let before = ''
 /// Stands in the thing it looks through. `stamp` changes when the text did.
+/// `live`: a chat whose text can grow while you look for something in it. Nothing listens to it before you do.
 /// `mine`: it only opens from there, and Ctrl F outside of it goes on working as before.
-export function Finding(p: { box: () => HTMLElement | null; look: Look; stamp: string; shut?: () => void; mine?: { find?: () => void } }) {
+export function Finding(p: { box: () => HTMLElement | null; look: Look; stamp?: string; live?: Chat; shut?: () => void; mine?: { find?: () => void } }) {
   const [open, setOpen] = useState(0)
   useLayoutEffect(() => { const f = () => setOpen((n) => n + 1); const on = p.mine ?? act; on.find = f; return () => { if (on.find === f) on.find = undefined } }, [])
   return open ? <Bar {...p} again={open} close={() => { setOpen(0); p.shut?.() }} /> : null
 }
-function Bar({ box, look, stamp, again, close }: { box: () => HTMLElement | null; look: Look; stamp: string; again: number; close: () => void }) {
+const still = () => () => {}
+/// While an agent writes there is new text all the time, so it looks again twice a second at most.
+function useText(chat?: Chat) {
+  const v = useSyncExternalStore(chat?.signal.sub ?? still, () => chat?.signal.v ?? 0), [stamp, set] = useState(v)
+  useEffect(() => { const i = setTimeout(() => set(v), 500); return () => clearTimeout(i) }, [v])
+  return stamp
+}
+function Bar({ box, look, stamp, live, again, close }: { box: () => HTMLElement | null; look: Look; stamp?: string; live?: Chat; again: number; close: () => void }) {
   const input = useRef<HTMLInputElement>(null), [text, setText] = useState(() => { const s = getSelection()?.toString().trim() ?? ''; return s && s.length < 100 && !s.includes('\n') ? s : before })
   const [hits, setHits] = useState<Hit[]>([]), [at, setAt] = useState(-1), [busy, setBusy] = useState(false), q = fold(text.trim()) === '' ? '' : fold(text)
-  const s = useRef({ hits: [] as Hit[], at: -1, q: '', from: 0, on: null as Hit | null, range: null as Range | null }).current
+  const s = useRef({ hits: [] as Hit[], at: -1, q: '', from: 0, on: null as Hit | null, range: null as Range | null }).current, words = useText(live)
   useLayer(close, true, true)
   // The focus goes back to where you were.
   const back = useRef(document.activeElement as HTMLElement | null).current
@@ -122,7 +130,7 @@ function Bar({ box, look, stamp, again, close }: { box: () => HTMLElement | null
     }
     const t = setTimeout(() => void run(), same ? 0 : 60)
     return () => { on = false; clearTimeout(t) }
-  }, [q, stamp])
+  }, [q, stamp, words])
   // Marks follow whatever gets drawn.
   useEffect(() => {
     const b = box()
@@ -202,12 +210,11 @@ export function FindInChat({ id }: { id: string }) {
   return t && !t.deleted ? <InChat key={chatShown(t).helper ?? t.chat} chat={chatShown(t)} /> : null
 }
 function InChat({ chat }: { chat: Chat }): ReactNode {
-  useSignal(chat.signal)
-  const [into, setInto] = useState<Element | null>(null), [stamp, setStamp] = useState(0), opened = useRef<[string, boolean | undefined][]>([])
+  // Not to every word of an answer: the bar does that once it is open.
+  useSyncExternalStore(chat.signal.sub, () => chat.state)
+  const [into, setInto] = useState<Element | null>(null), opened = useRef<[string, boolean | undefined][]>([])
   // The chat of a subagent can be read already before it's drawn, so then it looks again.
   useEffect(() => { let n = 0, next = 0; const look = () => { const el = document.querySelector('.col.on .chat-mid:not(.loading)') ?? document.querySelector('.chat-mid:not(.loading)'); if (el) setInto(el); else if (n++ < 120) next = requestAnimationFrame(look) }; look(); return () => cancelAnimationFrame(next) }, [chat.state])
-  // While an agent writes there is new text all the time, so it looks again twice a second at most.
-  useEffect(() => { const i = setTimeout(() => setStamp(chat.signal.v), 500); return () => clearTimeout(i) }, [chat.signal.v])
   if (!into?.isConnected || chat.state !== 'ready') return null
   // Going on to another one folds what was opened for the last one. What you stop at stays open.
   const show = (row: string, keys: string[], line?: Piece['line']) => {
@@ -239,5 +246,5 @@ function InChat({ chat }: { chat: Chat }): ReactNode {
     }
     yield hits
   }
-  return createPortal(<Finding box={() => into.querySelector<HTMLElement>('[data-chat]')} look={look} stamp={String(stamp)} shut={() => { opened.current = [] }} />, into)
+  return createPortal(<Finding box={() => into.querySelector<HTMLElement>('[data-chat]')} look={look} live={chat} shut={() => { opened.current = [] }} />, into)
 }
