@@ -12,7 +12,7 @@
 //! `SAVRION_FAKE_LOST`: it doesn't know any chat that it should go on with.
 //! `SAVRION_FAKE_START`: so many milliseconds it needs before it hears anything, as a real one that loads its tool servers.
 //! `SAVRION_FAKE_STARTS`: a file that gets a line for every start and every end. `<that file>.broken`: while it's there, one
-//! that goes on with a chat ends at once.
+//! that goes on with a chat ends at once. With `all` in that file every one does.
 //! `SAVRION_FAKE_MEMORY`: a folder where it keeps what it was told, see `fake_memory.rs`.
 //! `SAVRION_FAKE_FULL` (from the engine's pretend plan) makes every turn end as a used-up plan until a time.
 
@@ -188,8 +188,11 @@ pub fn start(how: Start, subagent_model: Option<String>) -> Session {
         note(&starts, "start");
         let slow = setting(&fake.how, "SAVRION_FAKE_START").and_then(|s| s.parse().ok());
         tokio::time::sleep(std::time::Duration::from_millis(slow.unwrap_or(0))).await;
-        let broken = |file: &String| PathBuf::from(format!("{file}.broken")).exists();
-        let problem = match starts.as_ref().is_some_and(broken) && fake.how.resume.is_some() {
+        let resumes = fake.how.resume.is_some();
+        let broken = |file: &String| {
+            std::fs::read_to_string(format!("{file}.broken")).is_ok_and(|t| resumes || t == "all")
+        };
+        let problem = match starts.as_ref().is_some_and(broken) {
             true => Some(problem(
                 ProblemKind::AgentCrashed,
                 "The test agent is broken.",
