@@ -2,13 +2,18 @@
 //!
 //! A look writes `table.new`, then its line in the log, and then gives the table its name. So after a crash the number in
 //! `table.new` says whether that look counted.
+//!
+//! A book can also stay in memory (`shelf.rs`). Then it knows how its files were when it was last the same as they are, and
+//! [`Book::is_current`] says if they still are. Every line has its own time in it and is only ever added, so no look, edit
+//! or Undo of anyone leaves the log as long as it was with the same end.
 
+use super::names::{Stamp, stamp};
 use crate::other;
 use protocol::{Id, Problem};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{BufWriter, Write};
+use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -63,7 +68,7 @@ pub struct One {
 }
 
 /// Times are nanoseconds since 1970, as Windows gives them for files.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "is", rename_all = "snake_case")]
 pub enum Line {
     /// `full`: of the whole folder. Otherwise only of the files that a step named.
@@ -121,14 +126,35 @@ pub enum Has {
 
 pub type Table = HashMap<String, Known>;
 
+/// Only this file changes what is in it, so what is in memory and what is on the disk can't grow apart.
+#[derive(Default)]
 pub struct Book {
     dir: PathBuf,
     /// The line with number n is at n - 1. None: from a newer Savrion.
-    pub lines: Vec<Option<Line>>,
-    pub table: Table,
+    lines: Vec<Option<Line>>,
+    table: Table,
     /// There was no look yet.
-    pub fresh: bool,
+    fresh: bool,
+    /// The files, as they were when all of this was in them. None: nobody knows, so the next one reads them.
+    seen: Option<Seen>,
+    /// A look has the table now, and changes it.
+    lent: bool,
+    /// How much memory the table takes. 0: not counted yet.
+    heavy: usize,
 }
+
+/// How the files of a book were.
+#[derive(Debug, Clone, PartialEq)]
+struct Seen {
+    /// None: there is none yet.
+    log: Option<Stamp>,
+    table: Option<Stamp>,
+    /// Where the last line begins, and how. Its time is in there.
+    last: (u64, Vec<u8>),
+}
+
+/// So much of the last line says that it's still that one.
+const BEGIN: usize = 4096;
 
 pub fn now() -> u64 {
     nanos(SystemTime::now())
@@ -173,9 +199,38 @@ fn read_table(path: &Path) -> Option<(usize, Table)> {
     }
 }
 
+/// How the log and the table are now. None: the disk doesn't say.
+fn stamps(dir: &Path) -> Option<(Option<Stamp>, Option<Stamp>)> {
+    #[cfg(test)]
+    if super::shelf::OLD_LIST.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    Some((stamp(&dir.join("log")).ok()?, stamp(&dir.join("table")).ok()?))
+}
+
+fn begin(line: &[u8]) -> Vec<u8> {
+    line[..line.len().min(BEGIN)].to_vec()
+}
+
+/// What this table takes in memory: its places, and the texts with what the system adds to each.
+fn heavy(table: &Table) -> usize {
+    const EACH: usize = 16;
+    let place = size_of::<(String, Known)>() + 1;
+    let texts = table.iter().map(|(path, k)| {
+        let has = match &k.has {
+            Has::Own(id) | Has::Theirs(id) => id.capacity() + EACH,
+            Has::Not(_) => 0,
+        };
+        path.capacity() + EACH + has
+    });
+    // One place in eight stays free.
+    table.capacity() / 7 * 8 * place + texts.sum::<usize>()
+}
+
 impl Book {
     pub fn open(dir: &Path) -> Result<Book, Problem> {
         let log = dir.join("log");
+        let mut before = stamps(dir);
         let text = match fs::read(&log) {
             Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
@@ -184,6 +239,7 @@ impl Book {
         let whole = text.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
         if whole < text.len() {
             // Half a line, from a crash. It never counted.
+            before = None;
             File::options().write(true).open(&log).and_then(|f| f.set_len(whole as u64)).map_err(failed)?;
         }
         let lines: Vec<Option<Line>> = text[..whole]
@@ -193,6 +249,7 @@ impl Book {
             .collect();
         let (new, path) = (dir.join("table.new"), dir.join("table"));
         if new.exists() {
+            before = None;
             match read_table(&new) {
                 Some((n, _)) if n == lines.len() => computer::rename(&new, &path).map_err(failed)?,
                 _ => fs::remove_file(&new).map_err(failed)?,
@@ -201,16 +258,107 @@ impl Book {
         let read = read_table(&path);
         let fresh = read.is_none();
         let (n, table) = read.unwrap_or_default();
-        let mut book = Book { dir: dir.into(), lines: vec![], table, fresh };
+        let mut book = Book { dir: dir.into(), table, fresh, ..Book::default() };
         for line in lines.iter().skip(n).flatten() {
             book.learn(line);
         }
         book.lines = lines;
+        // Only when nothing was put right, and nobody wrote in them meanwhile.
+        if let Some((log, table)) = before
+            && stamps(dir) == before
+            && log.map_or(0, |l| l.size) == text.len() as u64
+            // A table that is there and can't be read now can be fine the next time.
+            && table.is_none() == fresh
+        {
+            let end = text.len().saturating_sub(1);
+            let from = text[..end].iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+            book.seen = Some(Seen { log, table, last: (from as u64, begin(&text[from..])) });
+        }
         Ok(book)
+    }
+
+    /// If the files are still exactly those that this book is of. Doubt is a no.
+    pub fn is_current(&self) -> bool {
+        let Some(seen) = &self.seen else { return false };
+        // From a crash of somebody else. Whether it counts is for `open` to say.
+        if !matches!(self.dir.join("table.new").try_exists(), Ok(false)) {
+            return false;
+        }
+        if stamps(&self.dir) != Some((seen.log, seen.table)) {
+            return false;
+        }
+        let (from, last) = &seen.last;
+        let mut is = vec![0; last.len()];
+        let mut read = || {
+            let mut f = File::open(self.dir.join("log"))?;
+            f.seek(SeekFrom::Start(*from))?;
+            f.read_exact(&mut is)
+        };
+        last.is_empty() || (read().is_ok() && is == *last)
+    }
+
+    /// If this is what is on the disk, as far as this one knows.
+    pub fn can_stay(&self) -> bool {
+        self.seen.is_some() && !self.lent
+    }
+
+    /// Counts its table, for [`Book::weight`].
+    pub fn weigh(&mut self) {
+        if self.heavy == 0 {
+            self.heavy = heavy(&self.table);
+        }
+    }
+
+    /// About how many bytes of memory it takes.
+    pub fn weight(&self) -> usize {
+        // What was read of a line takes less than three times its text.
+        let text = self.seen.as_ref().and_then(|s| s.log).map_or(0, |l| l.size as usize);
+        self.heavy + self.lines.capacity() * size_of::<Option<Line>>() + 3 * text
+    }
+
+    pub fn lines(&self) -> &[Option<Line>] {
+        &self.lines
+    }
+
+    pub fn table(&self) -> &Table {
+        &self.table
+    }
+
+    pub fn fresh(&self) -> bool {
+        self.fresh
+    }
+
+    /// For a look, that changes it. Until [`Book::looked`] or [`Book::give_table`] this book doesn't stay.
+    pub fn take_table(&mut self) -> Table {
+        self.lent = true;
+        std::mem::take(&mut self.table)
+    }
+
+    /// Back as it was, because nothing changed.
+    pub fn give_table(&mut self, table: Table) {
+        (self.table, self.lent) = (table, false);
     }
 
     /// Adds a line. `sure`: only comes back once it's really on the disk.
     pub fn add(&mut self, line: Line, sure: bool) -> Result<(), Problem> {
+        // When it breaks halfway, nobody knows what is there.
+        let seen = self.seen.take();
+        let text = self.write(line, sure)?;
+        self.seen = seen.and_then(|s| {
+            let now = self.after(&s, &text)?;
+            (now.table == s.table).then_some(now)
+        });
+        Ok(())
+    }
+
+    /// How the files are after we added this line. None: that isn't what we expect.
+    fn after(&self, seen: &Seen, text: &[u8]) -> Option<Seen> {
+        let from = seen.log.map_or(0, |l| l.size);
+        let (log, table) = stamps(&self.dir)?;
+        (log?.size == from + text.len() as u64).then(|| Seen { log, table, last: (from, begin(text)) })
+    }
+
+    fn write(&mut self, line: Line, sure: bool) -> Result<Vec<u8>, Problem> {
         let mut text = serde_json::to_vec(&line).map_err(failed)?;
         text.push(b'\n');
         let mut f = File::options().create(true).append(true).open(self.dir.join("log")).map_err(failed)?;
@@ -218,13 +366,16 @@ impl Book {
         if sure {
             f.sync_data().map_err(failed)?;
         }
+        // Closed first: only then Windows writes down when it changed.
+        drop(f);
         self.learn(&line);
         self.lines.push(Some(line));
-        Ok(())
+        Ok(text)
     }
 
     /// Adds the line of a look that found `table`.
     pub fn looked(&mut self, line: Line, table: Table) -> Result<(), Problem> {
+        let seen = self.seen.take();
         let new = self.dir.join("table.new");
         let write = || {
             let mut f = BufWriter::with_capacity(1 << 20, File::create(&new)?);
@@ -246,9 +397,15 @@ impl Book {
             f.into_inner()?.sync_all()
         };
         write().map_err(failed)?;
-        self.add(line, true)?;
+        let made = stamp(&new).ok().flatten();
+        let text = self.write(line, true)?;
         computer::rename(&new, self.dir.join("table")).map_err(failed)?;
-        (self.table, self.fresh) = (table, false);
+        (self.table, self.fresh, self.lent) = (table, false, false);
+        self.seen = seen.and_then(|s| {
+            let now = self.after(&s, &text)?;
+            now.table?.is_file(&made?).then_some(now)
+        });
+        self.heavy = 0;
         Ok(())
     }
 

@@ -821,6 +821,10 @@ How it's built:
   twentieth of the free space, the smallest first, and only for a second per look; the rest has `Why::Later`, and
   `desk_ready` (`ready.rs`) makes those in rounds until there are none. A file that a step names is kept just before it, up to 100 MB. Each version is there once. `Git::desks_tidy` (once a day) throws out what nothing refers to
   and packs what looks alike.
+- **The list in memory** (`shelf.rs`): while an agent is awake in a folder (`Git::desk_awake`), the table and the log of that folder
+  also stay in memory, so the three steps around one edit don't each read them. The disk is still written first, in the same way
+  and in the same form. Before each use `Book::is_current` compares size, number and times of both files and the beginning of the
+  last line; in doubt it reads them again. All lists together take at most 32 MB, and one goes when the last agent there sleeps.
 - **Things that are about to be deleted** (`aside.rs`): `Ground::rescue` moves away only what `desk_lost` names, with one rename. It's in
   `aside/<task>/`, or in `.savrion-aside` next to the folder when that is on another drive; `aside/list/` has a file for each, apart from the
   task. It also works for a task in a copy, for what lies outside that copy.

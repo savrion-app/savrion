@@ -16,6 +16,8 @@ mod blend;
 pub(crate) mod book;
 #[cfg(test)]
 mod book_speed;
+#[cfg(test)]
+mod book_tests;
 mod cleans;
 mod commit;
 mod homes;
@@ -23,8 +25,10 @@ mod look;
 mod names;
 mod ready;
 mod send;
+mod shelf;
 mod steps;
 mod store;
+mod sum;
 mod undo;
 mod worth;
 
@@ -41,6 +45,8 @@ pub use aside::{Held, held_delete_in, held_in};
 pub use commit::{Committed, Draft};
 pub(crate) use look::online;
 use look::outside;
+pub use shelf::Awake;
+pub(crate) use shelf::Shelf;
 pub use undo::Put;
 pub use worth::{Rescued, matching};
 
@@ -75,6 +81,14 @@ struct Room<'a> {
     part: Option<std::time::Duration>,
     /// A look found something to read or to write down.
     read: bool,
+    key: Id,
+}
+
+/// Its list goes back to memory while the room is still ours, so the next one finds what is on the disk.
+impl Drop for Room<'_> {
+    fn drop(&mut self) {
+        self.git.shelf.put(&self.key, std::mem::take(&mut self.book));
+    }
 }
 
 /// What one task did to one file, oldest first. Pieces that follow on each other are one.
@@ -228,6 +242,7 @@ impl Git {
             let _hold = self.hold("desk", &desk.key)?;
             let gone = self.data.join("trash").join(format!("desks-{}-{}", desk.key, book::now()));
             // Still there when something is open: then the next one that leaves takes it along.
+            self.shelf.forget(&desk.key);
             let _ = computer::rename(self.desk_dir(&desk.key), gone);
         }
         Ok(())
@@ -241,6 +256,7 @@ impl Git {
             return Ok(());
         }
         let _hold = self.hold("desk", task)?;
+        self.shelf.forget(task);
         let gone = self.data.join("trash").join(format!("desks-{task}-{}", book::now()));
         computer::rename(self.desk_dir(task), gone).map_err(|e| other("The chat can't go to a new folder.", e))
     }
@@ -276,8 +292,12 @@ impl Git {
             text_file(&dir.join("made"), "1")?;
         }
         tree::unlock(&dir.join("store.git"));
-        let (book, excludes) = (Book::open(&dir)?, excludes(&dir));
-        let mut room = Room { git: self, top, hold, book, excludes, dir, ours: false, part: None, read: false };
+        let book = match self.shelf.take(&desk.key).filter(Book::is_current) {
+            Some(book) => book,
+            None => Book::open(&dir)?,
+        };
+        let (excludes, key) = (excludes(&dir), desk.key.clone());
+        let mut room = Room { git: self, top, hold, book, excludes, dir, ours: false, part: None, read: false, key };
         room.finish()?;
         Ok(room)
     }
@@ -311,7 +331,7 @@ impl Room<'_> {
             return Err(other(text, from));
         }
         let n = number(n)? as usize;
-        match n.checked_sub(1).and_then(|i| self.book.lines.get(i)) {
+        match n.checked_sub(1).and_then(|i| self.book.lines().get(i)) {
             Some(Some(Line::Look { snap: Some(t), .. })) if t == task => Ok(n),
             _ => Err(gone()),
         }
@@ -333,7 +353,7 @@ impl Room<'_> {
         }
         // We have no copy of these, and they were moved away instead of deleted. Once they're back nothing happened.
         let aside = |l: &&Line| matches!(l, Line::Aside { task: t, .. } if t == task);
-        for line in self.book.lines.iter().flatten().filter(aside) {
+        for line in self.book.lines().iter().flatten().filter(aside) {
             let Line::Aside { path, .. } = line else { continue };
             let under = |p: &str| p.strip_prefix(path.as_str()).is_some_and(|r| r.is_empty() || r.starts_with('/'));
             for (path, net) in all.iter_mut().filter(|(p, _)| under(p)) {

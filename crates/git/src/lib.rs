@@ -18,7 +18,7 @@
 pub use again::Renewed;
 pub use branches::Open;
 pub use bring::Brought;
-pub use desk::{Committed, Desk, Did, Draft, Put};
+pub use desk::{Awake, Committed, Desk, Did, Draft, Put};
 pub use desk::{Held, Rescued, held_delete_in, held_in, matching};
 pub use push::{Branch, Net, Push, Pushed, branch_name};
 pub use ready::Loose;
@@ -88,6 +88,8 @@ use tree::{EXACT, Entry, Tree, within};
 pub struct Git {
     data: PathBuf,
     git: Programs,
+    /// The lists of folders where an agent works now.
+    shelf: std::sync::Arc<desk::Shelf>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -202,7 +204,7 @@ impl Git {
         text_file(&empty, "")?;
         // No program in a copy is ever one of ours.
         computer::keep_out(&data.join("copies"));
-        Ok(Git { git: Programs::new(empty), data })
+        Ok(Git { git: Programs::new(empty), data, shelf: Default::default() })
     }
 
     /// If there is a Git to work with. Looks again each time there was none.

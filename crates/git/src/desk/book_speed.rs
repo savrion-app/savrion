@@ -10,6 +10,7 @@ use protocol::Id;
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering::Relaxed;
 use std::time::Instant;
 
 /// As long as a real one.
@@ -186,7 +187,7 @@ impl World {
         let bytes = fs::read(own.join("table")).unwrap();
         let (mut save, mut flat, mut sure, mut plain) = (vec![], vec![], vec![], vec![]);
         for _ in 0..SAVES {
-            let table = book.table.clone();
+            let table = book.table().clone();
             save.push(ms(|| book.looked(line(), table).unwrap()));
             flat.push(ms(|| {
                 let mut f = File::create(own.join("flat")).unwrap();
@@ -271,6 +272,134 @@ impl World {
     }
 }
 
+/// What is switched on in one block of edits.
+#[derive(Clone, Copy, PartialEq)]
+enum With {
+    Old,
+    /// The list stays in memory.
+    List,
+    /// And no Git before the next edit of a file.
+    Both,
+}
+
+impl With {
+    fn set(self) {
+        super::shelf::OLD_LIST.store(self == With::Old, Relaxed);
+        super::shelf::OLD_KEEP.store(self != With::Both, Relaxed);
+    }
+
+    fn word(self) -> &'static str {
+        match self {
+            With::Old => "old",
+            With::List => "list",
+            With::Both => "both",
+        }
+    }
+}
+
+/// The times of all edits with one way of working.
+#[derive(Default)]
+struct Times {
+    all: Vec<f64>,
+    first: Vec<f64>,
+    again: Vec<f64>,
+    end: Vec<f64>,
+    shared: Vec<f64>,
+}
+
+impl World {
+    /// As `edits`, and `from` says which files.
+    fn block(&self, with: With, from: usize, to: &mut Times) {
+        with.set();
+        // So every first edit of a file is one.
+        self.git.desk_look(&self.desk, None).unwrap();
+        let had = self.lines();
+        for i in 0..EDITS {
+            let (file, step) = ((from + i / 2) * 3, format!("toolu_{from}_{i}"));
+            let files = [name(file)];
+            let mut before = ms(|| self.git.desk_before(&self.desk, &files).unwrap());
+            before += ms(|| self.git.desk_begin(&self.desk, &self.task, &step, &files).unwrap());
+            fs::write(self.top.join(&files[0]), text(file, i + 1)).unwrap();
+            let end = ms(|| self.git.desk_end(&self.desk, &self.task, &step, &files).unwrap());
+            let shared = ms(|| assert!(!self.git.desk_shared(&self.desk, &self.task, &files).unwrap()));
+            to.all.push(before + end + shared);
+            let waits = if i % 2 == 0 { &mut to.first } else { &mut to.again };
+            waits.push(before);
+            to.end.push(end);
+            to.shared.push(shared);
+        }
+        assert_eq!(self.lines() - had, EDITS, "every edit is one line");
+    }
+}
+
+/// How much memory this program has now, on Linux.
+fn memory() -> Option<usize> {
+    let pages = fs::read_to_string("/proc/self/statm").ok()?.split_whitespace().nth(1)?.parse::<usize>().ok()?;
+    Some(pages * 4096)
+}
+
+#[test]
+#[ignore = "measures"]
+fn measures_the_file_list_old_and_new() {
+    let sizes = std::env::var("FILELIST_FILES").unwrap_or("1000,20000,100000".into());
+    println!(
+        "{:<44} {:>7} {:>5} {:>9} {:>9} {:>9} {:>9} {:>4}",
+        "milliseconds", "files", "lines", "middle", "10%", "90%", "worst", "runs"
+    );
+    for files in sizes.split(',').map(|n| n.trim().parse::<usize>().unwrap()) {
+        With::Old.set();
+        let w = World::new(files);
+        let _awake = w.git.desk_awake(&w.desk);
+        for lines in [0, LINES] {
+            if lines > 0 {
+                w.lengthen();
+            }
+            let mut times = [Times::default(), Times::default(), Times::default()];
+            let order = [With::Old, With::List, With::Both, With::Both, With::List, With::Old];
+            for (n, with) in order.into_iter().enumerate() {
+                let from = (n + if lines > 0 { order.len() } else { 0 }) * EDITS / 2;
+                w.block(with, from, &mut times[with as usize]);
+            }
+            for with in [With::Old, With::List, With::Both] {
+                let (t, word) = (&times[with as usize], with.word());
+                w.show(&format!("{word}: whole edit"), lines, &t.all);
+                w.show(&format!("{word}: go-ahead, first edit of a file"), lines, &t.first);
+                w.show(&format!("{word}: go-ahead, next edit of it"), lines, &t.again);
+                w.show(&format!("{word}: end"), lines, &t.end);
+                w.show(&format!("{word}: shared"), lines, &t.shared);
+            }
+            let (mut nothing, mut one) = ([vec![], vec![]], [vec![], vec![]]);
+            for (n, with) in [With::Old, With::Both, With::Both, With::Old].into_iter().enumerate() {
+                with.set();
+                w.git.desk_look(&w.desk, None).unwrap();
+                let at = usize::from(with == With::Both);
+                for i in 0..LOOKS {
+                    nothing[at].push(ms(|| drop(w.git.desk_look(&w.desk, None).unwrap())));
+                    let file = files - 1 - i;
+                    fs::write(w.top.join(name(file)), text(file, lines + n * LOOKS + i + 1)).unwrap();
+                    one[at].push(ms(|| drop(w.git.desk_look(&w.desk, None).unwrap())));
+                }
+            }
+            for (at, word) in ["old", "both"].into_iter().enumerate() {
+                w.show(&format!("{word}: look, nothing changed"), lines, &nothing[at]);
+                w.show(&format!("{word}: look, one file changed, saves"), lines, &one[at]);
+            }
+            With::Both.set();
+            w.git.desk_look(&w.desk, None).unwrap();
+            println!(
+                "in memory with {files} files and {} lines, by our count: {} bytes",
+                w.lines(),
+                w.git.shelf.weight()
+            );
+            if let Some(before) = memory() {
+                let books: Vec<Book> = (0..4).map(|_| Book::open(&w.own()).unwrap()).collect();
+                let more = memory().unwrap().saturating_sub(before) / books.len();
+                println!("and by the count of Linux: {more} bytes each, of {} at the same time", books.len());
+            }
+        }
+    }
+    With::Both.set();
+}
 #[test]
 #[ignore = "measures"]
 fn measures_the_file_list() {

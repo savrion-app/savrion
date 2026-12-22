@@ -8,7 +8,8 @@ use super::Room;
 use super::book::{Has, Known, Line, One, Side, Table, Why, nanos, now};
 use super::names::{Names, number_of};
 use super::steps::{self, Busy};
-use super::store::{From, Kept, Rank};
+use super::store::{From, Kept, Rank, SMALL};
+use super::sum;
 use super::worth::{made, small_out, whole};
 use crate::push::key_file;
 use crate::scan::{can_save, is_env};
@@ -69,8 +70,8 @@ const OUT_LIST: usize = 20_000;
 impl Room<'_> {
     /// `snap`: a moment this task can go back to. Gives the number of this look.
     pub fn look(&mut self, snap: Option<&Id>) -> Result<String, Problem> {
-        let (at, fresh) = (now(), self.book.fresh);
-        let mut table = std::mem::take(&mut self.book.table);
+        let (at, fresh) = (now(), self.book.fresh());
+        let mut table = self.book.take_table();
         // Steps can name files before the first look is over.
         let early = if fresh { std::mem::take(&mut table) } else { Table::new() };
         if fresh {
@@ -96,7 +97,7 @@ impl Room<'_> {
             return Ok(self.number());
         }
         if differs.is_empty() && !fresh {
-            self.book.table = table;
+            self.book.give_table(table);
             // Nothing is lost when this line is: then it's the same moment as the one before.
             self.book.add(line(vec![]), false)?;
             return Ok(self.number());
@@ -224,7 +225,7 @@ impl Room<'_> {
                 without(path, Why::Keys, false, &self.book);
                 continue;
             }
-            let known = self.book.table.get(path).cloned();
+            let known = self.book.table().get(path).cloned();
             let full = self.top.join(path);
             let there = fs::symlink_metadata(&full).ok().filter(fs::Metadata::is_file);
             let time = there.as_ref().and_then(|m| m.modified().ok()).map_or(0, nanos);
@@ -241,6 +242,14 @@ impl Room<'_> {
             if there.as_ref().is_some_and(online) {
                 continue;
             }
+            // It changed since the last look, and exactly these bytes are in our store already. So there is nothing to keep and
+            // nothing to write down. Without this every next edit of a file would wait for a Git that finds that out.
+            if let (Some(Known { has: Has::Own(id), .. }), Some(size)) = (&known, size)
+                && size <= SMALL
+                && self.is_kept(&full, id)
+            {
+                continue;
+            }
             let out = match &known {
                 Some(k) => k.out,
                 None if elsewhere => false,
@@ -254,7 +263,7 @@ impl Room<'_> {
             } else if new && elsewhere && !began(&busy, who, path).is_some_and(|b| born >= b) {
                 // No look goes there, so only this says that the step made it.
                 without(path, Why::Lost, false, &self.book);
-            } else if known.is_some() || elsewhere || !self.book.fresh {
+            } else if known.is_some() || elsewhere || !self.book.fresh() {
                 let by = match who {
                     Some(task) => By { tasks: vec![task.clone()], ..By::default() },
                     None if fill => self.whose(path, known.as_ref()),
@@ -303,11 +312,24 @@ impl Room<'_> {
         self.book.add(Line::Look { at: now(), snap: None, full: false, dids }, true)
     }
 
+    /// If this file has these bytes of our store now. It reads the file, so it doesn't matter when it changed. False when they
+    /// aren't there as a file of their own: then Git says it, and keeps them again.
+    fn is_kept(&self, file: &Path, id: &str) -> bool {
+        #[cfg(test)]
+        if super::shelf::OLD_KEEP.load(std::sync::atomic::Ordering::Relaxed) {
+            return false;
+        }
+        let Some((folder, name)) = id.split_at_checked(2) else { return false };
+        let object = self.dir.join("store.git").join("objects").join(folder).join(name);
+        fs::metadata(object).is_ok_and(|m| m.is_file() && m.len() > 0)
+            && fs::read(file).is_ok_and(|b| sum::of(&b) == id)
+    }
+
     /// After a command: what is in these files now, as a look would find it. Someone can save them again before the next look,
     /// and then that would count for all of it. Only files that we know already, and not those that the project leaves out.
     pub fn note_named(&mut self, files: &[String]) -> Result<(), Problem> {
         let mut files: Vec<String> = files.iter().map(|f| self.as_written(f)).collect();
-        files.retain(|f| self.book.table.get(f).is_some_and(|k| !k.out));
+        files.retain(|f| self.book.table().get(f).is_some_and(|k| !k.out));
         match files.is_empty() {
             true => Ok(()),
             false => self.note(None, &files, 0),
@@ -320,11 +342,11 @@ impl Room<'_> {
             // One name for one file, without links on the way.
             return whole(Path::new(path));
         }
-        if !cfg!(any(windows, target_os = "macos")) || self.book.table.contains_key(path) {
+        if !cfg!(any(windows, target_os = "macos")) || self.book.table().contains_key(path) {
             return path.into();
         }
         let low = path.to_lowercase();
-        if let Some(known) = self.book.table.keys().find(|k| k.len() == path.len() && k.to_lowercase() == low) {
+        if let Some(known) = self.book.table().keys().find(|k| k.len() == path.len() && k.to_lowercase() == low) {
             return known.clone();
         }
         let real = fs::canonicalize(&self.top).ok().zip(fs::canonicalize(self.top.join(path)).ok());
@@ -334,7 +356,7 @@ impl Room<'_> {
 
     fn number(&self) -> String {
         // The folder is in it too: after a move to another one, this moment means nothing there.
-        format!("{:024x}{:016x}", self.number_of_folder(), self.book.lines.len())
+        format!("{:024x}{:016x}", self.number_of_folder(), self.book.lines().len())
     }
 
     pub fn number_of_folder(&self) -> u64 {

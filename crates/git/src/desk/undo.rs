@@ -96,7 +96,7 @@ impl Git {
             Some(Line::Look { at: t, .. } | Line::Undo { at: t, .. } | Line::Undone { at: t, .. }) => *t >= at,
             _ => false,
         };
-        let since = room.book.lines.iter().position(after).unwrap_or(room.book.lines.len());
+        let since = room.book.lines().iter().position(after).unwrap_or(room.book.lines().len());
         let nets = room.nets(task, since);
         room.take_out(task, nets, Some(files.to_vec()), false)
     }
@@ -272,7 +272,7 @@ impl Room<'_> {
 
     /// What is in a file now, as the last look saw it.
     pub fn now(&self, path: &str) -> Side {
-        match self.book.table.get(path) {
+        match self.book.table().get(path) {
             None => Side::Gone,
             Some(Known { has: Has::Own(id), .. }) => Side::Blob(id.clone()),
             Some(Known { has: Has::Not(why), .. }) => Side::Not(*why),
@@ -453,7 +453,7 @@ impl Room<'_> {
     /// After a crash in the middle of writing: every file goes back to how it was just before. One that the user changed since
     /// is left alone.
     pub fn finish(&mut self) -> Result<(), Problem> {
-        let open = self.book.lines.iter().flatten().rev().find_map(|l| match l {
+        let open = self.book.lines().iter().flatten().rev().find_map(|l| match l {
             Line::Undo { files, .. } => Some(Some(files.clone())),
             Line::Undone { .. } => Some(None),
             _ => None,

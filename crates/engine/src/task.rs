@@ -114,6 +114,8 @@ pub struct Worker {
     task: Task,
     extra: Extra,
     agent: Option<Session>,
+    /// As long as the agent is there, the list of the user's folder can stay in memory.
+    awake: Option<git::Awake>,
     /// How many closed agents are still on their way out. Until then they can write in the copy.
     leaving: watch::Sender<u32>,
     /// What the switches of plugins said when this agent started.
@@ -531,6 +533,7 @@ impl Worker {
         Self {
             e,
             agent: None,
+            awake: None,
             leaving: watch::Sender::new(0),
             plugs: 0,
             ahead: false,
@@ -1339,6 +1342,7 @@ impl Worker {
         self.changed();
         self.keeps.stop();
         *lock(&self.pass) = None;
+        let awake = self.awake.take();
         if let Some(mut agent) = self.agent.take() {
             let _ = agent.tx.send(In::Close);
             let leaving = self.leaving.clone();
@@ -1351,6 +1355,8 @@ impl Worker {
                 let _ = tokio::time::timeout(LEAVE, gone).await;
                 drop(agent);
                 leaving.send_modify(|n| *n -= 1);
+                // To let go of a very long list takes a moment.
+                let _ = tokio::task::spawn_blocking(move || drop(awake)).await;
             });
         }
         self.sent.clear();
@@ -2429,6 +2435,7 @@ impl Worker {
             Done::Sat(Ok(top)) => self.sat(top),
             Done::Started(Ok(agent)) => {
                 self.agent = Some(agent);
+                self.awake = self.ground().desk().map(|d| self.e.git.desk_awake(d));
                 let ahead = std::mem::take(&mut self.ahead);
                 self.unasked = ahead;
                 // The switch may also have changed during launch. Close before sending anything.
@@ -4769,6 +4776,22 @@ mod tests {
             matches!(done, Done::Started(Err(p)) if p.text.contains("OpenCode is switched off")),
             "a switch change during startup must prevent the launch"
         );
+    }
+
+    #[tokio::test]
+    async fn the_list_of_the_folder_is_there_as_long_as_the_agent() {
+        for works in [WorksIn::Folder, WorksIn::Copy] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (mut w, _orders, _says) = worker(tmp.path());
+            (w.task.works, w.as_chosen) = (works, w.chosen());
+            w.extra.copy = tmp.path().join("shop");
+            let session = w.agent.take().unwrap();
+            assert!(w.awake.is_none());
+            w.done(Done::Started(Ok(session)));
+            assert_eq!(w.awake.is_some(), works == WorksIn::Folder);
+            w.close();
+            assert!(w.agent.is_none() && w.awake.is_none());
+        }
     }
 
     #[tokio::test]

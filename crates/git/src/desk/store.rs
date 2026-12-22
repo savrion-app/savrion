@@ -20,7 +20,7 @@ pub const BIG: u64 = 100 * 1000 * 1000;
 const FIRST: Duration = Duration::from_secs(1);
 const NEXT: Duration = Duration::from_millis(500);
 /// Files until this size are read several at a time.
-const SMALL: u64 = 1 << 20;
+pub const SMALL: u64 = 1 << 20;
 
 /// What we read: its number in the store, and the time and size it had then.
 pub struct Kept {
@@ -63,7 +63,7 @@ impl Room<'_> {
         let theirs = self.theirs(&from)?;
         let files_here = from.iter().any(|f| matches!(f, From::File(_, 1.., _)));
         let mut left = if files_here { self.spare() } else { Spare { wide: 0, touched: 0 } };
-        let until = Instant::now() + self.part.unwrap_or(if self.book.fresh { FIRST } else { NEXT });
+        let until = Instant::now() + self.part.unwrap_or(if self.book.fresh() { FIRST } else { NEXT });
         let (mut files, mut bytes) = (vec![], vec![]);
         // The small ones first, so one large film doesn't keep a thousand letters out.
         let mut order: Vec<usize> = (0..from.len()).collect();

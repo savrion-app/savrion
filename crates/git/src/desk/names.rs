@@ -167,6 +167,74 @@ pub fn number_of(file: &Path) -> u64 {
     fs::symlink_metadata(file).map_or(0, |m| number(&m))
 }
 
+/// One state of a file of our own. When it was changed or replaced since, at least one of these is different, also when
+/// somebody put its old time back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stamp {
+    pub size: u64,
+    id: u64,
+    time: u64,
+    /// When anything of it changed last, also its name or its time. Programs can't choose this one.
+    change: u64,
+}
+
+impl Stamp {
+    /// If this is that file, maybe with another name.
+    pub fn is_file(&self, other: &Stamp) -> bool {
+        (self.size, self.id, self.time) == (other.size, other.id, other.time)
+    }
+}
+
+/// None: there is no such file.
+pub fn stamp(file: &Path) -> std::io::Result<Option<Stamp>> {
+    match state(file) {
+        Ok(is) => Ok(Some(is)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+#[cfg(windows)]
+fn state(file: &Path) -> std::io::Result<Stamp> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO, FileBasicInfo, GetFileInformationByHandle,
+        GetFileInformationByHandleEx,
+    };
+    const READ_ATTRIBUTES: u32 = 0x80;
+    let f = fs::OpenOptions::new().access_mode(READ_ATTRIBUTES).open(file)?;
+    let (mut is, mut times) = (BY_HANDLE_FILE_INFORMATION::default(), FILE_BASIC_INFO::default());
+    let room = size_of::<FILE_BASIC_INFO>() as u32;
+    // SAFETY: the file is open, and both are what Windows fills, with their right size.
+    let done = unsafe {
+        GetFileInformationByHandle(f.as_raw_handle(), &mut is) != 0
+            && GetFileInformationByHandleEx(f.as_raw_handle(), FileBasicInfo, (&raw mut times).cast(), room) != 0
+    };
+    if !done {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(Stamp {
+        size: u64::from(is.nFileSizeHigh) << 32 | u64::from(is.nFileSizeLow),
+        id: u64::from(is.nFileIndexHigh) << 32 | u64::from(is.nFileIndexLow),
+        time: times.LastWriteTime as u64,
+        change: times.ChangeTime as u64,
+    })
+}
+
+#[cfg(unix)]
+fn state(file: &Path) -> std::io::Result<Stamp> {
+    use std::os::unix::fs::MetadataExt;
+    let m = fs::symlink_metadata(file)?;
+    let nanos = |s: i64, n: i64| (s as u64).wrapping_mul(1_000_000_000).wrapping_add(n as u64);
+    Ok(Stamp {
+        size: m.len(),
+        id: m.ino(),
+        time: nanos(m.mtime(), m.mtime_nsec()),
+        change: nanos(m.ctime(), m.ctime_nsec()),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

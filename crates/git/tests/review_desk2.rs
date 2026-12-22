@@ -14,6 +14,8 @@ const B: &str = "task-b";
 struct Room {
     w: World,
     desk: Desk,
+    /// So all of this also holds for a list that stays in memory.
+    _awake: git::Awake,
 }
 
 impl Room {
@@ -22,7 +24,8 @@ impl Room {
         for t in [A, B] {
             w.git.sit(&desk, &t.to_string()).unwrap();
         }
-        Room { w, desk }
+        let _awake = w.git.desk_awake(&desk);
+        Room { w, desk, _awake }
     }
     fn message(&self, task: &str) -> String {
         self.w.git.desk_look(&self.desk, Some(&task.to_string())).unwrap()

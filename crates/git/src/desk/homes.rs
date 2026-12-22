@@ -50,7 +50,7 @@ impl Room<'_> {
         let edited = self.edited(nets, plan)?;
         // Every name there is after the plan, and how often.
         let mut names: BTreeMap<String, i32> = BTreeMap::new();
-        for p in self.book.table.keys() {
+        for p in self.book.table().keys() {
             *names.entry(fold(p)).or_default() += 1;
         }
         for (o, _) in plan.iter() {
@@ -134,14 +134,14 @@ impl Room<'_> {
 
     /// A file that the plan doesn't touch has this text.
     fn elsewhere(&self, text: &Side, not: &str, plan: &[(One, bool)]) -> bool {
-        let size = self.book.table.get(not).map_or(0, |k| k.size);
+        let size = self.book.table().get(not).map_or(0, |k| k.size);
         let same = |path: &String, k: &Known| match &k.has {
             Has::Own(id) => matches!(text, Side::Blob(b) if b == id),
             Has::Theirs(_) => (k.size == size || k.size == 0 || size == 0) && self.now(path) == *text,
             Has::Not(_) => false,
         };
         let touched: HashSet<&str> = plan.iter().map(|(o, _)| o.path.as_str()).collect();
-        self.book.table.iter().any(|(p, k)| p != not && !touched.contains(p.as_str()) && same(p, k))
+        self.book.table().iter().any(|(p, k)| p != not && !touched.contains(p.as_str()) && same(p, k))
     }
 
     fn is_back(&self, path: &str, nets: &BTreeMap<String, Net>, plan: &[(One, bool)]) -> bool {

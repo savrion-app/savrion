@@ -142,7 +142,7 @@ impl Git {
             }
             // What we did have of it is deleted by this task too.
             let under = format!("{rel}/");
-            let known = room.book.table.keys().filter(|k| **k == rel || k.starts_with(&under));
+            let known = room.book.table().keys().filter(|k| **k == rel || k.starts_with(&under));
             let known: Vec<String> = known.cloned().collect();
             if !known.is_empty() {
                 room.note(Some(task), &known, u64::MAX)?;
@@ -259,7 +259,7 @@ impl Git {
         let at = at.trim().parse::<u64>().unwrap_or(0) * 1_000_000_000;
         let mut room = self.room(desk)?;
         let later = |l: &Option<Line>| matches!(l, Some(Line::Aside { at: t, .. }) if *t >= at);
-        let from = room.book.lines.iter().position(later).unwrap_or(room.book.lines.len());
+        let from = room.book.lines().iter().position(later).unwrap_or(room.book.lines().len());
         room.come_back(task, from, None, look)
     }
 
@@ -342,7 +342,7 @@ impl Room<'_> {
     /// What this task has away now since this line. By the name of the thing that went.
     pub fn away(&self, task: &Id, from: usize) -> BTreeMap<String, PathBuf> {
         let mut all = BTreeMap::new();
-        for line in self.book.lines.iter().skip(from) {
+        for line in self.book.lines().iter().skip(from) {
             if let Some(Line::Aside { task: t, path, to, .. }) = line
                 && t == task
                 && !missing(to)

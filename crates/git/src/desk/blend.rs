@@ -51,7 +51,7 @@ impl Room<'_> {
         }
         // A file that is like this in the folder: Git can read it there, all of them in one go.
         let same = |path: &str, id: &str| {
-            let known = self.book.table.get(path)?;
+            let known = self.book.table().get(path)?;
             let Known { time, size, has: Has::Own(has), .. } = known else { return None };
             let m = std::fs::symlink_metadata(self.top.join(path)).ok()?;
             let fits = has == id && m.is_file() && m.len() == *size && m.modified().map_or(0, nanos) == *time;

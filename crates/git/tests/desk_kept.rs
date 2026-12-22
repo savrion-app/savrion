@@ -11,13 +11,16 @@ const A: &str = "task-a";
 struct Room {
     w: World,
     desk: Desk,
+    /// So all of this also holds for a list that stays in memory.
+    _awake: git::Awake,
 }
 
 impl Room {
     fn new(w: World) -> Room {
         let desk = Desk { key: "p".into(), top: w.user.clone() };
         w.git.sit(&desk, &A.to_string()).unwrap();
-        let r = Room { w, desk };
+        let _awake = w.git.desk_awake(&desk);
+        let r = Room { w, desk, _awake };
         r.w.git.desk_look(&r.desk, Some(&A.to_string())).unwrap();
         r
     }

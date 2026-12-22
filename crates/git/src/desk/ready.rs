@@ -51,9 +51,9 @@ impl Git {
 impl Room<'_> {
     /// How many files have a copy in our store, and how many can still get one.
     fn waits(&self) -> (usize, usize) {
-        let own = self.book.table.values().filter(|k| matches!(k.has, Has::Own(_))).count();
+        let own = self.book.table().values().filter(|k| matches!(k.has, Has::Own(_))).count();
         let later = |k: &&Known| matches!(k.has, Has::Not(Why::Later | Why::Full));
-        let mut sizes: Vec<u64> = self.book.table.values().filter(later).map(|k| k.size).collect();
+        let mut sizes: Vec<u64> = self.book.table().values().filter(later).map(|k| k.size).collect();
         if sizes.is_empty() {
             return (own, 0);
         }
@@ -70,7 +70,7 @@ impl Room<'_> {
     fn without(&self) -> Vec<LeftAlone> {
         // A film that a command of the agent makes is its own to change, until somebody else does.
         let mut made: HashMap<&String, u64> = HashMap::new();
-        for line in self.book.lines.iter().flatten() {
+        for line in self.book.lines().iter().flatten() {
             let Line::Look { at, dids, .. } = line else { continue };
             for one in dids {
                 let surely = !one.tasks.is_empty() && !one.maybe && !one.ran;
@@ -83,7 +83,7 @@ impl Room<'_> {
         }
         let mut all: Vec<(&String, u64, Why)> = vec![];
         let ours = |(p, k): &(&String, &Known)| !k.out && !outside(p) && !made.get(p).is_some_and(|at| k.time <= *at);
-        for (path, k) in self.book.table.iter().filter(ours) {
+        for (path, k) in self.book.table().iter().filter(ours) {
             if let Has::Not(why) = k.has {
                 all.push((path, k.size, why));
             }
@@ -99,7 +99,7 @@ impl Room<'_> {
         if mark.exists() {
             return Ok(());
         }
-        let theirs = self.book.table.iter().filter_map(|(path, k)| match &k.has {
+        let theirs = self.book.table().iter().filter_map(|(path, k)| match &k.has {
             Has::Theirs(id) => Some((path.clone(), id.clone(), k.size)),
             _ => None,
         });
@@ -125,7 +125,7 @@ impl Room<'_> {
             Ok(())
         })?;
         if !odd.is_empty() {
-            let mut table = self.book.table.clone();
+            let mut table = self.book.table().clone();
             for path in odd {
                 if let Some(k) = table.get_mut(&path) {
                     k.has = Has::Not(Why::Later);

@@ -108,11 +108,11 @@ impl Room<'_> {
     /// All bytes that something still refers to. None: a line that this version can't read, so it can be anything.
     fn in_use(&self) -> Option<HashSet<String>> {
         let mut ids: HashSet<String> = HashSet::new();
-        ids.extend(self.book.table.values().filter_map(|k| match &k.has {
+        ids.extend(self.book.table().values().filter_map(|k| match &k.has {
             Has::Own(id) => Some(id.clone()),
             _ => None,
         }));
-        for line in &self.book.lines {
+        for line in self.book.lines() {
             let (Line::Look { dids: ones, .. } | Line::Undo { files: ones, .. } | Line::Undone { dids: ones, .. }) =
                 line.as_ref()?
             else {
