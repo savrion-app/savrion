@@ -3186,7 +3186,8 @@ impl Worker {
         q.until = self.moment(until, limit.as_deref())?;
         q.limit = limit;
         q.offline = self.waits_at_once(&q).then_some(true);
-        if q.offline.is_some() {
+        // PROOF ONLY: the repair is off.
+        if false && q.offline.is_some() {
             self.net_is_gone();
         }
         self.prepare_masks()?;
