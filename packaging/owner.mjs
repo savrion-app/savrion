@@ -22,7 +22,7 @@ const which = () => { const [, version, keys] = /^(\S+) (.*)/.exec(execFileSync(
 const names = (dir) => existsSync(dir) ? readdirSync(dir) : []
 
 function newKey() {
-  console.log('This makes the new key that signs Savrion updates.\n\n1. A window opens. Choose where the key goes, such as your USB stick.\n2. Type a new password here, twice. You see nothing while you type. Long is best: five random words.\n')
+  console.log('This makes the new key that signs Savrion updates.\n\n1. A window opens. Choose where the key goes, such as your USB stick.\n2. Type a new password here, twice. You see nothing while you type. Take at least five random words.\n')
   const to = pick('folder', 'SAVRION: choose where the new key goes, such as your USB stick')
   if (!to) end(false, 'No folder was chosen.')
   if (/[\\/](OneDrive|Dropbox|Google Drive|iCloudDrive)/i.test(to)) end(false, 'That folder is copied to the internet. Choose a USB stick, or a folder that stays on this computer.')

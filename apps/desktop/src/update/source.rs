@@ -154,24 +154,25 @@ mod tests {
         deb::receive(&mut &sent[..], d.path(), keys, mine).is_ok()
     }
 
-    /// 0.1.3 is the first version with the new key here. All keys are made in this test.
-    #[test]
-    fn a_new_key_takes_over_and_the_old_one_counts_only_for_old_copies() {
-        let ((old, old_public), (new, new_public), (stranger, _)) =
-            (test_key(), test_key(), test_key());
-        let (released, next) = ([old_public], [new_public]);
+    // 0.1.3 is the first version with the new key here. All keys are made in these tests.
 
-        // Every copy that is out there can go to the first version with the new key, and past it.
+    #[test]
+    fn an_old_copy_goes_to_any_newer_version_with_the_old_key_only() {
+        let ((old, old_public), (new, _)) = (test_key(), test_key());
+        let released = [old_public];
         for mine in [(0, 1, 1), (0, 1, 2)] {
             for v in ["0.1.3", "0.1.4", "0.2.0"] {
                 assert!(installs(&list(&old, v), &released, mine), "{v}");
                 assert!(!reads(&list(&new, v), &released), "{v}");
             }
-            assert!(!installs(&list(&old, "0.1.1"), &released, mine));
         }
+    }
 
-        // Then only the new key counts, whatever the old one signs and under whatever name it comes in.
-        let mine = (0, 1, 3);
+    /// Whatever the other key signs, and under whatever name it comes in.
+    #[test]
+    fn a_new_copy_takes_only_what_the_new_key_signed() {
+        let ((old, _), (new, new_public), (stranger, _)) = (test_key(), test_key(), test_key());
+        let (next, mine) = ([new_public], (0, 1, 3));
         assert!(installs(&list(&new, "0.1.4"), &next, mine));
         for v in ["0.1.2", "0.1.3", "0.1.4", "9.0.0", "999999.0.0"] {
             for key in [&old, &stranger] {
@@ -179,12 +180,24 @@ mod tests {
                 assert!(!installs(&list(key, v), &next, mine), "{v}");
             }
         }
-        // The same version again and an older one.
-        for v in ["0.1.3", "0.1.2"] {
-            assert!(reads(&list(&new, v), &next), "{v}");
-            assert!(!installs(&list(&new, v), &next, mine), "{v}");
+    }
+
+    #[test]
+    fn the_same_or_an_older_version_installs_nothing() {
+        let (key, public) = test_key();
+        for v in ["0.1.3", "0.1.2", "0.0.9"] {
+            assert!(reads(&list(&key, v), std::slice::from_ref(&public)), "{v}");
+            assert!(
+                !installs(&list(&key, v), std::slice::from_ref(&public), (0, 1, 3)),
+                "{v}"
+            );
         }
-        // Another version under a signature that was right.
+    }
+
+    #[test]
+    fn a_changed_list_counts_for_nothing() {
+        let ((old, _), (new, new_public)) = (test_key(), test_key());
+        let next = [new_public];
         let text = String::from_utf8(list(&new, "0.1.3")).unwrap();
         assert!(!reads(text.replace("0.1.3", "0.1.4").as_bytes(), &next));
         // The signature of the old list over the text of the new one.

@@ -126,9 +126,19 @@ test('a new key: locked with the password, and only its public half is shown', (
   assert.match(text, /^-----BEGIN ENCRYPTED PRIVATE KEY-----/)
   assert.throws(() => createPrivateKey(text)); assert.throws(() => createPrivateKey({ key: text, passphrase: WRONG }))
   assert.equal(halfOf(createPrivateKey({ key: text, passphrase: WORD })), fresh.half)
+  // 2,000,000 rounds on the password, as the file says it, and a new salt for every key.
+  const inside = (t) => Buffer.from(t.replace(/-----.*-----|\s/g, ''), 'base64').toString('hex'), before = /0410([0-9a-f]{32})02031e8480300c06082a864886f70d02090500/
+  assert.match(inside(text), before); assert.notEqual(before.exec(inside(text))[1], before.exec(inside(readFileSync(old.file, 'utf8')))[1])
   assert.ok(fresh.said.includes(fresh.half)); assert.match(fresh.said, /\nMADE\. /); quiet(fresh.said, fresh.file)
   assert.deepEqual(readdirSync(fresh.d).sort(), [shared, pem].sort())
   assert.notEqual(old.half, fresh.half)
+})
+
+test('a key as Node writes it, such as the first one, still opens', () => {
+  const root = checkout('node key', '0.1.2', old.half), d = releaseFolder('node key release', '0.1.2'), file = join(folder('node stick'), 'key.txt')
+  writeFileSync(file, createPrivateKey({ key: readFileSync(old.file), passphrase: WORD }).export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase: WORD }))
+  const r = node(root, 'owner.mjs', ['sign', d], file)
+  assert.ok(r.good, r.said); assert.ok(signedBy(d, old.half, 'windows-x64.txt'))
 })
 
 test('a key is never replaced, and every stop ends with NOT MADE', () => {

@@ -11,7 +11,7 @@
 //   node packaging/release.mjs which                            says the version of this checkout and the keys that sign it
 //   --public <hex>   with sign or sign-all: checks against this key instead of the one in apps/desktop/src/update/source.rs. For tests.
 //   --out <folder>   with sign or sign-all: another empty folder
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto'
+import { createCipheriv, createHash, createPrivateKey, createPublicKey, generateKeyPairSync, pbkdf2Sync, randomBytes, sign, verify } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -51,6 +51,25 @@ function signers() {
 function signer() {
   const all = signers(), one = all.length === 1 && !which ? all[0] : all.find((s) => s.name === `${which} key`)
   return one ?? stop(all.length === 1 ? 'one key signs this release, so leave out --key.' : 'two keys sign this release: use sign-all with --key OLD, and then with --key NEW and the same --out.')
+}
+/// The key as a file that only the password opens. It is what Node writes itself (PKCS #8, PBKDF2 with SHA-256, AES-256), but
+/// Node does 2048 rounds on the password. With this many each guess costs about a thousand times as much, and opening the key
+/// about half a second. Node and OpenSSL read the number from the file.
+const ROUNDS = 2_000_000
+function locked(key, word) {
+  const part = (type, ...inside) => {
+    const all = Buffer.concat(inside), n = all.length
+    return Buffer.concat([Buffer.from(n < 128 ? [type, n] : n < 256 ? [type, 0x81, n] : [type, 0x82, n >> 8, n & 255]), all])
+  }
+  const name = (hex) => part(6, Buffer.from(hex, 'hex')), list = (...inside) => part(0x30, ...inside), salt = randomBytes(16), iv = randomBytes(16)
+  const rounds = Buffer.alloc(4); rounds.writeUInt32BE(ROUNDS)
+  const lock = createCipheriv('aes-256-cbc', pbkdf2Sync(word, salt, ROUNDS, 32, 'sha256'), iv)
+  const der = list(
+    list(name('2a864886f70d01050d'), list( // PBES2
+      list(name('2a864886f70d01050c'), list(part(4, salt), part(2, rounds.subarray(1)), list(name('2a864886f70d0209'), part(5)))), // PBKDF2, HMAC with SHA-256
+      list(name('60864801650304012a'), part(4, iv)))), // AES-256-CBC
+    part(4, lock.update(key.export({ type: 'pkcs8', format: 'der' })), lock.final()))
+  return `-----BEGIN ENCRYPTED PRIVATE KEY-----\n${der.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END ENCRYPTED PRIVATE KEY-----\n`
 }
 /// The version that Windows shows, as setup and Savrion read it: 0xFEEF04BD, and the numbers 8 bytes further.
 function exeVersion(bytes, setup) {
@@ -100,7 +119,7 @@ if (args[0] === 'key') {
   if (word.length < 12) stop('the password needs 12 letters or more.')
   if (word !== await password('The same once more: ')) stop('the two passwords were different.')
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
-  writeFileSync(file, privateKey.export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase: word }), { flag: 'wx', mode: 0o600 })
+  writeFileSync(file, locked(privateKey, word), { flag: 'wx', mode: 0o600 })
   // What is on the disk now is the key, and this password opens it.
   if (half(createPrivateKey({ key: readFileSync(file), passphrase: word })) !== half(privateKey)) stop('the key wasn’t written well. Throw that file away and try again.')
   writeFileSync(shared, half(privateKey) + '\n', { flag: 'wx' })

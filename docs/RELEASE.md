@@ -232,6 +232,7 @@ Copies up to 0.1.2 know only the first key and read `<platform>.txt`. From the v
 
 - Somebody with the old key can still make updates for copies that never went past 0.1.2, if they can also change what those copies fetch from the GitHub release. They can do nothing to a copy that has 0.1.3.
 - A release without the `.2.txt` lists stops all updates for new copies without a message, until the next good release. Check both names after publishing.
+- The password is all that protects a key file that somebody finds: at least five random words. `release.mjs key` puts 2,000,000 rounds on it (PBKDF2), so each guess costs about half a second on a personal computer. A key made before 23 December 2026 has 2,048 rounds and still opens.
 - Keep the new key in two places. Without it no copy with 0.1.3 or newer can update itself.
 
 `node packaging/owner.mjs ready <folder>` puts a `SIGN.cmd` in a release folder that holds `sign-in/` (the files of [Sign every platform at once](#sign-every-platform-at-once)) and `news.txt`. The key holder double-clicks it, and for each key chooses its file and types its password; the result is in `signed/`, or nothing is. `node packaging/test-owner.mjs` checks both double-click files with keys made in the test.
