@@ -32,7 +32,8 @@ await withEdge(async (p) => {
   const film = async (f, more = 700) => { await p.run(watch, WORDS); await f(); await wait(more); const all = await p.run('window.cut()'); if (process.env.LOG) { let was; for (const x of all) { const k = str([x.all, x.view]); if (k !== was) console.log(`  ${x.t - all[0].t}: ${k}`); was = k } } return all }
   const waits = () => p.run(() => [...document.querySelectorAll('.waits')].map((q) => q.querySelector('.bubble')?.innerText.trim() ?? q.querySelector('textarea').value))
   const box = () => p.run(() => document.querySelector('.box textarea').value)
-  const cancel = (n = 0) => p.run((n) => document.querySelectorAll('.waits [aria-label=Cancel]')[n].click(), n)
+  // Off for a moment, until the engine has the message.
+  const cancel = async (n = 0) => { await until(p, `(() => { const b = document.querySelectorAll('.waits [aria-label=Cancel]')[${n}]; return b && !b.disabled && b.ariaDisabled !== 'true' })()`, 'a Cancel that works'); await p.run((n) => document.querySelectorAll('.waits [aria-label=Cancel]')[n].click(), n) }
   const test = async (name, f) => { if (only && !name.includes(only)) return; p.errors.length = 0; try { await f(); assert.deepEqual(p.errors, []); console.log('ok   ' + name) } catch (e) { failed.push(name); console.log('FAIL ' + name + '\n     ' + String(e?.message ?? e).split('\n').slice(0, 12).join('\n     ')) } }
   /// One bubble from the first frame on, the same element, never see-through, and it goes to its place without turning back.
   const steady = (all, why) => {
