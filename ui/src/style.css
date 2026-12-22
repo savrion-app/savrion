@@ -318,7 +318,7 @@ a[href] { color: var(--lnk); text-decoration: underline transparent; text-underl
 .fr-ex > button { animation: ex-in var(--dur-3) var(--ease) backwards } .fr-ex.away > button { animation: ex-out var(--dur-2) var(--ease) forwards } .fr-ex > :nth-child(2) { animation-delay: 35ms } .fr-ex > :nth-child(3) { animation-delay: 70ms }
 @keyframes ex-in { from { opacity: 0; transform: translateY(6px) } } @keyframes ex-out { to { opacity: 0; transform: translateY(6px); filter: blur(3px) } }
 /* Both choices of a new task are equally loud. */
-.start .box-u > .pick, .start .where .pick { color: var(--s) }
+.start .box-u .pick.pick { color: var(--s) }
 /* One left edge under the box: what is in the line, and the icons of the suggestions, start where the box's text starts. */
 .box-u > .pick:first-child { margin-left: calc(-1 * var(--sp-1)) }
 /* A long folder or branch name gets dots; the whole name is in its title. */
