@@ -71,11 +71,21 @@ impl Asides {
                 stop: stop.clone(),
             },
         );
-        Ok(Running {
+        drop(now);
+        let running = Running {
             e: e.clone(),
             task: task.clone(),
             stop,
-        })
+        };
+        // After it's in the list, so that an update that begins just now sees it.
+        if e.updates.any() == Some(agent) {
+            let name = agents::name(agent);
+            return Err(problem(
+                &format!("{name} is being updated. Try it again when that's done."),
+                None,
+            ));
+        }
+        Ok(running)
     }
 
     /// The task and the agent of one that runs.
@@ -84,6 +94,13 @@ impl Asides {
         now.iter()
             .next()
             .map(|(task, one)| (task.clone(), one.agent))
+    }
+
+    /// The task of one that runs with this agent.
+    pub fn with(&self, agent: AgentKind) -> Option<Id> {
+        let now = lock(&self.now);
+        let one = now.iter().find(|(_, one)| one.agent == agent);
+        one.map(|(task, _)| task.clone())
     }
 
     fn show(&self, task: &Id) -> Reply {

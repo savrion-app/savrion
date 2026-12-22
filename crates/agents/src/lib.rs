@@ -26,6 +26,7 @@ pub mod run;
 mod signin;
 mod step;
 mod subagent_model;
+pub mod update;
 
 use protocol::*;
 use std::collections::HashSet;

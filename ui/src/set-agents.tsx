@@ -1,3 +1,4 @@
+import { UpdateIt } from './agent-update'
 import { useEffect, useRef, useState } from 'react'
 import { tell } from './ask'
 import { howToSetUp, isReady, notThere } from './composer'
@@ -49,7 +50,7 @@ function One({ a, check }: { a: AgentInfo; check: () => void }) {
     {!a.found && !own ? <div className="agent-more"><span>Get it with <code>{GET}</code> in a terminal, then check again.</span><B h={28} icon="copy" onClick={() => copy(GET)}>Copy</B></div>
       : on && a.signed_in === false ? <div className="agent-more"><span><SignHow a={a} /></span></div>
       : on && !ok && !wait ? <div className="agent-more"><span>{trouble ?? howToSetUp(a)}</span></div>
-      : a.old && <div className="agent-more"><span>{name} {a.version} is older than what Savrion was tried with. Type <code>{a.old}</code> in a terminal to update it.</span><B h={28} icon="copy" onClick={() => copy(a.old!)}>Copy</B></div>}
+      : a.old && <div className="agent-more"><span>{name} {a.version} is older than what Savrion was tried with. Its own command to update is <code>{a.old}</code>.</span><UpdateIt a={a} h={28} /></div>}
   </>
 }
 

@@ -389,6 +389,15 @@ impl Hub {
             .map(|t| t.title.clone())
     }
 
+    /// The title of a task in which this agent does something now.
+    pub fn works_with(&self, agent: AgentKind) -> Option<String> {
+        lock(&self.0)
+            .tasks
+            .values()
+            .find(|t| t.agent == agent && (busy(t.state) || t.subagents > 0))
+            .map(|t| t.title.clone())
+    }
+
     /// The tasks that work, and those with something that waits for its moment.
     pub fn calm(&self) -> Calm {
         let s = lock(&self.0);

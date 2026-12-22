@@ -94,6 +94,7 @@ if (on('fake')) { for (const a of agents) a.limits = []; agents.unshift({ kind: 
 // An API key that is paid per use: beside a plan, or with nothing else. And a program that is too old.
 if (on('key') || on('keyonly')) agents.find((a) => a.kind === 'claude')!.key = { plan: on('key'), used: !on('key'), chosen: false }
 if (on('oldagent')) Object.assign(agents.find((a) => a.kind === 'claude')!, { version: '2.1.100', old: 'claude update' })
+let stopUpdate = false
 if (on('codexout')) agents.find((a) => a.kind === 'codex')!.signed_in = false
 // Someone with ChatGPT and no Claude: `noclaude` (Claude Code not installed), `claudeout` (installed, signed out).
 // `onlyother`: neither Claude Code nor Codex, only one other agent (Gemini CLI) that is ready.
@@ -516,6 +517,18 @@ async function answer(r: Request): Promise<Reply> {
     case 'hello': case 'engine.stop': return done
     case 'agents.check': return { is: 'agents', agents }
     case 'agents.known': return { is: 'known', agents: known }
+    // `?updates`: nothing works with it now. `?badupdate`: the command fails.
+    case 'agent.update': {
+      const a = agents.find((x) => x.kind === r.args.agent)!, before = a.version
+      const works = on('updates') || on('badupdate') ? undefined : world.tasks.find((x) => x.agent === a.kind && ['working', 'starting', 'question'].includes(x.state))
+      if (works) no('other', `Claude still works on “${works.title}”. Stop it first, or wait until it's done. Nothing was updated.`)
+      stopUpdate = false
+      for (let ms = on('badupdate') ? 600 : 1500; ms > 0 && !stopUpdate; ms -= 100) await wait(100)
+      if (stopUpdate || on('badupdate')) return { is: 'agent_updated', agents, before, after: before, ended: stopUpdate ? 'You stopped it.' : 'It ended with code 1.', said: on('badupdate') ? 'npm error code EACCES\nnpm error Your account may not change this folder.' : '' }
+      Object.assign(a, { version: '2.1.300', old: null }); changes({ is: 'agents', agents: [...agents] })
+      return { is: 'agent_updated', agents, before, after: a.version, ended: null, said: 'Updated.' }
+    }
+    case 'agent.update.stop': stopUpdate = true; return done
     case 'agent.key': { const a = agents.find((x) => x.kind === r.args.agent)!; a.key = { ...a.key!, used: r.args.used, chosen: true }; changes({ is: 'agents', agents: [...agents] }); return { is: 'agents', agents } }
     // No browser here: with ?signedout it works after a moment, with ?signedno it never does, and with ?signcode it waits for the code "good".
     case 'agent.switch': case 'agent.add': case 'agent.remove': {

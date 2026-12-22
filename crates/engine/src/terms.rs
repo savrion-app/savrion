@@ -4,6 +4,7 @@
 //! of it.
 
 mod text;
+pub use text::plain;
 
 use crate::engine::{Asker, Engine, blocking};
 use crate::hub::{Window, lock};
@@ -210,7 +211,7 @@ impl Terms {
             };
             // Once more for a value that colours stood in, or that is new since it was written.
             let output = e.store.hidden(&t.chat, &output);
-            let shows = text::plain(&output, (info.cols, info.rows));
+            let shows = plain(&output, (info.cols, info.rows));
             let shows = e.store.hidden(&t.chat, &shows);
             let state = match (info.alive, info.code) {
                 (true, _) => String::new(),

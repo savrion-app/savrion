@@ -856,6 +856,7 @@ impl Worker {
             if let Some(p) = engine.own.refuse(agent) {
                 return Done::Started(Err(p));
             }
+            engine.updates.over(agent).await;
             Done::Started(agents::start_with_subagent_model(kind, how, subagent_model).await)
         }));
     }
@@ -1132,6 +1133,19 @@ impl Worker {
     /// The copy can have changed, so what Review saw is old.
     fn changed(&self) {
         lock(&self.looks).changes += 1;
+    }
+
+    /// Its program is about to be replaced. One that waits for the next message closes, and starts again with that.
+    fn rest(&mut self) {
+        let works = (self.turn && !self.idle) || !self.sent.is_empty() || self.subagents_work();
+        if !works && self.agent.is_some() {
+            self.close();
+        }
+        let (e, id, left) = (self.e.clone(), self.task.id.clone(), left(&self.leaving));
+        tokio::spawn(async move {
+            let gone = !works && left.await.is_ok();
+            e.updates.rested(&id, gone);
+        });
     }
 
     /// Ends the agent and everything it started.
@@ -2753,6 +2767,10 @@ impl Worker {
             } => self
                 .beside(agent, &account, used, note)
                 .map(|()| Reply::Done),
+            TaskRest { .. } => {
+                self.rest();
+                Ok(Reply::Done)
+            }
             TaskMergeUndo { .. } => self.undo_merge(),
             TaskMergeNow { .. } => self.merge_soon(),
             TaskMove {
