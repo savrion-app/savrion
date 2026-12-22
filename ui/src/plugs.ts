@@ -110,7 +110,7 @@ export const signHelp: Record<string, { t: string; do: string }> = {
   'Access refused': { t: 'It ended with a no in the browser. Nothing is connected', do: 'Try again' },
 }
 /// A service of the catalogue, for the window that adds it.
-export type Known = { name: string; maker: string; by: string; about: string; licence: string | null; source: string; docs?: string; changes?: boolean; sees?: string; signin?: 'browser' | 'none' | 'key'; agents?: AgentKind[]; needs?: string; add: { text: string; names?: string[] } }
+export type Known = { name: string; maker: string; by: string; about: string; licence: string | null; source: string; docs?: string; checked?: string; changes?: boolean; sees?: string; signin?: 'browser' | 'none' | 'key'; agents?: AgentKind[]; needs?: string; add: { text: string; names?: string[] } }
 /// The name an agent knows it by: "Cal.com" is cal-com.
 export const nameFor = (k: Known) => k.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 

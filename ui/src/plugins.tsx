@@ -4,13 +4,14 @@ import { tell } from './ask'
 import { BroughtWindow } from './brought'
 import { TitleBar } from './frame'
 import { AgentLogo, ago, B, cx, Dialog, Icon, Mark, Menu, type MenuItem } from './kit/kit'
+import type { IconName } from './kit/icons'
 import { copy } from './md'
 import { PlugIcon } from './plugicon'
 import * as m from './plugs'
 import { connect, openAgain, signBad, signHost, sSign, stopSign, waitingFor } from './plugsign'
 import { Found, roam, Seg, Switch } from './setkit'
 import { shown, shownName } from './shown'
-import { ask, useSignal, useWorld } from './store'
+import { ask, shell, useSignal, useWorld } from './store'
 import type { AgentKind, Id, Plug, PlugKind, PlugPage, PlugPlan, Problem } from './types'
 import { before, go, say, step, useLayer } from './ui'
 
@@ -37,7 +38,7 @@ type Act = {
   project: Id | null; where: string; busy: ReadonlySet<string>; pending: ReadonlyMap<string, boolean | null>; failed: ReadonlyMap<string, { why: string; again: () => void }>
   turn: (key: string, parts: Plug[], to: boolean | null) => void; check: (it: m.Item[]) => void; open: (it: m.Item) => void; menu: (e: Click, it: m.Item) => void
   sign: (it: m.Item) => void; signOut: (it: m.Item, a: AgentKind) => void
-  look: () => void; add: (text: string) => void; remove: (it: m.Item) => void; page: (f: () => ReturnType<typeof ask>, bad?: (p: Problem) => void) => Promise<boolean | 'old'>; q: string
+  look: () => void; add: (text: string) => void; known: (k: m.Known) => void; remove: (it: m.Item) => void; page: (f: () => ReturnType<typeof ask>, bad?: (p: Problem) => void) => Promise<boolean | 'old'>; q: string
 }
 
 // ---------- one row
@@ -295,6 +296,45 @@ const back = () => { if (before()?.at === 'plugins') step(-1); else go({ at: 'pl
 
 // ---------- adding one
 
+const Agents2 = ({ all, to, set }: { all: AgentKind[]; to: AgentKind[]; set: (l: AgentKind[]) => void }) => <>{all.map((a) => <button key={a} type="button" role="checkbox" aria-checked={to.includes(a)} onClick={() => set(to.includes(a) ? to.filter((x) => x !== a) : [...to, a])}><i>{to.includes(a) && <Icon n="check" z={12} />}</i><AgentLogo a={a} z={16} />{m.nameOf(a)}</button>)}</>
+const Keys = ({ plan }: { plan: PlugPlan }) => plan.names.length > 0 ? <div className="pl-keys"><p>It gets these from the environment variables of this computer. Savrion keeps only the names.</p>{plan.names.map((n) => <span key={n.name}><Mark s={n.there ? 'ready' : 'warn'} /><code>{shownName(n.name)}</code>{n.there ? 'is set' : 'isn’t set yet. Set it in Windows and start Savrion again'}</span>)}</div> : null
+const dayOf = (at: string) => new Date(`${at}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+
+/// One from the catalogue: what an agent can do with it, who sees what and what comes next. The address is there to look at, and what
+/// is added is what the engine showed.
+function AddKnown({ k, close, act, added }: { k: m.Known; close: () => void; act: Act; added: (k: m.Known, name: string, to: AgentKind[]) => void }) {
+  // Only an agent that is on this computer can sign in.
+  const w = useWorld(), all = k.agents ?? ['claude', 'codex'], here = all.filter((a) => w.agents.some((x) => x.kind === a && x.found)), name = m.nameFor(k)
+  const [to, setTo] = useState<AgentKind[]>(here.length ? here : all), [plan, setPlan] = useState<PlugPlan | null>(null), [bad, setBad] = useState(''), [wait, setWait] = useState(false), box = useRef<HTMLDivElement>(null)
+  const look = () => { setBad(''); ask({ cmd: 'plugins.look', args: { text: k.add.text, name } }).then((r) => { if (r.is === 'plugin_plan') setPlan(r.plan) }, (p: Problem) => setBad(p.text)) }
+  useEffect(() => { box.current?.focus(); look() }, [])
+  const signs = k.signin === 'browser', online = plan?.online ?? /https?:\/\//.test(k.add.text), can = !!plan && to.length > 0 && !wait
+  const add = async () => {
+    if (!can) return
+    setWait(true); setBad('')
+    const ok = await act.page(() => ask({ cmd: 'plugins.add', args: { text: k.add.text, name, runs: plan.runs, agents: to, write: false, project: act.project } }), (p) => setBad(p.text))
+    setWait(false); if (ok) { close(); added(k, name, to) }
+  }
+  const facts: { icon: IconName; t: string }[] = []
+  if (k.by === 'community') facts.push({ icon: 'shield-alert', t: `Made by ${k.maker} and other volunteers. Its licence is ${k.licence}` })
+  facts.push(online ? { icon: 'globe', t: k.sees ?? `${k.maker} gets what an agent asks there. The answers come into the chat, and so they go to the model` } : { icon: 'monitor', t: 'It runs on this computer with the same rights as you: your files, your programs and the internet' })
+  if (k.changes !== undefined) facts.push(k.changes ? { icon: 'pencil', t: 'It can also change things. Your permissions decide whether an agent asks you first' } : { icon: 'eye', t: 'It only looks things up' })
+  if (k.needs) facts.push({ icon: 'circle-dot', t: k.needs })
+  return <Dialog label={`Add ${k.name}?`} className="pl-add" close={() => { if (!wait) close() }}>
+    <div role="group" aria-label={`Add ${k.name}?`} tabIndex={-1} ref={box} className="pl-plan">
+      <div className="pl-addh"><PlugIcon kind="server" name={k.name} z={36} plain bare /><h2>Add {k.name}?</h2></div>
+      <p>{k.about}.</p>
+      <ul className="pl-facts">{facts.map(({ icon, t }) => <li key={t}><Icon n={icon} z={16} /><span>{t}.</span></li>)}</ul>
+      {plan && <Keys plan={plan} />}
+      <div className="pl-l"><span>For</span><span className="pl-who">{all.length > 1 ? <Agents2 all={all} to={to} set={setTo} /> : <span className="pl-only"><AgentLogo a={all[0]} z={16} />{m.nameOf(all[0])}</span>}<small>{act.project ? `Only in ${act.where}` : 'In every project'}</small></span></div>
+      {signs && to.length > 0 && <p>Next, your browser opens and you sign in at {k.name}{to.length > 1 ? ', once for Claude Code and once for Codex' : ''}. {m.both(to)} {to.length > 1 ? 'keep' : 'keeps'} that sign-in, and Savrion doesn’t get it.</p>}
+      <div className="pl-from"><code>{shown(plan?.runs ?? k.add.text)}</code>{k.docs && k.checked && <small>Read on <button type="button" className="a" onClick={() => void shell()?.openUrl(k.docs!)}>{k.by === 'community' ? 'its page' : 'their own page'}</button> on {dayOf(k.checked)}</small>}</div>
+      {bad && <p role="alert" className="bad"><Mark s="warn" />{shown(bad)}</p>}
+      <div className="acts"><B k="gho" off={wait} onClick={close}>Cancel</B>{bad && !plan ? <B k="pri" onClick={look}>Try again</B> : <B k="pri" off={!can} onClick={() => void add()}>{wait ? 'Adding it' : signs ? 'Add and sign in' : 'Add'}</B>}</div>
+    </div>
+  </Dialog>
+}
+
 function Add({ first, close, act }: { first: string; close: () => void; act: Act }) {
   const [text, setText] = useState(first), [plan, setPlan] = useState<PlugPlan | null>(null), [name, setName] = useState(''), [bad, setBad] = useState(''), [wait, setWait] = useState(false)
   const [to, setTo] = useState<AgentKind[]>(['claude', 'codex']), [write, setWrite] = useState<'savrion' | 'agents'>('savrion'), area = useRef<HTMLTextAreaElement>(null), yes = useRef<HTMLDivElement>(null), asked = useRef(0)
@@ -325,9 +365,9 @@ function Add({ first, close, act }: { first: string; close: () => void; act: Act
       <code className="pl-run">{shown(plan.runs)}</code>
       <p>From {shownName(plan.source)}. {plan.online ? 'What an agent asks it goes to that website, and its answers come back into the chat.' : 'It runs on this computer with the same rights as you: your files, your programs and the internet. Only add it if you trust who made it.'}</p>
       {plan.notes.map((n) => <p key={n}>{n}</p>)}
-      {plan.names.length > 0 && <div className="pl-keys"><p>It gets these from the environment variables of this computer. Savrion keeps only the names.</p>{plan.names.map((n) => <span key={n.name}><Mark s={n.there ? 'ready' : 'warn'} /><code>{shownName(n.name)}</code>{n.there ? 'is set' : 'isn’t set yet. Set it in Windows and start Savrion again'}</span>)}</div>}
+      <Keys plan={plan} />
       <label className="pl-l"><span>Name</span><input type="text" value={name} maxLength={60} autoComplete="off" spellCheck={false} onChange={(e) => { setName(e.target.value); void look(e.target.value) }} /></label>
-      <div className="pl-l"><span>For</span><span className="pl-who">{(['claude', 'codex'] as AgentKind[]).map((a) => <button key={a} type="button" role="checkbox" aria-checked={to.includes(a)} onClick={() => setTo(to.includes(a) ? to.filter((x) => x !== a) : [...to, a])}><i>{to.includes(a) && <Icon n="check" z={12} />}</i><AgentLogo a={a} z={16} />{m.nameOf(a)}</button>)}<small>{act.project ? `Only in ${act.where}` : 'In every project'}</small></span></div>
+      <div className="pl-l"><span>For</span><span className="pl-who"><Agents2 all={['claude', 'codex']} to={to} set={setTo} /><small>{act.project ? `Only in ${act.where}` : 'In every project'}</small></span></div>
       <div className="pl-l"><span>Keep it in</span><Seg label="Keep it in" value={write} of={[['savrion', 'Only when Savrion starts them'], ['agents', 'Also in Claude Code and Codex']]} set={setWrite} /></div>
       {write === 'agents' ? <div className="pl-keys"><p>Then it also works outside Savrion. {to.length > 1 ? 'These commands run' : 'This command runs'} when you say yes:</p>{plan.commands.filter((c) => to.includes(c.agent)).map((c) => <span key={c.agent} className="pl-cmd"><AgentLogo a={c.agent} z={16} /><span><code>{shown(c.command)}</code>{c.no && <span>{c.no}</span>}</span><B k="gho" h={26} icon="copy" lab={`Copy the command for ${m.nameOf(c.agent)}`} onClick={() => copy(c.command)} /></span>)}</div>
         : <p>The settings of Claude Code and Codex don’t change. It starts with the next message to an agent, or when you press Check now on its page.</p>}
@@ -342,7 +382,7 @@ function Add({ first, close, act }: { first: string; close: () => void; act: Act
 export function Plugins({ item }: { item?: string }) {
   const w = useWorld(), projects = [...w.projects.values()].sort((a, b) => b.used.localeCompare(a.used)), [at, setAt] = useState<Id | null>(mem.at), project = at && w.projects.has(at) ? at : null
   const [page, setPage] = useState<PlugPage | null>(mem.page), [bad, setBad] = useState<Problem | null>(null), [q, setQ] = useState(''), [tab, setTab] = useState<Tab>(mem.tab)
-  const [scope, setScope] = useState(false), [adding, setAdding] = useState<string | null>(null), [busy, setBusy] = useState<ReadonlySet<string>>(new Set()), [look, setLook] = useState(false)
+  const [scope, setScope] = useState(false), [adding, setAdding] = useState<string | null>(null), [known, setKnown] = useState<m.Known | null>(null), [busy, setBusy] = useState<ReadonlySet<string>>(new Set()), [look, setLook] = useState(false)
   const pend = useRef(new Map<string, boolean | null>()), [pending, setPending] = useState<ReadonlyMap<string, boolean | null>>(new Map()), [failed, setFailed] = useState<ReadonlyMap<string, { why: string; again: () => void }>>(new Map())
   const [menu, setMenu] = useState<{ x: number; y: number; it: m.Item } | null>(null), [offers, setOffers] = useState<Offer[]>([])
   const now = useRef(0), shownFor = useRef(project), box = useRef<HTMLDivElement>(null), find = useRef<HTMLInputElement>(null)
@@ -407,9 +447,16 @@ export function Plugins({ item }: { item?: string }) {
     if (!gone) return read()
     { say(`${name} is removed`, { undo: () => void put(() => ask({ cmd: 'plugins.back', args: { id, project } })) }); if (item) back() }
   }
-  const sign = async (x: m.Item, all = m.toSign(x)) => {
-    const name = shownName(x.name), ok = await connect(x.key, all.map(({ id, agent }) => ({ id, agent })), project, (p) => { if (project === shownFor.current) { ++now.current; setPage(p); mem.page = p } })
+  const signTo = async (key: string, name: string, all: { id: Id; agent: AgentKind }[]) => {
+    const ok = await connect(key, all, project, (p) => { if (project === shownFor.current) { ++now.current; setPage(p); mem.page = p } })
     if (ok) say(`${name} is connected`)
+  }
+  const sign = (x: m.Item) => signTo(x.key, shownName(x.name), m.toSign(x).map(({ id, agent }) => ({ id, agent })))
+  // Straight on to the sign-in, which is what adding it was for.
+  const added = (k: m.Known, name: string, to: AgentKind[]) => {
+    setQ(''); setTab((t) => (t === 'all' ? t : 'server')); box.current?.scrollTo(0, 0)
+    if (k.signin === 'browser') void signTo(`server:${name}`, k.name, to.map((agent) => ({ id: `server:${name}`, agent })))
+    else say(`${k.name} is added`)
   }
   const signOut = async (x: m.Item, a: AgentKind) => {
     const id = m.signable(x).find((o) => o.agent === a)?.id; if (!id) return
@@ -420,7 +467,7 @@ export function Plugins({ item }: { item?: string }) {
   }
   const open = (x: m.Item) => { if (!item) { mem.top = box.current?.scrollTop ?? 0; mem.from = x.key } go({ at: 'plugins', item: x.key }) }
   const act: Act = {
-    project, where, busy, pending, failed, q: q.trim(), page: put, remove: (x) => void remove(x), look: () => setLook(true), add: setAdding, open,
+    project, where, busy, pending, failed, q: q.trim(), page: put, remove: (x) => void remove(x), look: () => setLook(true), add: setAdding, known: setKnown, open,
     sign: (x) => void sign(x), signOut: (x, a) => void signOut(x, a),
     turn: (k, p, to) => void turn(k, p, to), check: (l) => void check(l),
     menu: (e, x) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), key = !e.clientX && !e.clientY; setMenu({ x: key ? r.left + 40 : e.clientX, y: key ? r.bottom + 4 : e.clientY, it: x }) },
@@ -480,6 +527,7 @@ export function Plugins({ item }: { item?: string }) {
     <div className="body"><div ref={box} className={cx('pl-screen', item && 'one')} tabIndex={-1} onKeyDown={keys}><div className="pl-in">{body}</div></div></div>
     {menu && <Menu className="at" style={{ left: menu.x, top: menu.y }} label={shownName(menu.it.name)} head={<div className="menu-h">{shownName(menu.it.name)}</div>} items={menuItems(menu.it)} close={() => setMenu(null)} />}
     {adding !== null && <Add first={adding} close={() => setAdding(null)} act={act} />}
+    {known && <AddKnown key={known.name} k={known} close={() => setKnown(null)} act={act} added={added} />}
     {look && project && <BroughtWindow project={project} all close={(done) => { setLook(false); if (done) read() }} />}
   </>
 }

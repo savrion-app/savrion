@@ -2,6 +2,7 @@ import { skillsOf } from './demo-prompt'
 import type { AgentKind, BroughtItem, Change, Id, Plug, PlugFrom, PlugOf, PlugPlan, PlugState, Reply, Request, World } from './types'
 
 /// Skills, tool servers and plugins. Like demo.ts it's never part of the real app.
+/// ?signwait: a sign-in waits until you stop it. ?signno: the service says no. ?signbad: it doesn't work. ?signold: one that expired.
 /// ?noplugs: none. ?plugbad: a file can't be read. ?plugfail: the list can't be read, the first time. ?manyplugs: 60 skills and 10 servers more. ?plugswitchfail: the first switch doesn't work.
 
 type Needs = { brought: (project: Id) => BroughtItem[]; on: (k: string) => boolean; wait: (ms: number) => Promise<unknown>; no: (text: string) => never; long: (s: string) => string; changes: (c: Change) => void; world: World }
@@ -14,7 +15,7 @@ export function plugsDemo({ brought, on, wait, no, long, changes, world }: Needs
   const PACK = 'It comes with this plugin. Switch the plugin off to leave it out.'
   const list: Plug[] = on('noplugs') ? [] : [
     plug('server:playwright', 'playwright', 'Runs @playwright/mcp on this computer', [of('claude', you, { runs: 'npx -y @playwright/mcp@latest', seen: seen({ is: 'works' }, 12) }), of('codex', you, { runs: 'npx -y @playwright/mcp@latest', seen: seen({ is: 'works' }, 180) })]),
-    plug('server:sentry', 'sentry', 'Online, at mcp.sentry.dev', [of('claude', you, { runs: 'https://mcp.sentry.dev/mcp', names: ['Authorization'], seen: seen({ is: 'sign_in', how: 'claude mcp login sentry' }, 12) })]),
+    plug('server:sentry', 'sentry', 'Online, at mcp.sentry.dev', [of('claude', you, { runs: 'https://mcp.sentry.dev/mcp', names: ['Authorization'], seen: { ...seen({ is: 'sign_in', how: 'claude mcp login sentry' }, 12), sign: on('signold') ? 'expired' : null } })]),
     plug('server:postgres', 'postgres', 'Runs postgres-mcp on this computer', [of('codex', you, { runs: 'uvx postgres-mcp …', names: ['DATABASE_URL'], seen: seen({ is: 'failed', why: 'Its program isn’t on this computer.' }, 300) })]),
     plug('server:claude.ai gmail', 'Gmail', 'Online, through your account at Claude', [of('claude', { is: 'account' }, { stuck: 'It comes from your account at Claude. Switch it off there.', seen: seen({ is: 'works' }, 12) })]),
     plug('plugin:frontend-design', 'frontend-design', 'Makes web pages that don’t look made by a machine', [of('claude', you)], { brings: ['2 skills', '1 tool server'] }),
@@ -33,7 +34,7 @@ export function plugsDemo({ brought, on, wait, no, long, changes, world }: Needs
     plug('server:shop-db', 'shop-db', 'Runs scripts/db.js on this computer', [of('claude', { is: 'project' }, { runs: 'node scripts/db.js' })]),
   ]
   const mine = (project: Id) => { const b = brought(project); return (b.length ? b.map((i) => plug(i.id, i.name, i.about, i.agents.map((a) => of(a, { is: 'project' }, { runs: i.kind === 'server' ? i.runs[0] : null, brought: i.state, never: i.state !== 'yes', stuck: i.state === 'yes' ? null : STUCK[i.state] })))) : own.map((p) => ({ ...p, of: p.of.map((o) => ({ ...o, brought: 'yes' as const })) }))) }
-  const here = new Map<Id, Map<string, boolean>>(); let gone: Plug | null = null, fails = on('plugfail'), stuck = on('plugswitchfail')
+  const here = new Map<Id, Map<string, boolean>>(); let gone: Plug | null = null, signing: (() => void) | null = null, fails = on('plugfail'), stuck = on('plugswitchfail')
   const page = (project: Id | null): Reply => ({ is: 'plugins', page: {
     plugs: [...list, ...(project && list.length ? mine(project) : [])].map((p) => ({ ...p, here: here.get(project ?? '')?.get(p.id) ?? null })),
     trouble: on('plugbad') ? [{ agent: 'codex', file: 'C:\\Users\\sam\\.codex\\config.toml', why: 'It can’t be read. Something is wrong at line 14.' }] : [], ready: [], skills: [],
@@ -59,8 +60,25 @@ export function plugsDemo({ brought, on, wait, no, long, changes, world }: Needs
         menu(); return page(project)
       }
       case 'plugins.check':
-        await wait(900); for (const p of list) if (r.args.ids.includes(p.id)) p.of = p.of.map((o) => ({ ...o, seen: { state: p.name === 'postgres' || p.name === 'sentry' ? o.seen!.state : { is: 'works' }, at: new Date().toISOString() } }))
+        await wait(900); for (const p of list) if (r.args.ids.includes(p.id)) p.of = p.of.map((o) => ({ ...o, seen: { state: p.name === 'postgres' || p.name === 'sentry' && o.seen?.sign !== 'in' ? o.seen!.state : { is: 'works' }, at: new Date().toISOString(), sign: o.seen?.sign ?? null } }))
         return page(r.args.project)
+      // No browser and no service: the page is a made-up one, and `openUrl` of the demo opens nothing.
+      case 'plugins.signin': {
+        const { id, agent, project } = r.args, p = list.find((x) => x.id === id), o = p?.of.find((x) => x.agent === agent)
+        if (!p || !o) return no('This isn’t in the list anymore.')
+        await wait(150); changes({ is: 'plug_signin', id, agent, url: `https://auth.${p.name.replace(/^claude\.ai /, '')}.example/authorize?state=demo` })
+        if (on('signwait')) await new Promise<void>((f) => { signing = f }).then(() => no('You stopped the sign-in.')); else await wait(1100)
+        if (on('signbad')) return no('This service only lets in programs that it knows, and this agent isn’t one of them.')
+        const state: PlugState = on('signno') ? { is: 'sign_in', how: `${agent} mcp login ${p.name}` } : { is: 'works' }
+        p.of = p.of.map((x) => (x === o ? { ...x, seen: { state, at: new Date().toISOString(), sign: on('signno') ? 'refused' : 'in' } } : x))
+        return page(project)
+      }
+      case 'plugins.signin.stop': signing?.(); signing = null; return { is: 'done' }
+      case 'plugins.signout': {
+        const { id, agent, project } = r.args, p = list.find((x) => x.id === id)
+        await wait(300); if (p) p.of = p.of.map((x) => (x.agent === agent ? { ...x, seen: { state: { is: 'sign_in', how: `${agent} mcp login ${p.name}` }, at: new Date().toISOString(), sign: null } } : x))
+        return page(project)
+      }
       case 'plugins.look': return { is: 'plugin_plan', plan: plan(r.args.text, r.args.name) }
       case 'plugins.add': {
         const { text, name, agents, write, project } = r.args, p = plan(text, name), id = `server:${name.toLowerCase()}`
@@ -68,7 +86,7 @@ export function plugsDemo({ brought, on, wait, no, long, changes, world }: Needs
         list.unshift(plug(id, name, p.online ? `Online, at ${p.source}` : 'Runs a program on this computer', agents.map((a) => of(a, { is: write ? 'written' : 'savrion' }, { runs: p.runs })), { added: true, everywhere: !project })); if (project) here.set(project, new Map([...(here.get(project) ?? []), [id, true]]))
         return page(project)
       }
-      case 'plugins.remove': { const i = list.findIndex((p) => p.id === r.args.id); gone = list[i]; list.splice(i, 1); return page(r.args.project) }
+      case 'plugins.remove': { const i = list.findIndex((p) => p.id === r.args.id); gone = { ...list[i], of: list[i].of.map((o) => ({ ...o, seen: null })) }; list.splice(i, 1); return page(r.args.project) }
       case 'plugins.back': if (gone) list.unshift(gone); gone = null; return page(r.args.project)
       default: return null
     }
