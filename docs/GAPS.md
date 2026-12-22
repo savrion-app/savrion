@@ -228,6 +228,14 @@ Works in the demo, in Edge (test/box.mjs) and with the fake agent. Still open:
 - `@` begins with the files that were written last, by their time on disk. So what isn’t committed yet comes first when you changed it in the last two weeks; older uncommitted work only comes when you type its name. For a new task in its own copy there is no such order.
 - Saved prompts belong to the local window profile. Sharing across projects or devices is limited.
 
+## Speaking a message
+- `savrion-dictation` isn't in the installers yet, so the microphone isn't there in an installed Savrion. It has to go wherever the packaging names `savrion-engine`: `packaging/build.mjs`, `setup.nsi`, `linux/`, `mac/`, the release workflows and `update/mend.rs`. The Mac bundle also needs `NSMicrophoneUsageDescription`, and the C++ needs its source paths taken out for `build-privacy.mjs`.
+- Not yet run with a real model, a real voice or a real microphone on any system. The numbers for speed and mistakes are those of the makers.
+- A download that broke off starts again from the beginning.
+- The words come when you stop, not while you speak. Text of a long message is already being written down meanwhile.
+- One language for a message with Whisper. Parakeet hears by itself which of its languages it is, and can choose the wrong one for a few words.
+- There is no choice between several microphones: it uses the one the system has as its default.
+
 ## GitHub
 
 Tests for new tasks and existing chats use a pretend GitHub provider. Try real account switches and a new commit arriving during review. A quote is checked when the message enters the queue. A later change on GitHub does not recall a queued message. After restarting the engine, reopen the GitHub preview before sending it.

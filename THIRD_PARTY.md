@@ -9,6 +9,8 @@ The Windows app uses unchanged [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/)
 | What | From | Licence |
 | --- | --- | --- |
 | Fonts Geist and Geist Mono | [The Geist Project Authors](https://github.com/vercel/geist-font), through Fontsource | [OFL 1.1](https://openfontlicense.org). May be shipped inside the app, with the licence text. Not sold on their own. A changed font needs another name if the authors reserved theirs |
+| Speech model, downloaded only when the user asks | [Parakeet Ultra](https://huggingface.co/handy-computer/parakeet-ultra-gguf) by Moondream, from NVIDIA's Parakeet TDT 0.6B v3 | CC BY 4.0 |
+| Smaller speech model, downloaded only when the user asks | [Whisper small](https://huggingface.co/handy-computer/whisper-small-gguf) by OpenAI | Apache-2.0 |
 | Line icons in `ui/src/kit/icons.ts` | [Lucide](https://lucide.dev), partly from Feather | ISC, and MIT for Feather |
 | Drawings of the agent logos, same file: Claude, the OpenAI mark (shown for Codex) and OpenCode | [Lobe Icons](https://github.com/lobehub/lobe-icons) `@lobehub/icons-static-svg` 1.107.0 | MIT, for the drawing only. See below |
 | Logos of the agents in `ui/src/agent-brands.ts` | [Lobe Icons](https://github.com/lobehub/lobe-icons) `@lobehub/icons-static-svg` 1.107.0; Hermes Agent, Snowflake (for Cortex Code), Poolside, CodeBuddy and MiniMax from the Lobe Icons repository, December 2026; GitLab from [Simple Icons](https://simpleicons.org) 16.41.0; Gemini is `gemini-color` from `@lobehub/icons-static-svg` 1.107.0, the mark Google uses since 2025, with the path drawn once and reused | MIT; GitLab CC0. For the drawing only. Poolside without the fade of its outer ring. See below |
