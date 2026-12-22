@@ -1,3 +1,5 @@
+//! One decision to quit at a time, for the tray, the menu, the Dock, the last window and an update.
+
 use std::sync::atomic::{AtomicBool, Ordering};
 
 // A second request while the first is waiting must not show a second prompt
@@ -6,10 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub struct Pending(AtomicBool, tokio::sync::Notify);
 pub static QUITTING: Pending = Pending(AtomicBool::new(false), tokio::sync::Notify::const_new());
 
-#[cfg(windows)]
 pub struct Claim<'a>(&'a Pending);
 
-#[cfg(windows)]
 impl Drop for Claim<'_> {
     fn drop(&mut self) {
         self.0.cancel();
@@ -17,13 +17,16 @@ impl Drop for Claim<'_> {
 }
 
 impl Pending {
-    #[cfg(windows)]
     pub fn claim(&self) -> Option<Claim<'_>> {
         self.begin().then(|| Claim(self))
     }
 
     pub fn begin(&self) -> bool {
         !self.0.swap(true, Ordering::SeqCst)
+    }
+
+    pub fn taken(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
     }
 
     pub fn cancel(&self) {
@@ -43,7 +46,6 @@ impl Pending {
     }
 }
 
-#[cfg(windows)]
 #[test]
 fn update_and_quit_share_one_decision() {
     let guard = Pending::default();

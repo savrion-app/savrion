@@ -31,8 +31,10 @@ mod mac_profile;
 #[cfg(target_os = "macos")]
 mod mac_reopen;
 mod news;
+mod old_engine;
 #[path = "../../../crates/engine/src/place.rs"]
 mod place;
+mod quitting;
 mod screen;
 mod see;
 mod shell;
