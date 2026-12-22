@@ -1,0 +1,7 @@
+/* The chat in the agent's own terminal. */
+.interm { flex: 1; min-height: 0; display: flex; flex-direction: column; animation: fade var(--dur-1) }
+/* One surface in the colour that the terminal itself has. */
+.interm > .sh { margin: 0 var(--sp-3) var(--sp-2); border-radius: var(--rd-3); overflow: hidden; background: var(--bg) } .interm .sh-b { padding: 14px var(--sp-1) var(--sp-3) 18px }
+.interm-f { display: flex; align-items: center; gap: var(--sp-1) 10px; flex: none; margin: 0 var(--sp-3) var(--sp-3); padding: 10px 10px 10px 14px; border-radius: var(--rd-3); background: var(--r); color: var(--s); font-size: var(--fs-2) }
+.interm-f > .i, .interm-f > svg { flex: none } .interm-f p { flex: 1; min-width: 0; text-wrap: pretty } .interm-f b { color: var(--t); font-weight: var(--fw-2) } .interm-f > span { flex: none }
+@media (max-width: 560px) { .interm-f { flex-wrap: wrap } .interm-f p { flex-basis: calc(100% - 40px) } .interm-f > span { margin-left: auto } }

@@ -18,6 +18,19 @@ const { Rows, stopLines: stop } = await load('rows.ts'), store = await load('sto
 await mdReady
 const { rowsOf, rowsOfChanged, findIn, linkIn, secret } = await load('tree.ts'), { away, byTop } = await load('works.ts')
 
+const { canTerm, looksBusy } = await load('interm-open.ts')
+test('a chat goes to its terminal only when its agent can, and nothing of it runs', () => {
+  const t = { ...recorded().tasks[0], agent: 'claude', state: 'answered', model: null, spot: null, deleted: null, question: null, moving: null, subagents: 0, put: { pinned: false, archived: null, later: null, from: null } }
+  assert.equal(canTerm(t), true); assert.equal(canTerm({ ...t, agent: 'codex', state: 'failed' }), true)
+  for (const no of [{ agent: 'opencode' }, { agent: 'acp:gemini' }, { state: 'working' }, { state: 'question' }, { state: 'merged' }, { state: 'merging' }, { spot: { on: 'ssh:me@studio' } }, { deleted: '2026-12-01' }, { subagents: 1 }, { model: 'openrouter:x/y' }, { put: { ...t.put, from: { on: false } } }, { put: { ...t.put, archived: '2026-12-01' } }]) assert.equal(canTerm({ ...t, ...no }), false, JSON.stringify(no))
+  assert.equal(canTerm({ ...t, put: { ...t.put, from: { on: true } } }), true, 'one from elsewhere that went on here')
+})
+test('a program that keeps drawing works, and one that waits for you doesn’t', () => {
+  const now = 100_000, every = (ms, n, end = 0) => Array.from({ length: n }, (_, i) => now - end - (n - 1 - i) * ms)
+  assert.equal(looksBusy(every(200, 8), now), true); assert.equal(looksBusy(every(500, 6, 300), now), true)
+  assert.equal(looksBusy([], now), false); assert.equal(looksBusy(every(50, 20, 1500), now), false, 'it’s still now'); assert.equal(looksBusy([now - 10], now), false, 'only a key')
+})
+
 const { stops } = await load('composer.tsx')
 test('only a clear stop stops the agent, and every other sentence is a message', () => {
   for (const t of ['stop', 'Stop!', 'STOP STOP STOP', 'stop now', 'stop it', 'Wait, please', 'wait please', 'please stop', 'hold on', 'hold on a second', 'cancel', 'cancel that', 'wait a moment', 'pause.', ' halt \n', 'stop…']) assert.equal(stops(t), 'alone', t)
