@@ -7,9 +7,10 @@ import { AgentLogo, ago, B, cx, Dialog, Icon, Mark, Menu, type MenuItem } from '
 import { copy } from './md'
 import { PlugIcon } from './plugicon'
 import * as m from './plugs'
+import { connect, openAgain, signBad, signHost, sSign, stopSign, waitingFor } from './plugsign'
 import { Found, roam, Seg, Switch } from './setkit'
 import { shown, shownName } from './shown'
-import { ask, useWorld } from './store'
+import { ask, useSignal, useWorld } from './store'
 import type { AgentKind, Id, Plug, PlugKind, PlugPage, PlugPlan, Problem } from './types'
 import { before, go, say, step, useLayer } from './ui'
 
@@ -35,6 +36,7 @@ const seenAt = (at: string) => { const t = ago(at); return t === 'now' ? 'just n
 type Act = {
   project: Id | null; where: string; busy: ReadonlySet<string>; pending: ReadonlyMap<string, boolean | null>; failed: ReadonlyMap<string, { why: string; again: () => void }>
   turn: (key: string, parts: Plug[], to: boolean | null) => void; check: (it: m.Item[]) => void; open: (it: m.Item) => void; menu: (e: Click, it: m.Item) => void
+  sign: (it: m.Item) => void; signOut: (it: m.Item, a: AgentKind) => void
   look: () => void; add: (text: string) => void; remove: (it: m.Item) => void; page: (f: () => ReturnType<typeof ask>, bad?: (p: Problem) => void) => Promise<boolean | 'old'>; q: string
 }
 
@@ -55,6 +57,7 @@ function Agents({ it }: { it: m.Item }) {
 }
 function State({ it, act }: { it: m.Item; act: Act }) {
   const s = m.stateOf(it)
+  if (waitingFor(it.key)) return <span className="pl-st"><Mark s="work" />Waiting for you</span>
   if (act.busy.has(it.key)) return <span className="pl-st"><Mark s="work" />Checking</span>
   return <span className={cx('pl-st', s.t === 'Off' && 'dim')} title={s.t}>{s.sign && <Mark s={s.sign} />}<span>{s.t}</span></span>
 }
@@ -83,8 +86,25 @@ function Row({ it, act, i }: { it: m.Item; act: Act; i: number }) {
   </div>
 }
 
-/// A connection that doesn't work or needs a sign-in, with the one step that helps.
+/// What to do in the browser, while it waits.
+const Browser = ({ w }: { w: NonNullable<ReturnType<typeof waitingFor>> }) => <span role="status">{w.url ? <>Sign in at <b className="pl-host">{signHost(w.url)}</b> in your browser, and come back here</> : 'Your browser opens in a moment'}{w.of > 1 && `. ${w.at} of ${w.of}: for ${m.nameOf(w.agent)}`}</span>
+const BrowserDo = ({ w }: { w: NonNullable<ReturnType<typeof waitingFor>> }) => <><B k="gho" h={28} icon="external-link" off={!w.url} onClick={openAgain}>Open again</B><B h={28} onClick={stopSign}>Stop</B></>
+const SignBad = ({ it }: { it: m.Item }) => { const why = signBad(it.key); return why ? <p className="pl-err" role="alert"><Mark s="warn" /><span>{shownName(it.name)} isn’t connected. {shown(why)}</span></p> : null }
+
+/// A connection that doesn't work or needs a sign-in, with the one step that helps. Also one that you sign in to now.
 function Attention({ it, act }: { it: m.Item; act: Act }) {
+  const w = waitingFor(it.key)
+  if (w || m.issue(it) === 'sign_in' && m.toSign(it).length) {
+    const word = w ? 'Waiting for your browser' : m.issueWord(it, 'sign_in'), help = m.signHelp[word]
+    return <div className="pl-card sign" role="listitem" data-plug={it.parts[0].id} data-key={it.key}>
+      <button type="button" className="pl-open" onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows}>
+        <PlugIcon kind={it.kind} name={it.name} runs={m.runsOf(it)} z={36} bare />
+        <span className="pl-n"><b><span title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></span>{' '}<span className="pl-st"><Mark s={w ? 'work' : 'warn'} />{' '}{word}</span></b>{' '}<small>{w ? <Browser w={w} /> : help.t}</small></span>
+      </button>
+      <span className="pl-card-r">{w ? <BrowserDo w={w} /> : <><B k="pri" h={28} aria-label={`${help.do}: ${shownName(it.name)}`} onClick={() => act.sign(it)}>{help.do}</B><ItemSwitch it={it} act={act} /></>}</span>
+      <SignBad it={it} /><Failed f={act.failed.get(it.key)} name={shownName(it.name)} />
+    </div>
+  }
   const is = m.issue(it)!, o = it.parts.flatMap(m.live).find((x) => x.seen?.state.is === is), s = o?.seen?.state
   const busy = act.busy.has(it.key)
   return <div className="pl-card" role="listitem" data-plug={it.parts[0].id} data-key={it.key}>
@@ -175,6 +195,7 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
   const is = m.issue(it), po = is ? it.parts.flatMap(m.live).find((o) => o.seen?.state.is === is) : undefined, problem = po?.seen ? { o: po, s: po.seen.state } : undefined
   const missing = (['claude', 'codex'] as AgentKind[]).filter((a) => !ag.includes(a))
   const why = [...new Set(it.parts.flatMap((p) => p.of.flatMap((o) => (o.stuck ? [o.stuck] : []))))], here = act.project && it.parts.some((p) => p.here !== null) && sw.length > 0
+  const w = waitingFor(it.key), signs = !!w || is === 'sign_in' && m.toSign(it).length > 0, signWord = signs ? w ? 'Waiting for your browser' : m.issueWord(it, 'sign_in') : '', signed = m.signedIn(it)
   const waits = act.pending.has(it.key), p = act.pending.get(it.key), shownOn = typeof p === 'boolean' ? p : on
   const asks = m.asks(it), state = m.stateOf(it), online = runs.filter((r) => /^https?:/.test(r)), local = runs.filter((r) => !/^https?:/.test(r))
   const account = it.parts.some((x) => x.of.some((o) => o.from.is === 'account')), host = (r: string) => { try { return new URL(r).hostname } catch { return r } }
@@ -210,7 +231,10 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
       {primary && <span className="pl-do">{primary}</span>}
     </header>
     <Failed f={act.failed.get(it.key)} name={name} />
-    {problem && <div className={cx('pl-prob', problem.s.is)} role="note"><Mark s={problem.s.is === 'failed' ? 'fail' : 'warn'} /><span><b>{m.words[problem.s.is]}{ag.length > 1 ? ` in ${m.nameOf(problem.o.agent)}` : ''}</b><span>{problem.s.is === 'failed' ? shownName(problem.s.why) : problem.o.stuck ? 'Sign in at Claude, in the settings of your account.' : <>Type <code>{shown((problem.s as { how: string }).how)}</code> in a terminal, then press Check now.</>}</span></span>
+    {signs && <div className="pl-prob sign_in" role="note"><Mark s={w ? 'work' : 'warn'} /><span><b>{signWord}</b>{w ? <Browser w={w} /> : <span>{m.signHelp[signWord].t}.{m.toSign(it).length > 1 && ' Claude Code and Codex each have their own sign-in, so your browser opens twice.'}</span>}</span>
+      {w ? <BrowserDo w={w} /> : <B k="pri" onClick={() => act.sign(it)}>{m.signHelp[signWord].do}</B>}</div>}
+    <SignBad it={it} />
+    {problem && !signs && <div className={cx('pl-prob', problem.s.is)} role="note"><Mark s={problem.s.is === 'failed' ? 'fail' : 'warn'} /><span><b>{m.seenWord(problem.o.seen!)}{ag.length > 1 ? ` in ${m.nameOf(problem.o.agent)}` : ''}</b><span>{problem.s.is === 'failed' ? shownName(problem.s.why) : problem.o.stuck ? 'Sign in at Claude, in the settings of your account.' : <>Type <code>{shown((problem.s as { how: string }).how)}</code> in a terminal, then press Check now.</>}</span></span>
       {problem.s.is === 'sign_in' && !problem.o.stuck ? <B k="gho" icon="copy" onClick={() => copy((problem.s as { how: string }).how)}>Copy the command</B> : <B k="gho" icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B>}</div>}
 
     {canDo && <Sec t="What it can do">
@@ -220,13 +244,13 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
       {tools.length > 0 && <div className="pl-tools"><p>{tools.length} tools that agents can call</p><span>{shownTools.map((t) => <code key={t}>{shownName(t)}</code>)}{shownTools.length < tools.length && <B k="gho" h={24} onClick={() => setAllTools(true)}>{tools.length - shownTools.length} more</B>}</span></div>}
     </Sec>}
 
-    <Sec t="Works in" act={checkable && !(problem && !(problem.s.is === 'sign_in' && !problem.o.stuck)) ? <B k="gho" h={26} icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B> : undefined}>
+    <Sec t="Works in" act={checkable && !w && !(problem && !(problem.s.is === 'sign_in' && !problem.o.stuck)) ? <B k="gho" h={26} icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B> : undefined}>
       {ag.map((a) => {
         const f = m.forAgent(it, a), own = it.parts.length > 1 && m.free(f.part).length > 0, key = `${it.key}>${a}`, pa = act.pending.get(key), o = f.o, seen = o.seen
         // Below the name only what the right side doesn't say already.
-        const sub = [f.why === 'On' || f.why === 'Off' || f.why === 'Always on' || f.why === 'With its plugin' ? '' : f.why, seen ? `${m.words[seen.state.is]}, checked ${seenAt(seen.at)}` : it.kind === 'server' && f.on ? 'Not checked yet' : ''].filter(Boolean).join(' · ')
+        const sub = [f.why === 'On' || f.why === 'Off' || f.why === 'Always on' || f.why === 'With its plugin' ? '' : f.why, w?.agent === a ? 'Waiting for your browser' : seen ? `${m.seenWord(seen)}, checked ${seenAt(seen.at)}` : it.kind === 'server' && f.on ? 'Not checked yet' : ''].filter(Boolean).join(' · ')
         return <div key={a} className="pl-agent"><AgentLogo a={a} z={20} /><span><b>{m.nameOf(a)}</b>{sub && <small>{seen && <Mark s={seen.state.is === 'works' ? 'ready' : seen.state.is === 'failed' ? 'fail' : 'warn'} z={12} />}{sub}</small>}</span>
-          {own ? <span className={cx('pl-sw', act.pending.has(key) && 'wait')} aria-busy={act.pending.has(key) || undefined}><Switch label={`${name} in ${m.nameOf(a)}`} on={typeof pa === 'boolean' ? pa : m.isOn(f.part)} set={(to) => act.turn(key, [f.part], to)} /></span> : <span className="pl-v">{f.on ? (f.why === 'Always on' || f.why === 'With its plugin' ? f.why : 'On') : 'Off'}</span>}
+          {own ? <span className={cx('pl-sw', act.pending.has(key) && 'wait')} aria-busy={act.pending.has(key) || undefined}><Switch label={`${name} in ${m.nameOf(a)}`} on={typeof pa === 'boolean' ? pa : m.isOn(f.part)} set={(to) => act.turn(key, [f.part], to)} /></span> : signed.some((x) => x.agent === a) ? <B k="gho" h={26} off={busy || !!w} aria-label={`Sign out in ${m.nameOf(a)}`} onClick={() => act.signOut(it, a)}>Sign out</B> : <span className="pl-v">{f.on ? (f.why === 'Always on' || f.why === 'With its plugin' ? f.why : 'On') : 'Off'}</span>}
           <Failed f={act.failed.get(key)} name={`${name} in ${m.nameOf(a)}`} /></div>
       })}
       {missing.map((a) => <div key={a} className="pl-agent none"><AgentLogo a={a} z={20} /><span><b>{m.nameOf(a)}</b><small>{it.kind === 'server' && runs.length ? 'Add it from a link to give it to both' : `Doesn’t have this ${m.kindWord[it.kind][0].replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())}`}</small></span><span className="pl-v">Not added</span></div>)}
@@ -237,6 +261,7 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
     <Sec t="What it can reach">
       {local.length > 0 && <Ln t="Runs on this computer" note="With your rights: your files, your programs and the internet. Keep it only if you trust who made it." />}
       {online.map((r) => <Ln key={r} t={`Connects to ${host(r)}`} note="What an agent asks it goes to that website, and the answers come back into the chat." />)}
+      {signed.length > 0 && <Ln t="Your sign-in" note={`Kept by ${m.both(signed.map((x) => x.agent))}. Savrion doesn’t have it.`} />}
       {account && <Ln t="Online, through your Claude account" note="What an agent asks it goes through Claude to that service." />}
       {it.kind === 'skill' && <Ln t="Only text that agents read" note="It goes to the model with your messages. Anything it tells an agent to run still follows your permissions." />}
       {/* Savrion starts Claude with its hooks off (claude.rs), and Codex only runs those of a plugin that were trusted there (codex.rs). */}
@@ -260,7 +285,7 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
     </Sec>
 
     <footer className="pl-end">
-      {it.added ? <><B k="gho" icon="trash" onClick={() => act.remove(it)}>Remove</B><small>Added in Savrion. You can undo it right after.</small></>
+      {it.added ? <><B k="gho" icon="trash" off={busy} onClick={() => act.remove(it)}>{busy ? 'One moment' : 'Remove'}</B><small>Added in Savrion. {signed.length ? 'Its sign-in goes too. You can bring it back right after, and then you sign in again.' : 'You can undo it right after.'}</small></>
         : gone && <><small>{gone.t}</small>{gone.run && <span className="pl-run2"><code>{gone.run}</code><B k="gho" h={24} icon="copy" lab="Copy the command" onClick={() => copy(gone.run!)} /></span>}</>}
     </footer>
   </div>
@@ -322,6 +347,7 @@ export function Plugins({ item }: { item?: string }) {
   const [menu, setMenu] = useState<{ x: number; y: number; it: m.Item } | null>(null), [offers, setOffers] = useState<Offer[]>([])
   const now = useRef(0), shownFor = useRef(project), box = useRef<HTMLDivElement>(null), find = useRef<HTMLInputElement>(null)
   shownFor.current = project; mem.at = at; mem.tab = tab
+  useSignal(sSign)
   const [more, setMore] = useState<Record<string, m.More>>({})
   useEffect(() => { void demoCatalog?.().then(setOffers); void demoMore?.().then(setMore) }, [])
   // A switch can move between Needs attention and its group after a change.
@@ -373,11 +399,29 @@ export function Plugins({ item }: { item?: string }) {
   }
   const remove = async (x: m.Item) => {
     const id = x.parts.find((p) => p.added)?.id, name = shownName(x.name); if (!id) return
-    if (await put(() => ask({ cmd: 'plugins.remove', args: { id, project } }))) { say(`${name} is removed`, { undo: () => void put(() => ask({ cmd: 'plugins.back', args: { id, project } })) }); if (item) back() }
+    if (waitingFor(x.key)) stopSign()
+    setBusy((b) => new Set([...b, x.key]))
+    const gone = await put(() => ask({ cmd: 'plugins.remove', args: { id, project } }))
+    setBusy((b) => new Set([...b].filter((k) => k !== x.key)))
+    // It can be gone although an agent kept its sign-in, which was just said.
+    if (!gone) return read()
+    { say(`${name} is removed`, { undo: () => void put(() => ask({ cmd: 'plugins.back', args: { id, project } })) }); if (item) back() }
+  }
+  const sign = async (x: m.Item, all = m.toSign(x)) => {
+    const name = shownName(x.name), ok = await connect(x.key, all.map(({ id, agent }) => ({ id, agent })), project, (p) => { if (project === shownFor.current) { ++now.current; setPage(p); mem.page = p } })
+    if (ok) say(`${name} is connected`)
+  }
+  const signOut = async (x: m.Item, a: AgentKind) => {
+    const id = m.signable(x).find((o) => o.agent === a)?.id; if (!id) return
+    setBusy((b) => new Set([...b, x.key]))
+    const ok = await put(() => ask({ cmd: 'plugins.signout', args: { id, agent: a, project } }))
+    setBusy((b) => new Set([...b].filter((k) => k !== x.key)))
+    if (ok) say(`${m.nameOf(a)} is signed out of ${shownName(x.name)}`)
   }
   const open = (x: m.Item) => { if (!item) { mem.top = box.current?.scrollTop ?? 0; mem.from = x.key } go({ at: 'plugins', item: x.key }) }
   const act: Act = {
     project, where, busy, pending, failed, q: q.trim(), page: put, remove: (x) => void remove(x), look: () => setLook(true), add: setAdding, open,
+    sign: (x) => void sign(x), signOut: (x, a) => void signOut(x, a),
     turn: (k, p, to) => void turn(k, p, to), check: (l) => void check(l),
     menu: (e, x) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), key = !e.clientX && !e.clientY; setMenu({ x: key ? r.left + 40 : e.clientX, y: key ? r.bottom + 4 : e.clientY, it: x }) },
   }
@@ -394,12 +438,13 @@ export function Plugins({ item }: { item?: string }) {
   const keys = (e: Key) => { if (e.key === '/' && !item && !(e.target as HTMLElement).matches('input,textarea')) { e.preventDefault(); find.current?.focus() } }
 
   const f = q.trim().toLowerCase(), hits = items.filter((x) => m.fits(x, f)), ofTab = (k: Tab) => hits.filter((x) => k === 'all' || x.kind === k)
-  const attention = ofTab(tab).filter((x) => m.issue(x)).sort((a, b) => +(m.issue(b) === 'failed') - +(m.issue(a) === 'failed')), rest = ofTab(tab).filter((x) => !m.issue(x))
+  const needs = (x: m.Item) => !!m.issue(x) || !!waitingFor(x.key), attention = ofTab(tab).filter(needs).sort((a, b) => +!!waitingFor(b.key) - +!!waitingFor(a.key) || +(m.issue(b) === 'failed') - +(m.issue(a) === 'failed')), rest = ofTab(tab).filter((x) => !needs(x))
   const menuItems = (x: m.Item): MenuItem[] => {
     const sw = m.switchable(x), on = m.itemOn(x), runs = m.runsOf(x)
     return [{ t: 'Open', icon: 'chevron-right', do: () => open(x) },
       ...(sw.length ? [{ t: on ? 'Turn off' : 'Turn on', r: project ? `in ${where}` : 'everywhere', icon: on ? 'pause' : 'play', do: () => act.turn(x.key, sw, !on) } as const] : []),
       ...(x.kind === 'server' && x.parts.some((p) => m.live(p).some((o) => o.from.is !== 'account')) ? [{ t: 'Check now', icon: 'refresh-cw', do: () => act.check([x]) } as const] : []),
+      ...(m.toSign(x).length && !waitingFor(x.key) ? [{ t: 'Connect', icon: 'globe', do: () => act.sign(x) } as const] : []),
       ...(runs.length ? [{ t: 'Copy the command', icon: 'copy', do: () => copy(runs[0]) } as const] : []),
       { t: 'Copy the name', icon: 'copy', do: () => copy(x.name) },
       ...(x.added ? [null, { t: 'Remove', icon: 'trash', red: true, do: () => act.remove(x) } as const] : [])]
