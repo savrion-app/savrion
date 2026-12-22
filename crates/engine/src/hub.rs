@@ -182,6 +182,7 @@ impl Hub {
             | Change::GitHub { .. }
             | Change::GitHubSignIn { .. }
             | Change::AgentSignIn { .. }
+            | Change::PlugSignIn { .. }
             | Change::TermOutput { .. } => {}
             Change::Term { term } => {
                 s.terms.insert(term.id.clone(), term.clone());

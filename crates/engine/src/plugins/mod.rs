@@ -9,6 +9,7 @@ mod brought;
 mod link;
 mod read;
 mod same;
+mod sign;
 #[cfg(test)]
 mod tests;
 
@@ -24,7 +25,9 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use tokio::sync::Notify;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -112,6 +115,10 @@ pub struct Plugins {
     /// What agents said they know, whole. The window gets it without what is off.
     skills: Mutex<Vec<SkillList>>,
     gone: Mutex<Option<Gone>>,
+    /// The sign-in that waits for the browser now.
+    signing: Mutex<Option<Arc<Notify>>>,
+    /// How often one began or ended: an agent that runs then starts again, with the next message.
+    signs: AtomicU64,
     /// What the user said about what projects bring along.
     brought: brought::Kept,
 }
@@ -175,6 +182,8 @@ impl Plugins {
             seen: Mutex::new(computer::load(&data.join("plugins-seen.json")).unwrap_or_default()),
             skills: Mutex::new(computer::load(&data.join("skills.json")).unwrap_or_default()),
             gone: Mutex::default(),
+            signing: Mutex::default(),
+            signs: AtomicU64::default(),
             brought: brought::Kept::open(data),
         }
     }
@@ -206,6 +215,7 @@ impl Plugins {
             &kept.on,
             kept.projects.get(project),
             self.brought.stamp(project),
+            self.signs.load(Ordering::Relaxed),
         )
             .hash(&mut h);
         serde_json::to_string(&kept.added)
@@ -514,16 +524,23 @@ impl Plugins {
                 *why = read::without(why, &secrets);
             }
             if key.len() <= 200 && seen.len() < 5000 {
+                let key = seen_as(agent, &key);
+                let sign = sign::after(seen.get(&key), &state);
                 seen.insert(
-                    seen_as(agent, &key),
+                    key,
                     PlugSeen {
                         state,
                         at: time::now(),
+                        sign,
                     },
                 );
             }
         }
-        if let Ok(text) = serde_json::to_vec(&*seen) {
+        self.save_seen(&seen);
+    }
+
+    fn save_seen(&self, seen: &BTreeMap<String, PlugSeen>) {
+        if let Ok(text) = serde_json::to_vec(seen) {
             let _ = computer::save(&self.data.join("plugins-seen.json"), &text);
         }
     }
@@ -869,6 +886,7 @@ impl Plugins {
                 self.run_own(*a, &args).await?;
             }
         }
+        let stays = self.forget(&added).await;
         let mut gone = None;
         self.change(|k| {
             let projects = k
@@ -888,7 +906,7 @@ impl Plugins {
             k.projects.retain(|_, p| !p.is_empty());
         })?;
         *lock(&self.gone) = gone;
-        Ok(())
+        stays
     }
 
     async fn back(&self, id: &str) -> Result<(), Problem> {
@@ -932,33 +950,10 @@ impl Plugins {
         let wanted = |id: &str| ids.iter().any(|i| i == id);
         let mut wrong = None;
         for agent in [AgentKind::Claude, AgentKind::Codex] {
-            let own = found.items.iter().filter(|i| {
-                i.agent == agent
-                    && i.kind == PlugKind::Server
-                    && !i.never
-                    && !i.off
-                    && wanted(&i.id)
-            });
-            let mut names: Vec<String> = own.map(|i| i.key.clone()).collect();
-            let mut with = plugs(&kept, &found, agent, project.map(|p| &p.id), wanted);
-            with.added.retain(|s| wanted(&id_of(&s.name)));
-            names.extend(with.added.iter().map(|s| s.name.clone()));
-            names.sort();
-            names.dedup();
+            let (with, names) = only(&kept, &found, agent, project.map(|p| &p.id), wanted);
             if names.is_empty() {
                 continue;
             }
-            // None of the others starts, also not one that is on.
-            let all = found
-                .items
-                .iter()
-                .filter(|i| i.agent == agent && i.kind == PlugKind::Server && !i.never && !i.off);
-            with.servers = all
-                .map(|i| i.key.clone())
-                .filter(|k| !names.contains(k))
-                .collect();
-            with.servers.sort();
-            with.servers.dedup();
             let said = match self.fake {
                 true => Ok(pretend(&names)),
                 false => agents::try_servers(agent, with, &names, &self.env_of(agent)).await,
@@ -982,6 +977,37 @@ impl Plugins {
         }
         wrong.map_or(Ok(()), Err)
     }
+}
+
+/// What an agent starts with for a look at these servers alone, also when they are off, and their names there.
+fn only(
+    kept: &Kept,
+    found: &Found,
+    agent: AgentKind,
+    project: Option<&Id>,
+    wanted: impl Fn(&str) -> bool,
+) -> (Plugs, Vec<String>) {
+    let all = || {
+        found
+            .items
+            .iter()
+            .filter(|i| i.agent == agent && i.kind == PlugKind::Server && !i.never && !i.off)
+    };
+    let own = all().filter(|i| wanted(&i.id));
+    let mut names: Vec<String> = own.map(|i| i.key.clone()).collect();
+    let mut with = plugs(kept, found, agent, project, &wanted);
+    with.added.retain(|s| wanted(&id_of(&s.name)));
+    names.extend(with.added.iter().map(|s| s.name.clone()));
+    names.sort();
+    names.dedup();
+    // None of the others starts, also not one that is on.
+    with.servers = all()
+        .map(|i| i.key.clone())
+        .filter(|k| !names.contains(k))
+        .collect();
+    with.servers.sort();
+    with.servers.dedup();
+    (with, names)
 }
 
 /// With `--fake` nothing starts. The name of a server says how it is.
@@ -1130,6 +1156,27 @@ async fn answer(e: &Arc<Engine>, call: Call) -> Result<Reply, Problem> {
         Call::PluginsCheck { ids, project } => {
             let p = find(&project)?;
             e.plugins.check(&ids, p.as_ref()).await?;
+            p
+        }
+        Call::PluginsSignIn { id, agent, project } => {
+            let p = find(&project)?;
+            let page = |url| {
+                e.hub.change(Change::PlugSignIn {
+                    id: id.clone(),
+                    agent,
+                    url,
+                })
+            };
+            e.plugins.sign_in(&id, agent, p.as_ref(), page).await?;
+            p
+        }
+        Call::PluginsSignInStop {} => {
+            e.plugins.stop_sign_in();
+            return Ok(Reply::Done);
+        }
+        Call::PluginsSignOut { id, agent, project } => {
+            let p = find(&project)?;
+            e.plugins.sign_out(&id, agent, p.as_ref()).await?;
             p
         }
         Call::PluginsAdd {

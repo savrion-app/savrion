@@ -919,6 +919,9 @@ impl Engine {
             PluginsRead { .. }
             | PluginsSwitch { .. }
             | PluginsCheck { .. }
+            | PluginsSignIn { .. }
+            | PluginsSignInStop {}
+            | PluginsSignOut { .. }
             | PluginsLook { .. }
             | PluginsAdd { .. }
             | PluginsRemove { .. }
