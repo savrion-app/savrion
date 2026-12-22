@@ -82,7 +82,7 @@ await withEdge(async (p) => {
 
   await part('a first message the engine kept before it restarted finds its task, and nothing comes back in the box', async () => {
     await started('&restartsaved')
-    await until(p, () => document.querySelector('[data-recovered-start] h3'), 'the card', 5000)
+    await until(p, () => document.querySelector('[data-recovered-start] h3'), 'the card')
     await until(p, () => document.querySelector('[data-recovered-start] h3').textContent === 'Your message started a task', 'it started a task')
     assert.equal(await p.run(() => document.querySelector('.start .box textarea')?.value), '')
     assert.deepEqual(await p.run(() => window.starts), ['task.start'])
@@ -90,7 +90,7 @@ await withEdge(async (p) => {
 
   await part('a first message that may not have arrived is still starting, without Put back', async () => {
     await started('&restartlost')
-    await until(p, () => document.querySelector('[data-recovered-start] h3'), 'the card', 5000)
+    await until(p, () => document.querySelector('[data-recovered-start] h3'), 'the card')
     assert.equal(await p.run(() => document.querySelector('[data-recovered-start] h3').textContent), 'Still starting')
     assert.ok(await p.run(() => ![...document.querySelectorAll('[data-recovered-start] button')].some((b) => b.innerText === 'Put back in the box')))
     assert.equal(await p.run(() => document.querySelector('.start .box textarea')?.value), '')
@@ -105,7 +105,7 @@ await withEdge(async (p) => {
     await press('button.nav', 'Search')
     await until(p, () => document.querySelector('[role=dialog] input'), 'Search')
     await press('[data-recovered-start] .b', 'Search your chats')
-    await until(p, () => document.querySelector('[role=dialog] input')?.value === 'Rename the settings page to Preferences everywhere.', 'the words in Search', 2000)
+    await until(p, () => document.querySelector('[role=dialog] input')?.value === 'Rename the settings page to Preferences everywhere.', 'the words in Search')
     await p.key('Escape'); await until(p, () => !document.querySelector('[role=dialog] input'), 'closed')
     await press('button.nav', 'Search')
     await until(p, () => document.querySelector('[role=dialog] input'), 'Search again')

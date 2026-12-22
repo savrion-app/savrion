@@ -142,7 +142,7 @@ await withEdge(async (p) => {
     await open('?full&still&nameless'); await task('Fix double charge'); await there('.review .sect'); await wait(400); await asked()
     await click('.review .bar .b', 'Merge into'); await until(p, 'document.querySelector(".com-w")', 'the name window')
     await p.key('Escape'); await until(p, '!document.querySelector(".com-w")', 'closed')
-    await click('.review .bar .b', 'Merge into'); await until(p, 'document.querySelector(".com-w")', 'the name window again', 4000)
+    await click('.review .bar .b', 'Merge into'); await until(p, 'document.querySelector(".com-w")', 'the name window again')
     assert.equal((await asked()).filter((r) => r.cmd === 'task.merge').length, 2, 'the second press asks again')
     await p.key('Escape')
   })

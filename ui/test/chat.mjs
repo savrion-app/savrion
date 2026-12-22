@@ -425,13 +425,13 @@ await withEdge(async (p) => {
     await p.run(() => document.querySelector('.first-g input').focus()); await p.type('tidepool'); await p.key('Enter'); assert.match(await text(), /only one name\. Write it as owner\/name/)
     await p.run(() => { document.querySelector('.first-g input').select() }); await p.type('github.com/sam/coach-app'); await p.key('Enter')
     await until(p, `document.querySelector('.first-c')`, 'the progress')
-    await until(p, `!document.querySelector('.add-p')`, 'the new project opens', 4000)
+    await until(p, `!document.querySelector('.add-p')`, 'the new project opens')
     await p.open('?empty&still'); await until(p, `document.querySelector('[data-folder]')`, 'the start'); await click('[data-folder]'); await until(p, `document.querySelector('.menu.projects .mi')`, 'the folder menu'); await click('.menu.projects .mi', -1); await until(p, has('From GitHub'), 'the dialog')
     await p.run(() => document.querySelector('.first-g input').focus()); await p.type('sam/coach-app'); await click('.first-g .b')
     await until(p, has('Receiving objects, 45%'), 'the progress')
     // The id the engine accepts: letters, digits and - only, as agreed with the engine.
     assert.match(await p.run(() => document.querySelector('.first-c').dataset.clone), /^clone-[a-z0-9]{3,30}$/)
-    await click('.first-c .b'); await until(p, has('The clone stopped.'), 'stopped in plain words', 3000)
+    await click('.first-c .b'); await until(p, has('The clone stopped.'), 'stopped in plain words')
     assert.ok(await p.run(() => !!document.querySelector('.first-g input')), 'the field is back')
   })
   await test('start from nothing asks for a name and a place, and commits only when ticked', async () => {
@@ -441,7 +441,7 @@ await withEdge(async (p) => {
     await p.run(() => document.querySelector('.first-n input[type=text]').select()); await p.type('swim-club'); await click('.first-a .b', -1); assert.match(await text(), /Choose where the new folder goes/)
     assert.equal(await p.run(() => document.querySelector('.first-k input').checked), false, 'no commit unless you agree')
     await click('.first-in-f'); await until(p, has('tidepool'), 'the folder'); await click('.first-k input')
-    await click('.first-a .b', -1); await until(p, `!document.querySelector('.add-p')`, 'the new project opens', 3000)
+    await click('.first-a .b', -1); await until(p, `!document.querySelector('.add-p')`, 'the new project opens')
   })
   await test('a plan shows its own Done when and files, and nothing when it has none', async () => {
     await open('?full&still', 'Pause a sub'); await until(p, `document.querySelector('.goal')`, 'the plan parts')
@@ -504,7 +504,7 @@ await withEdge(async (p) => {
     assert.ok(!(await p.run(() => document.body.innerText)).includes('Moved from Codex'), 'nothing moved yet')
     await until(p, `!document.querySelector('.ov-hold .b[aria-disabled=true], .ov-hold .b:disabled')`, 'the press before is done'); await wait(450)
     await p.run(() => [...document.querySelectorAll('.ov-hold .b')].find((x) => x.innerText.startsWith('Don')).click())
-    await until(p, `[...document.querySelectorAll('.ov-hold .b')].some((x) => x.innerText.startsWith('Move at'))`, 'the line goes back', 3000); assert.equal(await strip(), before)
+    await until(p, `[...document.querySelectorAll('.ov-hold .b')].some((x) => x.innerText.startsWith('Move at'))`, 'the line goes back'); assert.equal(await strip(), before)
   })
   await test('a move that waits shows in its own chat, and Don’t move there takes it back', async () => {
     await usageAt(14, true)
@@ -533,7 +533,7 @@ await withEdge(async (p) => {
     await until(p, `[...document.querySelectorAll('.mi')].some((x) => x.innerText.includes('Clone from GitHub'))`, 'the folder menu'); await p.run(() => [...document.querySelectorAll('.mi')].find((x) => x.innerText.includes('Clone from GitHub')).click())
     await until(p, `document.querySelector('.add-p .first-g input')`, 'the dialog'); assert.ok(await p.run(() => !!document.querySelector('.add-p .first-r .b') && [...document.querySelectorAll('.add-p b')].some((x) => x.innerText === 'Start from nothing')))
     await p.run(() => document.querySelector('.add-p .first-g input').focus()); await p.type('sam/swim-club'); await p.key('Enter')
-    await until(p, `!document.querySelector('.add-p')`, 'closes when done', 4000); await until(p, `document.querySelector('[aria-label^=Folder]').getAttribute('aria-label').includes('swim-club')`, 'the new project is picked')
+    await until(p, `!document.querySelector('.add-p')`, 'closes when done'); await until(p, `document.querySelector('[aria-label^=Folder]').getAttribute('aria-label').includes('swim-club')`, 'the new project is picked')
   })
   await test('nothing keeps working on the New task page while nothing moves', async () => {
     await open('?full&still'); await wait(2500); await p.cdp('Performance.enable')
