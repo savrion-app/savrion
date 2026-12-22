@@ -3,6 +3,7 @@ import { tell } from './ask'
 import { count, signOf } from './kit/kit'
 import { shownText } from './shown'
 import { isEarly, sAny, stoppable, Signal, sTask, sWorld, useSignal, world } from './store'
+import { longDay } from './times'
 import type { Id, Task } from './types'
 import { direct } from './works'
 import { act, openTask, say, view } from './ui'
@@ -53,7 +54,7 @@ export async function drop(ts: Task[]) {
 export const bringBack = (ts: Task[]) => Promise.all(ts.map((t) => tell({ cmd: 'task.bring_back', args: { task: t.id } }))).then((r) => r.every((x) => !!x))
 export const short = (s: string, n = 60) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
 /// Deleted tasks stay for 30 days.
-export const day = (from: number) => new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long' }).formatToParts(from + 30 * 864e5).filter((p) => p.type !== 'literal').sort((a) => (a.type === 'day' ? -1 : 1)).map((p) => p.value).join(' ')
+export const day = (from: number) => longDay(from + 30 * 864e5)
 export const goneOn = (t: Task) => day(Date.parse(t.deleted!))
 
 export const deleteWord = (ts: Task[]) => (ts.some(stoppable) ? 'Stop and delete' : 'Delete')

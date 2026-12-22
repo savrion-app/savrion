@@ -27,7 +27,7 @@ await withEdge(async (p) => {
 
   // A time on another day has its date in front ("21 Dec, 00:11"), as near midnight. The computer says how a time is written:
   // Americans read "12:24 AM" and "Dec 21". Both are tried here, whatever this computer is set to.
-  const at = '((?:(?:\\d{1,2} \\w{3,4}|\\w{3} \\d{1,2}), )?\\d\\d:\\d\\d(?:\\s[AP]M)?)'
+  const at = '((?:(?:\\d{1,2} \\w{3,4}|\\w{3} \\d{1,2}), )?\\d{1,2}:\\d\\d(?:\\s[AP]M)?)'
   for (const locale of ['en-GB', 'en-US']) for (const [query, codexShort, codexHead] of [
     // The speed is known: Codex runs out before its reset. Everyone says when.
     ['?full&still&forecast', new RegExp(`^out around ${at}$`), (t) => new RegExp(`^91% used, out around ${t}, .+ before the reset$`)],

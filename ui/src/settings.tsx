@@ -19,6 +19,7 @@ import { Block, Found, Line, PaletteIcon, Reset, Seg, Select, Switch } from './s
 import { GetClaude, GetCodex, SignB, SignHow, SignMore } from './signs'
 import { agentName, agentPrefs, keep, modelOf, shell, useSignal, useWorld } from './store'
 import { bindingOf, change, pressedKeys, type Settings as Chosen, settings, sizes, standard, useSettings } from './theme'
+import { timeAt } from './times'
 import { fonts, keyList, refused, sameKeys, type Shortcut as Short, shortcuts } from './themeset'
 import { shownName } from './shown'
 import type { AgentInfo, Id } from './types'
@@ -60,13 +61,14 @@ const rows = (s: Chosen): Row[] => [
   { page: 'layout', group: 'Layout', t: 'Rows', icon: 'rows', words: 'density compact roomy spacing height', ui: <Seg label="Rows" value={s.rows} of={[['compact', 'Compact'], ['normal', 'Normal'], ['roomy', 'Roomy']]} set={(rows) => change({ rows })} /> },
   { page: 'layout', group: 'Layout', t: 'Chat width', note: 'Full suits wide tables and code', icon: 'width', words: 'narrow wide window', ui: <Seg label="Chat width" value={s.width} of={[['narrow', 'Narrow'], ['normal', 'Normal'], ['full', 'Full']]} set={(width) => change({ width })} /> },
   { page: 'layout', group: 'Layout', t: 'Corners', icon: 'corner', words: 'round sharp square radius edges', ui: <Seg label="Corners" value={s.corners} of={[['sharp', 'Sharp'], ['normal', 'Normal'], ['round', 'Round']]} set={(corners) => change({ corners })} /> },
+  { page: 'layout', group: 'Time', t: 'Clock', note: 'Automatic follows this computer', icon: 'clock', words: 'time 12 24 hour am pm format region', ui: <Seg label="Clock" value={s.hours} of={[['auto', 'Automatic'], ['12', '12-hour'], ['24', '24-hour']]} set={(hours) => change({ hours })} /> },
   { page: 'layout', group: 'Time', t: 'Clock in the title bar', note: 'In full screen the system clock is hidden', icon: 'clock', words: 'time clock hour full screen title bar', ui: <Seg label="Clock in the title bar" value={s.clock} of={[['full', 'In full screen'], ['always', 'Always'], ['off', 'Off']]} set={(clock) => change({ clock })} /> },
-  { page: 'layout', group: 'Time', t: 'Times in lists', note: 'In the sidebar and the overview', icon: 'clock', words: 'time clock ago minutes hours date', ui: <Seg label="Times in lists" value={s.times} of={[['ago', '12m'], ['clock', '14:08']]} set={(times) => change({ times })} /> },
+  { page: 'layout', group: 'Time', t: 'Times in lists', note: 'In the sidebar and the overview', icon: 'clock', words: 'time clock ago minutes hours date', ui: <Seg label="Times in lists" value={s.times} of={[['ago', '12m'], ['clock', timeAt(14 * 60 + 8)]]} set={(times) => change({ times })} /> },
   { page: 'layout', group: 'Motion', t: 'Motion', note: 'Less keeps only the soft fades', icon: 'motion', words: 'animation movement reduce off calm', ui: <Seg label="Motion" value={s.motion} of={[['full', 'Full'], ['less', 'Less'], ['off', 'Off']]} set={(motion) => change({ motion })} /> },
   { page: 'layout', group: 'Motion', t: 'Answers appear', icon: 'chat', words: 'stream streaming word typing live writing at once', ui: <Seg label="Answers appear" value={s.answers} of={[['words', 'Word by word'], ['once', 'All at once']]} set={(answers) => change({ answers })} /> },
 ]
 const syntaxNames: Record<Chosen['syntax'], string> = { theme: 'Same as the theme', few: 'Only comments and text', off: 'None' }
-const usual = (page: Page): Partial<Chosen> => { const { theme, accent, planet, glass, back, battery, logo, logoName, icon, text, chat, code, rows, width, motion } = standard; return page === 'look' ? { theme, accent, planet, glass, back, battery, logo, logoName, icon } : { text, chat, code, rows, width, motion, contrast: standard.contrast, corners: standard.corners, times: standard.times, syntax: standard.syntax, answers: standard.answers, clock: standard.clock, sidebar: standard.sidebar } }
+const usual = (page: Page): Partial<Chosen> => { const { theme, accent, planet, glass, back, battery, logo, logoName, icon, text, chat, code, rows, width, motion } = standard; return page === 'look' ? { theme, accent, planet, glass, back, battery, logo, logoName, icon } : { text, chat, code, rows, width, motion, contrast: standard.contrast, corners: standard.corners, times: standard.times, syntax: standard.syntax, answers: standard.answers, clock: standard.clock, hours: standard.hours, sidebar: standard.sidebar } }
 
 const Layout = () => {
   const all = rows(useSettings()).filter((r) => r.page === 'layout')

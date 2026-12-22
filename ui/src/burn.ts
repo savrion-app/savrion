@@ -1,4 +1,5 @@
 import { clock, took } from './kit/kit'
+import { timeOf } from './times'
 import { accountName, rateKey, type Seen } from './accounts'
 import { agentName } from './store'
 import type { AgentKind, Limit, UsageLimit } from './types'
@@ -111,8 +112,7 @@ export function ahead(lines: Line[], now: number): End {
 }
 
 /// Near now a time says enough, also just past midnight. Only a week's window needs its day too.
-const hm = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
-export const at = (ms: number) => (Math.abs(ms - Date.now()) < 12 * HOUR ? hm.format(ms) : clock(new Date(ms).toISOString()))
+export const at = (ms: number) => (Math.abs(ms - Date.now()) < 12 * HOUR ? timeOf(ms) : clock(new Date(ms).toISOString()))
 /// The sentence over a panel. It says the end that matters first, then how it gets there.
 export function story(p: Panel): string {
   const { lines, end } = p, one = lines.length === 1, x = lines.find((l) => l.rate && l.ahead.length), takes = lines.filter((l) => l.takes)

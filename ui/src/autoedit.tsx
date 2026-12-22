@@ -3,6 +3,7 @@ import { tell, useOnce } from './ask'
 import { byUse, Details, itemsOf, line, runNow, runSign, setOn, StartsIcon, useRuns, useTick } from './autos'
 import { Asks, newIssue, postItems, strangerWords, WhenGitHub } from './autogithub'
 import { day, DAYS, every, far, fromHm, hm, hour, lateWords, leftWords, limitWords, listed, nameOf, OFTEN, readStarts, starts, used, whole } from './autowords'
+import { TimeInput } from './timeinput'
 import { type Choice, ModelMenu } from './composer'
 import { afterPlan, firstMode } from './first'
 import { TitleBar } from './frame'
@@ -52,7 +53,7 @@ function When({ s, set, close, setting, maySkip }: { s: Starts; set: (s: Starts)
       {e.is === 'month' && <Row t="Day of the month"><Num label="Day of the month" value={e.day} max={31} set={(n) => n && time({ ...e, day: n })} /></Row>}
       {e.is === 'minutes' ? <><div className="au-days" role="group" aria-label="Every so often">{OFTEN.map((n) => <button key={n} type="button" aria-pressed={e.minutes === n} aria-label={`Every ${every(n)}`} onClick={() => time({ ...e, minutes: n })}>{often(n)}</button>)}</div>
         <Row t="Only on weekdays"><Switch label="Only on weekdays" on={e.weekdays} set={(weekdays) => time({ ...e, weekdays })} /></Row></>
-        : <Row t="Time"><input type="time" aria-label="Time" required value={hm(e.at)} onChange={(x) => { const n = fromHm(x.target.value); if (n !== null) time({ ...e, at: n }) }} /></Row>}
+        : <Row t="Time"><TimeInput aria-label="Time" required value={hm(e.at)} set={(x) => { const n = fromHm(x); if (n !== null) time({ ...e, at: n }) }} /></Row>}
       <p>{e.is === 'month' && e.day > 28 ? 'In a shorter month it starts on the last day. ' : ''}On this computer’s own clock, now {zone()}. It follows you when you travel, and summer time too.</p>
     </>}
     {s.on === 'files' && <>

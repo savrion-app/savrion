@@ -9,7 +9,8 @@ await withEdge(async (p) => {
   await until(p, `[...document.querySelectorAll('.side .nav.task')].some((b) => b.title === 'Ten thousand messages')`, 'the tasks')
   await p.run(`[...document.querySelectorAll('.side .nav.task')].find((b) => b.title === 'Ten thousand messages').click()`)
   await until(p, `document.querySelector('[data-chat]')?.scrollTop > 4000`, 'the end of the chat')
-  await p.run(`document.querySelector('[data-chat]').scrollTop -= 3000`)
+  // With the wheel: without a hand on it the chat stays at its end.
+  for (let i = 0; i < 40 && !(await p.run(`!!document.querySelector('.latest')`)); i++) { await p.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 800, y: 400, deltaX: 0, deltaY: -600 }); await wait(120) }
   await until(p, `document.querySelector('.latest')`, 'Latest')
   const rest = await p.run(`innerHeight - document.querySelector('.chat-mid').clientHeight`), seen = new Set()
   for (let h = 230; h >= 90; h -= 7) {

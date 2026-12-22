@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { AgentLogo } from './kit/kit'
+import { longestClock, shortDay } from './times'
 import type { Seen } from './accounts'
 import { at, panelsOf, story, type Line, type Panel } from './burn'
 import { Seg } from './setkit'
@@ -11,7 +12,6 @@ import { useUsageNow } from './usage'
 /// Hover or the arrow keys give the numbers of a moment; the table has all of them.
 
 const HOUR = 3_600_000
-const dayOnly = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
 const colour = (l: Line) => (l.slot < 5 ? `var(--u${l.slot + 1})` : 'var(--s)')
 const all = (l: Line) => [...l.seen, ...l.ahead.slice(1)]
 const pct = (v: number) => `${Math.round(v)}%`
@@ -105,13 +105,13 @@ function Plot({ p, from, to, now, said, small }: { p: Panel; from: number; to: n
   const rows = Math.max(1, taken.filter((r) => r.length).length), plotH = small ? 108 : 128, top = lane * rows + 8, base = top + plotH, h = base + lane + 6
   const y = (v: number) => top + plotH * (1 - Math.min(100, Math.max(0, v)) / 100)
   // Under the plot: Now, then the time each window starts again (under its dashed line), then whole hours where they fit.
-  const hourPx = (w - padL - padR) / ((to - from) / HOUR), every = [1, 2, 3, 4, 6].find((n) => n * hourPx >= widthOf('00:00', font, px) + 18) ?? 6
+  const hourPx = (w - padL - padR) / ((to - from) / HOUR), every = [1, 2, 3, 4, 6].find((n) => n * hourPx >= widthOf(longestClock()[0], font, px) + 18) ?? 6
   // Labels are measured where they are drawn, pulled in from the edges, so two never touch.
   const spot = (t: number, text: string) => { const half = widthOf(text, font, px) / 2; return Math.max(half, Math.min(x(t), w - half)) }
   const under: { t: number; text: string; is: 'now' | 'reset' | 'hour' }[] = [], free = (t: number, text: string) => { const half = widthOf(text, font, px) / 2 + 18; return under.every((u) => Math.abs(spot(u.t, u.text) - spot(t, text)) >= half + widthOf(u.text, font, px) / 2) }
   under.push({ t: now, text: 'Now', is: 'now' })
   for (const r of [...new Set(p.lines.map((l) => l.reset))].filter((t) => t <= to).sort((a, b) => a - b)) if (free(r, at(r))) under.push({ t: r, text: at(r), is: 'reset' })
-  if (to - from > 48 * HOUR) { for (const d = new Date(new Date(from).setHours(24, 0, 0, 0)); +d <= to; d.setDate(d.getDate() + 1)) if (free(+d, dayOnly.format(d))) under.push({ t: +d, text: dayOnly.format(d), is: 'hour' }) }
+  if (to - from > 48 * HOUR) { for (const d = new Date(new Date(from).setHours(24, 0, 0, 0)); +d <= to; d.setDate(d.getDate() + 1)) if (free(+d, shortDay(d))) under.push({ t: +d, text: shortDay(d), is: 'hour' }) }
   else for (let t = Math.ceil(from / HOUR) * HOUR; t <= to; t += HOUR) if (new Date(t).getHours() % every === 0 && free(t, at(t))) under.push({ t, text: at(t), is: 'hour' })
   const near = (e: PointerEvent<SVGRectElement>) => {
     const r = e.currentTarget.getBoundingClientRect(), mx = e.clientX - r.left + padL

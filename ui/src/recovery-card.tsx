@@ -2,6 +2,7 @@ import { type CSSProperties, type MouseEvent, useEffect, useId, useRef, useState
 import { Chips } from './chips'
 import { draftDestination, draftState, giveBack } from './composer'
 import { AgentLogo, B, cx, Icon, Mark, Menu, type MenuItem, signOf } from './kit/kit'
+import { clock as timeAndDay, wholeTime } from './times'
 import type { IconName } from './kit/icons'
 import { CopyB, copy as copyText } from './md'
 import { searchFor } from './nav'
@@ -49,10 +50,7 @@ export function startedBy(c: Copy): Task | null | undefined {
 }
 
 const clock = (iso?: string) => {
-  const d = new Date(iso ?? ''), today = new Date().toDateString() === d.toDateString()
-  if (isNaN(+d)) return ''
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  return today ? time : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`
+  return iso && !isNaN(Date.parse(iso)) ? timeAndDay(iso) : ''
 }
 
 /// The box goes to the same agent, account and folder. Unknown parts count as the same.
@@ -174,7 +172,7 @@ function Card({ c, n }: { c: Copy; n: number }) {
     <div className="rc-h">
       <span className={cx('rc-mark', p.live && 'live')} aria-hidden><Icon n={p.icon} z={15} /></span>
       <div className="rc-t"><h3 id={id}>{p.title}</h3><p>{p.why}</p></div>
-      {c.at && <time dateTime={c.at} title={new Date(c.at).toLocaleString()}>{clock(c.at)}</time>}
+      {c.at && <time dateTime={c.at} title={wholeTime(new Date(c.at))}>{clock(c.at)}</time>}
     </div>
     {notOnDisk() && <p className="rc-disk" role="alert"><Icon n="triangle-alert" z={14} />Only in this window: Savrion couldn’t save it, the disk may be full. Copy the words before you close Savrion.</p>}
     {(c.text || list.length > 0 || bad > 0) && <div className={cx('rc-q', tall && !whole && 'clamp')}>
