@@ -317,9 +317,7 @@ impl<'a> Teller<'a> {
 
     pub fn picture(&mut self, kind: &str, data: &str) -> Option<String> {
         // Saved already, when that part was read.
-        if self.from.is_none() {
-            return None;
-        }
+        self.from?;
         let end = match kind {
             "image/png" => "png",
             "image/jpeg" | "image/jpg" => "jpg",
