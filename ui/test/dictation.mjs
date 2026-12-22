@@ -27,12 +27,12 @@ const soon = () => new Promise((r) => setTimeout(r, 5))
 
 // The desktop window, made up.
 const asked = [], sent = []
-let hear = null, tell = null, refused = null
+let hear = null, tell = null, refused = null, deaf = false
 const says = { can: true, mic: true, settings: true, getting: null, trouble: null, models: [{ id: 'parakeet', size: 486_280_096, here: true }, { id: 'whisper', size: 193_749_056, here: false }] }
 const link = new Proxy({
   dictation: async (what) => { asked.push(what.do); return says }, onDictation: (f) => { tell = f },
   listen: async (id, speaks, f) => { asked.push(`listen ${id} ${speaks}`); if (refused) throw refused; hear = f },
-  sound: async (part) => { sent.push(part) },
+  sound: async (part) => { if (deaf) throw 'Nobody listens anymore'; sent.push(part) },
 }, { get: (o, k) => o[k] ?? (k === 'then' ? undefined : () => {}) })
 
 test('words fit between what was there', () => {
@@ -106,6 +106,18 @@ test('speaking a message', async (t) => {
     fresh(); press(); await soon(); hear({ is: 'words', text: 'Half' }); hear({ is: 'failed', why: 'broken' })
     assert.deepEqual(d.talk.phase, { is: 'trouble', why: 'broken', some: true }); assert.deepEqual(got, ['Half'], 'what was said is kept'); assert.equal(tracks[0].on, false)
     fresh(); refused = 'model'; press(); await soon(); assert.equal(d.talk.phase.why, 'model'); assert.equal(tracks[0].on, false)
+  })
+  await t.test('taken away by another window or without its model, it closes the microphone', async () => {
+    for (const [why, says, next] of [['elsewhere', /another window.*in the box/, 'again'], ['removed', /model was removed.*in the box/, 'get']]) {
+      fresh(); press(); await soon(); part(); hear({ is: 'words', text: 'Half' }); hear({ is: 'failed', why })
+      assert.equal(tracks[0].on, false, why); assert.deepEqual(got, ['Half']); assert.deepEqual(d.talk.phase, { is: 'trouble', why, some: true }); assert.match(d.trouble(why, true, true).text, says); assert.equal(d.trouble(why, true, true).do, next)
+    }
+    // Also when nothing says so: its sound is refused.
+    fresh(); press(); await soon(); deaf = true; try { for (let i = 0; i < 4; i++) part(); await soon() } finally { deaf = false }
+    assert.equal(tracks[0].on, false, 'closed at once'); await new Promise((r) => setTimeout(r, 250)); assert.equal(d.talk.phase.why, 'broken')
+    // The reason that comes a moment later is the one that counts.
+    fresh(); press(); await soon(); deaf = true; try { for (let i = 0; i < 4; i++) part(); await soon(); hear({ is: 'failed', why: 'elsewhere' }) } finally { deaf = false }
+    await new Promise((r) => setTimeout(r, 250)); assert.equal(d.talk.phase.why, 'elsewhere')
   })
   await t.test('held down it listens until you let go, and a short press leaves it on', async () => {
     const key = (k, timeStamp, repeat = false) => docs[k].forEach((f) => f({ timeStamp, repeat, key: 's' })), now = Date.now

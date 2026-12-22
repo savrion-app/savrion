@@ -10,7 +10,7 @@ mod wire;
 use crate::hidden;
 use crate::update::here::{self, Miss};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -18,11 +18,17 @@ use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Emitter, Manager, Webview, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
 use wire::{Heard, Why};
+#[cfg(windows)]
+use {
+    webview2_com::{Microsoft::Web::WebView2::Win32::*, PermissionRequestedEventHandler},
+    windows_core::Interface,
+};
 
 /// What it can listen with. Fixed versions, so the sum is known before anything is fetched. docs/PARTS.md says why these two.
 struct Model {
@@ -55,6 +61,8 @@ const MODELS: [Model; 2] = [
         asks: true,
     },
 ];
+/// So long after a press the page may open the microphone. A slow computer needs a moment for it.
+const PRESSED: Duration = Duration::from_secs(20);
 /// Left over on the disk after a download, for everything else on this computer.
 const SPARE: u64 = 500_000_000;
 
@@ -129,10 +137,16 @@ struct Run {
     window: String,
     child: Child,
     to: Sender<(u8, Vec<u8>)>,
+    /// To the page that speaks.
+    ch: Channel<Heard>,
 }
 
 impl Run {
-    fn end(mut self) {
+    /// `why`: the page didn't ask for this end. It hears that first, because it still has the microphone open.
+    fn end(mut self, why: Option<Why>) {
+        if let Some(why) = why {
+            let _ = self.ch.send(Heard::Failed { why });
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -144,8 +158,8 @@ struct Inner {
     trouble: Option<Trouble>,
     run: Option<Run>,
     runs: u64,
-    /// The windows that may open the microphone now.
-    asked: BTreeSet<String>,
+    /// The windows where the microphone was just pressed, and when.
+    asked: BTreeMap<String, Instant>,
 }
 
 pub struct Dictation {
@@ -341,6 +355,32 @@ impl Dictation {
             n.is_none_or(|n| n == r.n) && window.is_none_or(|window| window == r.window)
         })
     }
+
+    /// Puts a new run in place. Gives its number.
+    fn put(&self, mut run: Run) -> u64 {
+        let mut i = self.now();
+        i.runs += 1;
+        run.n = i.runs;
+        let (n, old) = (run.n, i.run.replace(run));
+        drop(i);
+        if let Some(old) = old {
+            old.end(Some(Why::Elsewhere));
+        }
+        n
+    }
+
+    /// Passes something on to the program that listens to this window. False: there is none, so nobody hears it.
+    fn pass(&self, window: &str, kind: u8, body: Vec<u8>) -> bool {
+        let i = self.now();
+        let run = i.run.as_ref().filter(|r| r.window == window);
+        run.is_some_and(|r| r.to.send((kind, body)).is_ok())
+    }
+
+    /// Whether the microphone was pressed in this window just before `now`.
+    fn pressed(&self, window: &str, now: Instant) -> bool {
+        let at = self.now().asked.get(window).copied();
+        at.is_some_and(|at| now.duration_since(at) < PRESSED)
+    }
 }
 
 /// Only our own page asks this, and only the microphone, right after the user pressed it. The rest is as before.
@@ -350,21 +390,44 @@ pub fn allow<R: tauri::Runtime>(page: &Webview<R>, kind: PermissionKind) -> Perm
     }
     // A test never opens the real microphone.
     let test = std::env::var_os("SAVRION_POS").is_some();
-    match page
-        .app_handle()
-        .state::<Dictation>()
-        .now()
-        .asked
-        .contains(page.label())
-        && !test
-    {
+    let d = page.app_handle().state::<Dictation>();
+    match d.pressed(page.label(), Instant::now()) && !test {
         true => PermissionResponse::Allow,
         false => PermissionResponse::Deny,
     }
 }
 
+/// WebView2 keeps an answer in its folder and never asks again, so one press would be a yes for ever. With this it asks each time.
+#[cfg(windows)]
+fn only_now(args: &ICoreWebView2PermissionRequestedEventArgs) -> windows_core::Result<()> {
+    let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+    // SAFETY: the caller has these from WebView2, on its thread.
+    unsafe {
+        args.PermissionKind(&mut kind)?;
+        if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE {
+            args.cast::<ICoreWebView2PermissionRequestedEventArgs3>()?
+                .SetSavesInProfile(false)?;
+        }
+    }
+    Ok(())
+}
+
 /// WebKitGTK has no microphone for a page until it's switched on. That alone opens nothing.
 pub fn ready(_window: &WebviewWindow) {
+    // Next to the one of Tauri, which gives the answer itself (`allow`). Both hear of the same question.
+    #[cfg(windows)]
+    let _ = _window.with_webview(|v| {
+        let asked = PermissionRequestedEventHandler::create(Box::new(|_, args| {
+            args.map_or(Ok(()), |args| only_now(&args))
+        }));
+        let mut token = 0;
+        // SAFETY: on the thread of the window, with objects that Tauri keeps alive.
+        let _ = unsafe {
+            v.controller()
+                .CoreWebView2()
+                .and_then(|c| c.add_PermissionRequested(&asked, &mut token))
+        };
+    });
     #[cfg(target_os = "linux")]
     let _ = _window.with_webview(|v| {
         use webkit2gtk::{SettingsExt, WebViewExt};
@@ -388,7 +451,7 @@ pub fn dictation(what: Do, window: WebviewWindow, app: AppHandle) -> Says {
         Do::Remove { id } => {
             if let Some(m) = model(&id) {
                 if let Some(run) = d.take(None, None) {
-                    run.end();
+                    run.end(Some(Why::Removed));
                 }
                 let gone = match fs::remove_file(d.folder.join(m.file)) {
                     Err(e) if e.kind() != io::ErrorKind::NotFound => Some(Trouble::Save),
@@ -398,7 +461,9 @@ pub fn dictation(what: Do, window: WebviewWindow, app: AppHandle) -> Says {
             }
         }
         Do::Mic => {
-            d.now().asked.insert(window.label().to_owned());
+            d.now()
+                .asked
+                .insert(window.label().to_owned(), Instant::now());
         }
         Do::Settings => {
             let page = if cfg!(windows) {
@@ -411,15 +476,12 @@ pub fn dictation(what: Do, window: WebviewWindow, app: AppHandle) -> Says {
             }
         }
         Do::End => {
-            let i = d.now();
-            if let Some(run) = i.run.as_ref().filter(|r| r.window == window.label()) {
-                let _ = run.to.send((wire::END, vec![]));
-            }
+            d.pass(window.label(), wire::END, vec![]);
         }
         Do::Cancel => {
             d.now().asked.remove(window.label());
             if let Some(run) = d.take(None, Some(window.label())) {
-                run.end();
+                run.end(None);
             }
         }
     }
@@ -436,9 +498,11 @@ pub fn dictation_listen(
     app: AppHandle,
 ) -> Result<(), Why> {
     let d = app.state::<Dictation>();
+    // It's open by now. The next time needs another press.
+    d.now().asked.remove(window.label());
     let m = model(&id).filter(|m| d.here(m)).ok_or(Why::Model)?;
     if let Some(old) = d.take(None, None) {
-        old.end();
+        old.end(Some(Why::Elsewhere));
     }
     let mut c = hidden::command(program().ok_or(Why::Broken)?);
     if fake() {
@@ -471,23 +535,13 @@ pub fn dictation_listen(
             }
         }
     });
-    let n = {
-        let mut i = d.now();
-        i.runs += 1;
-        let n = i.runs;
-        let window = window.label().to_owned();
-        let old = i.run.replace(Run {
-            n,
-            window,
-            child,
-            to,
-        });
-        drop(i);
-        if let Some(old) = old {
-            old.end();
-        }
-        n
-    };
+    let n = d.put(Run {
+        n: 0,
+        window: window.label().to_owned(),
+        child,
+        to,
+        ch: ch.clone(),
+    });
     let app = app.clone();
     std::thread::spawn(move || {
         let mut over = false;
@@ -503,16 +557,14 @@ pub fn dictation_listen(
         }
         // None: it was cancelled, or another one came.
         if let Some(run) = app.state::<Dictation>().take(Some(n), None) {
-            if !over {
-                let _ = ch.send(Heard::Failed { why: Why::Broken });
-            }
-            run.end();
+            run.end((!over).then_some(Why::Broken));
         }
     });
     Ok(())
 }
 
-/// The next part of the sound, as the bytes that the program wants. It isn't kept here.
+/// The next part of the sound, as the bytes that the program wants. It isn't kept here. Refused when nobody listens anymore, so
+/// that the page closes the microphone, also when it didn't hear why.
 #[tauri::command]
 pub fn dictation_sound(
     request: tauri::ipc::Request<'_>,
@@ -523,11 +575,10 @@ pub fn dictation_sound(
         return Err("Sound has to come as bytes".into());
     };
     let d = app.state::<Dictation>();
-    let i = d.now();
-    if let Some(run) = i.run.as_ref().filter(|r| r.window == window.label()) {
-        let _ = run.to.send((wire::SOUND, sound.clone()));
+    match d.pass(window.label(), wire::SOUND, sound.clone()) {
+        true => Ok(()),
+        false => Err("Nobody listens anymore".into()),
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -535,6 +586,7 @@ mod tests {
     use super::*;
     use std::io::Read;
     use std::net::TcpListener;
+    use std::sync::Arc;
 
     /// Gives this body once, and says it is `long`.
     fn server(body: &'static [u8], long: usize) -> String {
@@ -601,6 +653,138 @@ mod tests {
             assert!(!m.at.contains("/main/"), "a version that can't change");
             assert_eq!(m.sha256.len(), 64);
             assert!(m.size > 100_000_000);
+        }
+    }
+
+    /// A program that waits, and what its page hears.
+    fn waiting(window: &str) -> (Run, Arc<Mutex<Vec<String>>>) {
+        let mut c = hidden::command(if cfg!(windows) { "more.com" } else { "cat" });
+        c.stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let heard = Arc::new(Mutex::new(vec![]));
+        let (to, from) = channel();
+        // It's never read, but it's there for as long as the test is.
+        std::mem::forget(from);
+        let run = Run {
+            n: 0,
+            window: window.into(),
+            child: c.spawn().unwrap(),
+            to,
+            ch: Channel::new({
+                let heard = heard.clone();
+                move |body| {
+                    if let tauri::ipc::InvokeResponseBody::Json(json) = body {
+                        heard.lock().unwrap().push(json);
+                    }
+                    Ok(())
+                }
+            }),
+        };
+        (run, heard)
+    }
+
+    #[test]
+    fn a_page_hears_that_its_run_was_taken_away() {
+        let d = Dictation::new(Path::new("."));
+        let ((one, first), (two, second)) = (waiting("main"), waiting("chat-1"));
+        let n = d.put(one);
+        assert!(d.pass("main", wire::SOUND, vec![0, 0]));
+        // The microphone is pressed in another window.
+        assert_eq!(d.put(two), n + 1);
+        assert_eq!(
+            *first.lock().unwrap(),
+            [r#"{"is":"failed","why":"elsewhere"}"#]
+        );
+        assert!(
+            !d.pass("main", wire::SOUND, vec![0, 0]),
+            "its sound is refused"
+        );
+        assert!(d.pass("chat-1", wire::SOUND, vec![0, 0]));
+        assert!(second.lock().unwrap().is_empty());
+        // The model is removed.
+        d.take(None, None).unwrap().end(Some(Why::Removed));
+        assert_eq!(
+            *second.lock().unwrap(),
+            [r#"{"is":"failed","why":"removed"}"#]
+        );
+        // Who cancels knows it already.
+        let (three, third) = waiting("main");
+        d.put(three);
+        d.take(None, Some("main")).unwrap().end(None);
+        assert!(third.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_microphone_opens_only_right_after_a_press() {
+        let d = Dictation::new(Path::new("."));
+        let now = Instant::now();
+        assert!(!d.pressed("main", now));
+        d.now().asked.insert("main".into(), now);
+        assert!(d.pressed("main", now) && !d.pressed("chat-1", now));
+        assert!(!d.pressed("main", now + PRESSED));
+    }
+
+    /// A question of WebView2, made up. It writes down whether the answer is to be kept.
+    #[cfg(windows)]
+    #[windows_core::implement(ICoreWebView2PermissionRequestedEventArgs3)]
+    struct Question(COREWEBVIEW2_PERMISSION_KIND, Arc<Mutex<Option<bool>>>);
+    #[cfg(windows)]
+    mod question {
+        use super::*;
+        use windows_core::{BOOL, PWSTR, Result};
+        impl ICoreWebView2PermissionRequestedEventArgs_Impl for Question_Impl {
+            fn Uri(&self, _: *mut PWSTR) -> Result<()> {
+                Ok(())
+            }
+            fn PermissionKind(&self, kind: *mut COREWEBVIEW2_PERMISSION_KIND) -> Result<()> {
+                // SAFETY: `only_now` gives a place of its own.
+                unsafe { *kind = self.0 };
+                Ok(())
+            }
+            fn IsUserInitiated(&self, _: *mut BOOL) -> Result<()> {
+                Ok(())
+            }
+            fn State(&self, _: *mut COREWEBVIEW2_PERMISSION_STATE) -> Result<()> {
+                Ok(())
+            }
+            fn SetState(&self, _: COREWEBVIEW2_PERMISSION_STATE) -> Result<()> {
+                Ok(())
+            }
+            fn GetDeferral(&self) -> Result<ICoreWebView2Deferral> {
+                Err(windows_core::Error::empty())
+            }
+        }
+        impl ICoreWebView2PermissionRequestedEventArgs2_Impl for Question_Impl {
+            fn Handled(&self, _: *mut BOOL) -> Result<()> {
+                Ok(())
+            }
+            fn SetHandled(&self, _: BOOL) -> Result<()> {
+                Ok(())
+            }
+        }
+        impl ICoreWebView2PermissionRequestedEventArgs3_Impl for Question_Impl {
+            fn SavesInProfile(&self, _: *mut BOOL) -> Result<()> {
+                Ok(())
+            }
+            fn SetSavesInProfile(&self, value: BOOL) -> Result<()> {
+                *self.1.lock().unwrap() = Some(value.as_bool());
+                Ok(())
+            }
+        }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn a_yes_for_the_microphone_is_not_kept() {
+        for (kind, kept) in [
+            (COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, Some(false)),
+            (COREWEBVIEW2_PERMISSION_KIND_CAMERA, None),
+        ] {
+            let said = Arc::new(Mutex::new(None));
+            let args: ICoreWebView2PermissionRequestedEventArgs3 =
+                Question(kind, said.clone()).into();
+            only_now(&args).unwrap();
+            assert_eq!(*said.lock().unwrap(), kept);
         }
     }
 

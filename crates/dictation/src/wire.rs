@@ -42,6 +42,10 @@ pub enum Why {
     Memory,
     /// It stopped, and it doesn't know why.
     Broken,
+    /// The user began to speak in another window. Only the window says this one and the next, not the program.
+    Elsewhere,
+    /// The model was removed.
+    Removed,
 }
 
 pub fn write(to: &mut impl Write, kind: u8, body: &[u8]) -> io::Result<()> {
