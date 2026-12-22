@@ -3,10 +3,11 @@
 
 use crate::engine::Engine;
 use crate::hub::busy;
-use crate::problem;
+use crate::{own_data, problem};
 use git::Open;
 use protocol::*;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 fn gone() -> Problem {
     problem("This project is gone.", None)
@@ -20,18 +21,30 @@ pub fn list(e: &Engine, id: &Id) -> Result<Reply, Problem> {
 
 /// One of both folders is in the other, or they're the same. A project can be a part of a larger repository. Where they
 /// really are counts: Git gives the long name of a folder that was added with a short one of Windows, or behind a link.
+/// When that can't be said they count as the same: better a branch that waits than one that opens under a working agent.
 fn same_place(a: &str, b: &str) -> bool {
-    let clean = |p: &str| {
-        let real = std::fs::canonicalize(p).unwrap_or_else(|_| p.into());
-        let real = real.to_string_lossy();
-        let real = real.strip_prefix(r"\\?\").unwrap_or(&real);
-        match cfg!(any(windows, target_os = "macos")) {
-            true => real.to_lowercase().replace('\\', "/"),
-            false => real.to_string(),
-        }
+    let named = |a: &str, b: &str| {
+        let clean = |p: &str| match cfg!(any(windows, target_os = "macos")) {
+            true => p.to_lowercase().replace('\\', "/"),
+            false => p.to_string(),
+        };
+        let (a, b) = (clean(a), clean(b));
+        Path::new(&a).starts_with(&b) || Path::new(&b).starts_with(&a)
     };
-    let (a, b) = (clean(a), clean(b));
-    Path::new(&a).starts_with(&b) || Path::new(&b).starts_with(&a)
+    named(a, b)
+        || match (really(a), really(b)) {
+            (Some(a), Some(b)) => named(&a, &b),
+            _ => true,
+        }
+}
+
+/// None: a removed disk, a network folder that doesn't answer in time, or a link to nothing.
+fn really(folder: &str) -> Option<String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let folder = PathBuf::from(folder);
+    std::thread::spawn(move || tx.send(own_data::real(&folder)));
+    let found = rx.recv_timeout(Duration::from_secs(3)).ok()??;
+    Some(own_data::written(&found))
 }
 
 /// Who works in this folder now, also from another project that is in it.
@@ -132,4 +145,21 @@ fn folders_in_each_other() {
     if cfg!(windows) {
         assert!(same_place("C:\\Work\\Shop", "c:\\work\\shop\\docs"));
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_behind_a_link_is_the_same_and_one_that_cant_be_found_could_be() {
+    let tmp = tempfile::tempdir().unwrap();
+    let at = |name: &str| tmp.path().join(name).to_string_lossy().into_owned();
+    for name in ["shop/docs", "other"] {
+        std::fs::create_dir_all(at(name)).unwrap();
+    }
+    std::os::unix::fs::symlink(at("shop"), at("link")).unwrap();
+    assert!(same_place(&at("link/docs"), &at("shop")));
+    assert!(!same_place(&at("link"), &at("other")));
+    // A folder that isn't there yet has a place as well.
+    assert!(same_place(&at("link/new"), &at("shop")) && !same_place(&at("new"), &at("shop")));
+    std::os::unix::fs::symlink(at("nothing"), at("lost")).unwrap();
+    assert!(same_place(&at("lost"), &at("shop")));
 }
