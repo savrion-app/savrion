@@ -1,7 +1,7 @@
 // Checks what NEW-KEY.cmd and SIGN.cmd do, with keys made here for this test only. Never the release key. No window opens: the
 // file window is only built, and the typing happens in a console that Windows keeps out of sight. On GitHub, where nobody looks,
 // the file window does open, to see that it is in front.
-//   node packaging/test-owner.mjs        (Windows, with python)
+//   node packaging/test-owner.mjs        (on Windows with python; elsewhere it leaves out what only Windows has)
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash, createPrivateKey, createPublicKey, verify } from 'node:crypto'
@@ -15,6 +15,8 @@ import test, { after } from 'node:test'
 const top = mkdtempSync(join(tmpdir(), 'savrion owner é 5% '))
 // Not rmSync: see owner.mjs.
 after(() => rm(top, { recursive: true, force: true }))
+/// The double-click files, the console and the windows are of Windows. The rest is checked everywhere.
+const skip = process.platform !== 'win32' && 'only on Windows'
 const WORD = 'pretend Password 42', WRONG = 'another Password 17'
 
 /// A checkout with only what signing reads: its version, and the real source.rs with the first key made up.
@@ -154,7 +156,7 @@ test('a key is never replaced, and every stop ends with NOT MADE', () => {
   }
 })
 
-test('typed in a real console, the password is never on the screen', () => {
+test('typed in a real console, the password is never on the screen', { skip }, () => {
   const cmd = join(plain, 'packaging/NEW-KEY.cmd'), first = 'A password for the key', second = 'The same once more', d = folder('typed')
   const wrong = typed(cmd, d, [[first, WORD], [second, WRONG], ['Press any key', '']])
   assert.match(wrong.at(-1), /two passwords were different.*NOT MADE\./); assert.deepEqual(readdirSync(d), [])
@@ -175,7 +177,7 @@ test('before the new key: one key signs, one kind of list, as always', () => {
   assert.deepEqual(readdirSync(join(d, 'signed')).sort(), ['Savrion-0.1.2-setup.exe', 'Savrion-macos-arm64.tar.gz', 'macos-arm64.txt', 'windows-x64.txt'])
 })
 
-test('SIGN.cmd asks for the old key and then the new one, and every file gets both lists', () => {
+test('SIGN.cmd asks for the old key and then the new one, and every file gets both lists', { skip }, () => {
   const root = during('during', '0.1.3'), d = releaseFolder('Savrion 0.1.3', '0.1.3')
   const r = node(root, 'owner.mjs', ['ready', d]); assert.ok(r.good, r.said); assert.match(r.said, /signs Savrion 0\.1\.3 with the OLD key and the NEW key/)
   assert.match(readFileSync(join(d, 'SIGN.cmd'), 'utf8'), /\r\ntitle SIGN Savrion 0\.1\.3\r\n/)
@@ -257,13 +259,13 @@ test('the other tests of release.mjs also hold after a new key', () => {
   }
 })
 
-test('the window shows every file, names the version and stays in front', () => {
+test('the window shows every file, names the version and stays in front', { skip }, () => {
   const look = (what) => spawnSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'pick.ps1'), '-What', what, '-Title', 'SAVRION 0.1.3: choose the file of your OLD key', '-Try'], { encoding: 'utf8', windowsHide: true }).stdout
   assert.equal(look('file'), 'OpenFileDialog|SAVRION 0.1.3: choose the file of your OLD key|All files (*.*)|*.*|True')
   assert.equal(look('folder'), 'FolderBrowserDialog|SAVRION 0.1.3: choose the file of your OLD key||True')
 })
 
-test('the real window is in front of all others', { skip: !process.env.GITHUB_ACTIONS && 'only on GitHub: it opens a window' }, () => {
+test('the real window is in front of all others', { skip: skip || (!process.env.GITHUB_ACTIONS && 'only on GitHub: it opens a window') }, () => {
   const code = `
 import ctypes, subprocess, sys, time
 from ctypes import wintypes as w
