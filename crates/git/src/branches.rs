@@ -432,6 +432,8 @@ impl Git {
                 // Only behind a link that the other branch has there. That one goes first.
                 (Some(link), _) => theirs.get(&lower(link)).is_some_and(|l| is_link(l)),
                 (None, Err(_)) => true,
+                // A folder that the other branch has there. It goes with the last file in it.
+                (None, Ok(m)) if m.is_dir() => files.iter().any(|f| f.state == 'A' && within(&f.path, &e.path)),
                 (None, Ok(m)) => now.get(&e.path) == Some(&new.new) || (is_link(new) && m.is_symlink()),
             }
         };
@@ -443,10 +445,12 @@ impl Git {
                 Err(_) => stuck.push(e),
             }
         }
-        // A link that couldn't go would lead these somewhere else.
-        let (old, behind): (Vec<&Entry>, Vec<&Entry>) =
-            old.into_iter().partition(|e| link_before(top, &e.path).is_none());
-        stuck.extend(behind);
+        // A link that couldn't go would lead these somewhere else, and Git would delete a folder that still has files in it.
+        let free = |e: &&Entry| {
+            link_before(top, &e.path).is_none() && !fs::symlink_metadata(top.join(&e.path)).is_ok_and(|m| m.is_dir())
+        };
+        let (old, taken): (Vec<&Entry>, Vec<&Entry>) = old.into_iter().partition(free);
+        stuck.extend(taken);
         let _ = patient(|| self.write_from_list(top, &old, hold).map_err(|p| std::io::Error::other(p.text)));
         for e in files.iter().filter(|e| e.state == 'D' && theirs.contains_key(&lower(&e.path))) {
             if link_before(top, &e.path).is_none() {

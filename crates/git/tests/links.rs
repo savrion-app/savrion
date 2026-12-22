@@ -161,6 +161,32 @@ fn a_switch_that_fails() {
     }
 }
 
+/// The same without a link: a file that is a folder in the other branch.
+#[test]
+fn a_switch_that_fails_with_a_folder_in_the_place_of_a_file() {
+    let w = World::new();
+    write(&w.user, "notes", "one file\n");
+    commit_all(&w.user, "a file");
+    sh(&w.user, &["switch", "-qc", "release"]);
+    fs::remove_file(w.user.join("notes")).unwrap();
+    write(&w.user, "notes/a.md", "a\n");
+    write(&w.user, "notes/deep/b.md", "b\n");
+    write(&w.user, ".gitattributes", "*.big filter=links-c\n");
+    write(&w.user, "z.big", "large\n");
+    commit_all(&w.user, "a folder");
+    sh(&w.user, &["switch", "-q", "main"]);
+    let own = [("clean", "cat"), ("smudge", "false"), ("required", "true")];
+    for (k, v) in own {
+        sh(&w.user, &["config", "--global", &format!("filter.links-c.{k}"), v]);
+    }
+    let p = open(&w, "release").unwrap_err();
+    for (k, _) in own {
+        sh(&w.user, &["config", "--global", "--unset", &format!("filter.links-c.{k}")]);
+    }
+    assert_eq!(status(&w), "", "{p:?}");
+    assert_eq!(read_text(&w.user, "notes"), "one file\n");
+}
+
 /// The task changed, deleted and made files in a folder that is a link by the time of the merge.
 #[test]
 fn a_merge_into_a_folder_that_became_a_link() {
