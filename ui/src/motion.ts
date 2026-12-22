@@ -57,7 +57,7 @@ const OUT = { ms: 170, easing: 'cubic-bezier(.4, 0, .6, 1)' }
 /// `at`: goes in front of this one, for what fades where it stood.
 export function leave(el: HTMLElement, into: Element, to: Keyframe | Keyframe[], ms: number, easing = EASE, at: Node | null = null) {
   el.inert = true; el.classList.add('leaving')
-  for (const x of [el, one('[aria-modal]', el)]) for (const k of ['data-part', 'aria-modal']) x?.removeAttribute(k)
+  for (const x of [el, one('[role=dialog]', el), one('.menu', el)]) for (const k of ['data-part', 'aria-modal', 'role']) x?.removeAttribute(k)
   // No second one with the same name while the next one opens.
   for (const x of el.querySelectorAll('[id]')) if (!x.closest('svg')) x.removeAttribute('id')
   into.insertBefore(el, at?.parentNode === into ? at : null)
@@ -224,18 +224,20 @@ function closed(el: HTMLElement, into: HTMLElement, next: Node | null) {
     return leave(el, into, { opacity: 0, transform: 'translateY(10px)' }, OUT.ms, OUT.easing)
   }
   const how = out.find(([q]) => el.matches(q))
-  if (!how) return
+  // The next words take the place of the ones before.
+  if (!how || (said && el.matches('.toast'))) return
   leave(el, into, how[1](), OUT.ms, OUT.easing, el.matches('.toast') ? next : null)
   if (much() > 1) run(one(':scope > :is(.dialog, .menu)', el), { transform: 'scale(.96)' }, OUT.ms, { fill: 'forwards', easing: OUT.easing })
 }
 
 // ---------- the sidebar's new rows and a task that is done
 
-/// A line that went fades where it stood. Not when many go at once, such as with another list, or when it was out of view.
-let went = 0
+/// A line that went fades where it stood. Not when more than three go at once, such as when a project folds: the lines below glide
+/// over them. And not when it was out of view.
+let went = 0, said = false
 function faded(el: HTMLElement, into: HTMLElement) {
   const l = list(), y = lines.get(el), like = into.querySelector<HTMLElement>('[data-line]')
-  if (!l || l !== lined || y === undefined || !like || ++went > 12) return
+  if (!l || l !== lined || y === undefined || !like || went > 3) return
   const top = y - l.scrollTop, from = l.offsetTop
   if (top < from || top > from + l.clientHeight) return
   for (const k of ['data-line', 'data-new']) el.removeAttribute(k)
@@ -362,7 +364,11 @@ function changed(records: MutationRecord[]) {
   if (fold) { if (performance.now() - fold.at > 1000 || !fold.b.isConnected) fold = null; else folded(fold) }
   let from: HTMLElement | null = null, to: HTMLElement | null = null, moved = false
   const turned = new Set<Node>(), added: [Node, Element][] = []
-  popped = went = 0
+  popped = went = 0; said = false
+  for (const r of records) {
+    for (const n of r.removedNodes) if (el(n) && n.matches('[data-line]')) went++
+    for (const n of r.addedNodes) if (el(n) && n.matches('.toast:not(.leaving)')) said = true
+  }
   // A new sun, such as on the first screen, is watched too.
   if (root.hasAttribute('data-alive') && records.some((r) => [...r.addedNodes].some((n) => n instanceof Element && (n.matches('.sun') || !!n.querySelector('.sun'))))) alive()
   if (records.some((r) => [...r.addedNodes].some((n) => el(n) && n.matches(LAYER) && !n.matches('.leaving')))) gone()
