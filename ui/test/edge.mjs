@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 
 const root = process.env.SAVRION_DEMO ?? join(import.meta.dirname, '../node_modules/.demo')
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2' }
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.wasm': 'application/wasm' }
 const exe = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', '/usr/bin/microsoft-edge', '/usr/bin/google-chrome'].find(existsSync)
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -27,16 +27,18 @@ async function place() {
   }
 }
 
-export async function withEdge(use) {
+/// `more`: answers addresses that the demo doesn't have. Gives true when it did. Also hears of every page, to add headers to it.
+export async function withEdge(use, more) {
   if (!exe) throw new Error('Edge is needed for this test')
   const free = await place()
   process.once('exit', free)
-  try { await drive(use) } finally { free(); process.off('exit', free) }
+  try { await drive(use, more) } finally { free(); process.off('exit', free) }
 }
-async function drive(use) {
+async function drive(use, more) {
   const slow = { files: null, held: [] }
   // Only this computer can reach it, and only while the test runs.
   const serve = (q, a) => {
+    if (more?.(q, a, new URL(q.url, 'http://x'))) return
     const p = join(root, normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replace(/^[\\/]$/, 'index.html'))
     if (!p.startsWith(root) || !existsSync(p)) return a.writeHead(404).end()
     const give = () => a.writeHead(200, { 'content-type': types[extname(p)] ?? 'application/octet-stream' }).end(readFileSync(p))
@@ -64,9 +66,9 @@ async function drive(use) {
   try {
     const open = new Map(), errors = [], hooks = new Map(), out = edge.stdio[3], on = edge.stdio[4]
     let n = 0, crashed, loaded = () => {}, session, rest = ''
-    const cdp = (method, params = {}) => new Promise((ok, no) => {
+    const cdp = (method, params = {}, at = session) => new Promise((ok, no) => {
       if (gone) return no(new Error('Edge closed by itself'))
-      open.set(++n, { ok, no }); out.write(JSON.stringify({ id: n, method, params, ...(session && !method.startsWith('Target.') ? { sessionId: session } : {}) }) + '\0')
+      open.set(++n, { ok, no }); out.write(JSON.stringify({ id: n, method, params, ...(at && !method.startsWith('Target.') ? { sessionId: at } : {}) }) + '\0')
     })
     out.on('error', () => {}); edge.on('exit', () => { for (const w of open.values()) w.no(new Error('Edge closed by itself')) })
     on.setEncoding('utf8'); on.on('data', (d) => {
@@ -107,6 +109,19 @@ async function drive(use) {
             void cdp('Page.crash').catch(reject)
           })
         } finally { clearTimeout(timer); crashed = undefined }
+      },
+      /// Runs something inside a frame whose address has these words, also when the browser gave it a program of its own.
+      frame: async (words, expression) => {
+        const own = (await cdp('Target.getTargets')).targetInfos.find((t) => t.type === 'iframe' && t.url.includes(words))
+        const at = own ? (await cdp('Target.attachToTarget', { targetId: own.targetId, flatten: true })).sessionId : session
+        try {
+          const seek = (n) => (n.frame.url.includes(words) ? n.frame.id : (n.childFrames ?? []).map(seek).find(Boolean)), frameId = seek((await cdp('Page.getFrameTree', {}, at)).frameTree)
+          if (!frameId) throw new Error(`no frame at ${words}`)
+          const { executionContextId } = await cdp('Page.createIsolatedWorld', { frameId }, at)
+          const r = await cdp('Runtime.evaluate', { expression, contextId: executionContextId, awaitPromise: true, returnByValue: true }, at)
+          if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
+          return r.result.value
+        } finally { if (own) await cdp('Target.detachFromTarget', { sessionId: at }) }
       },
       // Only inspect failed local assets on demand. Leave query strings and unrelated requests out of the log.
       failedAssets: () => run(() => performance.getEntriesByType('resource').flatMap((entry) => {

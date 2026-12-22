@@ -1,0 +1,23 @@
+/* What the viewers beside the chat share, and each of them. */
+.see-a { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2) } .ft-none.big { padding: var(--sp-6) } .ft-none.big > span:not(.see-a) { max-width: 420rem }
+.fp-g .see-w { padding: var(--sp-6) }
+/* A frame with a document from outside. It never has a frame of its own to look at. */
+.see-f { flex: 1; min-width: 0; min-height: 0; width: 100%; border: 0; background: var(--r) } .see-in { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 10px; border-radius: var(--rd-2); overflow: hidden; background: var(--r) } .see-in:focus-within { box-shadow: inset 0 0 0 1.5px transparent }
+.see-over { position: absolute; inset: 0; display: flex; background: var(--p) }
+/* One line above it, when there's something to say or to choose. */
+.see-l { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); flex: none; margin: 0 10px 6px; padding: 5px 6px 5px 12px; border-radius: var(--rd-2); background: var(--r); color: var(--s); font-size: var(--fs-1) } .see-l > span { flex: 1 1 180rem; min-width: 0; overflow-wrap: anywhere } .see-l > .i { flex: none; color: var(--d) } .see-l > div { display: flex; flex-wrap: wrap; margin-left: 12px }
+/* Text files have room below their last line. These fill their place. */
+.see-f.fp-s, .mp.fp-s { padding: 0 }
+.fp-z .see-n { min-width: 0; padding: 0 var(--sp-2); white-space: nowrap } .fp-z .see-n input { width: 34rem; padding: 2px 4px; border: 0; border-radius: var(--rd-1); background: var(--f); color: var(--t); font: inherit; text-align: center }
+/* Find, and the password of a PDF. */
+.see-q { position: absolute; z-index: 2; right: 14px; top: 10px; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 28px); padding: 3px 3px 3px 10px; border-radius: var(--rd-2); background: var(--pop); box-shadow: var(--sh); font-size: var(--fs-1); color: var(--s) } .see-q input { margin-left: 6px; width: 150rem; min-width: 60rem; height: 26rem; border: 0; padding: 0; background: none; color: var(--t); font: inherit; outline: none } .see-q small { min-width: 48rem; text-align: right; color: var(--d); font-variant-numeric: tabular-nums }
+.see-p { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2) } .see-p input { width: 200rem; height: 30rem; padding: 0 10px; border: 0; border-radius: var(--rd-1); background: var(--f); color: var(--t); font: inherit }
+/* Sound and film. */
+.mp { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 10px; padding: 0; overflow: hidden; border-radius: var(--rd-2); background: var(--r) } .mp:focus-visible { box-shadow: inset 0 0 0 1.5px var(--ion) }
+.mp-v { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); overflow: hidden; color: var(--s) } .mp-v video { width: 100%; height: 100%; min-height: 0; object-fit: contain; background: #000 } .mp-v b { max-width: 90%; overflow-wrap: anywhere; text-align: center; font-weight: var(--fw-2); color: var(--t) } .mp-v > .i { padding: 0; color: var(--d) } .mp-v .see-over { background: var(--r) }
+.mp-s .mp-v { min-height: 90rem }
+.mp-c { display: flex; align-items: center; gap: 6px; flex: none; padding: 6px 10px 8px 8px; font-size: var(--fs-1); color: var(--s) } .mp-t { flex: none; min-width: 74rem; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums } .mp-f { min-width: 40rem; font-variant-numeric: tabular-nums }
+.mp-r { flex: 1 1 60rem; min-width: 40rem; height: 20px; margin: 0; appearance: none; background: none; cursor: pointer } .mp-l { flex: 0 1 64rem }
+.mp-r::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(var(--t) 0 0) 0 / var(--v) 100% no-repeat, var(--bar) } .mp-r::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: var(--t) } .mp-r:focus-visible { outline: none } .mp-r:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ion) 60%, transparent) }
+.fp { container: fp / inline-size } @container fp (max-width: 380px) { .mp-l { display: none } .fp-z .see-n { padding: 0 2px } }
+@media (forced-colors: active) { .mp-r::-webkit-slider-runnable-track { forced-color-adjust: none; background: linear-gradient(Highlight 0 0) 0 / var(--v) 100% no-repeat, ButtonBorder } .mp-r::-webkit-slider-thumb { background: ButtonText } }

@@ -639,7 +639,7 @@ async function answer(r: Request): Promise<Reply> {
       })()
       return { is: 'task', task: copyTask(x) }
     }
-    case 'task.read': case 'task.tree': case 'task.tree.close': case 'term.open': case 'term.attach': case 'term.input': case 'term.ack': case 'term.resize': case 'term.close': return panel.answer(r, t)!
+    case 'task.read': case 'task.document': case 'task.tree': case 'task.tree.close': case 'term.open': case 'term.attach': case 'term.input': case 'term.ack': case 'term.resize': case 'term.close': return panel.answer(r, t)!
     case 'task.checks.stop': if (!t!.running_checks) no('other', 'No checks run for this task.'); checksStop.add(t!.id); return done
     case 'task.move.cancel': if (!t!.moving) no('other', 'No move waits for this task.'); set(t!, { moving: null }); return { is: 'task', task: t! }
     case 'task.move': { if (r.args.agent === t!.agent && (r.args.account ?? '') === (t!.account ?? '')) no('other', 'This task already works with this agent.'); if (r.args.until || r.args.limit) { set(t!, { moving: { agent: r.args.agent, model: r.args.model, at: r.args.until ?? null, limit: r.args.limit ?? null } }); return { is: 'task', task: t! } } const from = t!.agent, called = (k: string, i: string) => ({ id: i, name: accountName(k as 'claude', i) }); ev(t!, { type: 'agent.moved', data: { from, to: r.args.agent, account: t!.account || r.args.account ? { from: called(from, t!.account ?? ''), to: called(r.args.agent, r.args.account ?? '') } : null, model: r.args.model, handover: r.args.handover ?? 'Savrion moved this task to you. What the user asked, in their own words: …', notes: '# Handover notes\n\nThe changed files and the last message of the other agent.' } }); set(t!, { agent: r.args.agent, model: r.args.model, account: r.args.account ?? '' }); return { is: 'task', task: t! } }
@@ -681,6 +681,12 @@ const sneaked = new Map<string, string[]>()
 let nameless = on('nameless')
 let slow = 0
 
+/// Files of other kinds, from the server of test/see.mjs. It has the rules of the real window.
+const demoSee: NonNullable<Link['see']> = {
+  bytes: async (_, path) => { const a = await fetch('/see/bytes/' + path); if (!a.ok) throw { kind: 'other', text: await a.text(), detail: null }; return a.arrayBuffer() },
+  page: async (_, path, scripts, net) => { const a = await fetch(`/see/page?path=${encodeURIComponent(path)}&scripts=${scripts}&net=${net}`); if (!a.ok) throw { kind: 'other', text: await a.text(), detail: null }; return new URL(await a.text(), location.origin).href },
+  play: (_, path) => location.origin + '/see/play/' + path, frame: new URL('pdf/frame.html', location.href).href, alone: !on('webkit'),
+}
 /// The engine's folder in the recording.
 const DATA = 'C:\\Savrion'
 /// Pictures for the recording, drawn here: calm water at four times of day. Every other address goes to the test server, which has none.
@@ -784,7 +790,7 @@ export function demo(): Link {
     send(r) { (window as { heard?: (r: Request) => void }).heard?.(r); void answer(r).then((ok) => send({ t: 'reply', id: r.id, result: { ok } }), (err: Problem) => send({ t: 'reply', id: r.id, result: { err } })) },
     ...windowsOf(), ...updatesOf(on, () => world.tasks.find((t) => t.state === 'working')?.title),
     appIcon: async (x) => { ((window as { icons?: Uint8Array[] }).icons ??= []).push(x) },
-    pickFolder: async () => 'C:\\Projects\\tidepool', pickFiles: async () => ['C:\\Users\\sam\\Pictures\\screenshot.png'], showFolder: async (at) => { ((window as { shown?: object[] }).shown ??= []).push(at) }, openEditor: async (at) => { ((window as { edited?: object[] }).edited ??= []).push(at) }, picture: (p, task) => { const a = address(p, task); return a && (on('realpics') ? a : drawn(a) ?? a.replace('http://pic.localhost', location.origin + '/pic')) }, cameBack: async () => (on('cameback') ? 'page' : null), onSpelling: (f) => { (window as { spelled?: (w: string[]) => void }).spelled = f }, editors: async () => (on('noeditor') ? [] : [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['webstorm', 'WebStorm']]), openUrl: (u) => { ((window as { opened?: string[] }).opened ??= []).push(u) },
+    pickFolder: async () => 'C:\\Projects\\tidepool', pickFiles: async () => ['C:\\Users\\sam\\Pictures\\screenshot.png'], showFolder: async (at) => { ((window as { shown?: object[] }).shown ??= []).push(at) }, openEditor: async (at) => { ((window as { edited?: object[] }).edited ??= []).push(at) }, see: on('seefiles') ? demoSee : undefined, picture: (p, task) => { const a = address(p, task); return a && (on('realpics') ? a : drawn(a) ?? a.replace('http://pic.localhost', location.origin + '/pic')) }, cameBack: async () => (on('cameback') ? 'page' : null), onSpelling: (f) => { (window as { spelled?: (w: string[]) => void }).spelled = f }, editors: async () => (on('noeditor') ? [] : [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['webstorm', 'WebStorm']]), openUrl: (u) => { ((window as { opened?: string[] }).opened ??= []).push(u) },
     newsSound: (kinds) => { ((window as { newsSounds?: string[][] }).newsSounds ??= []).push(kinds) },
     notificationSounds: on('nosounds') ? async () => null : demoSounds(),
     window: { minimise: none, maximise: none, close: none, fullScreen: none, drag: none, zoom: (z) => { document.documentElement.style.zoom = String(z) }, onFullScreen: (f) => { const t = () => f(innerWidth >= screen.width && innerHeight >= screen.height); t(); addEventListener('resize', t); return () => removeEventListener('resize', t) } }, onDrop: (f) => { dropped = f }, startup: async () => boot, setStartup: async (x) => { boot = x }, saveAs: async (name) => `C:\\Users\\sam\\Desktop\\${name}`, savePicture: async (src) => { ((window as { savedPictures?: string[] }).savedPictures ??= []).push(src); return on('nosave') ? null : 'Tides.png' },

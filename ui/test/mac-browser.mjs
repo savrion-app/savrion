@@ -17,8 +17,8 @@ async function desktop(platform, reply = () => undefined) {
     core: { convertFileSrc(path, protocol) {
       // Tauri encodes the whole argument, so only request the protocol root here.
       assert.equal(path, '')
-      assert.equal(protocol, 'pic')
-      return platform === 'Win32' ? 'http://pic.localhost/' : 'pic://localhost/'
+      assert.ok(['pic', 'doc'].includes(protocol))
+      return platform === 'Win32' ? `http://${protocol}.localhost/` : `${protocol}://localhost/`
     }, invoke: async (name, args) => {
       if (name === 'data_folder') return platform === 'Win32' ? 'C:\\Fixture' : '/fixture'
       calls.push([name, args])
@@ -97,6 +97,14 @@ test('Windows keeps the embedded browser, native events and external links', asy
   ])
 })
 
+for (const [platform, root] of [['Linux x86_64', 'doc://localhost/'], ['MacIntel', 'doc://localhost/'], ['Win32', 'http://doc.localhost/']]) {
+  test(platform + ' shows files beside the chat from their own address, and runs scripts of a page only on Windows', async () => {
+    const { link } = await desktop(platform)
+    assert.equal(link.see.frame, root + 'pdf/frame.html')
+    assert.equal(link.see.play('t1', 'my film/a b#1.mp4'), root + 'play/t1/my%20film/a%20b%231.mp4')
+    assert.equal(link.see.alone, platform === 'Win32')
+  })
+}
 for (const [platform, root] of [['Linux x86_64', 'pic://localhost/'], ['MacIntel', 'pic://localhost/'], ['Win32', 'http://pic.localhost/']]) {
   test(platform + ' opens kept and task images through the local picture handler', async () => {
     const { link } = await desktop(platform)

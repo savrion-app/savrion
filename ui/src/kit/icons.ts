@@ -8,6 +8,8 @@ export const icons = {
   "arrow-left": "<path d='m12 19-7-7 7-7' /><path d='M19 12H5' />",
   "arrow-up": "<path d='m5 12 7-7 7 7' /><path d='M12 19V5' />",
   "arrow-down": "<path d='M12 5v14' /><path d='m19 12-7 7-7-7' />",
+  "volume": "<path d='M11 5 6 9H3a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h3l5 4z'/><path d='M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13'/>",
+  "volume-x": "<path d='M11 5 6 9H3a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h3l5 4z'/><path d='m16 9 6 6M22 9l-6 6'/>",
   "check": "<path d='M20 6 9 17l-5-5' />",
   "gauge": "<path d='m12 14 4-4' /><path d='M3.34 19a10 10 0 1 1 17.32 0' />",
   "chevron-down": "<path d='m6 9 6 6 6-6' />",
