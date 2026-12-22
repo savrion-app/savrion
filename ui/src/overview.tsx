@@ -1,4 +1,5 @@
 import './overview.css'
+import { canUpdate, UpdateIt } from './agent-update'
 import { type CSSProperties, Fragment, type KeyboardEvent as Key, memo, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { alone, partOf, tell, undoMerge, useLeft, useOnce } from './ask'
 import { AskedBy } from './ask-more'
@@ -115,11 +116,11 @@ function Ask({ t, q, keys, dots }: Inside & { q: Question }) {
   )
 }
 function Failed({ t, keys, dots }: Inside) {
-  const n = t.lines.files, w = t.queue.length
+  const n = t.lines.files, w = t.queue.length, old = t.problem?.kind === 'agent_old' ? world.agents.find((a) => a.kind === t.agent && canUpdate(a)) : undefined
   const again = when(() => void tell({ cmd: 'task.continue', args: { task: t.id } })), see = when(() => go({ at: 'chat', task: t.id }))
   useLayoutEffect(() => { keys.current = [again, see] })
   return <Body title={headline(t)} det={<p>{n ? `${count(n, 'changed file')} ${n === 1 ? 'is' : 'are'} kept.` : 'No files were changed.'}{w > 0 && ` ${agentName(t.agent)} then first reads your ${w === 1 ? 'message' : `${w} messages`}.`}</p>}>
-    <B k="pri" h={30} keys="1" onClick={again}>Try again</B><B h={30} keys="2" onClick={see}>See what happened</B>{dots}</Body>
+    {old && <UpdateIt a={old} h={30} k="pri" words={`Update ${agentName(t.agent)}`} then={() => void tell({ cmd: 'task.continue', args: { task: t.id } })} />}<B k={old ? 'def' : 'pri'} h={30} keys="1" onClick={again}>Try again</B><B h={30} keys="2" onClick={see}>See what happened</B>{dots}</Body>
 }
 function Ready({ t, keys, dots }: Inside) {
   const { files } = useFiles(t), s = t.solve, see = when(() => { looked(t); go({ at: s ? 'chat' : 'review', task: t.id }) })

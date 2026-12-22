@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { inline, tell, useLeft, useOnce } from './ask'
 import { B, Icon, Mark, Ring, took } from './kit/kit'
 import { Timer } from './row-tools'
@@ -33,10 +33,21 @@ export function Sheet({ children }: { children: ReactNode }) {
   }, [])
   return <div className="sheet" ref={el}>{children}</div>
 }
+/// For how many whole minutes nothing came from the agent. An answer can stay away without an error, so the line says it.
+const QUIET = 3
+function useQuiet(chat: Chat): number {
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    let last = Date.now()
+    const off = chat.signal.sub(() => { last = Date.now(); setN(0) }), t = setInterval(() => setN(Math.floor((Date.now() - last) / 60_000)), 5000)
+    return () => { off(); clearInterval(t) }
+  }, [chat])
+  return n
+}
 /// What the agent does right now, in one line above the box.
 export function Busy({ task, chat }: { task: Task; chat: Chat }) {
   useSignal(chat.signal)
-  const left = useLeft(chat.rows.wait?.next ?? undefined)
+  const left = useLeft(chat.rows.wait?.next ?? undefined), quiet = useQuiet(chat)
   // The steps that get the copy ready tell it themselves.
   if (!busy(task) || task.setup?.running) return null
   const l = chat.rows.list.at(-1), it = l?.k === 'work' && l.run ? l.items.at(-1) : null, who = agentName(task.agent), w = chat.rows.wait
@@ -51,6 +62,7 @@ export function Busy({ task, chat }: { task: Task; chat: Chat }) {
   // Not when a message of yours goes next: then the work goes on, and that message stays where it is.
   if (l?.k === 'foot' && !chat.rows.turnFrom && task.state === 'working' && !task.queue.some((q) => !q.schedule && q.until == null)) return null
   const shown = (l?.k === 'say' && l.live) || (it && ((it.k === 'step' || it.k === 'helper') ? it.state === 'run' : it.k === 'think' && it.live))
+  if (!shown && quiet >= QUIET) return <div className="busy"><Mark s="work" /><span>{who} has said nothing for {quiet} minutes</span><small>You can wait, or stop it and try again</small></div>
   // What it last said it does. A step that runs has its own mark and its own time, so then it's only the words. It stays while the steps of it run, and goes when the turn ends. All of it is in the folded work.
   const said = task.agent === 'claude' ? noteOf(chat.rows.list) : null
   if (said) return <div className="busy said">{shown ? <i /> : <Mark s="work" />}<span key={said} dir="auto" title={said}>{inline(said)}</span>{!shown && <small><Timer from={task.since} /></small>}</div>

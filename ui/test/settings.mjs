@@ -45,10 +45,19 @@ test('grey text stays readable at every contrast, on every ground', () => {
   for (const skin of skins) {
     const day = skin === 'light' || skin === 'paper' ? 'light' : 'dark', g = t.grounds[skin]
     for (const x of ['p', 'bg', 'r', 'h', 'qa', 'f']) {
-      for (const k of ['s', 'd']) { const c = val(high[day][0], k); assert.ok(t.contrast(c, g[x]) >= 4.5, `high ${skin} --${k} on ${x}`) }
+      for (const k of ['s', 'd']) {
+        const c = val(high[day][0], k); assert.ok(t.contrast(c, g[x]) >= 4.5, `high ${skin} --${k} on ${x}`)
+        const own = val(skin === 'dark' ? ':root {' : skin === 'light' ? ':root[data-theme=light] {' : `:root[data-skin=${skin}]`, k) ?? val(day === 'dark' ? ':root {' : ':root[data-theme=light] {', k)
+        assert.ok(t.contrast(c, g[x]) > t.contrast(own, g[x]), `high is clearer than normal: ${skin} --${k} on ${x}`)
+      }
       assert.ok(t.contrast(val(soft[day], 't'), g[x]) >= 7, `soft ${skin} text on ${x}`)
     }
   }
+})
+test('Dark and Black look the same with and without glass', () => {
+  const css = readFileSync(join(import.meta.dirname, '../src/tokens.css'), 'utf8'), vals = (sel) => { const i = css.indexOf(sel); assert.ok(i >= 0, sel); return Object.fromEntries([...css.slice(i, css.indexOf('}', i)).matchAll(/--(\w+):\s*(#[0-9a-fA-F]{6})/g)].map((m) => [m[1], m[2]])) }
+  const dark = vals(':root {'), black = { ...dark, ...vals(':root[data-skin=black]') }
+  for (const [k, v] of Object.entries(vals(':root[data-glass]'))) for (const x of [dark, black]) assert.equal(x[k], v, `--${k}`)
 })
 test('on glass, text can be read on any picture, in every theme', () => {
   const css = readFileSync(join(import.meta.dirname, '../src/tokens.css'), 'utf8'), vals = (sel) => Object.fromEntries([...css.slice(css.indexOf(sel), css.indexOf('}', css.indexOf(sel))).matchAll(/--(\w+):\s*(#[0-9a-fA-F]{6})/g)].map((m) => [m[1], m[2]]))

@@ -123,6 +123,25 @@ await withEdge(async (p) => {
     await toEnd(); await p.type('Last'); await outside('README.md', null); await p.run(() => dispatchEvent(new Event('focus'))); await sees('isn’t there anymore', '.ed-c'); assert.equal(await p.run(`!!${find('.ed-c .b', 'Copy your text')}`), true, 'Copy your text'); await shot('gone')
   })
 
+  // An agent can take a file away for a moment. When it's back as it was, nothing was changed while you were writing.
+  await part('away', async () => {
+    const writes = () => p.run(`window.asked.filter((r) => r.cmd === 'task.write').length`), focus = () => p.run(() => dispatchEvent(new Event('focus'))), close = async () => { await click('.fp .b', 'Close the file'); await not('.fp') }
+    const back = async () => { await click('.ft-u', 'README.md isn’t saved yet'); await until(p, `document.querySelector('.ed .cm-content')`, 'the editor by itself') }
+    await open(); await files(); await edit('README.md'); const was = await doc(); await toEnd(); await p.type('Mine'); await sees('Not saved', '.fp header'); await close()
+    await outside('README.md', null); await back(); await sees('isn’t there anymore', '.ed-c'); await sees('Not saved', '.fp header'); await holds('Mine')
+    // Closed and opened once more while it's away.
+    await close(); await back(); await sees('isn’t there anymore', '.ed-c')
+    await outside('README.md', was); await focus(); await not('.ed-c'); await wait(700); await focus(); await wait(300)
+    assert.equal(await n('.ed-c'), 0, 'no warning'); await sees('Not saved', '.fp header'); assert.equal(await writes(), 0)
+    await click('.ed .cm-line'); await p.key('s', ctrl); await sees('Saved', '.fp header'); assert.equal(await writes(), 1); assert.equal(await inFile('README.md'), was + 'Mine')
+    // Back with another text: that one is asked about.
+    await toEnd(); await p.type('More'); await sees('Not saved', '.fp header'); await close(); await outside('README.md', null); await back(); await sees('isn’t there anymore', '.ed-c'); await outside('README.md', 'Again\n' + was); await focus(); await sees('changed while you were writing', '.ed-c')
+    await click('.ed-c .b', 'Take the other'); await not('.ed-c'); await until(p, `!document.querySelector('.fp header').innerText.includes('Not saved')`, 'as in the file')
+    // Your text can be empty too, and is still yours.
+    await click('.ed .cm-line'); await p.key('a', ctrl); await p.key('Delete'); await sees('Not saved', '.fp header'); await close(); await outside('README.md', null); await back(); await sees('isn’t there anymore', '.ed-c'); await sees('Not saved', '.fp header')
+    await outside('README.md', 'Again\n' + was); await focus(); await not('.ed-c'); await sees('Not saved', '.fp header'); await p.key('s', ctrl); await sees('Saved', '.fp header'); assert.equal(await inFile('README.md'), '')
+  })
+
   // Only what changed is in view, so a folder there has more in it than you see.
   await part('changed', async () => {
     await open(); await files(); await p.run(() => [...document.querySelectorAll('.seg button')].find((b) => /changed$/.test(b.innerText.trim())).click()); await until(p, `document.querySelector('.tr.dir')`, 'a folder with changes')

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
 import {withEdge,until,wait} from './edge.mjs'
-// Settings, Support: help, the versions to paste, and donations only as something that is coming. No payment, nothing opens by itself.
+// Settings, Support: help, and the versions to paste. Nothing about money, nothing opens by itself.
 await withEdge(async p=>{
   await p.size(1440,900)
   await p.open('?full&still&repo')
@@ -21,9 +21,7 @@ await withEdge(async p=>{
     await wait(350)
     const result=await p.run(()=>{const e=document.querySelector('.support-page'); return [e.innerText,e.scrollWidth-e.clientWidth,window.opened??[]]})
     assert.match(result[0],/free and open source/i)
-    assert.match(result[0],/donations.*(not|aren’t|unavailable)/i)
-    assert.match(result[0],/Coming/)
-    assert.doesNotMatch(result[0],/\$\d/,'no amounts while donations don’t exist')
+    assert.doesNotMatch(result[0],/donat|sponsor|money|pay\b|\$\d/i,'nothing about money')
     for(const t of ['Report a problem','Ask a question','Read the guide','What’s new','This copy','Star Savrion on GitHub']) assert.ok(result[0].includes(t),t)
     assert.ok(result[1]<=1,`no overflow at ${scheme} ${w}, exceeded by ${result[1]}px`)
     assert.deepEqual(result[2],[])
@@ -57,5 +55,5 @@ await withEdge(async p=>{
   await p.key('Enter')
   await until(p,()=>document.querySelector('[role=dialog]'),'feedback opens')
   assert.deepEqual(p.errors,[])
-  console.log('ok Support: help tiles, versions to paste, donations coming, no payment or automatic navigation')
+  console.log('ok Support: help tiles, versions to paste, nothing about money, no automatic navigation')
 })

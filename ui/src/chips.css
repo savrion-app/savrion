@@ -17,3 +17,5 @@
 /* Many files never push the words or the buttons out of the window. */
 .box .chips { max-height: max(48rem, 30vh); overflow-y: auto } .box .chip-l { max-height: max(26px, 16vh); overflow-y: auto }
 @container (max-width: 520px) { .box .chip.lock .chip-m { flex: 1 1 0 } .chip.lock .chip-x { order: 1 } .chip.lock .chip-p { order: 2; flex: 1 1 100%; padding: 0 var(--sp-1) var(--sp-1) 9px } .chip-p input { flex: 1 1 0 } }
+/* A message with only files: no room for words that aren't there. */
+.bubble.bare .chips { padding-bottom: 2px }

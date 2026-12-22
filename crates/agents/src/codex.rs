@@ -1672,11 +1672,19 @@ impl Chat {
     }
 
     fn unknown_version(&mut self, detail: String) {
-        self.over = Some(problem(
-            ProblemKind::Other,
-            "This version of Codex doesn't work with Savrion. Update Codex.",
-            Some(detail),
-        ));
+        // With a line in config.toml that it doesn't know, Codex drops everything it was told, also what makes it ask
+        // Savrion first. Often a newer Codex wrote that line.
+        let (text, detail) = match self.opening.bad_settings.take() {
+            Some(why) => (
+                "Codex can't read its settings file, so Savrion didn't start it. Update Codex, or repair the line in Details.",
+                why,
+            ),
+            None => (
+                "This version of Codex doesn't work with Savrion. Update Codex.",
+                detail,
+            ),
+        };
+        self.over = Some(problem(ProblemKind::AgentOld, text, Some(detail)));
     }
 
     fn failed(&mut self, wait: Wait, error: &Value) {
@@ -3366,7 +3374,13 @@ async fn check_replies(
                 for row in list(&answer["data"]) {
                     let Some(choice) = model(row) else { continue };
                     if row["hidden"] == true {
-                        extra.push(choice);
+                        // Codex keeps these out of its own list. A numbered model works all the same;
+                        // the others are for its own work, such as its automatic review.
+                        if choice.id.to_lowercase().starts_with("gpt-")
+                            && choice.id[4..].starts_with(|c: char| c.is_ascii_digit())
+                        {
+                            extra.push(choice);
+                        }
                     } else if models.insert(choice.id.clone()) {
                         info.models.push(choice);
                     }
@@ -3414,11 +3428,7 @@ fn model(m: &Value) -> Option<Model> {
     let hidden = m["hidden"] == true;
     Some(Model {
         id: id.into(),
-        name: if hidden {
-            format!("{name} · Hidden by Codex")
-        } else {
-            name.into()
-        },
+        name: name.into(),
         efforts: all.into_iter().filter(has).collect(),
         default: !hidden && m["isDefault"] == true,
     })
@@ -3486,16 +3496,16 @@ mod tests {
     #[tokio::test]
     async fn catalog_includes_extra_choices_without_changing_the_default() {
         let (info, sent) = catalog(vec![
-            json!({"data":[{"model":"extra","hidden":true,"displayName":"Extra","isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"high"}]}],"nextCursor":"more"}),
-            json!({"data":[{"model":"main","displayName":"Main","isDefault":true},{"model":"extra","hidden":true},{"model":"older","hidden":true},{"model":"  "},{"displayName":"Invalid"}]}),
+            json!({"data":[{"model":"gpt-9-extra","hidden":true,"displayName":"GPT-9-Extra","isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"high"}]}],"nextCursor":"more"}),
+            json!({"data":[{"model":"main","displayName":"Main","isDefault":true},{"model":"gpt-9-extra","hidden":true},{"model":"gpt-8","hidden":true},{"model":"auto-review","hidden":true},{"model":"gpt-reserve","hidden":true},{"model":"  "},{"displayName":"Invalid"}]}),
         ]).await;
         assert_eq!(info.models.len(), 3);
         assert_eq!(info.models[0].name, "Main");
         assert!(info.models[0].default);
-        assert_eq!(info.models[1].id, "extra");
-        assert_eq!(info.models[1].name, "Extra · Hidden by Codex");
+        assert_eq!(info.models[1].id, "gpt-9-extra");
+        assert_eq!(info.models[1].name, "GPT-9-Extra");
         assert_eq!(info.models[1].efforts, [Effort::High]);
-        assert_eq!(info.models[2].name, "older · Hidden by Codex");
+        assert_eq!(info.models[2].name, "gpt-8");
         assert!(info.models[1..].iter().all(|m| !m.default));
         for request in &sent[3..5] {
             assert_eq!(request["params"]["includeHidden"], true);
@@ -3522,7 +3532,7 @@ mod tests {
     async fn catalog_reads_later_pages_before_limits() {
         let (info, sent) = catalog(vec![
             json!({"data":[{"model":"one","displayName":"One","isDefault":true}],"nextCursor":"page+/="}),
-            json!({"data":[{"model":"private","hidden":true}],"nextCursor":"third"}),
+            json!({"data":[{"model":"gpt-7-private","hidden":true}],"nextCursor":"third"}),
             json!({"data":[{"model":"two","displayName":"Two","supportedReasoningEfforts":[{"reasoningEffort":"high"}]}],"nextCursor":null}),
         ]).await;
         assert_eq!(
@@ -3530,7 +3540,7 @@ mod tests {
                 .iter()
                 .map(|m| m.id.as_str())
                 .collect::<Vec<_>>(),
-            ["one", "two", "private"]
+            ["one", "two", "gpt-7-private"]
         );
         assert!(info.models[0].default);
         assert_eq!(info.models[1].efforts, [Effort::High]);

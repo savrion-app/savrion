@@ -64,9 +64,13 @@ function useLines(now: Id | null): Line[] {
   const groups = useMemo(() => groupsOf(w, old), [w.projects, w.tasks, sWorld.v, w.tasks.size, stamp])
   // Switching between expanded groups only changes the highlight. Keep the rows and their height offsets.
   const active = now ? w.tasks.get(now) : null
-  const mine = active && !active.put.pinned && !old.has(active.id) ? groups.get(groupOf(active)) : undefined, deep = !!mine && mine.length >= MOST + FEWEST && !folds.all.has(OLDER + groupOf(active!)) && mine.indexOf(active!) >= MOST
-  const reveal = active && !active.put.pinned && (deep || folds.all.has(old.has(active.id) ? EARLIER : groupOf(active))) ? active.id : null
+  const reveal = revealed(active ?? null, groups, old)
   return useMemo(() => sidebarLines(w, groups, off, reveal), [groups, off, reveal, sFolds.v, ups])
+}
+/// The open chat, when it stands under something that is folded: then it's shown anyway. Null: it stands in its own place.
+function revealed(active: Task | null, groups: Map<Id, Task[]>, old: Set<Id>): Id | null {
+  const mine = active && !active.put.pinned && !old.has(active.id) ? groups.get(groupOf(active)) : undefined, deep = !!mine && mine.length >= MOST + FEWEST && !folds.all.has(OLDER + groupOf(active!)) && mine.indexOf(active!) >= MOST
+  return active && !active.put.pinned && (deep || folds.all.has(old.has(active.id) ? EARLIER : groupOf(active))) ? active.id : null
 }
 function groupsOf(w: typeof world, old: Set<Id>) {
   const all = new Map<Id, Task[]>([...w.projects.keys(), CHATS, EARLIER, PINS].map((id) => [id, []]))
@@ -126,7 +130,8 @@ type Do = { open: (e: Click, id: Id) => void; menu: (items: MenuItem[] | (() => 
 chosen.order = () => {
   const v = view(), now = 'task' in v ? v.task : null, at = Date.now(), cutoff = earlierCutoff(at), old = new Set<Id>()
   for (const t of world.tasks.values()) if (!t.deleted && !shelved(t) && !t.put.pinned && away(t, now, at, cutoff)) old.add(t.id)
-  return sidebarLines(world, groupsOf(world, old), 0, now).flatMap((l) => (l.k === 'task' ? [l.t] : []))
+  const groups = groupsOf(world, old)
+  return sidebarLines(world, groups, 0, revealed((now && world.tasks.get(now)) || null, groups, old)).flatMap((l) => (l.k === 'task' ? [l.t] : []))
 }
 
 /// What its agent started and that still runs, such as a website.
@@ -304,7 +309,7 @@ export function Sidebar() {
   const open = (items: MenuItem[] | (() => Promise<MenuItem[]>), e: Click, label?: string) => {
     e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), key = e.type !== 'contextmenu' || (!e.clientX && !e.clientY)
     const at = { label, x: key ? r.left + (e.type === 'contextmenu' ? 40 : 0) : e.clientX, y: key ? r.bottom + 4 : e.clientY }
-    if (Array.isArray(items)) setMenu({ items, ...at }); else void items().then((l) => setMenu({ items: l, ...at }))
+    if (Array.isArray(items)) setMenu({ items, ...at }); else void items().then((l) => { if (l.length) setMenu({ items: l, ...at }) })
   }
   const it = useRef<Do>(null!); it.current ??= {
     menu: open,

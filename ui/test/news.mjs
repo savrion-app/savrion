@@ -8,7 +8,7 @@ import { until, wait, withEdge } from './edge.mjs'
 const shots = process.env.SHOTS
 await withEdge(async (p) => {
   await p.size(1440, 900)
-  const toasts = () => p.run(() => [...document.querySelectorAll('.toast')].map((t) => t.querySelector(':scope > span:not(.toast-m)').innerText))
+  const toasts = () => p.run(() => [...document.querySelectorAll('.toast:not(.leaving)')].map((t) => t.querySelector(':scope > span:not(.toast-m)').innerText))
   const news = (...all) => p.run((all) => {
     for (const [title, kind, first = true] of all) {
       const t = [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(title))

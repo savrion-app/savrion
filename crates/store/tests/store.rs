@@ -57,24 +57,91 @@ fn the_send_id_of_a_task_is_kept_and_old_rows_have_none() {
     assert_eq!(get("old").send, None);
 }
 
+/// The rows of the list, and of each the kind and the number of its task.
+fn rows(dir: &Path) -> Vec<(String, String)> {
+    let list = fs::read_to_string(dir.join("list.jsonl")).unwrap();
+    let kind = |line: &str| {
+        let row: serde_json::Map<String, serde_json::Value> = serde_json::from_str(line).unwrap();
+        let (kind, item) = row.into_iter().find(|(k, _)| k != "v").unwrap();
+        let id = item["task"]["id"].as_str().or(item.as_str()).unwrap_or_default().to_string();
+        (kind, id)
+    };
+    list.lines().map(kind).collect()
+}
+
+fn is(all: &[(&str, &str)]) -> Vec<(String, String)> {
+    all.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+}
+
+fn at(name: &str, branch: &str) -> Task {
+    Task { from: Some(branch.into()), ..task(name) }
+}
+
+/// Savrion 0.1.1 would forget the branch or the computer of such a task, so those get a row that it leaves alone.
 #[test]
-fn the_branch_a_task_began_at_is_kept_and_old_rows_have_none() {
+fn a_task_from_another_branch_or_computer_has_its_own_kind_of_row() {
     let d = tempfile::tempdir().unwrap();
     let s = Store::open(d.path()).unwrap();
-    let mut other = task("other");
-    other.from = Some("-f 🚀/שלום".into());
-    s.put_task(&other, &Extra::default()).unwrap();
-    s.put_task(&task("old"), &Extra::default()).unwrap();
+    let spot = Spot { on: id("c"), kind: SpotKind::Ssh, name: "Studio".into(), folder: "/srv/shop".into() };
+    let far = Task { spot: Some(spot), ..task("far") };
+    let all = [at("other", "-f 🚀/שלום"), task("old"), far];
+    for t in &all {
+        s.put_task(t, &Extra::default()).unwrap();
+    }
     drop(s);
-    // A task of an older version has no such field, and one without it is written as before.
+    assert_eq!(rows(d.path()), is(&[("placed", "other"), ("task", "old"), ("placed", "far")]));
     let list = fs::read_to_string(d.path().join("list.jsonl")).unwrap();
-    let rows: Vec<serde_json::Value> = list.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
-    let row = |id: &str| rows.iter().rev().find(|r| r["task"]["task"]["id"] == id).unwrap()["task"]["task"].clone();
-    assert_eq!(row("other")["from"], "-f 🚀/שלום");
-    assert!(row("old").get("from").is_none());
-    let tasks = Store::open(d.path()).unwrap().tasks().unwrap();
-    let from = |id: &str| tasks.iter().find(|t| t.0.id == id).unwrap().0.from.clone();
-    assert_eq!((from("other").as_deref(), from("old")), (Some("-f 🚀/שלום"), None));
+    // One without them is written exactly as before.
+    let old = serde_json::json!({ "v": 1, "task": { "task": all[1], "extra": Extra::default() } });
+    let line = list.lines().nth(1).unwrap();
+    let row: serde_json::Value = serde_json::from_str(line).unwrap();
+    assert_eq!(row, old);
+    let task = row["task"]["task"].as_object().unwrap();
+    assert!(!task.contains_key("from") && !task.contains_key("spot"));
+    let s = Store::open(d.path()).unwrap();
+    assert_eq!(s.tasks().unwrap().into_iter().map(|t| t.0).collect::<Vec<_>>(), all);
+}
+
+/// Back and forth between the two kinds, and gone. The old row of the other kind always ends.
+#[test]
+fn a_task_that_changes_between_the_two_kinds_of_row() {
+    let d = tempfile::tempdir().unwrap();
+    let now = || {
+        let tasks = Store::open(d.path()).unwrap().tasks().unwrap();
+        tasks.into_iter().map(|t| (t.0.id, t.0.from)).collect::<Vec<_>>()
+    };
+    let put = |t: &Task| Store::open(d.path()).unwrap().put_task(t, &Extra::default()).unwrap();
+    put(&task("t"));
+    put(&at("t", "release"));
+    assert_eq!(now(), [(id("t"), Some(id("release")))]);
+    put(&task("t"));
+    assert_eq!(now(), [(id("t"), None)]);
+    let all = [("task", "t"), ("placed", "t"), ("drop_task", "t"), ("task", "t"), ("drop_placed", "t")];
+    assert_eq!(rows(d.path()), is(&all));
+    put(&at("t", "release"));
+    Store::open(d.path()).unwrap().drop_task(&id("t")).unwrap();
+    assert_eq!(now(), []);
+    assert_eq!(rows(d.path()).last().unwrap(), &(id("drop_placed"), id("t")));
+    put(&task("t"));
+    Store::open(d.path()).unwrap().drop_task(&id("t")).unwrap();
+    assert_eq!((now(), rows(d.path()).last().unwrap().0.as_str()), (vec![], "drop_task"));
+}
+
+/// Test versions before this wrote an ordinary row for such a task. It gets its own row at the first start.
+#[test]
+fn an_ordinary_row_with_a_branch_gets_its_own_kind() {
+    let d = tempfile::tempdir().unwrap();
+    let row =
+        |t: Task| format!("{}\n", serde_json::json!({ "v": 1, "task": { "task": t, "extra": Extra::default() } }));
+    let gone = "{\"v\":1,\"drop_task\":\"gone\"}\n";
+    let all = [at("t", "release"), task("old")];
+    let list = [row(all[0].clone()), row(at("gone", "release")), gone.into(), row(all[1].clone())].concat();
+    fs::write(d.path().join("list.jsonl"), list).unwrap();
+    let s = Store::open(d.path()).unwrap();
+    let tasks: Vec<Task> = s.tasks().unwrap().into_iter().map(|t| t.0).collect();
+    assert_eq!(tasks, all);
+    drop(s);
+    assert_eq!(rows(d.path()), is(&[("placed", "t"), ("task", "old")]));
 }
 
 fn said(text: &str) -> Body {

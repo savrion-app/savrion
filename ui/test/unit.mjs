@@ -521,7 +521,13 @@ test('your own checks are one quiet row of steps between the turns, with the wor
 
 const { writes, plainly, brief, stepsOf, askedFor } = await load('plain.ts'), { StepLine } = await load('rowview.tsx')
 test('how an update of an agent went', async () => {
-  const { went } = await load('agent-update.tsx'), r = { before: '1.0', after: '1.1', ended: null, said: ' ok\n' }
+  const { went, behind } = await load('agent-update.tsx'), r = { before: '1.0', after: '1.1', ended: null, said: ' ok\n' }
+  const cl = (version, ...names) => ({ kind: 'claude', version, old: null, models: names.map((name) => ({ name })) })
+  assert.match(behind(cl('2.1.206', 'Opus 4.8', 'Sonnet 5')), /That one is 2\.1\.206/); assert.match(behind(cl('2.1.280', 'Default · Opus 5.5')), /Opus 5\.6/)
+  for (const a of [cl('2.1.206', 'Default · Opus 5.6'), cl('2.1.354', 'Opus 4.8'), cl('2.2.0', 'Sonnet 5'), cl('3.0.0', 'Sonnet 5'), cl('odd', 'Opus 4.8'), cl(null, 'Opus 4.8'), cl('2.1.206')]) assert.equal(behind(a), null, a.version)
+  const co = (version, ...names) => ({ ...cl(version, ...names), kind: 'codex' })
+  assert.match(behind(co('0.144.4', 'GPT-5.6-Sol')), /Codex of your terminal\. That one is 0\.144\.4, from before GPT-6\.3 Astra/); assert.match(behind(co('0.177.2', 'GPT-6.2 Sol')), /0\.177\.2/)
+  for (const a of [co('0.144.4', 'GPT-6.3-Astra'), co('0.177.3', 'GPT-6.2 Sol'), co('0.180.0-alpha.27', 'GPT-6.2 Sol'), co('1.0.0', 'GPT-5'), { ...cl('0.1.0', 'Gemini 3'), kind: 'opencode' }]) assert.equal(behind(a), null, a.version)
   assert.equal(went('Codex', r), null)
   assert.deepEqual(went('Codex', { ...r, after: '1.0' }), { why: 'The command ran, but nothing changed. Codex is still 1.0.', said: 'ok' })
   assert.equal(went('Codex', { ...r, after: '1.0', ended: 'You stopped it.' }).why, 'You stopped it. Codex is still 1.0.')
@@ -1345,6 +1351,7 @@ test('where a task stands: the branch, how far behind, and whether it merges, on
   assert.match(branchLine(t({ works: 'folder' }), 'main', 'old').title, /At the last commit it was old/)
   assert.deepEqual(b({}), ['copy of', 'main', true]); assert.equal(branchLine(t(), null), null, 'a copy of a folder without commits')
   assert.equal(branchLine(t({ works: 'alone' }), 'main'), null)
+  assert.equal(branchLine(t({ works: 'folder' }), null), null, 'a folder without Git has no branch to wait for')
   assert.deepEqual(b({ works: 'folder', head: { branch: 'main' }, github: { branch: 'fix-retry', repo: 'a/b', merged: false } }), ['', 'fix-retry', true])
   // Changes: how far behind.
   const behind = (o, base = 'main') => behindLine(t(o), base)?.text ?? null

@@ -20,7 +20,7 @@
 .mod-cmp .use-h > span:not(.mod-period) { margin-left: auto }
 .mod-verdict { margin: 0 0 var(--sp-3); font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-1); color: var(--s); max-width: 72ch; text-wrap: pretty } .mod-verdict span { color: var(--d) }
 .mod-warn { margin: 0 0 var(--sp-3); font-size: var(--fs-1); color: var(--d) }
-.mod-t { --cols: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 80rem 80rem }
+.mod-t { --cols: minmax(0, 1.9fr) minmax(0, 1fr) minmax(0, 1fr) 72rem 72rem }
 .model-page .mod-t .tab-h small { color: var(--d); font-size: inherit; margin-left: var(--sp-1) }
 .model-page .mod-t .tab-r > span:first-child b { font-weight: var(--fw-1) }
 
