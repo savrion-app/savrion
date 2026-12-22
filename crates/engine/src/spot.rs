@@ -504,7 +504,7 @@ pub fn refuses(e: &Engine, call: &Call) -> Option<Problem> {
             task,
             "The files of this task are somewhere else, so you can't open or change them here. Ask the agent.",
         ),
-        TermOpen { task, .. } => (
+        TermOpen { task, .. } | TaskTerminal { task, .. } => (
             task,
             "The terminal of Savrion is on this computer, and this task runs somewhere else.",
         ),

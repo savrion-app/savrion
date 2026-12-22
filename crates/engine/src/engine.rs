@@ -979,6 +979,7 @@ impl Engine {
             | TaskPin { ref task, .. }
             | TaskArchive { ref task, .. }
             | TaskLater { ref task, .. }
+            | TaskTerminal { ref task, .. }
             | TaskMergeNow { ref task } => {
                 let goes_on = matches!(
                     call,
@@ -1170,7 +1171,14 @@ impl Engine {
                 agents::name(agent)
             ));
         }
-        let task = self.hub.task(&self.terms.working()?)?;
+        let (task, agent) = self.terms.working()?;
+        let task = self.hub.task(&task)?;
+        if agent {
+            return Some(format!(
+                "“{}” is open in its own terminal. Go back to the chat first.",
+                task.title
+            ));
+        }
         Some(format!(
             "A program still runs in the terminal of “{}”. Close the terminal first, or wait until it's done.",
             task.title

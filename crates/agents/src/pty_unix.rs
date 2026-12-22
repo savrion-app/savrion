@@ -67,6 +67,20 @@ pub fn open(
     select::open(host, wanted, login.as_deref(), Some(&mut terminal))
 }
 
+/// The terminal program of an agent, with nothing in between.
+pub fn start(
+    cwd: &Path,
+    what: &crate::InTerminal,
+    size: (u16, u16),
+) -> Result<(Pty, Reader, Writer)> {
+    let mut command = crate::job::command_for_session(&what.program);
+    command.args(&what.args);
+    for name in &what.gone {
+        command.env_remove(name);
+    }
+    attach(command.as_std_mut(), what.name, cwd, &what.env, size)
+}
+
 fn checked(value: libc::c_int) -> Result<()> {
     if value < 0 {
         Err(Error::last_os_error())

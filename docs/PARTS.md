@@ -546,6 +546,14 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
   - Recognised project environment values appear as `[hidden: NAME]` where possible. Terminal output may still contain secrets.
   - A command in a terminal can change files, and nobody counts those by itself. Ask `task.files` again when the user goes
     from the terminal to Changes or Review: the engine then looks again.
+  - A chat in the agent's own terminal: `task.terminal { task, cols, rows }` replies `Term` with `agent: true`, and `term.close` goes
+    back. Only Claude Code and Codex: their documents say how to open a chat by its number, and Savrion can read the file they
+    keep of it. Savrion's agent of that chat is gone first, and while the terminal is open messages wait and everything that touches
+    the chat or its files is refused, because two programs in one chat lose messages. The program gets the permission mode of the chat
+    (`crates/agents/src/in_terminal.rs`) and asks by itself. What was said there is read from the agent's file: each turn once it's over
+    and the terminal is still, and the rest at the end (`old::later`). Nothing about it is saved. Code: `crates/engine/src/task/in_terminal.rs`,
+    `ui/src/interm-open.ts` and `interm.tsx`. Tests: `crates/engine/tests/whole/in_terminal.rs` with `pretend-terminal` as the program
+    (`SAVRION_FAKE_TERMINAL`, only with `--fake`), and `ui/test/interm.mjs`.
   - Code: `crates/engine/src/terms.rs`, `tree.rs` and `dir.rs` (the Files tab), `crates/agents/src/pty.rs`. Tests:
     `crates/engine/tests/whole/tabs.rs`. `SAVRION_SHELL` (`cmd`, `powershell-plain`) picks the shell in tests.
     Every whole-engine test starts with `Place::new()`: Windows then ends all engines together with the test program, also

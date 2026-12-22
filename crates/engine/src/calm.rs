@@ -12,7 +12,7 @@ pub fn calm(e: &Engine) -> Calm {
     if let Some(title) = e
         .terms
         .working()
-        .and_then(|t| e.hub.task(&t))
+        .and_then(|(t, _)| e.hub.task(&t))
         .map(|t| t.title)
         && !calm.works.contains(&title)
     {

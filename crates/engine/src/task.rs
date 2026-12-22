@@ -37,6 +37,7 @@ pub(crate) mod handoff;
 #[cfg(test)]
 #[path = "task/handoff_tests.rs"]
 mod handoff_tests;
+mod in_terminal;
 mod keeping;
 mod own_checks;
 pub mod programs;
@@ -188,6 +189,10 @@ pub struct Worker {
     /// A look at the user's folder that goes on while the agent starts, and the message that it's for.
     looking: Option<(Id, JoinHandle<Result<String, Problem>>)>,
     away: away::Away,
+    /// The end of this chat was read from the agent's own file, so the agent lacks nothing of it.
+    read_back: bool,
+    /// The chat goes on in the agent's own terminal. Until that ends, nothing here talks to the agent.
+    terminal: Option<in_terminal::Terminal>,
     /// What the agent said during a Git job, from the first thing that needs the job slot. The rest was saved at once.
     deferred: VecDeque<Out>,
     /// What Review saw last, so that going back to it is instant.
@@ -318,6 +323,10 @@ enum Done {
     /// The snapshot of a task that was just deleted, for 30 days. It comes after the reply.
     DeletedSnap(Result<String, Problem>),
     Removed(Asker, Result<(), Problem>),
+    /// The agent's own terminal is open.
+    InTerminal(Asker, Result<Box<in_terminal::Opened>, Problem>),
+    /// What was said there. True: the program is gone, so this is the last of it.
+    SaidThere(bool, Result<old::Later, Problem>),
     /// The handover for a move is written: the message, the notes, and the file with the notes.
     Handover(
         Asker,
@@ -555,6 +564,8 @@ impl Worker {
             pass: Default::default(),
             snaps: HashMap::new(),
             away: away::Away::default(),
+            terminal: None,
+            read_back: false,
             looking: None,
             deferred: VecDeque::new(),
             task,
@@ -611,6 +622,7 @@ impl Worker {
                 _ = until(away) => self.decide_yourself(),
                 heard = own_checks::hear(&mut self.checker) => self.checks_heard(heard),
                 said = ready::hear(&mut self.getter) => self.setup_said(said),
+                heard = in_terminal::hear(&mut self.terminal) => self.terminal_heard(heard),
                 _ = self.keeps.changed.notified() => self.show_keeping(),
                 news = self.programs.hear() => self.program_news(news),
                 made = self.making.hear() => self.made(made),
@@ -640,6 +652,7 @@ impl Worker {
             && self.later.is_empty()
             && self.deferred.is_empty()
             && self.agent.is_none()
+            && self.terminal.is_none()
             && *self.leaving.borrow() == 0
             && !self.turn
             && self.sent.is_empty()
@@ -684,6 +697,10 @@ impl Worker {
         // Savrion stopped between the chat and its files.
         if self.extra.going.is_some() {
             return self.files_follow(None);
+        }
+        // Messages wait: two programs that write in one chat lose some.
+        if self.terminal.is_some() {
+            return self.follow_terminal();
         }
         // The checks see the copy as it was when the user started them. Messages wait.
         if self.checker.is_some() || self.getter.is_some() {
@@ -877,6 +894,7 @@ impl Worker {
         let spot = self.task.spot.clone();
         let router = how.model.as_deref().is_some_and(crate::connect::through);
         let pass = self.pass.clone();
+        let read_back = std::mem::take(&mut self.read_back);
         self.job = Some(tokio::spawn(async move {
             if let Err(p) = left.await.and(refused.map_or(Ok(()), Err)) {
                 return Done::Started(Err(p));
@@ -903,7 +921,7 @@ impl Worker {
                 else {
                     return Ok(how);
                 };
-                if how.fork {
+                if how.fork || read_back {
                     return Ok(how);
                 }
                 let turn = events
@@ -1213,7 +1231,10 @@ impl Worker {
 
     /// Its program is about to be replaced. One that waits for the next message closes, and starts again with that.
     fn rest(&mut self) {
-        let works = (self.turn && !self.idle) || !self.sent.is_empty() || self.subagents_work();
+        let works = (self.turn && !self.idle)
+            || !self.sent.is_empty()
+            || self.subagents_work()
+            || self.terminal.is_some();
         if !works && self.agent.is_some() {
             self.close();
         }
@@ -1411,12 +1432,17 @@ impl Worker {
 
     /// Saves one line of the chat, then shows it. False: it can't be saved, and the task has stopped.
     fn add(&mut self, helper: Option<Id>, body: Body) -> bool {
-        match self.e.store.append(
+        self.add_at(helper, body, time::now())
+    }
+
+    fn add_at(&mut self, helper: Option<Id>, body: Body, at: Time) -> bool {
+        match self.e.store.append_at(
             &self.task.id,
             &self.task.chat,
             self.extra.turn,
             helper,
             body,
+            at,
         ) {
             Ok(event) => {
                 self.task.seq = event.seq;
@@ -2394,6 +2420,8 @@ impl Worker {
             Done::Committed(to, done) => self.committed(to, done),
             Done::Placed(to, new) => self.placed(to, new),
             Done::Left => self.count_if_copied(),
+            Done::InTerminal(to, opened) => self.in_terminal(to, opened),
+            Done::SaidThere(last, said) => self.said_there(last, said),
             Done::Removed(to, Err(p)) => to.reply(Err(p)),
             Done::Handover(to, _, _, Err(p)) => {
                 self.move_goes_on = false;
@@ -2607,6 +2635,7 @@ impl Worker {
                 | TaskClashes { .. }
                 | TaskChecksRun { .. }
                 | TaskSetupRun { .. }
+                | TaskTerminal { .. }
         );
         let looks = matches!(
             call,
@@ -2621,6 +2650,9 @@ impl Worker {
                 "This task is deleted. Bring it back first.",
                 None,
             )));
+        }
+        if let Some(p) = self.refuses_in_terminal(&call) {
+            return to.reply(Err(p));
         }
         // After Undo, Git can still be looking if the merge would have worked. A message goes after that, and isn't refused.
         let undone = self.checking
@@ -2914,6 +2946,7 @@ impl Worker {
                 Ok(Reply::Done)
             }
             TaskMergeUndo { .. } => self.undo_merge(),
+            TaskTerminal { cols, rows, .. } => return self.to_terminal((cols, rows), to),
             ConnectAgain { id, .. } => self.make_again(&id),
             TaskMergeNow { .. } => self.merge_soon(),
             TaskMove {

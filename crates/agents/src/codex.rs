@@ -162,6 +162,33 @@ pub async fn start(mut how: Start) -> Result<Session, Problem> {
     Ok(Session { tx, rx: out_rx })
 }
 
+/// Where Codex keeps its chats, with this environment.
+pub(crate) fn home(env: &[(String, String)]) -> PathBuf {
+    let own = env.iter().find(|(k, _)| k == "CODEX_HOME");
+    let set = || std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty());
+    own.map(|(_, v)| PathBuf::from(v))
+        .or_else(|| set().map(PathBuf::from))
+        .unwrap_or_else(|| {
+            let user = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+            user.map(PathBuf::from).unwrap_or_default().join(".codex")
+        })
+}
+
+/// Each for a `-c`. Codex leaves names with KEY out of the environment of its commands, unless they're set here.
+/// Values can contain private arguments to a user-defined driver. Pass them only by inheritance.
+pub(crate) fn git_settings(env: &[(String, String)]) -> Vec<String> {
+    let its = |n: &str| {
+        n.starts_with("GIT_CONFIG_KEY_") || n == "GIT_CONFIG_COUNT" || n == "GIT_PROXY_COMMAND"
+    };
+    let set = |(n, v): &(String, String)| {
+        format!(
+            "shell_environment_policy.set.{n}={}",
+            Value::from(v.as_str())
+        )
+    };
+    env.iter().filter(|(n, _)| its(n)).map(set).collect()
+}
+
 fn cannot(e: Error) -> Problem {
     let text = "Codex can't be started.";
     problem(ProblemKind::Other, text, Some(e.to_string()))
@@ -227,12 +254,7 @@ impl Codex {
             c.args(way.codex().iter().flat_map(|s| ["-c", s]));
             c.envs(way.env(AgentKind::Codex, model));
         }
-        // Codex leaves names with KEY out of the environment of its commands, unless they're set here.
-        // Values can contain private arguments to a user-defined driver. Pass them only by inheritance.
-        for (name, value) in how.env.iter().filter(|(n, _)| {
-            n.starts_with("GIT_CONFIG_KEY_") || n == "GIT_CONFIG_COUNT" || n == "GIT_PROXY_COMMAND"
-        }) {
-            let set = format!("shell_environment_policy.set.{name}={}", quoted(value));
+        for set in git_settings(&how.env) {
             c.arg("-c").arg(set);
         }
         crate::accounts::give(&mut c, &how.env);
@@ -376,7 +398,7 @@ async fn run(mut chat: Chat, mut codex: Codex, mut rx: UnboundedReceiver<In>) {
 /// Codex reads skills from `.agents` in the project by itself, before anybody is asked, and gives the model their names
 /// and descriptions. And we hand it AGENTS.md. A link among those that leads out of the copy would give a file of the
 /// user to the model. Gives the first such path.
-fn leads_out(root: &Path) -> Option<String> {
+pub(crate) fn leads_out(root: &Path) -> Option<String> {
     let mut todo: Vec<String> = ["AGENTS.md", ".codex", ".agents"].map(String::from).into();
     let mut seen = 0;
     while let Some(file) = todo.pop() {
@@ -1572,9 +1594,10 @@ impl Chat {
                     let items = turns.iter().flat_map(|t| list(&t["items"]));
                     let saved: HashSet<&str> = items
                         .filter(|i| i["type"] == "agentMessage")
-                        .map(|i| text(&i["text"]))
+                        .map(|i| text(&i["text"]).trim())
                         .collect();
-                    self.unsaved = crate::unsaved_note(&self.how.said, |s| saved.contains(s));
+                    self.unsaved =
+                        crate::unsaved_note(&self.how.said, |s| saved.contains(s.trim()));
                 }
                 if self.how.model.is_none() {
                     self.model = text(&v["model"]).into();

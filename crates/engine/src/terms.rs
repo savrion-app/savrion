@@ -2,6 +2,8 @@
 //! opens them and types in them. Nothing of them goes to an agent, the chat or the disk, until the agent of the task asks to
 //! read them and may (`read`). Each one is the user's shell on a pseudo console, so no window shows, in a job that ends all
 //! of it.
+//!
+//! One can also hold the chat of the task itself, in the agent's own program: see `task/in_terminal.rs`.
 
 mod text;
 pub use text::plain;
@@ -10,10 +12,12 @@ use crate::engine::{Asker, Engine, blocking};
 use crate::hub::{Window, lock};
 use crate::tree::{Trees, copy_of};
 use crate::{problem, task, time};
+use agents::InTerminal;
 use agents::pty::{self, Pty};
-use protocol::{Change, Id, Problem, Reply, TermInfo, WorksIn};
+use protocol::{Change, Id, Problem, Reply, Task, TermInfo, WorksIn};
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
@@ -27,6 +31,10 @@ const UNDRAWN: u64 = 256 << 10;
 /// This much of the output an agent can read, and this much text comes of it at most, for all terminals of the task.
 const READ: usize = 256 << 10;
 const TOLD: usize = 18_000;
+/// The program of an agent gets this long to save its chat, after its terminal closed.
+const SAVES: Duration = Duration::from_secs(3);
+/// When the program of an agent shows nothing new for this long, its turn can be over.
+const STILL: Duration = Duration::from_millis(1500);
 /// The shell waits this long for a window that draws nothing. Then it goes on without it.
 const PATIENCE: Duration = Duration::from_secs(2);
 
@@ -37,9 +45,20 @@ pub struct Terms {
     wrote: Mutex<HashSet<Id>>,
 }
 
+/// What the worker of a task hears of the terminal where its chat goes on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Heard {
+    /// It showed something, and now nothing new for a moment.
+    Still,
+    /// The program is gone.
+    Over(Option<i32>),
+}
+
 struct Term {
     info: Mutex<TermInfo>,
     chat: Id,
+    /// The chat itself goes on in it.
+    agent: Option<UnboundedSender<Heard>>,
     pty: Arc<Pty>,
     /// What the user types, and who waits until the shell has it.
     input: UnboundedSender<(Vec<u8>, Asker)>,
@@ -65,7 +84,7 @@ struct Watching {
     heard: Instant,
 }
 
-enum Heard {
+enum Says {
     Out(String),
     Exit(Option<i32>),
 }
@@ -128,20 +147,61 @@ impl Terms {
             })
         })
         .await?;
+        let term = Self::begins(e, &t, (cols, rows), (pty, output, input), None);
+        // It may have been deleted while the shell started.
+        if there(e).is_none() {
+            e.terms.close_task(e, task);
+            return Err(task_gone());
+        }
+        Ok(Reply::Term { term })
+    }
+
+    /// The chat of this task goes on in the agent's own program. Only the worker of the task calls this, with nothing else of
+    /// the agent alive.
+    pub async fn open_agent(
+        e: &Arc<Engine>,
+        task: &Task,
+        folder: PathBuf,
+        mut what: InTerminal,
+        (cols, rows): (u16, u16),
+        tells: UnboundedSender<Heard>,
+    ) -> Result<TermInfo, Problem> {
+        let own = [("COLORTERM", "truecolor"), ("TERM_PROGRAM", "Savrion")];
+        what.env.extend(own.map(|(k, v)| (k.into(), v.into())));
+        let size = (cols.clamp(1, pty::MOST), rows.clamp(1, pty::MOST));
+        let opened = blocking(move || {
+            pty::start(&folder, &what, size).map_err(|e| {
+                let text = format!("{} didn't start in the terminal.", what.name);
+                problem(&agents::or_too_long(&text, &folder), Some(e.to_string()))
+            })
+        })
+        .await?;
+        Ok(Self::begins(e, task, size, opened, Some(tells)))
+    }
+
+    fn begins(
+        e: &Arc<Engine>,
+        task: &Task,
+        (cols, rows): (u16, u16),
+        (pty, output, input): (Pty, pty::Reader, pty::Writer),
+        agent: Option<UnboundedSender<Heard>>,
+    ) -> TermInfo {
         let info = TermInfo {
             id: time::new_id(),
-            task: task.clone(),
+            task: task.id.clone(),
             shell: pty.shell.into(),
             cols,
             rows,
             alive: true,
             code: None,
             began: time::now(),
+            agent: agent.is_some(),
         };
         let (typed, types) = unbounded_channel();
         let term = Arc::new(Term {
             info: Mutex::new(info.clone()),
-            chat: t.chat,
+            chat: task.chat.clone(),
+            agent,
             pty: Arc::new(pty),
             input: typed,
             shown: Mutex::default(),
@@ -153,12 +213,11 @@ impl Terms {
             e.hub.change(Change::Term { term: info.clone() });
         }
         term.run(e, output, input, types);
-        // It may have been deleted while the shell started.
-        if there(e).is_none() {
-            e.terms.close_task(e, task);
-            return Err(task_gone());
-        }
-        Ok(Reply::Term { term: info })
+        info
+    }
+
+    pub fn has(&self, term: &Id) -> bool {
+        lock(&self.all).contains_key(term)
     }
 
     /// The end of the output, and from then on this window gets the rest.
@@ -198,7 +257,7 @@ impl Terms {
             task::hide_env(e, project, &t.chat)?;
         }
         let mut all: Vec<Arc<Term>> = lock(&e.terms.all).values().cloned().collect();
-        all.retain(|t| t.is_of(task));
+        all.retain(|t| t.is_of(task) && t.agent.is_none());
         all.sort_by_key(|t| {
             let i = lock(&t.info);
             (i.began.clone(), i.id.clone())
@@ -309,7 +368,10 @@ impl Terms {
             .collect();
         for t in ids.iter().filter_map(|id| all.remove(id)) {
             // The thread that waits for the shell closes the console after this.
-            t.pty.end();
+            match t.agent {
+                Some(_) => leaves(t.pty.clone()),
+                None => t.pty.end(),
+            }
             lock(&t.shown).watching.clear();
             t.acked.notify_one();
             let i = lock(&t.info).clone();
@@ -332,11 +394,11 @@ impl Terms {
         lock(&self.all).values().any(|t| lock(&t.info).alive)
     }
 
-    /// The task of a terminal in which a program runs, not only a shell that waits for the user.
-    pub fn working(&self) -> Option<Id> {
+    /// The task of a terminal in which a program runs, not only a shell that waits for the user, and whether it's the agent's.
+    pub fn working(&self) -> Option<(Id, bool)> {
         let all = lock(&self.all);
         let t = all.values().find(|t| t.works())?;
-        Some(lock(&t.info).task.clone())
+        Some((lock(&t.info).task.clone(), t.agent.is_some()))
     }
 
     /// If a terminal can have changed files of this task since the last time somebody asked.
@@ -352,7 +414,7 @@ impl Term {
     }
 
     fn works(&self) -> bool {
-        lock(&self.info).alive && self.pty.programs().len() > 1
+        lock(&self.info).alive && (self.agent.is_some() || self.pty.programs().len() > 1)
     }
 
     /// Reads, writes and waits, each on a thread of its own because they block, until the shell is gone.
@@ -364,7 +426,7 @@ impl Term {
         mut types: tokio::sync::mpsc::UnboundedReceiver<(Vec<u8>, Asker)>,
     ) {
         // Small, so a shell that writes a lot waits here and nothing piles up.
-        let (says, mut heard) = channel::<Heard>(4);
+        let (says, mut heard) = channel::<Says>(4);
         std::thread::spawn(move || {
             while let Some((bytes, to)) = types.blocking_recv() {
                 to.reply(match input.write_all(&bytes) {
@@ -379,7 +441,7 @@ impl Term {
             while let Ok(n @ 1..) = output.read(&mut room) {
                 carry.extend_from_slice(&room[..n]);
                 let text = utf8(&mut carry);
-                if !text.is_empty() && reads.blocking_send(Heard::Out(text)).is_err() {
+                if !text.is_empty() && reads.blocking_send(Says::Out(text)).is_err() {
                     break;
                 }
             }
@@ -389,7 +451,7 @@ impl Term {
             let code = pty.wait();
             // What it left running has no terminal anymore.
             pty.end();
-            let _ = says.blocking_send(Heard::Exit(code));
+            let _ = says.blocking_send(Says::Exit(code));
             // What it wrote last still comes, and then the output ends.
             pty.hang_up();
         });
@@ -401,23 +463,32 @@ impl Term {
             };
             // The end of the output that can be the beginning of a value from `.env`.
             let mut unsure = String::new();
+            let (mut new, mut ended) = (false, None);
             loop {
                 // One or two characters are nearly always just typing, which has to show at once.
                 let wait = match unsure.len() {
+                    0 if new => STILL,
                     0 => Duration::MAX,
                     1..3 => Duration::from_millis(20),
                     _ => Duration::from_millis(150),
                 };
                 let text = match timeout(wait, heard.recv()).await {
-                    Ok(Some(Heard::Out(text))) => {
+                    Ok(Some(Says::Out(text))) => {
+                        new = self.agent.is_some();
                         unsure.push_str(&text);
                         e.store.hidden_live(&self.chat, &mut unsure)
                     }
-                    Ok(Some(Heard::Exit(code))) => {
+                    Ok(Some(Says::Exit(code))) => {
+                        ended = code;
                         self.ended(&e, &id, code);
                         String::new()
                     }
                     Ok(None) => break,
+                    Err(_) if unsure.is_empty() => {
+                        new = false;
+                        self.tell(Heard::Still);
+                        continue;
+                    }
                     Err(_) => e.store.hidden(&self.chat, &std::mem::take(&mut unsure)),
                 };
                 lock(&e.terms.wrote).insert(task.clone());
@@ -426,7 +497,14 @@ impl Term {
             }
             let last = e.store.hidden(&self.chat, &unsure);
             self.show(&id, last).await;
+            self.tell(Heard::Over(ended));
         });
+    }
+
+    fn tell(&self, what: Heard) {
+        if let Some(to) = &self.agent {
+            let _ = to.send(what);
+        }
     }
 
     fn ended(&self, e: &Engine, id: &Id, code: Option<i32>) {
@@ -513,6 +591,21 @@ impl Shown {
             .filter(|left| !left.is_zero())
             .max()
     }
+}
+
+/// Its terminal closes, as when the user closes the window of one, and it saves what it has. What is still there after a
+/// moment ends by force.
+fn leaves(pty: Arc<Pty>) {
+    let closes = pty.clone();
+    // Windows can wait here until the program is gone.
+    std::thread::spawn(move || closes.hang_up());
+    std::thread::spawn(move || {
+        let began = Instant::now();
+        while began.elapsed() < SAVES && !pty.programs().is_empty() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        pty.end();
+    });
 }
 
 /// The last lines, at most this many signs of them.

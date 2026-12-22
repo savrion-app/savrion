@@ -95,6 +95,40 @@ fn which_chat(how: &Start) -> Vec<OsString> {
     args
 }
 
+/// This chat in Claude Code's own terminal: https://code.claude.com/docs/en/cli-reference. Its rules are those of the chat, as
+/// far as Claude Code can hold them itself. `config`: the folder where it keeps its chats.
+pub(crate) fn own_terminal(exe: &Path, how: &Start, config: &Path, session: &str) -> Command {
+    let mut c = with_env(crate::job::command_apart(exe), &how.env);
+    // Here it is a terminal, so it gives itself its own name.
+    c.env_remove("CLAUDE_CODE_ENTRYPOINT");
+    // Otherwise one key moves the chat to the background, and there it goes on after this terminal closed.
+    c.env("CLAUDE_CODE_DISABLE_AGENT_VIEW", "1");
+    let moved = chat_elsewhere(config, session, &how.cwd);
+    c.arg("--resume")
+        .arg(moved.map_or_else(|| session.into(), PathBuf::into_os_string));
+    let mode = match how.setting {
+        Setting::PlanFirst => "plan",
+        Setting::AskMe => "default",
+        Setting::Automatic => "acceptEdits",
+        Setting::OnItsOwn => "bypassPermissions",
+    };
+    c.arg(format!("--permission-mode={mode}"))
+        // As in the chat: an agent could have changed the settings in the project, and those start programs.
+        .arg("--setting-sources=user");
+    if !is_far(&how.cwd) {
+        c.env("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "1")
+            .arg("--add-dir")
+            .arg(&how.cwd);
+    }
+    if let Some(model) = &how.model {
+        c.arg(format!("--model={model}"));
+    }
+    if let Some(effort) = how.effort {
+        c.arg(format!("--effort={}", effort_name(effort)));
+    }
+    c
+}
+
 /// Also gives the number of the process. Tests need it, to crash it.
 pub async fn launch(mut how: Start) -> Result<(Session, u32), Problem> {
     let at = &how.cwd.clone();
@@ -204,7 +238,7 @@ pub async fn launch(mut how: Start) -> Result<(Session, u32), Problem> {
             let file = chat_file(&config, &session)?;
             let saved = std::fs::read(&file).ok()?;
             let known = saved_texts(&saved);
-            let lacks = crate::unsaved_note(&said, |s| known.contains(s));
+            let lacks = crate::unsaved_note(&said, |s| known.contains(s.trim()));
             let tasks = saved_tasks(&file, &saved, at.as_deref());
             Some((lacks, skills_in(&saved), last_place(&saved), tasks))
         };
@@ -334,7 +368,11 @@ fn saved_texts(all: &[u8]) -> std::collections::HashSet<String> {
         };
         if v["type"] == "assistant" {
             let blocks = v["message"]["content"].as_array().into_iter().flatten();
-            texts.extend(blocks.filter_map(|b| b["text"].as_str()).map(String::from));
+            texts.extend(
+                blocks
+                    .filter_map(|b| b["text"].as_str())
+                    .map(|t| t.trim().into()),
+            );
         }
     }
     texts
@@ -408,7 +446,7 @@ fn with_env(mut c: Command, env: &[(String, String)]) -> Command {
     c
 }
 
-fn config_folder(env: &[(String, String)]) -> PathBuf {
+pub(crate) fn config_folder(env: &[(String, String)]) -> PathBuf {
     let own = env
         .iter()
         .find(|(k, _)| k == "CLAUDE_CONFIG_DIR")

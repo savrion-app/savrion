@@ -210,8 +210,20 @@ fn grouped(found: &[old::Found]) -> BTreeMap<Home, Vec<&old::Found>> {
     groups
 }
 
+/// What the other programs have, without the chats of Savrion that went on in the agent's own terminal: those are here.
+fn listed(e: &Engine) -> old::Listed {
+    let mut listed = old::list(&e.bring.places);
+    let extras = lock(&e.extras);
+    let ours = extras.values().filter(|x| !x.is_old());
+    let ours: HashSet<&String> = ours.filter_map(|x| x.session.as_ref()).collect();
+    let before = listed.chats.len();
+    listed.chats.retain(|c| !ours.contains(&c.session));
+    listed.skipped.ours += many(before - listed.chats.len());
+    listed
+}
+
 pub fn look(e: &Engine) -> Result<Reply, Problem> {
-    let listed = old::list(&e.bring.places);
+    let listed = listed(e);
     let mut projects: Vec<OldProject> = vec![];
     for (home, chats) in grouped(&listed.chats) {
         let of = |kind| many(chats.iter().filter(|c| c.agent == kind).count());
@@ -263,7 +275,7 @@ pub fn look(e: &Engine) -> Result<Reply, Problem> {
 
 pub fn bring(e: &Arc<Engine>, keys: &[String], setting: Setting) -> Result<Reply, Problem> {
     let known = lock(&e.bring.found).clone();
-    let found = known.unwrap_or_else(|| old::list(&e.bring.places).chats);
+    let found = known.unwrap_or_else(|| listed(e).chats);
     let (mut chats, mut projects) = (0, 0);
     let groups: Vec<_> = grouped(&found)
         .into_iter()

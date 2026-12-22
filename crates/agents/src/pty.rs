@@ -6,6 +6,8 @@ use std::path::PathBuf;
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 use std::{fs::File, path::Path};
 
+use crate::InTerminal;
+
 /// The most columns and rows of a terminal.
 pub const MOST: u16 = 2000;
 
@@ -38,7 +40,7 @@ pub fn shell(wanted: &str) -> (PathBuf, &'static str, &'static str) {
 }
 
 #[cfg(windows)]
-pub use windows::{Pty, open};
+pub use windows::{Pty, open, start};
 
 #[cfg(windows)]
 mod windows {
@@ -94,6 +96,55 @@ mod windows {
         wanted: &str,
     ) -> Result<(Pty, File, File)> {
         let (program, name, more) = shell(wanted);
+        launch(cwd, (env, &[]), (cols, rows), &program, name, more)
+    }
+
+    /// The same for the terminal program of an agent, with nothing in between.
+    pub fn start(cwd: &Path, what: &InTerminal, size: (u16, u16)) -> Result<(Pty, File, File)> {
+        let args: String = what
+            .args
+            .iter()
+            .map(|a| format!(" {}", quoted(&a.to_string_lossy())))
+            .collect();
+        launch(
+            cwd,
+            (&what.env, &what.gone),
+            size,
+            &what.program,
+            what.name,
+            &args,
+        )
+    }
+
+    /// One argument, as programs on Windows read it: a `\` only means something before a quote.
+    pub(super) fn quoted(arg: &str) -> String {
+        let plain = |c: char| c.is_ascii_alphanumeric() || "-_.:/\\=".contains(c);
+        if !arg.is_empty() && arg.chars().all(plain) {
+            return arg.into();
+        }
+        let (mut out, mut slashes) = (String::from("\""), 0);
+        for c in arg.chars() {
+            match c {
+                '\\' => slashes += 1,
+                '"' => {
+                    out.push_str(&"\\".repeat(slashes + 1));
+                    slashes = 0;
+                }
+                _ => slashes = 0,
+            }
+            out.push(c);
+        }
+        out + &"\\".repeat(slashes) + "\""
+    }
+
+    fn launch(
+        cwd: &Path,
+        (env, gone): (&[(String, String)], &[String]),
+        (cols, rows): (u16, u16),
+        program: &Path,
+        name: &'static str,
+        more: &str,
+    ) -> Result<(Pty, File, File)> {
         // SAFETY: plain calls with values that live long enough. Every handle ends up owned, or is closed here.
         unsafe {
             let (mut in_read, mut in_write, mut out_read, mut out_write) =
@@ -149,6 +200,7 @@ mod windows {
             info.lpAttributeList = attributes;
             let mut all: Vec<(std::ffi::OsString, std::ffi::OsString)> = std::env::vars_os()
                 .filter(|(k, _)| !env.iter().any(|(n, _)| k.eq_ignore_ascii_case(n)))
+                .filter(|(k, _)| !gone.iter().any(|n| k.eq_ignore_ascii_case(n)))
                 .collect();
             all.extend(env.iter().map(|(k, v)| (k.into(), v.into())));
             let mut block: Vec<u16> = vec![];
@@ -269,7 +321,7 @@ mod windows {
 #[path = "pty_unix.rs"]
 mod unix;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-pub use unix::{Pty, Reader, Writer, open};
+pub use unix::{Pty, Reader, Writer, open, start};
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub type Reader = File;
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -290,6 +342,11 @@ pub fn open(
     Err(std::io::Error::other(
         "The embedded terminal is unavailable on this system.",
     ))
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+pub fn start(cwd: &Path, _: &InTerminal, size: (u16, u16)) -> std::io::Result<(Pty, File, File)> {
+    open(cwd, &[], size, "")
 }
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
@@ -349,6 +406,20 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         false
+    }
+
+    #[test]
+    fn arguments_arrive_as_they_are() {
+        for (arg, line) in [
+            ("--resume", "--resume"),
+            (r"C:\a\b", r"C:\a\b"),
+            ("C:\\my project\\", "\"C:\\my project\\\\\""),
+            ("a=\"b c\"", "\"a=\\\"b c\\\"\""),
+            ("\\\"", "\"\\\\\\\"\""),
+            ("", "\"\""),
+        ] {
+            assert_eq!(windows::quoted(arg), line, "{arg}");
+        }
     }
 
     #[test]

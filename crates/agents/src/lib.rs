@@ -11,6 +11,7 @@ mod codex_exec;
 pub use codex_exec::has_cloud;
 mod fake;
 mod form;
+mod in_terminal;
 mod installed;
 mod job;
 mod kept;
@@ -263,6 +264,7 @@ pub use acp::{
     Own, asks_first, bridge, check as check_acp, did_unasked, from_line, known, name, on_unasked,
     probe as probe_acp, saw_unasked, unasked, use_own,
 };
+pub use in_terminal::{InTerminal, has_terminal, in_terminal};
 #[cfg(not(windows))]
 pub use job::end_all;
 pub use job::{command, git_guard, is_ours, running};
