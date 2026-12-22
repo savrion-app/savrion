@@ -199,11 +199,8 @@ jobs:
           cargo test --release --locked -j 4 -p computer --lib -- --format pretty --color never --test-threads=1 programs::tests::mac_git_ignores_the_installer_shim_and_its_aliases programs::tests::mac_git_skips_projects_and_finds_tools_installed_after_start | tee "$RUNNER_TEMP/mac-computer.log"
           grep -F 'test programs::tests::mac_git_ignores_the_installer_shim_and_its_aliases ... ok' "$RUNNER_TEMP/mac-computer.log"
           grep -F 'test programs::tests::mac_git_skips_projects_and_finds_tools_installed_after_start ... ok' "$RUNNER_TEMP/mac-computer.log"
-          cargo test --release --locked -j 4 -p agents --lib -- --format pretty --color never --test-threads=1 installed::tests::mac_agent_skips_a_non_executable_first_copy mac_node::tests:: | tee "$RUNNER_TEMP/mac-agents.log"
-          grep -F 'test installed::tests::mac_agent_skips_a_non_executable_first_copy ... ok' "$RUNNER_TEMP/mac-agents.log"
-          grep -F 'test mac_node::tests::missing_path_allows_homebrew_but_explicit_empty_path_does_not ... ok' "$RUNNER_TEMP/mac-agents.log"
-          grep -F 'test mac_node::tests::finder_resolves_the_node_wrapper_without_changing_user_paths ... ok' "$RUNNER_TEMP/mac-agents.log"
-          grep -F 'test mac_node::tests::skips_non_executable_wrappers_unsupported_shebangs_and_project_aliases ... ok' "$RUNNER_TEMP/mac-agents.log"
+          cargo test --release --locked -j 4 -p agents --lib -- --format pretty --color never --test-threads=1 installed::tests::an_agent_skips_a_non_executable_first_copy | tee "$RUNNER_TEMP/mac-agents.log"
+          grep -F 'test installed::tests::an_agent_skips_a_non_executable_first_copy ... ok' "$RUNNER_TEMP/mac-agents.log"
           cargo test --release --locked -j 4 -p savrion --bin savrion -- \
             --format pretty --color never --test-threads=1 mac_profile::tests:: mac_menu:: mac_reopen::tests:: place::tests:: link::tests:: files::tests::only_pictures_of_our_own_folders files::tests::a_chosen_picture_is_kept_and_can_be_shown files::tests::a_huge_picture_is_not_read | tee "$RUNNER_TEMP/mac-tests.log"
           grep -F 'test files::tests::only_pictures_of_our_own_folders ... ok' "$RUNNER_TEMP/mac-tests.log"

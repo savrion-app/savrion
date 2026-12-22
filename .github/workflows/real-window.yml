@@ -113,7 +113,7 @@ jobs:
         os: [windows-2022, macos-26, ubuntu-24.04]
         part: [files, chat, services, update]
         include:
-          - { part: files, flows: files }
+          - { part: files, flows: 'files,mac-linux-engine' }
           - { part: chat, flows: 'visuals,frames,edits' }
           - { part: services, flows: 'paid,speak' }
           - { part: update, flows: update }
