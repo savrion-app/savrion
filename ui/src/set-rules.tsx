@@ -65,7 +65,7 @@ export function Rules({ project }: { project?: Id }) {
     </section>
     <section className="rul-sec" aria-label="In the project">
       <div className="rul-h block-h"><h2>{only ? `In ${shownName(only.name)}` : 'In your projects'}</h2></div>
-      <p className="block-n" title="Agents read them by themselves when they start, and anyone can change them like any other file">CLAUDE.md and AGENTS.md in each folder.</p>
+      {projects.length > 0 && <p className="block-n" title="Agents read them by themselves when they start, and anyone can change them like any other file">CLAUDE.md and AGENTS.md in each folder.</p>}
       {projects.length ? <div className="rul-pros">{few.map((p, i) => <Files key={p.id} p={p} i={i} alone={!!only} />)}
         {projects.length > few.length || every ? <B k="gho" className="rul-all" icon={every ? 'chevron-down' : 'chevron-right'} aria-expanded={every} onClick={() => setEvery(!every)}>{every ? 'Fewer projects' : `All ${count(projects.length, 'project')}`}</B> : null}</div>
         : <p className="nothing-s">No projects yet. Their CLAUDE.md and AGENTS.md show here once you add one.</p>}

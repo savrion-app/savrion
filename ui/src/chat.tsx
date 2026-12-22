@@ -3,6 +3,7 @@ import { SetupCard } from './setup-open'
 import { type Asking, canUndo, doingOf, HaltCard, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useOnce } from './ask'
 import { Busy, History, Moving, Panel, Sheet, Todo, Under } from './chat-parts'
 export { Busy, editing, editingQueue, History, Todo, Under } from './chat-parts'
+import { lastOf } from './cancelled'
 import { type Choice, Composer } from './composer'
 import { B, Dialog, Icon } from './kit/kit'
 import { Details, useOpened } from './panel'
@@ -48,6 +49,8 @@ export const firstOf = (t: Task, c: Chat) => (c.state === 'ready' && (t.setup?.r
 /// The list the agent made for itself. One line, and all of it after a click.
 
 /// A move to another agent that waits: when it happens, and a way to take it back.
+/// While this computer has no internet. Read after the chat: nothing waits for it.
+const Offline = piece<object>(() => import('./offline').then((m) => m.Offline))
 /// A chat whose first message waits until its agent is ready.
 const Early = piece<{ id: string }>(() => import('./early').then((m) => m.Early))
 export const ChatView = ({ id }: { id: string }) => isEarly(id) ? <Early id={id} /> : <Real id={id} />
@@ -111,6 +114,7 @@ function Open({ task }: { task: Task }) {
           {asks && q ? <Suspense fallback={null}><SetupCard key={q.id} task={task} ask={asks} /></Suspense> : q && <QuestionCard key={q.id} task={task} q={q} api={api} details={() => setSheet(!sheet)} />}
           {halted && !moving.has(task.id) && chat.state === 'ready' && <HaltCard key={task.since} task={task} undo={last?.k === 'me' ? last.commit : null} doing={doing} why={chat.rows.stopped} said={task.state === 'stopped' ? list.slice(stopLines(list)).flatMap((r) => (r.k === 'line' && r.soft !== 'You stopped it' ? [[r.soft, r.text].filter(Boolean).join(' ')] : [])) : []} />}
           {!task.deleted && <Checking task={task.id} />}
+          {!task.deleted && <Offline />}
           {task.deleted ? <div className="strip"><Icon n="trash" z={15} /><span>You deleted this task. It stays for 30 days.</span><span className="gap" /><B off={backing} onClick={() => once(() => tell({ cmd: 'task.bring_back', args: { task: task.id } }))}>Bring it back</B></div> : <Composer key={task.id} id={task.id} project={task.project} task={task.id} label={`Message ${who}`} hint={hint} run={run} halts={stoppable(task)} fixed context={task.context} accounts={{ of: (k) => (k === task.agent ? task.account ?? '' : ''), set: (_, account) => going.set({ is: 'hand', task: task.id, account }) }} above={<>{task.project && !task.deleted && !q && <Suspense fallback={null}><Brings project={task.project} task={task.id} /></Suspense>}{!run && (task.put.later || task.put.archived || (task.put.from && !task.put.from.on)) && <Suspense fallback={null}><PutLine task={task} /></Suspense>}<Moving task={task} /></>}
             value={{ agent: task.agent, model: task.model, effort: task.effort, setting: task.setting, ...want }} asks={q && !asks ? { key: `${q.id} ${partOf(q)}`, free: q.kind !== 'permission' && !!q.parts[partOf(q)]?.free } : null}
             set={(c) => {
@@ -135,7 +139,7 @@ function Open({ task }: { task: Task }) {
             stop={() => void tell({ cmd: 'task.stop', args: { task: task.id } })}
             under={!task.deleted && <Under task={task} />}
             empty={() => api.current?.enter()} arrows={(d) => api.current?.arrows(d) ?? false}
-            last={(n) => { const l = chat.rows.list.flatMap((r) => (r.k === 'me' && r.text ? r.text : [])).filter((t, i, a) => t !== a[i + 1]); if (n >= l.length) void chat.loadOlder(); return l.at(-n) }} />}
+            last={(n) => lastOf(chat, n)} />}
         </div>
       </div>}
       {!right && side}

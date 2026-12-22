@@ -17,6 +17,7 @@
 .own-lines select:focus-visible, .own-lines input:focus-visible, .own-time input:focus-visible { outline: 2px solid var(--ion); outline-offset: 0 }
 .own-time { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--sp-2); margin-top: 14px; color: var(--s); font-size: var(--fs-2); line-height: var(--lh-2) }
 .own-time input { width: 56rem; text-align: center; font-variant-numeric: tabular-nums; user-select: text } .own-time input[aria-invalid] { outline: 1.5px solid var(--red) }
+.own-set .own-why { margin-top: var(--sp-1); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--t) }
 .own-time span:last-child { flex: 1 1 220rem; color: var(--d); font-size: var(--fs-1) }
 @media (max-width: 520px) { .own-lines li { grid-template-columns: minmax(0, 1fr) auto; } .own-lines li select { grid-column: 1 / -1 } .own-lines li select + input { grid-column: 1 } }
 

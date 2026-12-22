@@ -39,6 +39,20 @@ test('a column is wide enough for every time', () => {
 test('a typed time is read as people write it, and nothing else', () => {
   for (const [s, want] of [['9', 540], ['9:30', 570], ['930', 570], ['0930', 570], ['21.30', 1290], ['2130', 1290], ['21h30', 1290], ['9:30 pm', 1290], ['9:30PM', 1290], ['9:30\u202fPM', 1290], ['9p', 1260], ['9:30 p.m.', 1290], ['12 am', 0], ['12:05 PM', 725], ['00:00', 0], ['21:30 pm', 1290], [' 7:05 am ', 425]]) assert.equal(t.readTime(s), want, s)
   for (const s of ['', '24:00', '9:60', '0 pm', 'noon', '9:3', '9:30:10', 'am', '-3']) assert.equal(t.readTime(s), null, s)
-  // What it writes, it reads.
-  for (const h of ['12', '24']) { t.setHours(h, null); if (/^[\d:]+([\s]?[ap]\.?\s?m\.?)?$/i.test(t.timeAt(1290))) for (let m = 0; m < 1440; m += 13) assert.equal(t.readTime(t.timeAt(m)), m, t.timeAt(m)) }
+})
+// A box that shows 오후 9:05 and can't read it back would lose the time when you change one digit.
+const tongues = ['en-US', 'en-GB', 'nl', 'de', 'fr', 'es', 'ko', 'zh-TW', 'zh-CN', 'ja', 'el', 'ar-EG', 'ar', 'fa', 'bn', 'mr', 'ne', 'sq', 'bg', 'hi', 'ta', 'th', 'he', 'tr', 'fi', 'da', 'pt-BR', 'ru', 'uk', 'vi', 'my', 'am']
+test('the box writes a time that every language reads back, also with one digit changed', () => {
+  for (const [h, how] of [['12', /^\d{1,2}:\d\d [AP]M$/], ['24', /^\d\d:\d\d$/]]) {
+    t.setHours(h, null)
+    for (let m = 0; m < 1440; m += 7) { assert.match(t.timeInBox(m), how); for (const l of tongues) assert.equal(t.readTime(t.timeInBox(m), l), m, `${l}: ${t.timeInBox(m)}`) }
+    for (const l of tongues) assert.equal(t.readTime(t.timeInBox(1265).replace('5', '6'), l), 1266, l)
+  }
+})
+test('a time typed the way of your own language is read too', () => {
+  for (const l of tongues) for (const hourCycle of ['h12', 'h23']) {
+    const f = new Intl.DateTimeFormat(l, { hour: 'numeric', minute: '2-digit', hourCycle })
+    for (let m = 5; m < 1440; m += 13) { const s = f.format(new Date(2000, 0, 1, 0, m)); assert.equal(t.readTime(s, l), m, `${l}: ${s}`) }
+  }
+  for (const [s, l, want] of [['오후 9:05', 'ko', 1265], ['下午9:05', 'zh-TW', 1265], ['9:05 μ.μ.', 'el', 1265], ['٩:٠٥ م', 'ar-EG', 1265], ['۲۱:۰۵', 'fa', 1265], ['９：０５ pm', 'ja', 1265]]) assert.equal(t.readTime(s, l), want, s)
 })

@@ -91,6 +91,17 @@ struct SavedEdit {
     after: Option<files::Before>,
 }
 
+/// A message the user cancelled, and what brings it back as it was.
+struct Cancelled {
+    q: Queued,
+    /// It went out by itself.
+    auto: bool,
+    /// It went out with Continue.
+    held: bool,
+    /// The ones that stood before it and after it.
+    around: (Vec<Id>, Vec<Id>),
+}
+
 pub struct Worker {
     e: Arc<Engine>,
     task: Task,
@@ -111,6 +122,8 @@ pub struct Worker {
     delivery: Option<String>,
     /// What goes out again with Continue, because the agent never read it.
     held: Vec<Id>,
+    /// Undo brings these back. Only until the engine stops.
+    cancelled: Vec<Cancelled>,
     /// Given to the agent, not read yet.
     sent: HashSet<Id>,
     /// The user wants these back. The agent may still read them first.
@@ -432,6 +445,7 @@ impl Worker {
                 .collect(),
             delivery: None,
             held: first,
+            cancelled: vec![],
             sent: HashSet::new(),
             taken: HashMap::new(),
             nudge: None,
@@ -1434,7 +1448,8 @@ impl Worker {
     /// a restart.
     fn no_moments(&mut self) {
         self.delivery = None;
-        for q in &mut self.task.queue {
+        let cancelled = self.cancelled.iter_mut().map(|c| &mut c.q);
+        for q in self.task.queue.iter_mut().chain(cancelled) {
             (q.until, q.limit) = (None, None);
         }
         schedule::revoke(&mut self.task);
@@ -2708,6 +2723,7 @@ impl Worker {
             }
             QueueEdit { queued, text, .. } => return self.edit(queued, text, to),
             QueueMove { queued, before, .. } => self.put_before(queued, before),
+            QueueBack { queued, .. } => self.uncancel(&queued),
             QueueHold {
                 queued,
                 until,
@@ -2900,9 +2916,13 @@ impl Worker {
             .iter()
             .position(|q| q.id == id)
             .ok_or_else(already_read)?;
-        self.auto.remove(&id);
+        let auto = self.auto.remove(&id);
+        let held = self.held.contains(&id);
         self.held.retain(|held| held != &id);
+        let ids = |l: &[Queued]| l.iter().map(|q| q.id.clone()).collect();
+        let around = (ids(&self.task.queue[..i]), ids(&self.task.queue[i + 1..]));
         let removed = self.task.queue.remove(i);
+        let cancelled = removed.schedule.is_none().then(|| removed.clone());
         if removed.schedule.is_some() {
             self.delivery = None;
         }
@@ -2917,9 +2937,55 @@ impl Worker {
                 lock(&w.e.extras).insert(w.task.id.clone(), w.extra.clone());
             }
         })?;
+        if let Some(q) = cancelled {
+            self.cancelled.push(Cancelled {
+                q,
+                // One the agent had already lost its place here before the agent gave it back.
+                auto: auto || marker.is_some(),
+                held,
+                around,
+            });
+        }
         if self.task.state == TaskState::Starting && !self.task.queue.iter().any(|q| self.can_go(q))
         {
             self.stop();
+        }
+        Ok(Reply::Done)
+    }
+
+    /// Undo of a cancelled message. It never starts an agent, also not when that one was done in the meantime.
+    fn uncancel(&mut self, id: &Id) -> Result<Reply, Problem> {
+        let Some(n) = self.cancelled.iter().position(|c| &c.q.id == id) else {
+            return Err(problem("Savrion doesn't have this message anymore.", None));
+        };
+        let c = self.cancelled.remove(n);
+        let place = |id: &Id| self.task.queue.iter().position(|q| &q.id == id);
+        let after = c.around.1.iter().find_map(place);
+        let before = || c.around.0.iter().rev().find_map(place).map(|i| i + 1);
+        let i = after.or_else(before).unwrap_or(0);
+        let works = self.stopping.is_none()
+            && matches!(
+                self.task.state,
+                TaskState::Starting | TaskState::Working | TaskState::Question
+            );
+        let mut q = c.q.clone();
+        let waits = held_back(&q);
+        if !waits {
+            // Its moment has passed while it was gone.
+            (q.until, q.limit) = (None, None);
+        }
+        let (goes, held) = (c.auto && (works || waits), c.held);
+        self.task.queue.insert(i, q);
+        self.publish_queue(None, |w| {
+            w.task.queue.remove(i);
+            w.cancelled.push(c);
+        })?;
+        if held {
+            self.held.push(id.clone());
+        }
+        if goes {
+            self.auto.insert(id.clone());
+            self.next();
         }
         Ok(Reply::Done)
     }
@@ -4958,6 +5024,85 @@ mod tests {
             _ => None,
         });
         assert_eq!(sent, Some(selected));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn undo_of_a_cancelled_message_brings_back_its_state_and_starts_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        w.extra.turn = 1;
+        let mut ids = vec![];
+        for text in ["one", "two", "three"] {
+            let q = message(text.into(), vec![], When::AfterStep).unwrap();
+            ids.push(q.id.clone());
+            w.task.queue.push(q);
+        }
+        let before = w.task.queue.clone();
+        let cancel = |id: &Id| Call::TaskUnqueue {
+            task: "t".into(),
+            queued: id.clone(),
+        };
+        let back = |id: &Id| Call::QueueBack {
+            task: "t".into(),
+            queued: id.clone(),
+        };
+        // As after a restart: they wait for the user.
+        w.task.state = TaskState::Stopped;
+        for id in [&ids[0], &ids[1]] {
+            w.call(cancel(id), nobody());
+        }
+        assert_eq!(w.task.queue.len(), 1);
+        for id in [&ids[1], &ids[0]] {
+            w.call(back(id), nobody());
+        }
+        assert_eq!(w.task.queue, before);
+        // A second Undo changes nothing.
+        w.call(back(&ids[0]), nobody());
+        assert_eq!(w.task.queue, before);
+        w.next();
+        assert!(w.auto.is_empty() && w.job.is_none() && !w.turn);
+        assert_eq!(w.task.state, TaskState::Stopped);
+
+        // It would have gone by itself, but the agent was done before the Undo.
+        w.auto.insert(ids[1].clone());
+        w.task.state = TaskState::Working;
+        w.call(cancel(&ids[1]), nobody());
+        w.task.state = TaskState::Ready;
+        w.call(back(&ids[1]), nobody());
+        w.next();
+        assert_eq!(w.task.queue, before);
+        assert!(w.auto.is_empty() && w.job.is_none() && !w.turn);
+        assert_eq!(w.task.state, TaskState::Ready);
+        assert!(
+            std::iter::from_fn(|| orders.try_recv().ok())
+                .all(|order| !matches!(order, In::Send { .. }))
+        );
+
+        // While it works the message goes by itself again.
+        w.turn = true;
+        w.task.state = TaskState::Working;
+        w.auto.insert(ids[2].clone());
+        w.call(cancel(&ids[2]), nobody());
+        w.call(back(&ids[2]), nobody());
+        assert_eq!(w.task.queue, before);
+        assert!(w.auto.contains(&ids[2]) || w.sent.contains(&ids[2]));
+
+        // One with a time keeps it, unless you pressed Stop in the meantime.
+        w.turn = false;
+        w.sent.clear();
+        w.task.state = TaskState::Ready;
+        let later = Some("2999-01-01T00:00:00Z".to_owned());
+        w.task.queue[0].until = later.clone();
+        w.auto = [ids[0].clone()].into();
+        w.call(cancel(&ids[0]), nobody());
+        w.call(back(&ids[0]), nobody());
+        assert_eq!(w.task.queue[0].until, later);
+        assert!(w.auto.contains(&ids[0]));
+        w.call(cancel(&ids[0]), nobody());
+        w.hold();
+        w.call(back(&ids[0]), nobody());
+        assert_eq!(w.task.queue, before);
+        assert!(w.auto.is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread")]

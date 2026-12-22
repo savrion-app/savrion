@@ -9,9 +9,10 @@ import { asAccount } from './accounts'
 import { branchLine } from './stands'
 import { shownName } from './shown'
 import { agentName, busy, type Chat, world } from './store'
+import { keepWords } from './cancelled'
 import type { Row } from './rows'
 import type { Queued, Task } from './types'
-import { act, say, speak } from './ui'
+import { act, say, speak, told } from './ui'
 
 /// Messages that wait stand at the end of the chat as bubbles of yours, in the order they go: first what is read after this step,
 /// then what is read when it's done. `q`: none while the engine hasn't answered yet. `among`: the ones it can change places with.
@@ -20,7 +21,8 @@ export type Wait = { q: Queued | null; when: string; run: boolean; among: string
 type Mine = Row & { k: 'me' }
 export const MORE = 'waiting'
 /// Until the engine agrees, a new order is only here.
-const orders = new WeakMap<Chat, string[]>(), made = new WeakMap<Chat, Map<string, { sig: string; row: Mine }>>()
+/// While you drag one, the same ones stay shown.
+const orders = new WeakMap<Chat, string[]>(), dragged = new WeakMap<Chat, string[]>(), made = new WeakMap<Chat, Map<string, { sig: string; row: Mine }>>()
 export function waiting(task: Task, chat: Chat): Mine[] {
   if (chat.helper || task.deleted || (!task.queue.length && !chat.mine.length)) return []
   // The message you just sent, now that it has a name. From here on it is one bubble, whatever happens to its words.
@@ -41,14 +43,14 @@ export function waiting(task: Task, chat: Chat): Mine[] {
   })
   // The first two say what comes next, and the one you wrote last always shows.
   const folds = list.length > 4 && !editingQueue(task.id), open = !!chat.open.get(MORE), newest = list.findIndex((x) => (soon.length ? x.key === soon.at(-1)!.key : x.q?.id === task.queue.at(-1)?.id)), third = newest > 1 ? newest : list.length - 1
-  return list.flatMap(({ q, key, x, among, when }, i) => {
-    if (folds && !open && i > 1 && i !== third) return []
+  const held = dragged.get(chat), shown = !folds || open ? list : list.filter((x, i) => (held && x.q ? held.includes(x.q.id) : i < 2 || i === third))
+  return shown.map(({ q, key, x, among, when }, i) => {
     if (q) chat.keys.set(q.id, key)
     const more = folds && i === 1 ? { n: list.length - 3, open } : undefined
     const sig = JSON.stringify([q, x.text, x.files, among, when, run, more, task.state, task.agent]), was = had.get(key)
     const row: Mine = was?.sig === sig ? was.row : { k: 'me', key, id: q?.id ?? key, text: x.text, files: x.files, at: '', commit: null, waits: { q, when, run, among, more } }
     next.set(key, { sig, row }); made.set(chat, next)
-    return [row]
+    return row
   })
 }
 
@@ -70,11 +72,12 @@ export function Waiting({ w, chat, edit, setEdit }: { w: Wait; chat: Chat; edit:
     const recover = () => {
       editing.delete(left)
       if (!left.current) return
-      if (!giveBack(task.id, left.current, [])) {
+      if (!giveBack(task.id, left.current, [], false, true)) {
         say('Couldn’t save your changes. Copy them from this chat before closing the window', { bad: true })
         return
       }
-      say(q?.schedule ? 'Your unsaved changes are in the box' : 'The agent already has the old message. Your new words are in the box')
+      // You only went to another chat: the old message still waits, and the agent hasn't seen it.
+      say(q?.schedule || world.tasks.get(task.id)?.queue.some((x) => x.id === q?.id) ? 'Your unsaved changes are in the box' : 'The agent already has the old message. Your new words are in the box')
     }
     // After the box is gone too, when the whole chat goes: then the words are kept for its next time, also on a full disk.
     if (saving.current) void saving.current.finally(recover)
@@ -100,14 +103,10 @@ export function Waiting({ w, chat, edit, setEdit }: { w: Wait; chat: Chat; edit:
     <B k="gho" h={26} keys="Enter" off={writing} onClick={save}>Save</B><B k="gho" h={26} icon="x" lab="Leave it as it was, Esc" off={writing} onClick={shut} /></div>
   if (!q) return <div className="me-a"><small className="q-when"><Icon n="clock" z={12} />{w.when}</small><B k="gho" h={24} icon="x" lab="Cancel" off /></div>
   const cancel = () => once(async () => {
-    const after = among[among.indexOf(q.id) + 1] ?? null
     if (!await tell({ cmd: 'task.unqueue', args: { task: task.id, queued: q.id } })) return
-    const d = draftState.boxes.get(task.id)?.current() ?? draftState.draft(task.id)
-    // The words are never gone: they go back in the box, or when you are writing something else, Undo puts the message back.
-    if (!d.text.trim() && !d.files.length && giveBack(task.id, q.text, q.files)) { act.focus?.(); speak('Cancelled. Your words are back in the box'); return }
-    say('Message cancelled', { as: 'cancel', undo: () => void again(task.id, chat, q, after) }); act.focus?.()
+    cancelled(task.id, q); act.focus?.()
   })
-  const send = (before: string | null) => void tell({ cmd: 'queue.move', args: { task: task.id, queued: q.id, before } }).finally(() => { orders.delete(chat); chat.signal.fire() })
+  const send = (before: string | null) => void tell({ cmd: 'queue.move', args: { task: task.id, queued: q.id, before } }).finally(() => { orders.delete(chat); dragged.delete(chat); chat.signal.fire() })
   /// Shows the new order. Gives the message that comes after it now.
   const put = (to: number) => {
     const rest = among.filter((id) => id !== q.id), o = rest.toSpliced(to, 0, q.id)
@@ -117,14 +116,19 @@ export function Waiting({ w, chat, edit, setEdit }: { w: Wait; chat: Chat; edit:
   const drag = (e: React.PointerEvent) => {
     e.preventDefault()
     const me = pen.current!.closest<HTMLElement>('.q')!, list = me.closest('.rows')!; let before: string | null | undefined
-    me.classList.add('lift')
-    const at = (m: PointerEvent) => { before = put([...list.querySelectorAll<HTMLElement>('[data-q]')].filter((r) => r.dataset.q !== q.id && among.includes(r.dataset.q!)).filter((r) => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < m.clientY }).length) }
-    const end = () => { removeEventListener('pointermove', at); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); me.classList.remove('lift'); if (before !== undefined) send(before) }
+    const seen = () => [...list.querySelectorAll<HTMLElement>('[data-q]')].filter((r) => among.includes(r.dataset.q!)), was = seen().indexOf(me), rest = among.filter((id) => id !== q.id)
+    me.classList.add('lift'); dragged.set(chat, [...list.querySelectorAll<HTMLElement>('[data-q]')].map((r) => r.dataset.q!))
+    // Between two that show others can be folded away, so it goes right behind the one above it, and in its own place it stays where it was.
+    const at = (m: PointerEvent) => {
+      const above = seen().filter((r) => { const b = r.getBoundingClientRect(); return r !== me && b.top + b.height / 2 < m.clientY })
+      before = put(above.length === was ? among.indexOf(q.id) : above.length ? rest.indexOf(above.at(-1)!.dataset.q!) + 1 : 0)
+    }
+    const end = () => { removeEventListener('pointermove', at); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); me.classList.remove('lift'); if (before !== undefined) send(before); else dragged.delete(chat) }
     addEventListener('pointermove', at); addEventListener('pointerup', end); addEventListener('pointercancel', end)
   }
   const keys = (e: React.KeyboardEvent) => {
     const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0, to = among.indexOf(q.id) + d
-    if (d) { e.preventDefault(); e.stopPropagation(); if (to >= 0 && to < among.length) { send(put(to)); speak(`Now number ${to + 1} of ${among.length}`) } }
+    if (d) { e.preventDefault(); e.stopPropagation(); if (to >= 0 && to < among.length) { if (to > 1 && task.queue.length > 4) chat.open.set(MORE, true); send(put(to)); speak(`Now number ${to + 1} of ${among.length}`) } }
   }
   // A held message says when it goes. Send now lets it go as it was sent.
   const held = heldWords(q)
@@ -138,15 +142,36 @@ export function Waiting({ w, chat, edit, setEdit }: { w: Wait; chat: Chat; edit:
     {q.schedule ? <Suspense fallback={null}><Scheduled task={task} q={q} busy={off} /></Suspense> : <small className="q-when" title={held || undefined}><Icon n="clock" z={12} />{held ? held.split(', when')[0] : w.when}</small>}
     <B k="gho" h={24} icon="x" lab="Cancel" off={off} onClick={cancel} /></div>
 }
-/// A message you cancelled, put back where it was.
-async function again(id: string, chat: Chat, q: Queued, after: string | null) {
-  if (q.schedule) { giveBack(id, q.text, q.files); act.focus?.(); return }
-  const had = new Set(world.tasks.get(id)?.queue.map((x) => x.id)), off = chat.show(q.text, q.files, true, q.when)
-  const r = await tell({ cmd: 'task.send', args: { task: id, text: q.text, files: q.files, when: q.when, until: q.limit ? null : q.until ?? null, limit: q.limit ?? null } })
-  setTimeout(off, 400)
-  if (!r) { giveBack(id, q.text, q.files); return }
-  const now = world.tasks.get(id)?.queue, it = now?.find((x) => !had.has(x.id) && x.text === q.text)
-  if (it && after && now!.some((x) => x.id === after)) await tell({ cmd: 'queue.move', args: { task: id, queued: it.id, before: after } })
+
+/// What you cancelled shortly after each other, the last one last. `boxed`: its words went to the empty box.
+type Gone = { q: Queued; boxed: boolean }
+const gone = new Map<string, { at: number; list: Gone[] }>()
+const inBox = (id: string) => draftState.boxes.get(id)?.current() ?? draftState.draft(id), only = (id: string, q: Queued) => { const d = inBox(id); return d.text === q.text && d.files.join('\n') === q.files.join('\n') }
+/// The words of a message are never gone. They go back in an empty box. When you are writing something else one Undo brings back all
+/// that you cancelled together, and after that they are still there with the arrow up in the empty box.
+function cancelled(id: string, q: Queued) {
+  const g = gone.get(id), as = 'cancel ' + id, d = inBox(id)
+  const list = g && (Date.now() - g.at < 10_000 || told.some((t) => t.as === as)) ? g.list.filter((x) => !x.boxed || only(id, x.q)) : []
+  // With a full disk they stand in the box all the same.
+  const free = !d.text.trim() && !d.files.length; if (free) giveBack(id, q.text, q.files, false, true)
+  const boxed = free && only(id, q)
+  list.push({ q, boxed }); gone.set(id, { at: Date.now(), list })
+  if (!boxed) keepWords(id, q)
+  if (list.some((x) => !x.boxed)) say(list.length > 1 ? `${list.length} messages cancelled` : 'Message cancelled', { as, undo: () => void again(id) })
+  else speak('Cancelled. Your words are back in the box')
+}
+const empty = (id: string) => { const b = draftState.boxes.get(id); if (b) b.clear(); else draftState.store(id, { ...draftState.draft(id), text: '', files: [], born: null }) }
+async function again(id: string) {
+  const list = gone.get(id)?.list ?? [], words: Queued[] = []; gone.delete(id)
+  // The last one first, so that each finds its place. The engine puts it back as it was and never starts an agent for it.
+  for (const { q, boxed } of list.toReversed()) {
+    if (boxed && !only(id, q)) continue
+    if (!q.schedule && await tell({ cmd: 'queue.back', args: { task: id, queued: q.id } }, undefined, () => {})) { if (boxed && only(id, q)) empty(id); keepWords(id, q, true) }
+    else if (!boxed) words.unshift(q)
+  }
+  // One with a review, or after a restart of the engine.
+  if (words.length && giveBack(id, words.reduce((t, q) => (q.text ? draftState.joined(t, q.text) : t), ''), words.flatMap((q) => q.files), false, true)) { for (const q of words) keepWords(id, q, true); say('Your words are in the box') }
+  act.focus?.()
 }
 
 /// The quiet line under the box, each with its icon: the folder, the branch it works on, and how much of the agent's plan is used.

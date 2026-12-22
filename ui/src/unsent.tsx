@@ -38,7 +38,7 @@ export function NotSent({ m, chat }: { m: Mine; chat: Chat }) {
     speak(unsure ? 'Not confirmed as sent. Savrion restarted' : 'Not sent again. ' + (no?.text ?? ''))
   }
   const edit = () => {
-    if (!giveBack(chat.task, m.text, m.files)) { say('Couldn’t put it in the box. Copy it first', { bad: true }); return }
+    if (!giveBack(chat.task, m.text, m.files, false, true)) { say('Couldn’t put it in the box. Copy it first', { bad: true }); return }
     chat.unsent(null, m); act.focus?.()
   }
   const tries = f.tries === 1 ? `Tried at ${clock(f.last)}.` : `Tried ${f.tries} times, last at ${clock(f.last)}.`

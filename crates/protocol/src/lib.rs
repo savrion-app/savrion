@@ -653,6 +653,10 @@ pub enum Call {
     #[serde(rename = "queue.edit")] QueueEdit { task: Id, queued: Id, text: String },
     /// Puts it before that other one. None: at the end.
     #[serde(rename = "queue.move")] QueueMove { task: Id, queued: Id, before: Option<Id> },
+    /// Takes back `task.unqueue`: the same message, with its id, its place and its time. It never starts an agent: when
+    /// nothing works anymore it waits for the user. An error when the engine doesn't have it anymore, also after a
+    /// restart, and for a message with a schedule.
+    #[serde(rename = "queue.back")] QueueBack { task: Id, queued: Id },
     /// Holds a waiting message back until `until`, or with `limit` (a `Limit::name` of the task's agent) until that limit
     /// starts again. Both None: it goes as soon as it can. Also for a message to an agent that has nothing to do. It
     /// still goes after a restart of the engine, but not after Stop. An error when Savrion doesn't know when that limit

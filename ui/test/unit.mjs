@@ -328,6 +328,23 @@ test('a plan says when it runs out once the speed is known, otherwise when it st
   assert.match(usageWords('claude', { name: '30 days', used: 1, resets: back }), /^1% used/, 'a fresh plan is not used up')
   assert.match(usageWords('claude', { name: '5 hours', used: 100, resets: back }), /^used up until /)
 })
+test('a limit keeps its pace when its agent writes the same moment in another way', async () => {
+  const { pace } = await load('usage.ts'), t0 = Date.parse('2026-12-21T20:00:00Z'), at = (used, resets, t) => pace('claude', { name: 'Same moment', used, resets }, t0 + t * 60_000)
+  at(40, '2026-12-22T01:00:00Z', 0)
+  // The check of all agents and the chat take turns.
+  at(55, '2026-12-22T01:00:00.000Z', 30); at(60, '2026-12-22T00:59:59.700000+00:00', 45)
+  assert.equal(at(70, '2026-12-22T01:00:00Z', 60).out, t0 + 120 * 60_000, '30 points in an hour: out an hour later')
+  assert.equal(at(70, '2026-12-22T06:00:00.000Z', 61).out, null, 'the next window starts over')
+})
+test('a typed number is what people mean, and what is unclear is refused', async () => {
+  const { readNumber } = await load('number.ts'), n = (t, whole) => readNumber(t, whole).n, why = (t, whole) => readNumber(t, whole).why
+  for (const [t, is] of [['2,50', 2.5], ['2.50', 2.5], ['1,5', 1.5], ['80,5', 80.5], ['80.5%', 80.5], ['$2.50', 2.5], ['200', 200], ['1.000', 1000], ['1,000', 1000], ['1.000.000', 1e6], ['1,000,000', 1e6], ['1 000', 1000], ['1\u00a0000\u202f000', NaN], ['1\u202f000\u202f000', 1e6], ['1’000’000', 1e6],
+    ['1.000,50', 1000.5], ['1,000.50', 1000.5], ['1 000,5', 1000.5], ['0,125', 0.125], [',5', 0.5], ['0', 0], [' 12 ', 12]]) Number.isNaN(is) ? assert.ok(why(t), t) : assert.equal(n(t), is, t)
+  for (const t of ['1,00,000', '12,34,56', '1.5.5', '1234,567', '1.0000', '1,000.500', '1 00', '1.000,000', '0.123.456']) assert.match(why(t) ?? '', /two ways/, t)
+  for (const t of ['', 'ten', '1k', '-5', '€5', '1e6', '.']) assert.match(why(t) ?? '', /only a number/, t)
+  assert.match(why('2,'), /after the comma/); assert.match(why('2.'), /after the point/)
+  assert.equal(n('5,00', 'whole'), 5); assert.equal(why('1,5', 'whole'), 'whole'); assert.equal(n('1.440', 'whole'), 1440)
+})
 test('the usage graph draws only what was seen, and goes on at the pace the sidebar uses', async () => {
   const { panelsOf, story } = await load('burn.ts'), { limitNow } = await load('usage.ts'), H = 3.6e6, t0 = Date.parse('2026-12-15T12:00:00Z'), at = (h) => new Date(t0 + h * H).toISOString()
   const was = store.world.agents
@@ -353,10 +370,12 @@ test('the usage graph draws only what was seen, and goes on at the pace the side
     // Alone, Personal runs out before its reset.
     const [q] = panelsOf([personal], history, now)
     assert.equal(q.end.is, 'out'); assert.match(story(q), /^Runs out around .+, 1h 20m before the reset$/)
-    // A first number says nothing about the pace: no way ahead is drawn. A plan without a reset time has no window to draw.
+    // Before a pace is measured the average since the window began is drawn, and called rough. A plan without a reset time has no window to draw.
     const early = { kind: 'codex', limits: [{ name: '5 hours', used: 40, resets: at(3) }] }, blind = { kind: 'codex', account: 'x', limits: [{ name: '5 hours', used: 10, resets: null }] }
     const [e] = panelsOf([early, blind], [], now)
-    assert.equal(e.end.is, 'unknown'); assert.deepEqual(e.lines[0].ahead, []); assert.equal(story(e), 'Too early to tell the pace'); assert.deepEqual(e.blind.length, 1)
+    assert.equal(e.lines[0].rough, true); assert.equal(Math.round(e.lines[0].ahead.at(-1).v), 57); assert.equal(e.end.is, 'lasts'); assert.match(story(e), /^Rough estimate. Should last until the reset at /); assert.deepEqual(e.blind.length, 1); assert.equal(q.lines[0].rough, false)
+    // With hardly any use, or in the first minutes, nothing is promised.
+    for (const l of [{ name: '5 hours', used: 1, resets: at(3) }, { name: '5 hours', used: 9, resets: new Date(now + 4.9 * H).toISOString() }]) { const [z] = panelsOf([{ kind: 'codex', account: `z${l.used}`, limits: [l] }], [], now); assert.equal(z.end.is, 'unknown'); assert.deepEqual(z.lines[0].ahead, []); assert.equal(story(z), 'Too early to tell the pace') }
   } finally { store.world.agents = was }
 })
 test('the sidebar, the lists and the Usage page say the same about a plan', async () => {
@@ -1200,6 +1219,19 @@ test('a new chat from here opens, also when its reply comes before the task itse
     // Something else changes before the task is told.
     sWorld.fire(); assert.deepEqual(view(), { at: 'chat', task: 'branch' })
   } finally { early.f = asked; world.tasks.clear(); for (const [k, v] of was) world.tasks.set(k, v); world.ready = ready; go({ at: 'new' }) }
+})
+test('two agents at once: a start without an answer isn’t a refusal, so it can’t start four tasks', async () => {
+  const { world, early } = await load('store.ts'), { startTwo } = await load('two.tsx')
+  const was = new Map(world.tasks), asked = early.f, task = (id, agent) => ({ id, chat: id, agent, title: id, state: 'working', works: 'alone', deleted: null, since: '2026-12-20T14:00:00Z', lines: { files: 0, added: 0, removed: 0 }, queue: [], put: {} })
+  const args = { project: '', text: 'Hi', files: [], agent: 'claude', model: null, effort: null, setting: 'ask', send: 'mine' }, also = { agent: 'codex', model: null, effort: null, account: null }
+  const run = async (first, second) => { const sent = []; early.f = async (c) => { sent.push(c.args); const x = sent.length === 1 ? first : second; if (x === 'lost') throw { kind: 'engine_restarted', text: 'restarted' }; if (x === 'no') throw { kind: 'other', text: 'full' }; return { is: 'task', task: task(x, c.args.agent) } }; return [await startTwo(args, also, null, () => false), sent] }
+  try {
+    const [both, sent] = await run('lost', 'lost')
+    assert.equal(both, 'unsure'); assert.equal(sent.length, 2); assert.equal(sent[0].send, 'mine'); assert.ok(sent[1].send && sent[1].send !== 'mine', 'a number of its own')
+    assert.deepEqual(sent.map((x) => x.agent), ['claude', 'codex'])
+    assert.equal((await run('lost', 'no'))[0], 'unsure'); assert.equal((await run('no', 'no'))[0], false)
+    assert.equal((await run('a', 'lost'))[0], true); assert.equal((await run('lost', 'b'))[0], true); assert.equal((await run('a', 'b'))[0], true)
+  } finally { early.f = asked; world.tasks.clear(); for (const [k, v] of was) world.tasks.set(k, v) }
 })
 test('a kept first message finds only the task it started', async () => {
   const { startedBy } = await load('recovery-card.tsx'), { world } = store

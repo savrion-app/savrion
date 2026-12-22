@@ -87,7 +87,7 @@ if (on('noagent')) for (const a of agents) Object.assign(a, { version: null, fou
 if (on('oldclaude')) Object.assign(agents.find((a) => a.kind === 'claude')!, { version: null, found: false, old: 'npm i -g @anthropic-ai/claude-code@latest', signed_in: null, models: [], limits: [] })
 // ?stuck: Codex is there, but didn't answer when Savrion asked. ?offline: Windows says there is no network.
 if (on('stuck')) Object.assign(agents.find((a) => a.kind === 'codex')!, { version: null, found: true, signed_in: null, models: [], limits: [] })
-if (on('offline')) Object.defineProperty(navigator, 'onLine', { get: () => false })
+if (on('offline')) Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
 // As with savrion --fake: the engine puts its test agent first.
 // Like the engine, it clears the real plans and gives the test agent a pretend one.
 if (on('fake')) { for (const a of agents) a.limits = []; agents.unshift({ kind: 'fake', version: '1', found: true, signed_in: true, estimates: [], limits: [{ name: '5 hours', used: 12, resets: null }, { name: 'Week', used: 30, resets: null }], models: models([['echo', 'Echo', []]]) }) }
@@ -406,6 +406,7 @@ function full() {
 const todo = (t: Task, at: number) => ev(t, { type: 'todo', data: { items: ['Find where a payment is made', 'Give every order one key', 'Try it on a copy of the database', 'Run the tests'].map((text, i) => ({ text, state: i < at ? 'done' : i === at ? 'doing' : 'open' })) } })
 type Run = { stop: boolean; release?: () => void; answer?: (g: Request & { cmd: 'task.answer' }) => void }
 /// The last answer of every task, for taking it back.
+const cancelled = new Map<string, { q: Task['queue'][number]; after: string[] }>()
 const given = new Map<string, { q: Question; at: number; back?: () => void; was?: File[]; steps?: string[]; paths?: string[] }>()
 /// An edit that waits for Allow, made when you allow it.
 const waiting = new Map<string, File>()
@@ -579,6 +580,7 @@ async function answer(r: Request): Promise<Reply> {
       if (row?.schedule) await wait(100)
       return done
     }
+    case 'queue.back': { const c = cancelled.get(r.args.queued); if (!c || on('nobackup')) no('other', 'Savrion doesn’t have this message anymore.'); cancelled.delete(r.args.queued); const l = [...t!.queue], at = c!.after.map((x) => l.findIndex((q) => q.id === x)).find((i) => i >= 0); l.splice(at ?? l.length, 0, c!.q); set(t!, { queue: l }); return done }
     case 'queue.move': { const q = t!.queue.find((x) => x.id === r.args.queued); if (!q) no('other', 'This message has already been read'); const rest = t!.queue.filter((x) => x !== q), at = r.args.before ? rest.findIndex((x) => x.id === r.args.before) : rest.length; rest.splice(at < 0 ? rest.length : at, 0, q!); set(t!, { queue: rest }); return done }
     case 'task.answer.undo': {
       const g = given.get(t!.id)
@@ -603,7 +605,7 @@ async function answer(r: Request): Promise<Reply> {
     case 'file.look': return lookAt(r.args.file, r.args.password ?? null)
     case 'file.keep': return { is: 'text', text: `${DATA}\\files\\K${ids++}\\${r.args.name}` }
     case 'task.bring_back': set(t!, { deleted: null }); return done
-    case 'task.unqueue': if (t!.queue.some(x => x.schedule) && !t!.queue.some(x => x.id === r.args.queued)) no('other', 'This scheduled message changed. Review it again.'); set(t!, { queue: t!.queue.filter((x) => x.id !== r.args.queued) }); return done
+    case 'task.unqueue': if (t!.queue.some(x => x.schedule) && !t!.queue.some(x => x.id === r.args.queued)) no('other', 'This scheduled message changed. Review it again.'); { const n = t!.queue.findIndex((x) => x.id === r.args.queued), q = t!.queue[n]; if (q && !q.schedule) cancelled.set(q.id, { q, after: t!.queue.slice(n + 1).map((x) => x.id) }) } set(t!, { queue: t!.queue.filter((x) => x.id !== r.args.queued) }); return done
     case 'allow.remove': allowing.remove(r.args.rule); return done
     case 'away.read': return awayCalls.read()
     case 'held.read': return on('away') ? awayCalls.held() : heldCalls.read(world, on)
@@ -762,7 +764,7 @@ export function demo(): Link {
   // For test/chat.mjs: what only an engine or Windows can do.
   Object.assign(window, {
     savrionDemo: {
-      state: (title: string) => world.tasks.find((x) => x.title.startsWith(title))?.state, put: (title: string, state: Task['state']) => set(world.tasks.find((x) => x.title.startsWith(title))!, { state }), slow: (ms: number) => { slow = ms }, touch: panel.touch, type: panel.say,
+      state: (title: string) => world.tasks.find((x) => x.title.startsWith(title))?.state, put: (title: string, state: Task['state']) => set(world.tasks.find((x) => x.title.startsWith(title))!, { state }), wait: (title: string, ...texts: string[]) => set(world.tasks.find((x) => x.title.startsWith(title))!, { queue: texts.map((text) => ({ id: id('u'), text, files: [], when: 'after_step' as const })) }), said: (title: string, text: string) => says(world.tasks.find((x) => x.title.startsWith(title))!, text), slow: (ms: number) => { slow = ms }, touch: panel.touch, type: panel.say,
       /// For test/smooth.mjs: the task writes `text` as an answer, `size` letters every `ms`, as a busy agent would.
       stream: async (title: string, text: string, size = 6, ms = 16) => {
         const t = world.tasks.find((x) => x.title.startsWith(title))!, i = id('m'), began = Date.now()
