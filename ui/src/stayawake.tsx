@@ -16,8 +16,8 @@ export function StayAwake() {
   const set = (c: Partial<Awake>) => { const x = { on: a.on, battery: a.battery, ...c }; void tell({ cmd: 'awake.set', args: { on: x.on, battery: x.battery } }).then((r) => { if (r?.is === 'awake') setA(r.awake) }) }
   if (a.cannot) return <Line r={{ t: 'Stay awake while an agent works', note: 'This system can’t do that yet' }} />
   return <>
-    <Line r={{ t: 'Stay awake while an agent works', note: <span title="When you close the lid, Windows decides">{`${a.now ? 'It keeps this computer awake now. ' : ''}Also in the 10 minutes before an automation starts. The screen can still go off`}</span>,
+    <Line r={{ t: 'Stay awake while an agent works', tag: a.now ? 'Awake now' : undefined, hint: 'Also in the 10 minutes before an automation starts. The screen can still go off, and when you close the lid, Windows decides',
       ui: <Switch label="Stay awake while an agent works" on={a.on} set={(on) => set({ on })} /> }} />
-    {a.on && <Line r={{ t: 'Also on the battery', sub: true, note: 'Otherwise only while it’s plugged in. Windows can still let it sleep on the battery', ui: <Switch label="Also stay awake on the battery" on={a.battery} set={(battery) => set({ battery })} /> }} />}
+    {a.on && <Line r={{ t: 'Also on the battery', sub: true, hint: 'Otherwise only while it’s plugged in. Windows can still let it sleep on the battery', ui: <Switch label="Also stay awake on the battery" on={a.battery} set={(battery) => set({ battery })} /> }} />}
   </>
 }

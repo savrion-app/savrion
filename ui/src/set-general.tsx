@@ -17,12 +17,12 @@ export function General() {
   return <div className="set-in set-general">
     <UpdateHeader />
     <Block t="The app">
-      <Line r={{ t: startupLabel(), note: on === null ? 'Unavailable on this computer' : on === undefined ? 'Checking availability…' : 'Quietly in the tray, so automations can run on time',
+      <Line r={{ t: startupLabel(), note: on === null ? 'Unavailable on this computer' : on === undefined ? 'Checking availability…' : undefined, hint: on === null || on === undefined ? undefined : 'Quietly in the tray, so automations can run on time',
         ui: on === null || on === undefined ? null : <Switch label={startupLabel()} on={on} set={(x) => void setStartup(x)} /> }} />
       <StayAwake />
       <UpdatePreference />
     </Block>
-    <Block t="Opens in"><Editor /><Copies /></Block>
+    <Block t="Code"><Editor /><Copies /></Block>
     <NotificationSounds />
   </div>
 }
@@ -32,8 +32,9 @@ function Copies() {
   const { data } = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), d = data?.storage
   if (!d?.copies.length) return null
   const mine = d.copies.reduce((n, c) => n + c.size, 0), used = d.size > 0 ? ((d.size - d.free) / d.size) * 100 : 0
-  return <Line r={{ t: 'Copies of the code', note: `${count(d.copies.length, 'copy', 'copies')}, ${bytes(mine)}. ${bytes(d.free)} free on this drive${d.size > 0 ? `, which is ${Math.round(used)}% full` : ''}`,
-    ui: <span className="gen-copies" title={d.folder}><B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'resources' })}>Manage</B></span> }} />
+  const left = `${bytes(d.free)} free on this drive${d.size > 0 ? `, which is ${Math.round(used)}% full` : ''}`
+  return <Line r={{ t: 'Copies of the code', tag: `${d.copies.length}, ${bytes(mine)}`, note: used >= 95 ? left : undefined, hint: `${count(d.copies.length, 'copy', 'copies')}, one for each task. ${left}`,
+    ui: <span className="gen-copies" title={d.folder}><B after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'resources' })}>Manage</B></span> }} />
 }
 
 const events = Object.keys(soundLabels) as (keyof typeof soundLabels)[]
@@ -81,11 +82,10 @@ function NotificationSounds() {
     } finally { saving.current = false }
   }
   return <Block t="Notifications">
-    <Line r={{ t: 'Notification sounds', note: <span id={hint}>Which alerts can use the Windows sound. Muting keeps your choices.</span>,
+    <Line r={{ t: 'Notification sounds', hint: 'Which alerts can use the Windows sound. Muting keeps your choices', hintId: hint,
       ui: <Switch ref={master} describedBy={hint} label="Notification sounds" on={on.enabled} set={(x) => void save('enabled', x)} /> }} />
     {on.enabled && events.map(key =>
-      <Line key={key} r={{ t: soundLabels[key], sub: true,
-        note: key === 'tray' && <span id={trayHint}>Only the first time Savrion closes to the tray.</span>,
+      <Line key={key} r={{ t: soundLabels[key], sub: true, ...(key === 'tray' && { hint: 'Only the first time Savrion closes to the tray', hintId: trayHint }),
         ui: <Switch label={soundLabels[key]} describedBy={key === 'tray' ? trayHint : undefined} on={on[key]} set={x => void save(key, x)} /> }} />)}
   </Block>
 }
@@ -98,6 +98,6 @@ function Editor() {
   if (!all) return null
   const now = id === 'windows' ? WINDOWS : (all.find((x) => x[0] === id) ?? all[0])?.[1] ?? WINDOWS
   const set = (name: string) => { const x = all.find((e) => e[1] === name)?.[0] ?? 'windows'; keep.set('editor', x); setId(x) }
-  return <Line r={{ t: 'Open files in', note: all.length ? 'For the code in a task. Pictures and documents open in their own program' : 'No editor was found here, so Windows chooses',
+  return <Line r={{ t: 'Open files in', ...(all.length ? { hint: 'For the code in a task. Pictures and documents open in their own program' } : { note: 'No editor was found here, so Windows chooses' }),
     ui: all.length ? <Select label="Open files in" value={now} of={() => [...all.map((x) => x[1]), WINDOWS].map((x) => [x, x])} set={set} /> : null }} />
 }

@@ -41,12 +41,12 @@ function Next({ a, last }: { a: AgentInfo | undefined; last: Last }) {
   const w = useWorld(), s = a && startOf(a, last)
   const projects = Object.entries(own.all).flatMap(([id, o]) => { const p = w.projects.get(id), x = o.agent && w.agents.find((y) => y.kind === o.agent); if (!p || !o.agent) return []; const m = x ? modelOf(o.agent, o.model ?? null, x.models) ?? modelOf(o.agent, null, x.models) : undefined; return [{ id, name: p.name, kind: o.agent, line: said(m, o.effort ?? (x ? startEffort(o.agent, m) : null)) }] })
   return <section className="mod-next" aria-label="Used for new tasks">
-    <div className="block-h"><span className="mod-h">New tasks start with</span></div>
+    <div className="block-h"><h2>New tasks start with</h2></div>
     {a && s ? <>
-      <div className="ln mod-next-l"><AgentLogo a={a.kind} z={20} /><span className="ln-t"><h2>{said(s.m, s.effort) || fullName(a.kind)}</h2>
+      <div className="ln mod-next-l"><AgentLogo a={a.kind} z={20} /><span className="ln-t"><b>{said(s.m, s.effort) || fullName(a.kind)}</b>
           <span title="The box where you write can change it for one task">{fullName(a.kind)}{s.box ? ', as you picked it in the box last time' : ', the agent you used last'}</span></span></div>
       {projects.length > 0 && <ul className="mod-own" aria-label="Projects that start with something else">{projects.map((p) => <li key={p.id}><button type="button" className="ln to" onClick={() => go({ at: 'settings', page: 'project', project: p.id as Id })}><span className="ln-t"><b>{p.name}</b><span>{fullName(p.kind)}{p.line ? `, ${p.line}` : ''}, only in this project</span></span><Icon n="chevron-right" z={14} className="dim" /></button></li>)}</ul>}
-    </> : <div className="ln mod-next-l"><span className="ln-t"><h2>No agent is ready</h2><span>Install Claude Code or Codex, or switch one on, and its models show here.</span></span>
+    </> : <div className="ln mod-next-l"><span className="ln-t"><b>No agent is ready</b><span>Install Claude Code or Codex, or switch one on, and its models show here.</span></span>
       <B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'agents' })}>Open Agents</B></div>}
   </section>
 }
@@ -63,13 +63,13 @@ function AgentModels({ a, last, next }: { a: AgentInfo; last: Last; next: boolea
     <header className="block-h"><h2><AgentLogo a={a.kind} z={16} /><span>{name}</span>{a.version && <i>{a.version}</i>}</h2>
       {next && ok ? null : why ? <span className="mod-why">{why}<B k="gho" h={24} after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'agents' })}>Agents</B></span> : null}</header>
     {list.length > 0 ? <>
-      <div className="ln"><span className="ln-t"><b>Model</b><span>{def ? `${name} picks ${def.name} by itself` : 'From the models it says it has now'}</span></span>
+      <div className="ln"><span className="ln-t" title={def ? `${name} picks ${def.name} by itself` : 'From the models it says it has now'}><b>Model</b></span>
         <div className="mod-pick"><div className={pills.length > 1 ? 'seg mod-pills' : 'seg mod-pills one'} role="radiogroup" aria-label={`Model for new tasks with ${name}`}>{pills.map((m) => <button key={m.id} type="button" role="radio" aria-checked={m.id === cur?.id} disabled={!ok} title={m.default ? `${name} picks this one when nobody chooses` : undefined} onClick={() => choose(a.kind, { model: m.id })}>{m.name}</button>)}</div>
           {list.length > pills.length && <span className="drop down"><B k="gho" className="mod-more" off={!ok} aria-haspopup="menu" aria-expanded={more} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setMore(!more)}>{count(list.length - pills.length, 'more model')}</B>
             {more && <Menu className="end" label={`All models of ${name}`} close={() => setMore(false)} items={list.map((m) => ({ t: m.name, radio: true, on: m.id === cur?.id, do: () => choose(a.kind, { model: m.id }) }))} />}</span>}</div></div>
-      <div className="ln"><span className="ln-t"><b>Effort</b><span className="mod-est">{cur && cur.efforts.length ? (est ? <>A turn usually takes <b>{took(est.ms)}</b>, from your last {count(est.turns, 'turn')}</> : a.estimates.length ? `No usual time yet at ${effortName[s.effort ?? cur.efforts[0]].toLowerCase()}` : 'The usual time of a turn shows after a few turns') : cur ? 'This model has no effort to choose' : 'Pick a model first'}</span></span>
+      <div className="ln"><span className="ln-t"><b>Effort</b>{cur && cur.efforts.length ? est && <small className="ln-g" title={`From your last ${count(est.turns, 'turn')}`}>A turn usually takes {took(est.ms)}</small> : <small className="ln-g">{cur ? 'This model has no effort to choose' : 'Pick a model first'}</small>}</span>
         {cur && cur.efforts.length > 0 && <Seg label={`Effort for new tasks with ${name}`} value={s.effort ?? cur.efforts[0]} of={cur.efforts.map((e) => [e, effortName[e]])} set={(effort) => ok && choose(a.kind, { effort })} />}</div>
-      {a.subagent_models?.length ? <div className="ln"><span className="ln-t"><b>Subagents</b><span>{a.subagent_models.map((id) => modelOf(a.kind, id, a.models)?.name ?? id).join(', ')}, chosen by {name}</span></span></div> : null}
+      {a.subagent_models?.length ? <div className="ln"><span className="ln-t"><b>Subagents</b><small className="ln-g">Chosen by {name}</small></span><span className="val">{a.subagent_models.map((id) => modelOf(a.kind, id, a.models)?.name ?? id).join(', ')}</span></div> : null}
     </> : <p className="mod-none">{why === 'Not on this computer' ? `Install ${name}, then its models show here.` : why === 'Signed out' ? `Sign in to ${name}, then its models show here.` : `${name} hasn’t said which models it has yet.`}</p>}
   </article>
 }

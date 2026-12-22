@@ -42,11 +42,10 @@ export function Resources() {
       {rest.length > 0 && <div role="row" className="tab-r"><span role="cell"><b title={`${count(rest.length, 'deleted task')}: their copies stay for 30 days, for Undo`}>{count(rest.length, 'deleted task')}</b></span><span role="cell" /><span role="cell">0 MB</span><span role="cell">0%</span><span role="cell">{bytes(add(rest))}</span></div>}
     </div>
     {(hidden > 0 || idle) && <B k="gho" className="more-b" aria-expanded={idle} onClick={() => setIdle(!idle)}>{idle ? 'Fewer' : `${count(hidden, 'more task')}`}<Icon n={idle ? 'chevron-down' : 'chevron-right'} z={12} className="dim" /></B>}
+    {disk && <section className="res-details" aria-label="Drive">
+      <div className="ln res-d"><span className="ln-t"><b title={`Where Savrion keeps its files: ${disk.folder}`}>Free on the drive</b>{full && <span>The disk is nearly full. What is kept below takes {bytes(held)}, until you delete it for good</span>}</span><span className="val">{bytes(disk.free)}</span></div>
+    </section>}
     <p className="block-n res-sleep" title="Your chats and files stay here">Saving memory: idle agents go to sleep after 5 minutes. Your next message wakes them.</p>
-    <section className="res-details" aria-label="Drive">
-      <h2>Drive</h2>
-      {disk && <div className="ln res-d"><span className="ln-t"><b>Free on the drive</b><span title={disk.folder}>{full ? <>The disk is nearly full. What is kept below takes {bytes(held)}, until you delete it for good.</> : <>Where Savrion keeps its files</>}</span></span><span className="val">{bytes(disk.free)}</span></div>}
-    </section>
     <KeptAfter sum={setHeld} changed={changed} />
   </div>
 }

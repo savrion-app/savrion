@@ -6,7 +6,7 @@
 .permissions #permission-explainer:has(strong) { display: flex; align-items: flex-start; gap: var(--sp-2); overflow-wrap: anywhere }
 .permissions #permission-explainer .i { flex: none; margin-top: 1px; color: var(--amf) }
 .permissions #permission-explainer strong { display: block; color: var(--t); font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2) }
-.permissions .ln { flex-wrap: nowrap }
+.permissions .ln { flex-wrap: nowrap } .permissions .allow b { font-weight: var(--fw-1) }
 @container set (width < 480rem) { .permissions .seg.big { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 @container set (width < 260rem) { .permissions .seg.big { grid-template-columns: minmax(0, 1fr) } .permissions .ln { flex-wrap: wrap } }
 /* The same quiet switch as on every other page: words only, one fill for the chosen one. */

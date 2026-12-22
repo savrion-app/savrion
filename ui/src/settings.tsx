@@ -4,7 +4,7 @@ import { appShortcut, shortcutLabel } from './command'
 import { openFeedback, repo } from './feedback-open'
 import { tell } from './ask'
 import { howToSetUp, notThere } from './composer'
-import { Accents, BackPick, Glass, IconPick, LogoPick, Look, PlanetPick, skinNames } from './look'
+import { Accents, BackPick, Glass, HERE, hints, IconPick, LogoPick, Look, PlanetPick, skinNames } from './look'
 import { SideTop, TitleBar } from './frame'
 import { AgentLogo, B, count, cx, Icon, lineOf, Mark, Menu } from './kit/kit'
 import { Empty } from './kit/empty'
@@ -41,30 +41,30 @@ const RuleRow = part(() => import('./set-rules').then((m) => m.RuleRow))
 // ---------- what can be set
 
 /// `words`: other names that people search for.
-type Row = { page: 'look' | 'layout'; group: string; t: string; note?: string; icon: Picture; words: string; ui: ReactNode }
+type Row = { page: 'look' | 'layout'; group: string; t: string; tag?: string; hint?: string; icon: Picture; words: string; ui: ReactNode }
 const faces = (kind: 'chat' | 'code', own: string) => (): [string, ReactNode][] => [[own, own], ...fonts(kind).map((f): [string, ReactNode] => [f, <span style={{ fontFamily: `'${f}'` }}>{f}</span>])]
 const rows = (s: Chosen): Row[] => [
   { page: 'look', group: 'Look', t: 'Theme', icon: 'palette', words: `${skinNames.system} system dark light night day black white paper oled warm cream nebula fjord moss purple blue green`, ui: <Select label="Theme" value={skinNames[s.theme]} of={() => themes.map((k) => [skinNames[k], skinNames[k]])} set={(t) => change({ theme: themes.find((k) => skinNames[k] === t)! })} /> },
-  { page: 'look', group: 'Look', t: 'Colour', icon: 'palette', words: 'accent color custom hue your own colour logo violet ocean aurora gold ember rose moon purple blue green pink grey', ui: <Accents /> },
-  { page: 'look', group: 'Look', t: 'Planet', icon: 'moon', words: 'sidebar background sun horizon decoration', ui: <PlanetPick /> },
-  { page: 'look', group: 'Look', t: 'Logo', note: 'Your own image in the sidebar and on the start screen', icon: 'photo', words: 'icon picture brand mark own image', ui: <LogoPick /> },
-  { page: 'look', group: 'Look', t: 'App icon', note: 'In the taskbar, in your colour', icon: 'app', words: 'taskbar tray icon background white dark automatic none alt tab windows', ui: <IconPick /> },
-  { page: 'look', group: 'Look', t: 'Background', note: 'Lies behind the glass', icon: 'photo', words: 'wallpaper picture image photo own planet aurora dawn', ui: <BackPick /> },
-  { page: 'look', group: 'Look', t: 'Glass', note: 'How much of the background shows through', icon: 'glass', words: 'transparent transparency translucent blur opacity see through', ui: <Glass /> },
+  { page: 'look', group: 'Look', t: 'Colour', hint: hints.colour, icon: 'palette', words: 'accent color custom hue your own colour logo violet ocean aurora gold ember rose moon purple blue green pink grey', ui: <Accents /> },
+  { page: 'look', group: 'Look', t: 'Planet', hint: hints.planet, icon: 'moon', words: 'sidebar background sun horizon decoration', ui: <PlanetPick /> },
+  { page: 'look', group: 'Look', t: 'Logo', tag: HERE, hint: hints.logo, icon: 'photo', words: 'icon picture brand mark own image', ui: <LogoPick /> },
+  { page: 'look', group: 'Look', t: 'App icon', hint: hints.icon, icon: 'app', words: 'taskbar tray icon background white dark automatic none alt tab windows', ui: <IconPick /> },
+  { page: 'look', group: 'Look', t: 'Background', tag: HERE, hint: hints.back, icon: 'photo', words: 'wallpaper picture image photo own planet aurora dawn', ui: <BackPick /> },
+  { page: 'look', group: 'Look', t: 'Glass', hint: hints.glass, icon: 'glass', words: 'transparent transparency translucent blur opacity see through', ui: <Glass /> },
   { page: 'look', group: 'Look', t: 'Turn glass off on battery', icon: 'glass', words: 'power laptop energy', ui: <Switch label="Turn glass off on battery" on={s.battery} set={(battery) => change({ battery })} /> },
   { page: 'layout', group: 'Text', t: 'Text size', icon: 'font', words: 'font larger smaller big small zoom', ui: <Select label="Text size" value={s.text} of={() => sizes.map((n) => [n, n === standard.text ? `${n}, normal` : n])} set={(text) => change({ text })} /> },
-  { page: 'layout', group: 'Text', t: 'Chat', note: 'Messages and the box you type in', icon: 'chat', words: 'font family typeface letters', ui: <Select label="Font of the chat" value={s.chat || 'Geist'} of={faces('chat', 'Geist')} set={(f) => change({ chat: f === 'Geist' ? '' : f })} /> },
-  { page: 'layout', group: 'Text', t: 'Code', icon: 'code', words: 'font family typeface letters mono', ui: <Select label="Font of code" value={s.code || 'Geist Mono'} of={faces('code', 'Geist Mono')} set={(f) => change({ code: f === 'Geist Mono' ? '' : f })} /> },
+  { page: 'layout', group: 'Text', t: 'Chat font', hint: 'For messages and the box you type in', icon: 'chat', words: 'font family typeface letters', ui: <Select label="Font of the chat" value={s.chat || 'Geist'} of={faces('chat', 'Geist')} set={(f) => change({ chat: f === 'Geist' ? '' : f })} /> },
+  { page: 'layout', group: 'Text', t: 'Code font', icon: 'code', words: 'font family typeface letters mono', ui: <Select label="Font of code" value={s.code || 'Geist Mono'} of={faces('code', 'Geist Mono')} set={(f) => change({ code: f === 'Geist Mono' ? '' : f })} /> },
   { page: 'layout', group: 'Text', t: 'Code colours', icon: 'palette', words: 'syntax highlighting colors code', ui: <Select label="Code colours" value={syntaxNames[s.syntax]} of={() => Object.values(syntaxNames).map((x) => [x, x])} set={(x) => change({ syntax: (Object.keys(syntaxNames) as Chosen['syntax'][]).find((k) => syntaxNames[k] === x)! })} /> },
-  { page: 'layout', group: 'Text', t: 'Contrast', note: 'High makes the grey text brighter', icon: 'contrast', words: 'readable brighter grey gray soft high accessibility', ui: <Seg label="Contrast" value={s.contrast} of={[['soft', 'Soft'], ['normal', 'Normal'], ['high', 'High']]} set={(contrast) => change({ contrast })} /> },
+  { page: 'layout', group: 'Text', t: 'Contrast', hint: 'High makes the grey text brighter', icon: 'contrast', words: 'readable brighter grey gray soft high accessibility', ui: <Seg label="Contrast" value={s.contrast} of={[['soft', 'Soft'], ['normal', 'Normal'], ['high', 'High']]} set={(contrast) => change({ contrast })} /> },
   { page: 'layout', group: 'Layout', t: 'Sidebar', icon: 'sidebar', words: 'left right side mirror swap other side window layout', ui: <Seg label="Sidebar" value={s.sidebar} of={[['left', 'Left'], ['right', 'Right']]} set={(sidebar) => change({ sidebar })} /> },
   { page: 'layout', group: 'Layout', t: 'Rows', icon: 'rows', words: 'density compact roomy spacing height', ui: <Seg label="Rows" value={s.rows} of={[['compact', 'Compact'], ['normal', 'Normal'], ['roomy', 'Roomy']]} set={(rows) => change({ rows })} /> },
-  { page: 'layout', group: 'Layout', t: 'Chat width', note: 'Full suits wide tables and code', icon: 'width', words: 'narrow wide window', ui: <Seg label="Chat width" value={s.width} of={[['narrow', 'Narrow'], ['normal', 'Normal'], ['full', 'Full']]} set={(width) => change({ width })} /> },
+  { page: 'layout', group: 'Layout', t: 'Chat width', hint: 'Full suits wide tables and code', icon: 'width', words: 'narrow wide window', ui: <Seg label="Chat width" value={s.width} of={[['narrow', 'Narrow'], ['normal', 'Normal'], ['full', 'Full']]} set={(width) => change({ width })} /> },
   { page: 'layout', group: 'Layout', t: 'Corners', icon: 'corner', words: 'round sharp square radius edges', ui: <Seg label="Corners" value={s.corners} of={[['sharp', 'Sharp'], ['normal', 'Normal'], ['round', 'Round']]} set={(corners) => change({ corners })} /> },
-  { page: 'layout', group: 'Time', t: 'Clock', note: 'Automatic follows this computer', icon: 'clock', words: 'time 12 24 hour am pm format region', ui: <Seg label="Clock" value={s.hours} of={[['auto', 'Automatic'], ['12', '12-hour'], ['24', '24-hour']]} set={(hours) => change({ hours })} /> },
-  { page: 'layout', group: 'Time', t: 'Clock in the title bar', note: 'In full screen the system clock is hidden', icon: 'clock', words: 'time clock hour full screen title bar', ui: <Seg label="Clock in the title bar" value={s.clock} of={[['full', 'In full screen'], ['always', 'Always'], ['off', 'Off']]} set={(clock) => change({ clock })} /> },
-  { page: 'layout', group: 'Time', t: 'Times in lists', note: 'In the sidebar and the overview', icon: 'clock', words: 'time clock ago minutes hours date', ui: <Seg label="Times in lists" value={s.times} of={[['ago', '12m'], ['clock', timeAt(14 * 60 + 8)]]} set={(times) => change({ times })} /> },
-  { page: 'layout', group: 'Motion', t: 'Motion', note: 'Less keeps only the soft fades', icon: 'motion', words: 'animation movement reduce off calm', ui: <Seg label="Motion" value={s.motion} of={[['full', 'Full'], ['less', 'Less'], ['off', 'Off']]} set={(motion) => change({ motion })} /> },
+  { page: 'layout', group: 'Time', t: 'Clock', hint: 'Automatic follows this computer', icon: 'clock', words: 'time 12 24 hour am pm format region', ui: <Seg label="Clock" value={s.hours} of={[['auto', 'Automatic'], ['12', '12-hour'], ['24', '24-hour']]} set={(hours) => change({ hours })} /> },
+  { page: 'layout', group: 'Time', t: 'Clock in the title bar', hint: 'In full screen the system clock is hidden', icon: 'clock', words: 'time clock hour full screen title bar', ui: <Seg label="Clock in the title bar" value={s.clock} of={[['full', 'In full screen'], ['always', 'Always'], ['off', 'Off']]} set={(clock) => change({ clock })} /> },
+  { page: 'layout', group: 'Time', t: 'Times in lists', hint: 'In the sidebar and the overview', icon: 'clock', words: 'time clock ago minutes hours date', ui: <Seg label="Times in lists" value={s.times} of={[['ago', '12m'], ['clock', timeAt(14 * 60 + 8)]]} set={(times) => change({ times })} /> },
+  { page: 'layout', group: 'Motion', t: 'Motion', hint: 'Less keeps only the soft fades', icon: 'motion', words: 'animation movement reduce off calm', ui: <Seg label="Motion" value={s.motion} of={[['full', 'Full'], ['less', 'Less'], ['off', 'Off']]} set={(motion) => change({ motion })} /> },
   { page: 'layout', group: 'Motion', t: 'Answers appear', icon: 'chat', words: 'stream streaming word typing live writing at once', ui: <Seg label="Answers appear" value={s.answers} of={[['words', 'Word by word'], ['once', 'All at once']]} set={(answers) => change({ answers })} /> },
 ]
 const syntaxNames: Record<Chosen['syntax'], string> = { theme: 'Same as the theme', few: 'Only comments and text', off: 'None' }
@@ -138,7 +138,7 @@ function Keys() {
     <div className="keys-t"><Find label="Search shortcuts" hint="Search, or press a key combination" q={q} set={setQ} keys /><Reset to={{ keys: {} }}>Reset all</Reset></div>
     <div className="keys-c">{cols.flat().map((p) => <section key={p.name} aria-label={p.name}><h2>{p.name}</h2>{p.list.map((s) => <Shortcut key={s.id} s={s} />)}</section>)}</div>
     {!cols.length && <Empty k="low" live t={`Nothing found for “${q.trim()}”`} help="No shortcut has that name or those keys." act={<B h={30} icon="x" onClick={() => setQ('')}>Clear the search</B>} />}
-    <p className="set-foot"><span>Click a row to change its keys. Single letters only work while you aren’t typing.</span></p>
+    <p className="set-foot"><span>Click a row to change its keys. Single letters only work while you aren’t typing</span></p>
   </div>
 }
 
@@ -197,7 +197,7 @@ function Agents() {
     </Block>}
     {(bad.length > 0 || !good.length) && <Block t="Not ready yet" act={!good.length && act}>{bad.length ? bad.map((a) => <Agent key={a.kind} a={a} />) : <p className="nothing-s">No agent was found on this computer. Install Claude Code or Codex, then check again.</p>}</Block>}
     <More check={() => void check()} />
-    <button type="button" className="ln to agent-needs" onClick={() => setCompare(true)}><span className="ln-t"><b>What each agent needs</b><span>How to install it, how you sign in and what you pay through</span></span><Icon n="chevron-right" z={12} className="dim" /></button>
+    <button type="button" className="ln to agent-needs" onClick={() => setCompare(true)}><span className="ln-t" title="How to install it, how you sign in and what you pay through"><b>What each agent needs</b></span><Icon n="chevron-right" z={12} className="dim" /></button>
     {compare && <Compare close={() => setCompare(false)} />}
   </div>
 }
@@ -227,7 +227,7 @@ const nav: Nav[] = [
 export const settingsIndex = (): { page: Page; t: string; where: string; words: string }[] => [
   ...nav.map((x) => ({ page: x.page, t: x.t, where: x.t, words: (x.finds ?? []).map((y) => y.join(' ')).join(' ') })),
   ...nav.flatMap((x) => (x.finds ?? []).map(([t, words]) => ({ page: x.page, t, where: x.t, words }))),
-  ...rows(settings).map((r) => ({ page: r.page, t: r.t, where: r.page === 'look' ? 'Appearance' : 'Text and layout', words: `${r.group} ${r.note ?? ''} ${r.words}` })),
+  ...rows(settings).map((r) => ({ page: r.page, t: r.t, where: r.page === 'look' ? 'Appearance' : 'Text and layout', words: `${r.group} ${r.hint ?? ''} ${r.words}` })),
 ]
 type Open = (p: Page, project?: Id) => void
 const Tabs = ({ page, open }: { page: Page; open: Open }) => <Seg tabs label="Appearance" value={page as 'look' | 'layout'} of={[['look', 'Look'], ['layout', 'Text and layout']]} set={open} />
@@ -241,7 +241,7 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
   useLayoutEffect(() => { box.current?.scrollTo(0, 0) }, [page, project, !f])
   const to: Open = (p, id) => { setQ(''); set('over', null); open(p, id) }
   const hit = f ? {
-    look: rows(s).filter((r) => [r.t, r.note ?? '', r.words].some((x) => x.toLowerCase().includes(f))), keys: shortcuts.filter((x) => fits(x, f)),
+    look: rows(s).filter((r) => [r.t, r.hint ?? '', r.words].some((x) => x.toLowerCase().includes(f))), keys: shortcuts.filter((x) => fits(x, f)),
     agents: w.all.filter((a) => [fullName(a), 'sign in account version models add an agent acp', ...a.models.map((m) => m.name)].some((x) => x.toLowerCase().includes(f))),
     rules: (rules ?? []).filter((r) => r.text.toLowerCase().includes(f)), projects: [...w.projects.values()].filter((x) => x.name.toLowerCase().includes(f) || x.folder.toLowerCase().includes(f)),
   } : null

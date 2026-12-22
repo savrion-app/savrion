@@ -50,9 +50,17 @@ function Row({ c, edit }: { c: Cap; edit: () => void }) {
     <span className="cap-u">{used === null ? each ? 'Counts for each task by itself' : 'Not known yet' : <>{amount(c.unit, used).replace(' tokens', '')} used{c.more > 0 && `, you added ${amount(c.unit, c.more)}`}<i style={{ '--at': `${Math.min(100, (used / most) * 100)}%` } as object} /></>}</span>
     <span className="cap-x"><B k="gho" icon="pencil" lab={`Change: ${name}`} onClick={edit} /><B k="gho" icon="trash" lab={`Remove: ${name}`} onClick={() => void remove()} /></span></div>
 }
-export function Caps() {
+/// Which one is open: the id of a limit, '' for a new one, null for none.
+type At = { at: string | null; setAt: (at: string | null) => void }
+/// Without limits there is no empty group for them: the way to make one stands beside Accounts.
+export function AddCap({ at, setAt }: At) {
   useSignal(sCaps)
-  const [at, setAt] = useState<string | null>(null), all = caps.list, shut = () => setAt(null)
+  return caps.list.length || at !== null ? null : <span role="group" aria-label="Your limits"><B k="gho" icon="plus" onClick={() => setAt('')}>Add a limit</B></span>
+}
+export function Caps({ at, setAt }: At) {
+  useSignal(sCaps)
+  const all = caps.list, shut = () => setAt(null)
+  if (!all.length && at === null) return null
   return <section aria-label="Your limits"><div className="use-h"><h2>Your limits</h2>{at === null && <B k="gho" icon="plus" onClick={() => setAt('')}>Add a limit</B>}</div>
     {all.map((c) => (at === c.id ? <Edit key={c.id} was={c} close={shut} /> : <Row key={c.id} c={c} edit={() => setAt(c.id)} />))}
     {at === '' && <Edit was={null} close={shut} />}</section>
