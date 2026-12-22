@@ -3,6 +3,7 @@ import { keep, Signal, useSignal } from './store'
 import { ago, clock } from './kit/kit'
 import { isLight, setTheme, skinOf, type Skin, type Theme, themes, ui } from './ui'
 import { type Hours, setHours, type Told } from './times'
+import { onWindows } from './startup-label'
 import './settings.css'
 
 /// What you chose, and how it reaches the rest of the app: as variables and attributes on the page, and as a translator
@@ -227,7 +228,8 @@ export function show() {
   for (const [k, v] of Object.entries(syntax[isLight() ? 'light' : 'dark'])) root.style.setProperty('--h' + k, v)
   root.style.setProperty('--chat', s.chat ? `'${s.chat}', ${stack.chat}` : stack.chat)
   root.style.setProperty('--mono', s.code ? `'${s.code}', ${stack.code}` : stack.code)
-  root.style.fontSize = s.text === 13 ? '' : `${(6.25 * s.text) / 13}%`
+  // WebKit makes a size in % at least 9 px, and with it every length in rem 9 times too large. It leaves a size in px alone.
+  root.style.fontSize = !onWindows() ? `${s.text / 13}px` : s.text === 13 ? '' : `${(6.25 * s.text) / 13}%`
   const put = (k: string, v: string, usual: string) => { if (v === usual) delete root.dataset[k]; else root.dataset[k] = v }
   put('rows', s.rows, 'normal'); put('width', s.width, 'normal'); put('planet', s.planet, 'start'); put('motion', s.motion, 'full'); put('contrast', s.contrast, 'normal'); put('corners', s.corners, 'normal'); put('syntax', s.syntax, 'theme'); put('side', s.sidebar, 'left')
   if (glass) glass.update(); else if (s.glass) void import('./glass').then((m) => { glass = m; m.begin() })
