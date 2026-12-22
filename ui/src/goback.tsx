@@ -93,7 +93,7 @@ function Hand({ task, account }: { task: Task; account?: string }) {
     if (r) { close(); say(`${name} has this task now`); setTimeout(() => act.focus?.()) }
   })
   const title = moves && !same ? 'Go on with another account' : 'Hand over to another agent'
-  if (!all.length) return <Dialog label={title} close={close} className="fold-d goback"><h2>{title}</h2><p>{agentName(task.agent)} is the only agent that is ready to use. Sign in to another one in Settings, under Agents.</p><div className="acts"><B data-first h={32} onClick={close}>Close</B></div></Dialog>
+  if (!all.length) return <Dialog label={title} close={close} className="fold-d goback"><h2>{title}</h2><p>{agentName(task.agent)} is the only agent that is ready to use. Sign in to another one in Settings, under Agents and models.</p><div className="acts"><B data-first h={32} onClick={close}>Close</B></div></Dialog>
   return <Dialog label={title} close={close} className="fold-d goback hand"><h2>{title}</h2>
     <div className="go-to"><span>From <AgentLogo a={task.agent} z={16} /> <b>{from}</b> to</span><span className="drop down"><Pick data-first lead={<AgentLogo a={to.agent} z={16} />} aria-label={`Who goes on: ${name}`} aria-haspopup="menu" aria-expanded={menu} data-opens={menu ? 'on' : undefined} onClick={() => setMenu(!menu)}>{[modelLabel(to.agent, to.model, null) || agentName(to.agent), many(to.agent) && accountName(to.agent, whose(to.agent))].filter(Boolean).join(', ')}</Pick>
       {menu && <ModelMenu value={to} fixed={false} accounts={{ of: whose, set: (k, id) => { setAcc({ ...acc, [k]: id }); if (k !== to.agent) setTo((v) => ({ ...v, agent: k, model: null, effort: null })) } }} set={(c) => setTo((v) => ({ ...v, ...c }))} close={() => setMenu(false)} />}</span></div>

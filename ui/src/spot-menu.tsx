@@ -63,5 +63,5 @@ export function SpotAbout({ task, shut }: { task: Task; shut: () => void }) {
     { t: 'No Undo and no list of changes', sub: cloud ? 'What it makes stays there. Ask it for a pull request, or open it on chatgpt.com/codex' : `The files stay on ${name}. Ask the agent to show or undo what it changed`, icon: 'undo-2', off: true },
     { t: 'What it uses', sub: cloud ? 'It counts toward your ChatGPT plan' : `It uses the account that is signed in on ${name}`, icon: 'zap', off: true },
     ...(cloud ? [{ t: 'What it may do', sub: 'It works on a computer of OpenAI, not on yours. So Plan first, Ask me and Full access don’t count there', icon: 'shield-check', off: true } satisfies MenuItem] : []),
-  ], cloud ? null : [{ t: 'Open Computers', icon: 'settings', do: () => go({ at: 'settings', page: 'computers' }) }])} />
+  ], cloud ? null : [{ t: 'Open your computers', icon: 'settings', do: () => go({ at: 'settings', page: 'computers' }) }])} />
 }

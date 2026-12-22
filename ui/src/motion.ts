@@ -60,7 +60,7 @@ export function leave(el: HTMLElement, into: Element, to: Keyframe | Keyframe[],
 
 // ---------- another page, chat or tab
 
-const pages = ['overview', 'pulls', 'issues', 'pull', 'new', 'chat', 'review', 'send', 'settings'], tabs = ['look', 'layout', 'keys', 'agents', 'models', 'rules', 'usage', 'resources', 'privacy', 'project']
+const pages = ['overview', 'pulls', 'issues', 'pull', 'new', 'chat', 'review', 'send', 'settings'], tabs = ['look', 'layout', 'keys', 'agents', 'models', 'computers', 'rules', 'usage', 'resources', 'privacy', 'project']
 export const turn = () => one('.horizon .turn'), list = () => one('.side[aria-label=Tasks] .side-l')
 const row = () => one('.side .nav.task.on')
 /// What has to be known of the old screen, just before React takes it away.

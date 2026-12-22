@@ -9,7 +9,7 @@ const why: Record<string, string> = {
   new_key: 'This computer doesn’t know Studio yet. Connect to it once in a terminal, compare the key it shows with the key of that computer, and then check again.',
   other_key: 'Studio has another key than before. That happens when it was installed again, but also when something sits in between. Savrion doesn’t connect until you looked at it in a terminal.',
   wants_key: 'Studio asks for a key or a password that ssh can’t give by itself. Set up a key for it, or add your key to ssh-agent, and then check again. Savrion never asks for it.',
-  no_name: 'There is no computer with the address of Studio. Look at the address in Settings, Computers.',
+  no_name: 'There is no computer with the address of Studio. Look at the address in Settings, Agents and models, Other computers.',
   no_answer: 'Studio doesn’t answer. It can be off, asleep or on another network.',
   no_shell: 'Studio seems to run Windows. Savrion can work there through WSL on that computer, or on Linux and Mac.',
 }

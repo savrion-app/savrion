@@ -6,13 +6,14 @@ import { AgentLogo, B, BrandLogo, Icon, Mark, Menu } from './kit/kit'
 import { copy } from './md'
 import { SignHow } from './signs'
 import { Block, Switch } from './setkit'
+import { StartsWith } from './set-start'
 import { curatedIds, shownAgents } from './curated'
-import { agentName, agentPrefs, ask, keep, modelOf, shell, useSignal, useWorld } from './store'
+import { agentName, ask, shell, useWorld } from './store'
 import type { AgentInfo, KnownAgent, Problem } from './types'
 import { say } from './ui'
 import './set-agents.css'
 
-/// Settings, Agents: OpenCode, and any other agent that speaks the Agent Client Protocol. Only you can add one.
+/// Settings, Agents and models: OpenCode, and any other agent that speaks the Agent Client Protocol. Only you can add one.
 
 const GET = 'npm i -g opencode-ai@latest'
 /// Before Savrion said which agents it knows. The same names and commands.
@@ -28,24 +29,18 @@ const says = (a: AgentInfo) => (a.kind === 'opencode' ? 'Its models and keys sta
 const asksText = (k: KnownAgent) => (k.asks === 'yes' ? 'Asks before each step' : k.asks === 'no' ? 'Acts without asking' : 'It can do a step without asking first')
 
 function One({ a, check }: { a: AgentInfo; check: () => void }) {
-  useSignal(agentPrefs.s)
-  const [menu, setMenu] = useState<'model' | 'more' | null>(null), [wait, setWait] = useState(false), name = agentName(a.kind), { on, command, trouble } = a.acp!, own = command !== null
-  const ok = on && !trouble && isReady(a), cur = ok ? modelOf(a.kind, agentPrefs.model[a.kind] ?? null) ?? modelOf(a.kind, null) : undefined
+  const [menu, setMenu] = useState(false), [wait, setWait] = useState(false), name = agentName(a.kind), { on, command, trouble } = a.acp!, own = command !== null
+  const ok = on && !trouble && isReady(a)
   const turn = async (to: boolean) => { setWait(true); await tell({ cmd: 'agent.switch', args: { agent: a.kind, on: to } }); setWait(false) }
-  const pick = (id: string) => {
-    agentPrefs.set({ model: { ...agentPrefs.model, [a.kind]: id } })
-    const c = keep.get<{ agent: string } | null>('choice', null); if (c?.agent === a.kind) keep.set('choice', { ...c, model: null, effort: null })
-  }
   const remove = async () => { if (await tell({ cmd: 'agent.remove', args: { agent: a.kind } })) say(`${name} is off the list`, { undo: () => void tell({ cmd: 'agent.add', args: { name, command: command! } }) }) }
   const state = wait ? <span role="status">One moment</span> : !a.found && !own ? <span>Not installed</span> : !on ? <span>{own ? 'Off' : 'Found on this computer'}</span> : ok ? <span>{says(a)}</span> : <span className="not"><Mark s="warn" />{notThere(a)}</span>
   return <>
     <div className={`agent ag one${on ? '' : ' off'}`} data-agent={a.kind}><AgentLogo a={a.kind} z={20} /><span><b>{name}</b>{a.version && <i>{a.version}</i>}</span>
       {state}
-      {cur ? <span className="drop down"><B k="gho" aria-label={`Model for new tasks, ${cur.name}`} aria-haspopup="menu" aria-expanded={menu === 'model'} data-opens={menu === 'model' ? 'on' : undefined} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setMenu(menu === 'model' ? null : 'model')}>{cur.name}</B>
-        {menu === 'model' && <Menu className="end" label="Model for new tasks" head={<div className="menu-h">For new tasks</div>} close={() => setMenu(null)} items={a.models.map((m) => ({ t: m.name, radio: true, on: m.id === cur.id, do: () => pick(m.id) }))} />}</span> : <span />}
+      {ok ? <StartsWith a={a} /> : <span />}
       {/* Off and not added by you: nothing to do here but turn it on, like a found agent. */}
-      {on || own ? <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} />
-        {menu === 'more' && <Menu className="end" label={`More for ${name}`} close={() => setMenu(null)} items={[{ t: 'Check again', icon: 'refresh-cw', do: check }, ...(own ? [{ t: 'Copy its command', icon: 'copy' as const, do: () => copy(command) }, { t: 'Take it off the list', icon: 'trash' as const, do: () => void remove() }] : [])]} />}</span> : <span />}
+      {on || own ? <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} />
+        {menu && <Menu className="end" label={`More for ${name}`} close={() => setMenu(false)} items={[{ t: 'Check again', icon: 'refresh-cw', do: check }, ...(own ? [{ t: 'Copy its command', icon: 'copy' as const, do: () => copy(command) }, { t: 'Take it off the list', icon: 'trash' as const, do: () => void remove() }] : [])]} />}</span> : <span />}
       {a.found || own ? <Switch label={`Use ${name}`} on={on} set={(to) => void turn(to)} /> : <span />}</div>
     {!a.found && !own ? <div className="agent-more"><span>Get it with <code>{GET}</code> in a terminal, then check again.</span><B h={28} icon="copy" onClick={() => copy(GET)}>Copy</B></div>
       : on && a.signed_in === false ? <div className="agent-more"><span><SignHow a={a} /></span></div>

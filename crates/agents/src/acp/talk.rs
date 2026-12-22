@@ -587,7 +587,7 @@ impl Talk {
         if self.deadline.is_some_and(|d| now >= d) {
             self.deadline = None;
             let words = format!(
-                "{} doesn't answer. Look in Settings, Agents if its command is right.",
+                "{} doesn't answer. Look in Settings, Agents and models if its command is right.",
                 self.name
             );
             let detail = Some("no answer while it started".into());

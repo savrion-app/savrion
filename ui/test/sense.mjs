@@ -29,9 +29,9 @@ await withEdge(async (p) => {
     await box('full'); await view('Issues'); await there('.iss .gh-find'); await says('.iss', /Newest first/)
   })
   await part('models: only agents that are here, once one is ready', async () => {
-    await box('full&justclaude'); await settings('Models'); await there('.mod-a'); assert.deepEqual(await p.run(() => [...document.querySelectorAll('.mod-a')].map((x) => x.getAttribute('aria-label'))), ['Claude Code'])
-    await box('full&codexout'); await settings('Models'); await says('.mod-agents', /Codex[\s\S]*Signed out/)
-    await box('empty&noagent'); await settings('Models'); await says('.mod-agents', /Install Codex/)
+    await box('full&justclaude'); await settings('Agents and models'); await there('[aria-label^="Model for new tasks"]'); assert.equal(await p.run(() => document.querySelectorAll('[aria-label="Ready to work"] [aria-label^="Model for new tasks"]').length), 1); assert.doesNotMatch(await text('.set-page'), /New tasks start with/, 'with one agent there is nothing to say')
+    await box('full&codexout'); await settings('Agents and models'); await says('[aria-label="Not ready yet"]', /Codex[\s\S]*Sign in/)
+    await box('empty&noagent'); await settings('Agents and models'); await says('[aria-label="Not ready yet"]', /Install Codex/)
   })
   await part('general: copies only when there are any', async () => {
     await box('empty'); await settings('General'); await says('.set-general', /Open files in/); assert.doesNotMatch(await text('.set-general'), /Copies of the code/)
@@ -66,7 +66,7 @@ await withEdge(async (p) => {
     await box('empty'); await top('Overview'); await there('.ov-set'); assert.doesNotMatch(await text('.ov-one'), /Version/)
   })
   await part('small ones: no period before a decision, no copies, no rules files twice, nothing new from GitHub without GitHub', async () => {
-    await box('empty'); await settings('Models'); assert.ok(!(await has('.mod-period'))); await by('.side-l .nav', 'Privacy'); await until(p, `/Chats/.test(document.querySelector('.set-privacy')?.innerText)`, 'Privacy'); await wait(400); assert.doesNotMatch(await text('.set-privacy'), /Copies of the code/)
+    await box('empty'); await settings('Agents and models'); await p.run(() => document.querySelector('[data-into=models]').click()); await there('.mod-cmp'); assert.ok(!(await has('.mod-period'))); await by('.side-l .nav', 'Privacy'); await until(p, `/Chats/.test(document.querySelector('.set-privacy')?.innerText)`, 'Privacy'); await wait(400); assert.doesNotMatch(await text('.set-privacy'), /Copies of the code/)
     await by('.side-l .nav', 'Rules'); await until(p, `/No projects yet/.test(document.querySelector('.set-page').innerText)`, 'Rules'); assert.equal((await text('.rul-sec:last-of-type')).match(/CLAUDE\.md/g).length, 1)
     for (const [q, on] of [['full', true], ['full&ghnone', false]]) {
       await box(q); await view('Pull requests'); await wait(600); await top('New task'); await there('.side-l .side-p'); await p.run(() => [...document.querySelectorAll('.side-l [data-line=head]')].find((x) => x.innerText.includes('tidepool')).querySelector('.side-p, button, h2').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 90, clientY: 200 })))

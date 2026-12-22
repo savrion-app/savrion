@@ -1,6 +1,6 @@
 # Set up a coding agent
 
-Start with **Claude Code** or **Codex CLI**: Savrion has them built in. If the agent in the message box still needs installing or a sign-in, one line on the box says so, with one button. **Other agents** lists the rest, and **What each needs** compares installation, sign-in, models and payment. **Settings → Agents** shows every agent with its state. Already have one? Choose **Check again**, then try a [first task](start.md).
+Start with **Claude Code** or **Codex CLI**: Savrion has them built in. If the agent in the message box still needs installing or a sign-in, one line on the box says so, with one button. **Other agents** lists the rest, and **What each needs** compares installation, sign-in, models and payment. **Settings → Agents and models** shows every agent with its state. Already have one? Choose **Check again**, then try a [first task](start.md).
 
 Savrion uses the agent installed on your computer. Each provider sets its own account requirements, prices and limits. **Full access** is selected at first start. Choose **Ask me** and try a spare folder without secrets. An agent can run commands outside the folder.
 
@@ -22,7 +22,7 @@ These steps are for Windows. On Mac and Linux, follow the provider’s own instr
 
 1. Follow the instructions for [Claude Code](https://code.claude.com/docs/en/setup) or [Codex CLI](https://developers.openai.com/codex/cli/). Install the command-line program. The desktop chat app alone may leave Savrion unable to find it.
 2. Select **Check again** in Savrion. Follow the sign-in instructions beside the agent. If the agent asks you to sign in during your first task, follow its prompt.
-3. If the agent is still missing, open a fresh PowerShell window and run `claude --version` or `codex --version`. If Windows can’t find it, check the provider’s installation instructions. If it prints a version, return to **Settings → Agents** and check again.
+3. If the agent is still missing, open a fresh PowerShell window and run `claude --version` or `codex --version`. If Windows can’t find it, check the provider’s installation instructions. If it prints a version, return to **Settings → Agents and models** and check again.
 
 ## OpenCode
 
@@ -30,7 +30,7 @@ These steps are for Windows. On Mac and Linux, follow the provider’s own instr
 
 1. Install the [OpenCode command-line program](https://opencode.ai/docs/) for Windows. Check that `opencode --version` works in PowerShell.
 2. Set up your [provider](https://opencode.ai/docs/providers/) in OpenCode. For a provider that needs sign-in, follow its instructions in OpenCode. For a local model, use the steps below.
-3. In Savrion, open **Settings → Agents → More agents**. Choose **Check again** if needed, then switch on the existing **OpenCode** entry. Savrion starts [OpenCode’s agent connection](https://opencode.ai/docs/cli/acp/) for you.
+3. In Savrion, open **Settings → Agents and models → More agents**. Choose **Check again** if needed, then switch on the existing **OpenCode** entry. Savrion starts [OpenCode’s agent connection](https://opencode.ai/docs/cli/acp/) for you.
 4. Choose a model beside OpenCode for new tasks. **Set in OpenCode** lets OpenCode choose. Check the agent and model in the message box before you send.
 
 ### Local models with Ollama or LM Studio
@@ -50,7 +50,7 @@ OpenCode connects to the model running on your computer. Pick **one** of these s
 
 ## Agents found on this computer
 
-Savrion knows the agents below by name. Open **Settings → Agents → More agents**. Each one whose program is installed appears there with its logo and **Turn on**. To find them, Savrion only looks for the program name in the folders where your system keeps programs. It starts nothing until you choose **Turn on**. Then it starts the agent under your own account to check the connection, and the agent may create an empty chat. Install and sign in with the agent's own instructions first. **Check again** looks once more.
+Savrion knows the agents below by name. Open **Settings → Agents and models → More agents**. Each one whose program is installed appears there with its logo and **Turn on**. To find them, Savrion only looks for the program name in the folders where your system keeps programs. It starts nothing until you choose **Turn on**. Then it starts the agent under your own account to check the connection, and the agent may create an empty chat. Install and sign in with the agent's own instructions first. **Check again** looks once more.
 
 | Agent | Command Savrion uses | Asks before each step |
 | --- | --- | --- |
@@ -105,7 +105,7 @@ Aider has no ACP mode, so Savrion runs `aider --message-file` in the task's fold
 
 1. Install Aider (`uv tool install aider-chat`) and check that `aider --version` works in PowerShell.
 2. Give Aider a model and its key the way Aider reads them, in `.aider.conf.yml` or as a key variable such as `OPENAI_API_KEY`. Savrion doesn't pass a model, and Aider's models don't appear in Savrion's list.
-3. Turn on **Aider** in **Settings → Agents → More agents**.
+3. Turn on **Aider** in **Settings → Agents and models → More agents**.
 
 What to expect:
 
@@ -118,7 +118,7 @@ What to expect:
 
 Savrion can try any other program that speaks the [Agent Client Protocol](https://agentclientprotocol.com/get-started/agents) (ACP) over standard input and output. These connections are experimental.
 
-1. Install the agent and sign in using its own instructions. Open **Settings → Agents → More agents → Add an agent**.
+1. Install the agent and sign in using its own instructions. Open **Settings → Agents and models → More agents → Add an agent**.
 2. Choose a preset or enter **Name** and **Command**. A preset fills in the command from the table above. It doesn't install the program. Keep keys and passwords out of this field. Savrion saves the command on disk.
 3. Select **Add it** only if you trust the program. Savrion starts it under your own account to check the connection. If setup fails, correct the installation or sign-in and choose **Check again**.
 

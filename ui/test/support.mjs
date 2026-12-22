@@ -8,9 +8,9 @@ await withEdge(async p=>{
   await until(p,()=>document.querySelector('.side-b .nav'),'home')
   await p.run(()=>[...document.querySelectorAll('.side-b .nav')].at(-1).click())
   await until(p,()=>document.querySelector('.set-in'),'settings')
-  const rows=await p.run(()=>[...document.querySelectorAll('.side-l .nav')].map(e=>e.innerText.trim()))
-  assert.ok(rows.includes('Support'),'Support in Settings')
-  await p.run(()=>[...document.querySelectorAll('.side-l .nav')].find(e=>e.innerText.trim()==='Support').click())
+  await p.run(()=>[...document.querySelectorAll('.side-l .nav')].find(e=>e.innerText.trim()==='General').click())
+  await until(p,()=>document.querySelector('[data-into=support]'),'Help and support on General')
+  await p.run(()=>document.querySelector('[data-into=support]').click())
   await until(p,()=>document.querySelector('.support-page .sup-copy dd'),'Support opens')
   for(const [scheme,w,h] of [['dark',1440,900],['light',1440,900],['dark',900,820],['dark',420,760]]){
     await p.media({'prefers-color-scheme':scheme})

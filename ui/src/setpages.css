@@ -20,6 +20,8 @@
 .set-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-6) }
 .set-t { flex: 1 1 200rem; display: flex; align-items: center; min-width: 0 } .set-t h1 { min-width: 0; font-size: var(--fs-5); line-height: var(--lh-5); font-weight: var(--fw-2); color: var(--t); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .set-tabs { flex: 1 0 100% }
+/* The way back from a page inside a page: quiet, above its title. */
+.set-up { display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; min-height: 28rem; margin: 0 0 calc(var(--sp-1) * -1) calc(var(--sp-2) * -1); padding: 0 var(--sp-2); border-radius: var(--rd-1); font-size: var(--fs-1); color: var(--d); transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease) } .set-up:hover { background: var(--h); color: var(--t) } .set-up > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .set-up + .set-t { flex-basis: 100% }
 .set-in > * + :is(section, .block) { margin-top: var(--sp-12) }
 
 /* Section names: larger and heavier than anything in the rows, with a lot of room above, so the page falls into parts at a glance. */
@@ -106,7 +108,7 @@ button.sc:hover > span:first-child { color: var(--s) } button.sc:hover kbd { col
 .agent .not { display: flex; align-items: center; gap: var(--sp-2); color: var(--s) }
 /* The controls take as many columns as there are, so the last one always ends on the right edge. */
 .ag { grid-template-columns: 20rem minmax(0, 1fr); grid-auto-columns: auto; grid-template-areas: 'logo name' 'logo state' } .ag > .use { display: flex; align-items: center; gap: var(--sp-2) }
-.ag > .drop:nth-child(4) > .b { max-width: 200rem } .ag > .drop:nth-child(5) { margin-left: var(--sp-1) } .ag > .tog, .ag > .ag-sw { margin-left: var(--sp-2) } .ag-sw { display: flex }
+.ag > .drop:nth-child(4) > .b { max-width: 220rem } .ag > .drop:nth-child(5) { margin-left: var(--sp-1) } .ag > .tog, .ag > .ag-sw { margin-left: var(--sp-2) } .ag-sw { display: flex }
 /* Not on, or not here: that is one word beside the name, not a line of its own. */
 .agent.one:not(:has(> .not)) { grid-template-columns: 20rem auto minmax(0, 1fr); grid-template-areas: 'logo name state' } .agent.one:not(:has(> .not)) > :first-child { align-self: center; margin-top: 0 } .agent.one:not(:has(> .not)) > :nth-child(n + 4) { grid-row: 1 }
 .ag.found > span:nth-child(2) i { font-family: var(--mono); font-size: var(--fs-1) }

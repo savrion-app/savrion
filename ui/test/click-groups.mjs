@@ -12,7 +12,7 @@ const tests = [
   'agent-disappears', 'task-frame', 'chat-code', 'visuals', 'visual-safe',
   'attachment-retry', 'schedule-conflict-first', 'schedule-conflict-quota',
   'appearance-design', 'changes-design', 'model-pages', 'permissions-design',
-  'schedule-location', 'schedule-recovery', 'settings-design', 'settings-meters',
+  'schedule-location', 'schedule-recovery', 'settings-design', 'settings-meters', 'settings-places',
   'settings-privacy-layout', 'sidebar-design', 'sounds-events', 'startup-projects',
   'startup-ready', 'startup-toast', 'subagent-model', 'support',
   'overview-helpers', 'overview-actions', 'pull-change-warning', 'settings-loading', 'schedule-workplace', 'schedule-owner', 'schedule-next-time', 'schedule-remount', 'schedule-edit', 'scheduled-helper', 'settings-shortcut-search',
