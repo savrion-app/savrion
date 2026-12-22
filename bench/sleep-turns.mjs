@@ -7,7 +7,7 @@ for (let i = 0; i < +rounds; i++) for (const [k, n] of ['old', 'new', 'new', 'ol
   console.log(`--- round ${i + 1}, ${n}`)
   // Both ways for each chat, and both versions as often in both ways.
   const swap = (k >> 1) !== (i % 2) ? ['swap'] : []
-  if (spawnSync(process.execPath, [join(import.meta.dirname, 'sleep-measure.mjs'), bins[n], raw, n, ...swap], { stdio: 'inherit', windowsHide: true }).status) failed++
+  if (spawnSync(process.execPath, [join(import.meta.dirname, 'sleep-measure.mjs'), bins[n], raw, n, ...swap], { stdio: 'inherit', windowsHide: true }).status) { failed++; if (failed > 2) { console.log('Stopped: three rounds failed'); i = +rounds; break } }
 }
 const all = (existsSync(raw) ? JSON.parse(readFileSync(raw, 'utf8')) : []).filter((r) => r.good), round = (x) => +x.toFixed(2)
 const tell = (l) => { l = l.filter(Number.isFinite).sort((a, b) => a - b); if (!l.length) return null; const m = l.length >> 1; return { median: round(l.length % 2 ? l[m] : (l[m - 1] + l[m]) / 2), min: round(l[0]), max: round(l.at(-1)), n: l.length } }

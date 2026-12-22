@@ -21,7 +21,7 @@ tests)
 measure)
   [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Only on a machine of GitHub'; exit 1; }
   BASE=839e637e; NEW=$(git rev-parse HEAD); WORK="$(cygpath -m "$RUNNER_TEMP")/sleep"; OUT=$(cygpath -m "$OUT"); mkdir -p "$WORK"; export E2E_OUT="$OUT/windows"
-  python -m pip install --quiet --disable-pip-version-check psutil==7.0.0
+  python -m pip install --quiet --disable-pip-version-check psutil==7.0.0 pillow
   git worktree add --detach "$WORK/src" "$BASE"
   for n in old new; do
     (cd "$WORK/src"

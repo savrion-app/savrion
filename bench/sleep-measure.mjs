@@ -27,9 +27,9 @@ const model = (t) => t.until(`document.querySelector('[aria-label^="Model:"]')?.
 const pick = async (t) => {
   if (chosen && (await model(t)) === chosen) return
   await model(t); await t.click('[aria-label^="Model:"]'); await t.until(`document.querySelector('.menu.models .pk-g')`, 'the models'); await sleep(400)
-  const first = await t.run(`[...document.querySelectorAll('.menu.models .pk-g')].find((g) => (g.getAttribute('aria-label') ?? '').includes('Claude'))?.querySelector('[role=option] b')?.innerText`)
-  if (!first) throw Error('no Claude in the menu: ' + await t.run(`document.querySelector('.menu.models').innerText`))
-  await t.key('Escape'); await t.until(`!document.querySelector('.menu.models')`, 'the menu closes'); await t.model('Claude', first); await sleep(300); chosen = await model(t)
+  // A new task begins with the test agent. Its first model has the same name as that of Claude, and this one is only chosen here.
+  await t.key('Escape'); await t.until(`!document.querySelector('.menu.models')`, 'the menu closes'); await t.model('Claude', 'Recording with effort'); await t.until(`!document.querySelector('.menu.models')`, 'the menu closes'); chosen = await model(t)
+  if (!chosen.includes('Recording with effort')) throw Error('another model: ' + chosen)
 }
 const shopAgain = async (t) => {
   if (await t.run(`document.querySelector('button[data-folder]')?.ariaLabel === 'Folder: shop'`)) return
@@ -51,6 +51,7 @@ const good = await flow('sleep ' + name, async (t) => {
   for (let i = 0; i < CHATS; i++) {
     if (i) { await t.key('n', { ctrl: true }); await t.until(fresh, 'an empty box'); await sleep(200); await shopAgain(t); await pick(t) }
     const n = done(t); await t.say(`Chat number ${i + 1}`); await t.wait(() => done(t) > n, 'an answer', 40_000); await sleep(300)
+    const heard = said().filter((l) => l.what === 'message').length; if (heard !== i + 1) throw Error(`the pretend claude heard ${heard} of ${i + 1} messages`)
     chats.push({ id: await t.task(), ended: Date.now() })
   }
   if (new Set(chats.map((c) => c.id)).size !== CHATS) throw Error('not ten chats: ' + str(chats))
