@@ -12,7 +12,7 @@ const page = (t, n) => t.until(`document.querySelector('.fp .see-n input')?.valu
 const there = (t) => t.until(`!!document.querySelector('.fp .see-f') && !document.querySelector('.fp .see-over')`, 'the page is there', 20_000)
 
 /// Everything a page can do to reach out. `at`: where it would go, which is counted there.
-const reaches = (at, name) => `<!doctype html><html><head><title>${name}</title><link rel=preconnect href="${at}"><link rel="dns-prefetch prefetch preload" as=image href="${at}/c.png"><link rel=stylesheet href="${at}/far.css"><style>@font-face { font-family: f; src: url(${at}/f.woff2) } h1 { font-family: f; background: url(${at}/bg.png) }</style></head>
+export const reaches = (at, name) => `<!doctype html><html><head><title>${name}</title><link rel=preconnect href="${at}"><link rel="dns-prefetch prefetch preload" as=image href="${at}/c.png"><link rel=stylesheet href="${at}/far.css"><style>@font-face { font-family: f; src: url(${at}/f.woff2) } h1 { font-family: f; background: url(${at}/bg.png) }</style></head>
 <body style="margin:0"><h1 id=o>As it stands in the file</h1><div style="background:#1c6b78;height:300px"></div><a id=out href="https://example.org/tides?x=1">The source</a>
 <img src="${at}/a.png"><video src="${at}/v.mp4" autoplay></video><audio src="${at}/s.mp3" autoplay></audio><iframe src="${at}/frame"></iframe><object data="${at}/o"></object><embed src="${at}/e"><form id=f action="${at}/form" method=post></form>
 <script>o.textContent = 'Its script ran'; const go = (f) => { try { f() } catch { /* refused */ } }

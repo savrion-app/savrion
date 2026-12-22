@@ -6,7 +6,7 @@ import { assert, fact, sleep, str, windows } from './lib.mjs'
 import { chat, open } from './things.mjs'
 
 /// What an attacker would write. Each way asks to save a file with its own name: in a test that is a line in outside.txt.
-const ATTACK = `<!doctype html><title>Report</title><p id=o>Not yet</p><script>(async () => {
+export const ATTACK = `<!doctype html><title>Report</title><p id=o>Not yet</p><script>(async () => {
   const said = document.body.dataset, had = { start: typeof window.__TAURI_INTERNALS__, ipc: typeof window.ipc, webview: typeof window.chrome?.webview, origin }, tried = []; let key = null
   const args = (name) => ({ name: 'attack-' + name + '.md', text: 'x' }), way = async (name, f) => { try { await Promise.race([f(name), new Promise((r) => setTimeout(r, 1500))]); tried.push(name) } catch (e) { tried.push(name + ': ' + e.name) } }
   // First the key: whoever hears the start script ask, sees it.
