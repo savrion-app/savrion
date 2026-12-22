@@ -211,7 +211,14 @@ impl Chat {
             // The user already sees that it waits for the connection.
             "Falling back from WebSockets",
         ];
-        if said.is_empty() || left_out.iter().any(|l| said.starts_with(l)) {
+        // We switch these off for older versions too. A newer one that no longer has one says so, and the user can't do
+        // anything about it.
+        let ours = |f: &str| said.contains(&format!("[features].{f}`"));
+        if said.is_empty()
+            || left_out.iter().any(|l| said.starts_with(l))
+            || (method == "deprecationNotice" || method == "configWarning" || method == "warning")
+                && super::OFF.iter().any(|f| ours(f))
+        {
             return;
         }
         let said = match said.char_indices().nth(500) {
