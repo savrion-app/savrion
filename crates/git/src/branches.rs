@@ -445,6 +445,10 @@ impl Git {
                 Err(_) => stuck.push(e),
             }
         }
+        // Git can also have made only the folders, or taken its files out of them again. Then there was no file above to go.
+        for e in &old {
+            empty_out(top, &e.path, files);
+        }
         // A link that couldn't go would lead these somewhere else, and Git would delete a folder that still has files in it.
         let free = |e: &&Entry| {
             link_before(top, &e.path).is_none() && !fs::symlink_metadata(top.join(&e.path)).is_ok_and(|m| m.is_dir())
@@ -490,6 +494,26 @@ impl Git {
 
 fn is_there(top: &Path, path: &str) -> bool {
     fs::symlink_metadata(top.join(path)).is_ok()
+}
+
+/// Where the other branch has a folder in the place of this file: takes that away with the folders in it, as far as they're
+/// empty. One with anything in it stays, and so does a link.
+fn empty_out(top: &Path, path: &str, files: &[Entry]) {
+    let new = files.iter().filter(|f| f.state == 'A' && f.path != path && within(&f.path, path));
+    let folders = new.flat_map(|f| f.path.match_indices('/').map(|(i, _)| &f.path[..i]).filter(|d| within(d, path)));
+    let mut folders: Vec<&str> = folders.collect::<HashSet<_>>().into_iter().collect();
+    // What is inside goes first.
+    folders.sort_by_key(|d| std::cmp::Reverse(d.len()));
+    for d in folders {
+        let real = fs::symlink_metadata(top.join(d)).is_ok_and(|m| m.is_dir());
+        if real && link_before(top, d).is_none() {
+            let _ = patient(|| match fs::remove_dir(top.join(d)) {
+                // Waiting doesn't help.
+                Err(e) if e.kind() == std::io::ErrorKind::DirectoryNotEmpty => Ok(()),
+                done => done,
+            });
+        }
+    }
 }
 
 /// Windows takes away a link to a folder in another way than a file. Never what it leads to.
@@ -549,4 +573,40 @@ fn as_it_was(what: &str, out: &Out) -> Problem {
         _ => p.text.clone(),
     };
     Problem { text: format!("{text} Your folder is as it was."), ..p }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_empty_folders_make_room() {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path();
+        let new = |path: &str| Entry {
+            path: path.into(),
+            state: 'A',
+            old_mode: "000000".into(),
+            new_mode: "100644".into(),
+            old: String::new(),
+            new: String::new(),
+        };
+        // Git didn't come to `notes/none`. `notesbook` only begins with the same letters.
+        let files = ["notes/a.md", "notes/deep/b.md", "notes/none/c.md", "notesbook/d.md"].map(new);
+        let make = |path: &str| fs::create_dir_all(top.join(path)).unwrap();
+        make("notes/deep");
+        make("notesbook");
+        empty_out(top, "notes", &files);
+        assert!(!is_there(top, "notes") && is_there(top, "notesbook"));
+
+        // What the user has there stays, also an empty folder that no branch has.
+        make("notes/deep");
+        make("notes/own");
+        empty_out(top, "notes", &files);
+        assert!(!is_there(top, "notes/deep") && is_there(top, "notes/own"));
+        make("notes/deep");
+        fs::write(top.join("notes/deep/mine.txt"), "mine").unwrap();
+        empty_out(top, "notes", &files);
+        assert_eq!(fs::read_to_string(top.join("notes/deep/mine.txt")).unwrap(), "mine");
+    }
 }

@@ -34,6 +34,23 @@ fn status(w: &World) -> String {
     sh(&w.user, &["status", "--porcelain"])
 }
 
+/// A filter as LFS has one, that can't give the file. All tests in this file share these settings, and on Windows they can't be
+/// written while the Git of another test reads them.
+fn filter_of_the_user(w: &World, name: &str, on: bool) {
+    for (k, v) in [("clean", "cat"), ("smudge", "false"), ("required", "true")] {
+        let key = format!("filter.{name}.{k}");
+        let args = if on { ["config", "--global", &key, v] } else { ["config", "--global", "--unset", &key] };
+        let done = (0..100).any(|_| {
+            let good = sh_out(&w.user, &args).status.success();
+            if !good {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            good
+        });
+        assert!(done, "{args:?}");
+    }
+}
+
 const FILES: [(&str, &str); 2] = [("readme.md", "same\n"), ("more.md", "more\n")];
 
 fn has_all(folder: &Path) {
@@ -142,15 +159,10 @@ fn a_switch_that_fails() {
             write(&w.user, "z.big", "large\n");
             commit_all(&w.user, "large");
             sh(&w.user, &["switch", "-q", from]);
-            // Of the user, as LFS is. The settings are the same for all tests in this file, so each has its own name.
-            let own = [("clean", "cat"), ("smudge", "false"), ("required", "true")];
-            for (k, v) in own {
-                sh(&w.user, &["config", "--global", &format!("filter.{filter}.{k}"), v]);
-            }
+            // Of the user, as LFS is.
+            filter_of_the_user(&w, filter, true);
             let p = open(&w, goal).unwrap_err();
-            for (k, _) in own {
-                sh(&w.user, &["config", "--global", "--unset", &format!("filter.{filter}.{k}")]);
-            }
+            filter_of_the_user(&w, filter, false);
             let case = format!("{to}, {from} to {goal}: {p:?}");
             assert_eq!(status(&w), "", "{case}");
             assert!(p.detail.as_ref().is_some_and(|d| d.contains("z.big")), "{case}");
@@ -175,14 +187,9 @@ fn a_switch_that_fails_with_a_folder_in_the_place_of_a_file() {
     write(&w.user, "z.big", "large\n");
     commit_all(&w.user, "a folder");
     sh(&w.user, &["switch", "-q", "main"]);
-    let own = [("clean", "cat"), ("smudge", "false"), ("required", "true")];
-    for (k, v) in own {
-        sh(&w.user, &["config", "--global", &format!("filter.links-c.{k}"), v]);
-    }
+    filter_of_the_user(&w, "links-c", true);
     let p = open(&w, "release").unwrap_err();
-    for (k, _) in own {
-        sh(&w.user, &["config", "--global", "--unset", &format!("filter.links-c.{k}")]);
-    }
+    filter_of_the_user(&w, "links-c", false);
     assert_eq!(status(&w), "", "{p:?}");
     assert_eq!(read_text(&w.user, "notes"), "one file\n");
 }
