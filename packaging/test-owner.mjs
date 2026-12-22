@@ -1,5 +1,6 @@
 // Checks what NEW-KEY.cmd and SIGN.cmd do, with keys made here for this test only. Never the release key. No window opens: the
-// file window is only built, and the typing happens in a console that Windows keeps out of sight.
+// file window is only built, and the typing happens in a console that Windows keeps out of sight. On GitHub, where nobody looks,
+// the file window does open, to see that it is in front.
 //   node packaging/test-owner.mjs        (Windows, with python)
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -260,4 +261,41 @@ test('the window shows every file, names the version and stays in front', () => 
   const look = (what) => spawnSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'pick.ps1'), '-What', what, '-Title', 'SAVRION 0.1.3: choose the file of your OLD key', '-Try'], { encoding: 'utf8', windowsHide: true }).stdout
   assert.equal(look('file'), 'OpenFileDialog|SAVRION 0.1.3: choose the file of your OLD key|All files (*.*)|*.*|True')
   assert.equal(look('folder'), 'FolderBrowserDialog|SAVRION 0.1.3: choose the file of your OLD key||True')
+})
+
+test('the real window is in front of all others', { skip: !process.env.GITHUB_ACTIONS && 'only on GitHub: it opens a window' }, () => {
+  const code = `
+import ctypes, subprocess, sys, time
+from ctypes import wintypes as w
+u = ctypes.WinDLL('user32')
+u.GetWindowLongW.argtypes = [w.HWND, ctypes.c_int]; u.GetWindow.argtypes = [w.HWND, w.UINT]; u.GetWindow.restype = w.HWND
+u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+u.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
+each = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+p = subprocess.Popen(sys.argv[1:], stdout=subprocess.PIPE, creationflags=0x08000000)
+def find():
+    found = []
+    def one(h, _):
+        pid, name = w.DWORD(), ctypes.create_unicode_buffer(99)
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid)); u.GetClassNameW(w.HWND(h), name, 99)
+        if pid.value == p.pid and name.value == '#32770' and u.IsWindowVisible(w.HWND(h)): found.append(h)
+        return True
+    u.EnumWindows(each(one), 0)
+    return found[0] if found else None
+end = time.time() + 60; h = None
+while not h and time.time() < end and p.poll() is None: time.sleep(0.2); h = find()
+if not h: p.kill(); sys.exit('no window')
+time.sleep(1)
+# WS_EX_TOPMOST of the window, and of its owner.
+print(bool(u.GetWindowLongW(h, -20) & 8), bool(u.GetWindowLongW(u.GetWindow(h, 4), -20) & 8), flush=True)
+while p.poll() is None and time.time() < end: u.PostMessageW(h, 0x10, 0, 0); time.sleep(0.5)
+if p.poll() is None: p.kill(); sys.exit('it stayed open')
+print(p.stdout.read())
+`
+  for (const what of ['file', 'folder']) {
+    const r = spawnSync('python', ['-I', '-c', code, 'powershell', '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'pick.ps1'), '-What', what, '-Title', 'SAVRION 0.1.3: a test'], { encoding: 'utf8', windowsHide: true })
+    assert.equal(r.status, 0, what + ': ' + r.stderr)
+    // Closed without a choice: it says nothing.
+    assert.equal(r.stdout.replace(/\s+/g, ' ').trim(), "True True b''", what)
+  }
 })

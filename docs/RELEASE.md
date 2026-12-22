@@ -237,4 +237,6 @@ Copies up to 0.1.2 know only the first key and read `<platform>.txt`. From the v
 
 `node packaging/owner.mjs ready <folder>` puts a `SIGN.cmd` in a release folder that holds `sign-in/` (the files of [Sign every platform at once](#sign-every-platform-at-once)) and `news.txt`. The key holder double-clicks it, and for each key chooses its file and types its password; the result is in `signed/`, or nothing is. `node packaging/test-owner.mjs` checks both double-click files with keys made in the test.
 
+To see an old copy go to the new version and that one to the next, build twice: keep `target/packaging/app` of this checkout as one folder, run `trust` with a made-up key, build again, keep that as a second folder, and put `source.rs` back. Then run `node packaging/test-update.mjs <first folder> <second folder>`.
+
 If the private key is compromised, suspend distribution, warn users, replace the key and arrange a trusted manual installation. Existing installations may still trust the compromised key.
