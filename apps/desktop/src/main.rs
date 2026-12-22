@@ -482,6 +482,7 @@ fn open(
         .visible(false)
         .focused(test.is_none())
         .skip_taskbar(test.is_some())
+        .additional_browser_args(system::BROWSER)
         .data_directory(data.join("webview"));
     #[cfg(target_os = "macos")]
     let window = app.state::<mac_profile::Profile>().apply(window);

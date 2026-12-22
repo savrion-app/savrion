@@ -2,6 +2,12 @@
 
 use tauri::WebviewWindow;
 
+/// What WebView2 gets for the windows of Savrion. Tauri's own arguments come first, because giving any replaces them. The last one
+/// lets WebView2 keep the prepared program of the page in the profile folder. Without it, or when a later WebView2 doesn't know
+/// it, the page is prepared at each start. All windows need the same ones: WebView2 refuses others in the same folder.
+/// Mac and Linux don't use them.
+pub const BROWSER: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --enable-features=msWebView2CodeCache";
+
 #[cfg(windows)]
 mod here {
     use super::*;

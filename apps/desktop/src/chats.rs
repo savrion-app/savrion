@@ -353,7 +353,8 @@ fn build(app: &AppHandle, label: &str, focus: bool) -> tauri::Result<WebviewWind
         .focused(focus && test.is_none())
         .skip_taskbar(test.is_some())
         .always_on_top(saved.top)
-        // The same folder as the main window: then they share the programs of WebView2.
+        // The same folder and arguments as the main window: then they share the programs of WebView2.
+        .additional_browser_args(crate::system::BROWSER)
         .data_directory(place::data().join("webview"));
     #[cfg(target_os = "macos")]
     let window = app.state::<crate::mac_profile::Profile>().apply(window);
