@@ -6,8 +6,10 @@ use crate::hub::busy;
 use crate::{own_data, problem};
 use git::Open;
 use protocol::*;
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 fn gone() -> Problem {
     problem("This project is gone.", None)
@@ -19,71 +21,107 @@ pub fn list(e: &Engine, id: &Id) -> Result<Reply, Problem> {
     Ok(Reply::Branches { branches })
 }
 
-/// One of both folders is in the other, or they're the same. A project can be a part of a larger repository. Where they
-/// really are counts: Git gives the long name of a folder that was added with a short one of Windows, or behind a link.
-/// When that can't be said they count as the same: better a branch that waits than one that opens under a working agent.
-fn same_place(a: &str, b: &str) -> bool {
-    let named = |a: &str, b: &str| {
-        let clean = |p: &str| match cfg!(any(windows, target_os = "macos")) {
-            true => p.to_lowercase().replace('\\', "/"),
-            false => p.to_string(),
-        };
-        let (a, b) = (clean(a), clean(b));
-        Path::new(&a).starts_with(&b) || Path::new(&b).starts_with(&a)
+/// One of both folders is in the other, or they're the same. A project can be a part of a larger repository.
+fn same_name(a: &str, b: &str) -> bool {
+    let clean = |p: &str| match cfg!(any(windows, target_os = "macos")) {
+        true => p.to_lowercase().replace('\\', "/"),
+        false => p.to_string(),
     };
-    named(a, b)
-        || match (really(a), really(b)) {
-            (Some(a), Some(b)) => named(&a, &b),
-            _ => true,
-        }
+    let (a, b) = (clean(a), clean(b));
+    Path::new(&a).starts_with(&b) || Path::new(&b).starts_with(&a)
 }
 
+#[derive(Debug, PartialEq)]
+enum Near {
+    Same,
+    /// Nobody can say it. Better a branch that waits than one that opens under a working agent.
+    Maybe,
+    Apart,
+}
+
+/// Where folders really are. Git gives the long name of one that was added with a short one of Windows, or behind a link.
 /// None: a removed disk, a network folder that doesn't answer in time, or a link to nothing.
-fn really(folder: &str) -> Option<String> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    let folder = PathBuf::from(folder);
-    std::thread::spawn(move || tx.send(own_data::real(&folder)));
-    let found = rx.recv_timeout(Duration::from_secs(3)).ok()??;
-    Some(own_data::written(&found))
+struct Places(HashMap<String, Option<String>>);
+
+impl Places {
+    /// All at the same time, so that several silent ones take no longer than one.
+    fn look(folders: impl IntoIterator<Item = String>) -> Places {
+        let mut all: HashMap<String, Option<String>> =
+            folders.into_iter().map(|f| (f, None)).collect();
+        let (tx, rx) = mpsc::channel();
+        for folder in all.keys().cloned() {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                let real = own_data::real(Path::new(&folder)).map(|p| own_data::written(&p));
+                let _ = tx.send((folder, real));
+            });
+        }
+        drop(tx);
+        let until = Instant::now() + Duration::from_secs(3);
+        while let Ok((folder, real)) =
+            rx.recv_timeout(until.saturating_duration_since(Instant::now()))
+        {
+            all.insert(folder, real);
+        }
+        Places(all)
+    }
+
+    fn near(&self, a: &str, b: &str) -> Near {
+        let real = |f: &str| self.0.get(f).and_then(Option::as_deref);
+        match (real(a), real(b)) {
+            _ if same_name(a, b) => Near::Same,
+            (Some(a), Some(b)) if same_name(a, b) => Near::Same,
+            (Some(_), Some(_)) => Near::Apart,
+            _ => Near::Maybe,
+        }
+    }
 }
 
 /// Who works in this folder now, also from another project that is in it.
-fn free(e: &Engine, folder: &str) -> Result<(), Problem> {
+fn free(e: &Engine, places: &Places, folder: &str) -> Result<(), Problem> {
     let works = |t: &Task| {
         t.works == WorksIn::Folder
             && t.deleted.is_none()
             && (busy(t.state) || t.running_checks.is_some() || t.subagents > 0)
-            && t.folder.as_deref().is_some_and(|f| same_place(f, folder))
     };
+    let mut maybe = None;
     let all = e.hub.projects().into_iter();
-    let found = all.flat_map(|p| e.hub.tasks_of(&p.id)).find(works);
-    found.map_or(Ok(()), |t| {
-        let text = format!(
-            "\"{}\" works in this folder now. Wait until it's done or stop it, then open another branch.",
+    for t in all.flat_map(|p| e.hub.tasks_of(&p.id)).filter(works) {
+        let Some(at) = &t.folder else { continue };
+        match places.near(at, folder) {
+            Near::Same => return Err(works_there(&t, "works in this folder now")),
+            Near::Maybe => maybe = Some(t),
+            Near::Apart => {}
+        }
+    }
+    let how = "works now, in a folder that Savrion can't tell apart from this one";
+    maybe.map_or(Ok(()), |t| Err(works_there(&t, how)))
+}
+
+fn works_there(t: &Task, how: &str) -> Problem {
+    Problem {
+        kind: ProblemKind::FolderBusy,
+        text: format!(
+            "\"{}\" {how}. Wait until it's done or stop it, then open another branch.",
             t.title
-        );
-        Err(Problem {
-            kind: ProblemKind::FolderBusy,
-            text,
-            detail: None,
-        })
-    })
+        ),
+        detail: None,
+    }
 }
 
 /// `project.branch.open` and `project.branch.new`.
 pub fn open(e: &Engine, id: &Id, what: Open) -> Result<Reply, Problem> {
     let project = e.hub.project(id).ok_or_else(gone)?;
-    let here = |p: &Project| same_place(&p.folder, &project.folder);
-    let desks: Vec<Id> = e
-        .hub
-        .projects()
-        .into_iter()
-        .filter(here)
-        .map(|p| p.id)
-        .collect();
+    let all = e.hub.projects();
+    let tasks = all.iter().flat_map(|p| e.hub.tasks_of(&p.id));
+    let used = tasks.filter(|t| t.works == WorksIn::Folder && t.deleted.is_none());
+    let folders = used.filter_map(|t| t.folder);
+    let places = Places::look(folders.chain(all.iter().map(|p| p.folder.clone())));
+    let here = |p: &Project| places.near(&p.folder, &project.folder) != Near::Apart;
+    let desks: Vec<Id> = all.into_iter().filter(here).map(|p| p.id).collect();
     let done = e
         .git
-        .open_branch(&project, what, &desks, || free(e, &project.folder));
+        .open_branch(&project, what, &desks, || free(e, &places, &project.folder));
     // Also after a refusal: something can be different from what the window shows.
     if let Ok(head) = e.git.open_head(&project) {
         for t in e.hub.tasks_of(id) {
@@ -140,10 +178,10 @@ fn folders_in_each_other() {
         ("/home/a/shop", "/home/a/shop2", false),
         ("/home/a/shop", "/home/a/other", false),
     ] {
-        assert_eq!(same_place(a, b), same, "{a} {b}");
+        assert_eq!(same_name(a, b), same, "{a} {b}");
     }
     if cfg!(windows) {
-        assert!(same_place("C:\\Work\\Shop", "c:\\work\\shop\\docs"));
+        assert!(same_name("C:\\Work\\Shop", "c:\\work\\shop\\docs"));
     }
 }
 
@@ -156,10 +194,20 @@ fn a_folder_behind_a_link_is_the_same_and_one_that_cant_be_found_could_be() {
         std::fs::create_dir_all(at(name)).unwrap();
     }
     std::os::unix::fs::symlink(at("shop"), at("link")).unwrap();
-    assert!(same_place(&at("link/docs"), &at("shop")));
-    assert!(!same_place(&at("link"), &at("other")));
-    // A folder that isn't there yet has a place as well.
-    assert!(same_place(&at("link/new"), &at("shop")) && !same_place(&at("new"), &at("shop")));
     std::os::unix::fs::symlink(at("nothing"), at("lost")).unwrap();
-    assert!(same_place(&at("lost"), &at("shop")));
+    let all = [
+        "shop",
+        "other",
+        "link",
+        "link/docs",
+        "link/new",
+        "new",
+        "lost",
+    ];
+    let places = Places::look(all.map(at));
+    let near = |a: &str| places.near(&at(a), &at("shop"));
+    assert_eq!([near("link"), near("link/docs")], [Near::Same, Near::Same]);
+    // A folder that isn't there yet has a place as well.
+    assert_eq!([near("link/new"), near("new")], [Near::Same, Near::Apart]);
+    assert_eq!([near("other"), near("lost")], [Near::Apart, Near::Maybe]);
 }
