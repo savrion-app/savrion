@@ -14,7 +14,7 @@ Savrion uses the agent installed on your computer. Each provider sets its own ac
 
 **Supported** means that we ran the agent for real through Savrion on GitHub’s Windows and Linux machines, in December 2026. It wrote a file, was refused a step, was stopped halfway and went on. All but Aider, which only edits files, also ran commands with permission. The model was a small local one. We haven’t tried each maker’s own models or paid plans, and the tests on a Mac didn’t finish. We used OpenCode 1.19.6, Goose 1.64.0, Qwen Code 0.30.9, Kimi Code 2.10.1, Mistral Vibe 3.2.7, Cline 3.0.77 and Aider 0.86.2.
 
-In 0.1.1 the app still shows the label **Experimental** beside most agents you turn on, also beside the supported ones.
+The app shows the label **Experimental** beside an agent that hasn’t passed our tests on your system.
 
 ## Claude Code or Codex CLI
 

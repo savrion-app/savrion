@@ -47,7 +47,7 @@ Notification sounds are now off until you turn them on in **Settings → General
 
 **A page for each plugin.** Open a plugin or MCP server to see what it does, where it works, what it can reach and one button to turn it on or off.
 
-**More agents.** Claude Code and Codex are built in. **OpenCode, Goose, Qwen Code, Kimi Code, Mistral Vibe, Cline and Aider are now supported on Windows and Linux.** Each ran real tasks through Savrion on GitHub’s machines, with a small local model. 29 more agents are found by name and can be turned on in **Settings → Agents → More agents**. They are **experimental**. Agents that ask before each step get Savrion’s normal approval card. Agents that can act without asking, such as Aider, are marked so. In 0.1.1 the app still shows the label **Experimental** beside most agents you turn on, also beside the supported ones. [Setup per agent](https://github.com/savrion-app/savrion/blob/main/docs/guide/agents.md).
+**More agents.** Claude Code and Codex are built in. **OpenCode, Goose, Qwen Code, Kimi Code, Mistral Vibe, Cline and Aider are now supported on Windows and Linux.** Each ran real tasks through Savrion on GitHub’s machines, with a small local model. 29 more agents are found by name and can be turned on in **Settings → Agents → More agents**. They are **experimental**. Agents that ask before each step get Savrion’s normal approval card. Agents that can act without asking, such as Aider, are marked so. [Setup per agent](https://github.com/savrion-app/savrion/blob/main/docs/guide/agents.md).
 
 **Mac and Linux preview.** Downloads for Mac (Apple Silicon and Intel, `.dmg` and `.tar.gz`, plus an install script) and Linux (AppImage, `.deb`, `.tar.gz`). See **Mac and Linux preview** below.
 
