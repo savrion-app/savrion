@@ -67,7 +67,7 @@ Notification sounds are now off until you turn them on in **Settings → General
 - The box for a time writes 21:05 or 9:05 PM, also when your computer uses another language or other digits, so changing one digit no longer empties it.
 - The chat or page you press in the sidebar is marked at once, also while a slow computer still opens it.
 - A chat opens where you were. If you left it at its end, it opens where the new part begins.
-- Web addresses are blue, and you can open the ones in your own messages too. Savrion asks first for a site you never opened from it.
+- Web addresses are blue, and you can open the ones in your own messages too. Savrion asks before it opens a site it doesn’t know.
 - **Favourite models.** Press the star beside a model, and it stands on top of the model menu.
 - **Ctrl 1** to **Ctrl 9** open the chats in the sidebar, counted from the top. **Ctrl Shift T** opens the chat you closed or archived last.
 - **Enter while an agent works.** Choose in **Settings → General → Messages** whether your message goes after this step or waits until the agent is done.
