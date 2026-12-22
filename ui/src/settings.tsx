@@ -228,7 +228,7 @@ const nav: Nav[] = [
   { page: 'old', t: 'Bring chats over', icon: <Icon n="history" z={18} />, finds: [['Projects and chats of Claude Code and Codex', 'import old chats sessions history migrate t3 code move other app']] },
   { page: 'support', t: 'Support', icon: <Line18 n="heart" />,
     finds: [['Report a problem', 'bug issue crash feedback broken'], ['Ask a question', 'discussions community forum help'],
-      ['Support Savrion', 'donate donation sponsor github help contribute'],
+      ['Star Savrion on GitHub', 'support help contribute open source'],
       ['Read the guide', 'docs documentation faq manual how'], ['Copy the versions', 'version about system info diagnostics build']] },
 ]
 /// For Search: every page and what it has, with other words for it.
