@@ -14,7 +14,7 @@ use crate::{
 };
 use protocol::{Id, Lines, Problem, ProblemKind, Project};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -975,19 +975,28 @@ fn places_are_free(top: &Path, files: &[Entry]) -> Result<(), Problem> {
     Err(named(ProblemKind::FolderBusy, text, taken.into_iter().collect()))
 }
 
-/// Where the user has something of their own in the place of a new file.
+/// Where the user has something of their own in the place of a new file, or a link in the place of a folder.
 pub(crate) fn taken(top: &Path, files: &[Entry]) -> HashSet<String> {
     let gone: HashSet<String> = files.iter().filter(|e| e.state == 'D').map(|e| lower(&e.path)).collect();
     let mut taken = HashSet::new();
-    for e in files.iter().filter(|e| e.state != 'D') {
+    // Each folder once: what is there, if it isn't a folder. True: a link.
+    let mut seen: HashMap<&str, Option<bool>> = HashMap::new();
+    for e in files {
+        let mut behind = false;
         for (i, _) in e.path.match_indices('/') {
             let folder = &e.path[..i];
-            let there = fs::symlink_metadata(top.join(folder));
-            if there.is_ok_and(|m| !m.is_dir()) && !gone.contains(&lower(folder)) {
+            let is = *seen.entry(folder).or_insert_with(|| {
+                fs::symlink_metadata(top.join(folder)).ok().filter(|m| !m.is_dir()).map(|m| m.is_symlink())
+            });
+            behind |= is == Some(true);
+            // An old file behind a link is a file of another place. Git for Windows would go through it.
+            if (is == Some(true) || (is.is_some() && e.state != 'D')) && !gone.contains(&lower(folder)) {
                 taken.insert(folder.to_string());
             }
         }
+        // What is behind a link that goes isn't in the way.
         if e.state == 'A'
+            && !behind
             && let Ok(m) = fs::symlink_metadata(top.join(&e.path))
         {
             let path = lower(&e.path);

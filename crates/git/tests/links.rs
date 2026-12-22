@@ -77,6 +77,19 @@ fn a_folder_that_became_a_link() {
     }
 }
 
+#[test]
+fn and_back_to_the_folder() {
+    for to in PLACES {
+        let Some(w) = world(to) else { return };
+        sh(&w.user, &["switch", "-q", "release"]);
+        let done = open(&w, "main").unwrap_or_else(|p| panic!("{to}: {p:?}"));
+        has_all(&w.user.join(to));
+        has_all(&w.user.join("docs"));
+        assert!(!is_link(&w.user.join("docs")), "{to}");
+        assert_eq!((status(&w).as_str(), done.stuck.len()), ("", 0), "{to}: {:?}", done.stuck);
+    }
+}
+
 /// A link of the user that no branch knows isn't one that goes.
 #[test]
 fn a_link_of_the_user_is_still_in_the_way() {
@@ -91,6 +104,61 @@ fn a_link_of_the_user_is_still_in_the_way() {
     let p = open(&w, "release").unwrap_err();
     assert!(format!("{p:?}").contains("docs"), "{p:?}");
     assert_eq!(read_text(&away, "readme.md"), "same\n");
+}
+
+/// The user moved a folder of the project and put a link there. The files are the same, so to Git nothing changed.
+#[test]
+fn a_folder_that_the_user_moved_and_linked() {
+    let w = World::new();
+    for (name, text) in FILES {
+        write(&w.user, &format!("docs/{name}"), text);
+    }
+    commit_all(&w.user, "docs");
+    sh(&w.user, &["switch", "-qc", "without"]);
+    sh(&w.user, &["rm", "-rq", "docs"]);
+    commit_all(&w.user, "no docs");
+    sh(&w.user, &["switch", "-qc", "other", "main"]);
+    write(&w.user, "docs/readme.md", "other\n");
+    commit_all(&w.user, "other docs");
+    sh(&w.user, &["switch", "-q", "main"]);
+    let away = w.dir.path().join("elsewhere");
+    fs::rename(w.user.join("docs"), &away).unwrap();
+    junction(&w.user.join("docs"), &away);
+    for name in ["without", "other"] {
+        let done = open(&w, name);
+        has_all(&away);
+        assert!(done.is_err() && is_link(&w.user.join("docs")), "{name}: {done:?}");
+    }
+}
+
+/// A switch that Git stops halfway. What it wrote goes back, and nothing behind the link does.
+#[test]
+fn a_switch_that_fails() {
+    for to in PLACES {
+        for (from, goal, filter) in [("release", "main", "links-a"), ("main", "release", "links-b")] {
+            let Some(w) = world(to) else { return };
+            sh(&w.user, &["switch", "-q", goal]);
+            write(&w.user, ".gitattributes", format!("*.big filter={filter}\n"));
+            write(&w.user, "z.big", "large\n");
+            commit_all(&w.user, "large");
+            sh(&w.user, &["switch", "-q", from]);
+            // Of the user, as LFS is. The settings are the same for all tests in this file, so each has its own name.
+            let own = [("clean", "cat"), ("smudge", "false"), ("required", "true")];
+            for (k, v) in own {
+                sh(&w.user, &["config", "--global", &format!("filter.{filter}.{k}"), v]);
+            }
+            let p = open(&w, goal).unwrap_err();
+            for (k, _) in own {
+                sh(&w.user, &["config", "--global", "--unset", &format!("filter.{filter}.{k}")]);
+            }
+            let case = format!("{to}, {from} to {goal}: {p:?}");
+            assert_eq!(status(&w), "", "{case}");
+            assert!(p.detail.as_ref().is_some_and(|d| d.contains("z.big")), "{case}");
+            assert_eq!(is_link(&w.user.join("docs")), from == "release", "{case}");
+            has_all(&w.user.join(to));
+            has_all(&w.user.join("docs"));
+        }
+    }
 }
 
 /// The task changed, deleted and made files in a folder that is a link by the time of the merge.
