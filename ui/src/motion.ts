@@ -276,6 +276,16 @@ function alive() {
   })
 }
 
+/// Motion was turned off, here or in the settings of the computer. What was on its way stands in its place at once, also what the
+/// chat, the lights and the overview move themselves. Styles that move by themselves already listen to the same switch.
+function calmed() {
+  if (much() < 2) {
+    end()
+    for (const a of document.getAnimations()) if (!(a instanceof CSSAnimation || a instanceof CSSTransition)) try { a.finish() } catch { a.cancel() }
+  }
+  alive()
+}
+
 // ---------- theme and colour
 
 /// A whole copy of the window in the old colours costs as much again as the change itself. So for a theme the old ground
@@ -374,8 +384,8 @@ export function beginMotion() {
   document.addEventListener('click', pressed, true)
   for (const e of ['keydown', 'input']) document.addEventListener(e, typing, true)
   document.addEventListener('visibilitychange', () => { if (document.hidden) { end(); root.removeAttribute('data-alive') } else alive() })
-  sAny.sub(alive); battery.s.sub(alive); reduce.addEventListener('change', alive)
-  new MutationObserver(alive).observe(root, { attributes: true, attributeFilter: ['data-motion'] })
+  sAny.sub(alive); battery.s.sub(alive); reduce.addEventListener('change', calmed)
+  new MutationObserver(calmed).observe(root, { attributes: true, attributeFilter: ['data-motion'] })
   // Not needed for the first picture, so it comes in a file of its own a moment later.
   requestIdleCallback(() => void import('./light').then((m) => { m.beginLight(); light = m }), { timeout: 1500 })
   new MutationObserver(changed).observe(document.getElementById('root')!, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-selected', 'aria-checked', 'aria-valuetext', 'data-s'] })

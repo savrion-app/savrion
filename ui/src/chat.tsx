@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SetupCard } from './setup-open'
 import { type Asking, canUndo, doingOf, HaltCard, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useOnce } from './ask'
-import { Busy, History, Moving, Panel, Sheet, Todo, Under } from './chat-parts'
+import { Busy, Ghosts, History, Moving, Panel, Sheet, Todo, Under } from './chat-parts'
 export { Busy, editing, editingQueue, History, Todo, Under } from './chat-parts'
 import { lastOf } from './cancelled'
 import { type Choice, Composer } from './composer'
@@ -39,7 +39,7 @@ function List(props: { chat: Chat; task: Task }) {
     return () => { active = false }
   }, [Content, failed])
   if (failed) return <div className="chat-mid"><div className="empty" role="alert"><p>Couldn’t load the chat history.</p><B onClick={() => fail(false)}>Try again</B></div></div>
-  const loading = <div className="chat-mid loading" role="status" aria-label="Loading chat" />
+  const loading = <div className="chat-mid loading" role="status" aria-label="Loading chat"><Ghosts chat={props.chat} /></div>
   return Content ? <Suspense fallback={loading}><Content {...props} /></Suspense> : loading
 }
 /// The message a new task begins with, while its copy is being made ready.
@@ -60,18 +60,18 @@ function Real({ id }: { id: string }) {
   const there = useThere(now?.question ? QuestionCard : now?.state === 'stopped' || now?.state === 'failed' ? HaltCard : null)
   if (there || !now || kept.current?.id !== id) kept.current = there ? now ?? null : null
   const task = kept.current
-  if (now && !task) return <div className="chat"><div className="chat-mid loading" /></div>
+  if (now && !task) return <div className="chat"><div className="chat-mid loading"><Ghosts chat={chatOf(now)} /></div></div>
   return task ? <Open key={task.chat} task={task} /> : <div className="empty">This task is gone.</div>
 }
 function Open({ task }: { task: Task }) {
   const chat = chatOf(task), turn = useRef(0), u = useUi(), { on } = useCol(), api = useRef<Asking | null>(null)
-  const [sheet, setSheet] = useState(false), [slow, setSlow] = useState(false), file = useOpened(task)
+  const [sheet, setSheet] = useState(false), file = useOpened(task)
   // A changed setting shows at once. When the engine says no, the old one is back.
   const [want, setWant] = useState<Partial<Choice>>({}), [backing, once] = useOnce()
   const halted = task.state === 'stopped' || task.state === 'failed'
   // Only what this part draws itself: the rows, the line about the work and the queue listen to every word of an answer themselves.
   useSyncExternalStore(chat.signal.sub, () => drawnOf(chat, halted, task.state === 'stopped'))
-  useEffect(() => { void chat.load(); const t = setTimeout(() => setSlow(true), 300); return () => clearTimeout(t) }, [chat])
+  useEffect(() => void chat.load(), [chat])
   useEffect(() => { const f = () => { if (document.hasFocus()) { readTo(task); if (task.state === 'ready') looked(task) } }; f(); addEventListener('focus', f); return () => removeEventListener('focus', f) }, [task.seq, task.state])
   useEffect(() => setSheet(false), [task.question?.id])
   useEffect(() => { if (!on || task.works !== 'alone' || task.deleted) return; const f = (p: string) => { giveDropped(task, p); return true }; drop.folder = f; return () => { if (drop.folder === f) drop.folder = undefined } }, [on, task.id, task.works, task.deleted])
@@ -101,7 +101,7 @@ function Open({ task }: { task: Task }) {
     <>
       {right && side}
       {sub ? <div className="chat" data-part="chat"><Suspense fallback={null}><SubView key={sub} task={task} id={sub} List={List} /></Suspense></div> : <div className="chat" data-part="chat">
-        {chat.state === 'ready' ? <List key={chat.id + scale()} chat={chat} task={task} /> : <div className="chat-mid loading">{chat.problem ? <div className="empty"><p>{chat.problem.text}</p><B onClick={() => void chat.load()}>Try again</B></div> : slow && <div className="ghosts" role="img" aria-label="Loading"><i /><i /><i /></div>}</div>}
+        {chat.state === 'ready' ? <List key={chat.id + scale()} chat={chat} task={task} /> : <div className="chat-mid loading">{chat.problem ? <div className="empty"><p>{chat.problem.text}</p><B onClick={() => void chat.load()}>Try again</B></div> : <Ghosts chat={chat} />}</div>}
         <div className="dock" data-part="box" ref={dock}>
           <ToastSlot />
           {/* The agent's own steps stand in the changes when those are open beside the chat; otherwise as one line at the end of it. */}

@@ -123,6 +123,17 @@
 .ov-task > .ov-meta { grid-column: 5; grid-row: 1; position: relative; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding-left: var(--sp-4); overflow: hidden; font-size: var(--fs-1); white-space: nowrap } .ov-task .ov-meta .pm { margin: 0 } .ov-task .ov-meta > svg { flex: none }
 .ov-task > .ov-time { grid-column: 6; grid-row: 1 }
 .ov-task .ov-more .i { color: inherit } .ov-bad { color: var(--red) }
+/* Until the buttons show, what a row says uses their place too, so a command is only cut off where the row is full.
+   Not beside planets: those would move under the pointer. */
+@media (hover: hover) {
+  .ov:not(.gh) .ov-task.ov-need:not(.open, :hover, :focus-within, :has([aria-expanded=true])) > .ov-line { grid-column-end: 5 }
+  .ov:not(.gh) .ov-task.ov-need:not(.open, :hover, :focus-within, :has([aria-expanded=true])) > .ov-line > .ov-q { grid-column: 3 / 5 }
+  .ov:not(.gh) .ov-task.ov-run:has(.ov-more:not(.stay)):not(:hover, :focus-within, :has([aria-expanded=true])) > .ov-s:not(.ov-with-helpers) { grid-column: 3 / 5 }
+  @container ov (max-width: 600rem) {
+    .ov:not(.gh) .ov-task.ov-need:not(.open, :hover, :focus-within, :has([aria-expanded=true])) > .ov-line > .ov-q { grid-column: 2 / 5 }
+    .ov:not(.gh) .ov-task.ov-run:has(.ov-more:not(.stay)):not(:hover, :focus-within, :has([aria-expanded=true])) > .ov-s:not(.ov-with-helpers) { grid-column: 2 / 5 }
+  }
+}
 /* Rows that are done stay quieter than the ones that still need something. */
 .ov-merged.ov-task > .ov-meta { opacity: .8 }
 @container ov (max-width: 600rem) {

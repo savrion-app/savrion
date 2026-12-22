@@ -7,7 +7,10 @@
 .fr-t small { font-size: var(--fs-1); line-height: var(--lh-1); color: var(--s); text-wrap: pretty; overflow-wrap: anywhere }
 .fr-t small code { font-size: var(--fs-1); color: var(--t) } .fr-t small i.sign-o { font-style: normal; color: inherit }
 .fr-x { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); min-width: 0 }
-.first-r > .fr-os { flex: none } .fr-x .fr-o { color: var(--s); font-weight: var(--fw-1) } .fr-x .fr-o:hover { color: var(--t) }
+.first-x { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-1) var(--sp-4); max-width: 100%; margin-left: auto } .first-x > .fr-os { flex: none }
+/* The words are never a narrow column beside the buttons: with less room the buttons go under them. */
+@media (min-height: 561px) { .start-in .first-r:has(> .first-x) > span { flex-basis: 290rem } }
+ .fr-x .fr-o { color: var(--s); font-weight: var(--fw-1) } .fr-x .fr-o:hover { color: var(--t) }
 .fr-a > .sign-m { grid-column: 2 / -1; min-width: 0; padding-bottom: var(--sp-1) } .fr-a > .sign-m input { width: 100%; min-width: 0; background: var(--p) }
 .fr-l { position: relative; display: grid; place-items: center; width: 20rem; height: 20rem; color: var(--t) }
 .fr-a .fr-dot { display: none }
