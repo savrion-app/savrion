@@ -584,7 +584,7 @@ mod tests {
         };
         let me = std::env::current_exe().unwrap();
         // As an agent starts a program: it knows nothing of Savrion, and passes on what it has.
-        let plain = || tokio::process::Command::new(&me);
+        let plain = || crate::job::command_for_session(&me);
         let says = |data: &std::path::Path, role: &str| {
             let new = data.join(format!("{role}.new"));
             std::fs::write(&new, std::process::id().to_string()).unwrap();
