@@ -286,7 +286,7 @@ Works in the demo, in Edge (test/box.mjs) and with the fake agent. Still open:
 
 ## Speaking a message
 - `savrion-dictation` isn't in the installers yet, so the microphone isn't there in an installed Savrion. It has to go wherever the packaging names `savrion-engine`: `packaging/build.mjs`, `setup.nsi`, `linux/`, `mac/`, the release workflows and `update/mend.rs`. The Mac bundle also needs `NSMicrophoneUsageDescription`, and the C++ needs its source paths taken out for `build-privacy.mjs`.
-- To check in a real window: WebView2 asks for the microphone at every press, also after a restart (`SavesInProfile` is false), and pressing it in a second window closes the microphone of the first: the sign of Windows in the taskbar goes.
+- To check in a real window: WebView2 asks for the microphone at every press, also after a restart (`SavesInProfile` is false), and pressing it in a second window closes the microphone of the first: the sign of Windows in the taskbar goes. While you speak, close the window, press F5, end its page in Task Manager, and quit Savrion: `savrion-dictation.exe` is gone from Task Manager each time.
 - Not yet run with a real model, a real voice or a real microphone on any system. The numbers for speed and mistakes are those of the makers.
 - A download that broke off starts again from the beginning.
 - The words come when you stop, not while you speak. Text of a long message is already being written down meanwhile.

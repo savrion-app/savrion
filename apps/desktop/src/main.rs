@@ -307,6 +307,12 @@ fn main() {
                 }
             });
         })
+        // A page that is read again has forgotten that it was listening. Only the window itself comes here, not its frames.
+        .on_page_load(|page, load| {
+            if let tauri::webview::PageLoadEvent::Started = load.event() {
+                dictation::leave(page.app_handle(), page.label());
+            }
+        })
         // PDF and web pages in a frame, sound and film. See see.rs.
         .manage(see::Pages::default())
         .register_asynchronous_uri_scheme_protocol("doc", |at, request, responder| {
@@ -397,6 +403,11 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("the window can't open")
         .run(|_app, _event| {
+            if let (tauri::RunEvent::Exit, Some(d)) =
+                (&_event, _app.try_state::<dictation::Dictation>())
+            {
+                d.quit();
+            }
             #[cfg(target_os = "macos")]
             {
                 let app = _app;

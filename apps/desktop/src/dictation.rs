@@ -160,6 +160,10 @@ struct Inner {
     runs: u64,
     /// The windows where the microphone was just pressed, and when.
     asked: BTreeMap<String, Instant>,
+    /// How often the page of a window went: it was closed, read again or crashed.
+    gone: BTreeMap<String, u64>,
+    /// Savrion ends, so nothing begins anymore.
+    over: bool,
 }
 
 pub struct Dictation {
@@ -356,9 +360,41 @@ impl Dictation {
         })
     }
 
-    /// Puts a new run in place. Gives its number.
-    fn put(&self, mut run: Run) -> u64 {
+    /// How often the page of this window went until now.
+    fn gone(&self, window: &str) -> u64 {
+        self.now().gone.get(window).copied().unwrap_or(0)
+    }
+
+    /// The page of this window isn't there anymore, and the program that listens to it goes along. Nobody is left to tell.
+    fn leave(&self, window: &str) {
+        {
+            let mut i = self.now();
+            i.asked.remove(window);
+            *i.gone.entry(window.to_owned()).or_default() += 1;
+        }
+        if let Some(run) = self.take(None, Some(window)) {
+            run.end(None);
+        }
+    }
+
+    /// Savrion quits. The program also sees by itself that its input closed, and that is what ends it when Savrion crashes.
+    pub fn quit(&self) {
+        self.now().over = true;
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(run) = self.take(None, None) {
+            run.end(None);
+        }
+    }
+
+    /// Puts a new run in place. Gives its number. `gone`: what [`Self::gone`] said when the page asked for it. None: that page
+    /// went while the program started, so it ended again.
+    fn put(&self, mut run: Run, gone: u64) -> Option<u64> {
         let mut i = self.now();
+        if i.over || i.gone.get(&run.window).copied().unwrap_or(0) != gone {
+            drop(i);
+            run.end(None);
+            return None;
+        }
         i.runs += 1;
         run.n = i.runs;
         let (n, old) = (run.n, i.run.replace(run));
@@ -366,7 +402,7 @@ impl Dictation {
         if let Some(old) = old {
             old.end(Some(Why::Elsewhere));
         }
-        n
+        Some(n)
     }
 
     /// Passes something on to the program that listens to this window. False: there is none, so nobody hears it.
@@ -412,11 +448,26 @@ fn only_now(args: &ICoreWebView2PermissionRequestedEventArgs) -> windows_core::R
     Ok(())
 }
 
+/// The page of a window went or begins again. Then nobody stops the program that listens to it, and nobody waits for its words.
+pub fn leave<R: tauri::Runtime>(app: &AppHandle<R>, window: &str) {
+    if let Some(d) = app.try_state::<Dictation>() {
+        d.leave(window);
+    }
+}
+
 /// WebKitGTK has no microphone for a page until it's switched on. That alone opens nothing.
-pub fn ready(_window: &WebviewWindow) {
+pub fn ready(window: &WebviewWindow) {
+    let (app, name) = (window.app_handle().clone(), window.label().to_owned());
+    window.on_window_event(move |e| {
+        if let tauri::WindowEvent::Destroyed = e {
+            leave(&app, &name);
+        }
+    });
+    let (app, name) = (window.app_handle().clone(), window.label().to_owned());
+    crate::system::on_gone(window, move |_| leave(&app, &name));
     // Next to the one of Tauri, which gives the answer itself (`allow`). Both hear of the same question.
     #[cfg(windows)]
-    let _ = _window.with_webview(|v| {
+    let _ = window.with_webview(|v| {
         let asked = PermissionRequestedEventHandler::create(Box::new(|_, args| {
             args.map_or(Ok(()), |args| only_now(&args))
         }));
@@ -429,7 +480,7 @@ pub fn ready(_window: &WebviewWindow) {
         };
     });
     #[cfg(target_os = "linux")]
-    let _ = _window.with_webview(|v| {
+    let _ = window.with_webview(|v| {
         use webkit2gtk::{SettingsExt, WebViewExt};
         if let Some(settings) = WebViewExt::settings(&v.inner()) {
             settings.set_enable_media_stream(true);
@@ -498,6 +549,7 @@ pub fn dictation_listen(
     app: AppHandle,
 ) -> Result<(), Why> {
     let d = app.state::<Dictation>();
+    let gone = d.gone(window.label());
     // It's open by now. The next time needs another press.
     d.now().asked.remove(window.label());
     let m = model(&id).filter(|m| d.here(m)).ok_or(Why::Model)?;
@@ -535,13 +587,18 @@ pub fn dictation_listen(
             }
         }
     });
-    let n = d.put(Run {
+    let run = Run {
         n: 0,
         window: window.label().to_owned(),
         child,
         to,
         ch: ch.clone(),
-    });
+    };
+    let n = d.put(run, gone).ok_or(Why::Broken)?;
+    // Closed just before we asked how often it went.
+    if app.get_webview_window(window.label()).is_none() {
+        d.leave(window.label());
+    }
     let app = app.clone();
     std::thread::spawn(move || {
         let mut over = false;
@@ -688,10 +745,10 @@ mod tests {
     fn a_page_hears_that_its_run_was_taken_away() {
         let d = Dictation::new(Path::new("."));
         let ((one, first), (two, second)) = (waiting("main"), waiting("chat-1"));
-        let n = d.put(one);
+        let n = d.put(one, 0).unwrap();
         assert!(d.pass("main", wire::SOUND, vec![0, 0]));
         // The microphone is pressed in another window.
-        assert_eq!(d.put(two), n + 1);
+        assert_eq!(d.put(two, 0), Some(n + 1));
         assert_eq!(
             *first.lock().unwrap(),
             [r#"{"is":"failed","why":"elsewhere"}"#]
@@ -710,9 +767,66 @@ mod tests {
         );
         // Who cancels knows it already.
         let (three, third) = waiting("main");
-        d.put(three);
+        d.put(three, 0);
         d.take(None, Some("main")).unwrap().end(None);
         assert!(third.lock().unwrap().is_empty());
+    }
+
+    /// Whether the program with this number still runs.
+    fn runs(pid: u32) -> bool {
+        #[cfg(windows)]
+        // SAFETY: only asks whether it ended. The handle is closed once.
+        return unsafe {
+            use windows_sys::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
+            use windows_sys::Win32::System::Threading::*;
+            let it = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+            let on = !it.is_null() && WaitForSingleObject(it, 0) == WAIT_TIMEOUT;
+            if !it.is_null() {
+                CloseHandle(it);
+            }
+            on
+        };
+        #[cfg(not(windows))]
+        // SAFETY: no signal is sent.
+        return unsafe { libc::kill(pid as i32, 0) == 0 };
+    }
+
+    #[test]
+    fn the_program_goes_with_the_page_that_speaks() {
+        let d = Dictation::new(Path::new("."));
+        let begin = |window: &str| {
+            let (run, _) = waiting(window);
+            let pid = run.child.id();
+            assert!(runs(pid));
+            (run, pid)
+        };
+        let (one, pid) = begin("chat-1");
+        d.put(one, d.gone("chat-1")).unwrap();
+        d.now().asked.insert("chat-1".into(), Instant::now());
+        // Another window closes.
+        d.leave("main");
+        assert!(runs(pid));
+        d.leave("chat-1");
+        assert!(!runs(pid), "it ended with its page");
+        assert!(
+            !d.pressed("chat-1", Instant::now()),
+            "a press was for that page"
+        );
+        // The page goes while the program is still starting.
+        let was = d.gone("chat-1");
+        let (two, pid) = begin("chat-1");
+        d.leave("chat-1");
+        assert_eq!(d.put(two, was), None);
+        assert!(!runs(pid));
+        // The new page can speak again.
+        let (three, pid) = begin("chat-1");
+        d.put(three, d.gone("chat-1")).unwrap();
+        // Savrion quits, and nothing begins after that.
+        d.quit();
+        assert!(!runs(pid));
+        let (four, pid) = begin("main");
+        assert_eq!(d.put(four, d.gone("main")), None);
+        assert!(!runs(pid));
     }
 
     #[test]
