@@ -1,5 +1,5 @@
 // Draws every screen at every size and measures the real page. Fails with the screen, the size and the element.
-// node test/sizes.mjs review   only does the screens with that word (several with |), and ... review 200% only with that text too. --shots <folder> also saves pictures.
+// node test/sizes.mjs review   only does the screens with that word (several with |), and ... review 200% only with that text too (=dark only the one with exactly that name). --shots <folder> also saves pictures.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { until, wait, withEdge } from './edge.mjs'
@@ -169,6 +169,10 @@ const screens = {
   'pull request, its log': ['full', open(2), click('.views button', 1), 400, click('.ov-need.open .ov-n'), 700, click('.gh-fail .b', 1), 400], 'pull request, fix a check': ['full', open(2), click('.views button', 1), 400, click('.ov-need.open .ov-acts .b'), 400, click('.gh-q-h'), 200],
   'to a pull request, from your folder': ['full&folder', task('Charge an order'), pick('.panel .bar .b:not([aria-disabled=true])', 'Pull'), ready('.gh-send .gh-steps')],
   'to a pull request': ['full&ghform', task('Fix double'), 400, toGitHub, 600], 'to a pull request, someone pushed first': ['full&ghtheirs', task('Fix double'), 400, toGitHub, 600, click('.gh-send > .bar .b', -1), 1200], 'to a pull request, an update': ['full&ghdone&ghtheirs', task('Fix double'), 400, toGitHub, 600, click('.gh-send > .bar .b', -1), 1200],
+  'offline, a chat': ['full&offline', task('Upgrade'), 500], 'offline, overview': ['full&offline', open(2), 300], 'offline, pull requests': ['full&offline', open(2), click('.views button', 1), 400], 'offline, issues': ['full&offline', open(2), click('.views button', 2), 400], 'offline, issues never read': ['full&offline&ghnever', open(2), click('.views button', 2), 400],
+  'new here, overview without an agent': ['empty&noagent', open(2), 300], 'new here, pull requests': ['empty', open(2), click('.views button', 1), 400], 'new here, issues': ['empty', open(2), click('.views button', 2), 400], 'new here, more': ['full&justone', click('.side-more'), 300],
+  'new here, models': ['full&justone&justclaude', click('.side-b .nav', -1), pageOf('Models'), 400], 'new here, general': ['empty', click('.side-b .nav', -1), pageOf('General'), 300], 'new here, usage': ['empty', click('.side-b .nav', -1), pageOf('Usage'), 400],
+  'new here, a project': ['full&justone&infolder', click('.side-b .nav', -1), pageOf('tidepool'), 400], 'new here, review without GitHub': ['full&ghnone', task('Fix double'), 300], 'new here, one plan runs out': ['full&justone', open(2), 300],
   'automations': ['full&autos', open(3), 300], 'automations, none yet': ['full', open(3)], 'automations, menu': ['full&autos', open(3), 300, click('.au-dots', 1)], 'automations, a run open': ['full&autos', open(3), 300, click('button.au-r')],
   'automation, new': ['full&autos', open(3), pick('.title-r .b', 'New'), ready('.au-i .b')],
   'automation, from an idea': ['full&autos', open(3), pick('.title-r .b', 'New'), pick('.au-i:nth-of-type(3) .b', 'Use'), ready('.au-e .au-nm')],
@@ -294,7 +298,7 @@ await withEdge(async (p) => {
     if (total > 1) console.log(screen)
     if (only && !only.split('|').some((o) => screen.includes(o))) continue
     for (const w of ways) try {
-      if (way && !w.name.includes(way)) continue
+      if (way && (way[0] === '=' ? w.name !== way.slice(1) : !w.name.includes(way))) continue
       await p.media({ 'prefers-color-scheme': w.scheme ?? 'dark', 'forced-colors': w.forced ? 'active' : 'none', 'prefers-reduced-motion': 'reduce' })
       const load = async () => {
         // The incomplete-clone screen needs the transfer to finish. First-start cloning measures progress.

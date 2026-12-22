@@ -27,6 +27,7 @@ export type Line = {
   /** When it reaches 100% at this pace: its own pace, or the pace it takes over. */ out: number | null
   /** It takes over when another account of the same agent runs out. */ takes: boolean
   /** Percent an hour, when known, and since when it is measured. */ rate: number | null; since: number | null
+  /** The pace isn't measured yet: `rate` is the average since its window began. */ rough: boolean
 }
 /// How the agent's accounts together end at this pace.
 /// out: all used up at `at`. back: one that ran out starts again at `at`, before the rest is used up. lasts: the one in use reaches its reset at `at`.
@@ -65,8 +66,10 @@ export function panelsOf(plans: Seen[], history: UsageLimit[], now: number): Pan
       if (!l) continue
       if (!l.resets || !len) { blind.push(who); continue }
       const reset = Date.parse(l.resets), start = reset - len, k = rateKey(a), p = pace(k, l, now), n = limitNow(k, l, now)
-      lines.push({ key: k, kind, who, slot: plans.indexOf(a), limit: l, now: n, start, reset, used: Math.min(100, Math.max(0, l.used)), seen: seenOf(history, kind, a.account ?? '', l, start, now, p.first), ahead: [], out: null, takes: false, rate: p.rate === null ? null : p.rate * HOUR, since: p.first?.at ?? null })
+      lines.push({ key: k, kind, who, slot: plans.indexOf(a), limit: l, now: n, start, reset, used: Math.min(100, Math.max(0, l.used)), seen: seenOf(history, kind, a.account ?? '', l, start, now, p.first), ahead: [], out: null, takes: false, rate: p.rate === null ? null : p.rate * HOUR, since: p.first?.at ?? null, rough: false })
     }
+    // No pace measured for any of them yet: the average of the window so far is a rough one, and better than an empty way ahead.
+    if (lines.every((l) => l.rate === null)) for (const l of lines) if (l.used >= 2 && l.used < 100 && now - l.start >= HOUR / 6) { l.rate = (l.used / (now - l.start)) * HOUR; l.rough = true }
     return { kind, lines, end: ahead(lines, now), blind }
   }).filter((p) => p.lines.length || p.blind.length)
 }
@@ -114,7 +117,8 @@ export function ahead(lines: Line[], now: number): End {
 /// Near now a time says enough, also just past midnight. Only a week's window needs its day too.
 export const at = (ms: number) => (Math.abs(ms - Date.now()) < 12 * HOUR ? timeOf(ms) : clock(new Date(ms).toISOString()))
 /// The sentence over a panel. It says the end that matters first, then how it gets there.
-export function story(p: Panel): string {
+export const story = (p: Panel): string => (p.lines.some((l) => l.rough) ? `Rough estimate. ${told(p)}` : told(p))
+function told(p: Panel): string {
   const { lines, end } = p, one = lines.length === 1, x = lines.find((l) => l.rate && l.ahead.length), takes = lines.filter((l) => l.takes)
   if (!lines.length) return ''
   if (end.is === 'unknown') {

@@ -15,6 +15,8 @@
 .set-page { flex: 1; min-width: 0; container: set / inline-size; padding: var(--sp-8) var(--sp-5) var(--sp-12); background: var(--p) }
 .set-in, .set-h { max-width: calc(660rem + var(--sp-6)); margin-inline: auto; padding-inline: var(--sp-3) }
 [data-w=narrow] .set-page { padding: var(--sp-5) var(--sp-1) var(--sp-8) } [data-w=narrow] .set-h { margin-bottom: var(--sp-3) }
+/* A very low window: the first group, such as the Full access warning, is there without scrolling. */
+@media (max-height: 520px) { .set-page, [data-w=narrow] .set-page { padding-top: var(--sp-2) } .set-h, [data-w=narrow] .set-h { margin-bottom: var(--sp-2) } }
 .set-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-6) }
 .set-t { flex: 1 1 200rem; display: flex; align-items: center; min-width: 0 } .set-t h1 { min-width: 0; font-size: var(--fs-5); line-height: var(--lh-5); font-weight: var(--fw-2); color: var(--t); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .set-tabs { flex: 1 0 100% }

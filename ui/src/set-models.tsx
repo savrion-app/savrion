@@ -96,6 +96,8 @@ function Compare() {
     const rows = data?.rows.filter(r => r.hour >= Math.floor(since / 3.6e6)) ?? []
     return { ms: new Map(sums(rows, (r) => r.task, (r) => r.ms).map((g) => [g.key, g.n])), size: new Map(sums(rows, (r) => r.task, (r) => r.input + r.output).map((g) => [g.key, g.n])) }
   }, [data, since])
+  // Before the first decision there is no period to choose.
+  const ever = [...world.tasks.values()].some((t) => decided(t, Date.now() - 30 * 864e5))
   const name = (t: Task) => modelOf(t.agent, t.model)?.name ?? t.model ?? agentName(t.agent)
   const all: Did[] = sums([...world.tasks.values()].filter(t => decided(t, since)), (t) => `${t.agent} ${name(t)}`, () => 1).map((g) => {
     const checked = g.of.filter((t) => t.checks.length)
@@ -110,7 +112,7 @@ function Compare() {
   const total = all.reduce((n, m) => n + m.n, 0)
   return <section className="mod-cmp" aria-label="How each model did">
     <div className="use-h"><h2 title={all.length ? `${count(total, 'decided task')}, counted on this computer` : 'Your tasks only, counted on this computer'}>How each model did in your projects</h2>
-      <span className="mod-period"><Select label="Compare models over the last" value={period} set={setPeriod} of={() => ['7 days', '14 days', '30 days'].map(n => [n, n])} /></span></div>
+      {ever && <span className="mod-period"><Select label="Compare models over the last" value={period} set={setPeriod} of={() => ['7 days', '14 days', '30 days'].map(n => [n, n])} /></span>}</div>
     {verdict && <p className="mod-verdict" title="You chose which model got which task, so harder work may have gone to one of them">{verdict}</p>}
     {problem && <p className="mod-warn" role="status">Times and sizes can’t be read now, so they show as a dash. {problem.text}</p>}
     {all.length > 0 ? <div className="tab mod-t" role="table" aria-label="Models"><div role="row" className="tab-h"><span role="columnheader">Model</span><span role="columnheader" title="How many of the decided tasks you kept, 0 to 100%">Merged</span><span role="columnheader">Passed its checks</span><span role="columnheader">Usual time</span><span role="columnheader" title="New tokens per task, the middle one">Usual size</span></div>
@@ -119,7 +121,7 @@ function Compare() {
       : <ol className="mod-steps" aria-label="How this fills">
         <li className="ln"><span>1</span><span className="ln-t"><b>Give tasks to different models</b><span>Above, or per task in the box where you write.</span></span></li>
         <li className="ln"><span>2</span><span className="ln-t"><b>Decide about each task</b><span>Merge what you keep, delete what you don’t. Both count.</span></span></li>
-        <li className="ln"><span>3</span><span className="ln-t"><b>Compare after {FEW} each</b><span>Then you see how often each model’s work was kept. Nothing decided in the last {period}.</span></span></li>
+        <li className="ln"><span>3</span><span className="ln-t"><b>Compare after {FEW} each</b><span>Then you see how often each model’s work was kept. {ever && `Nothing decided in the last ${period}.`}</span></span></li>
       </ol>}
     <details className="mod-how"><summary><span>How this is measured</span><Icon n="chevron-right" z={12} className="tw" /></summary>
       <p>Only your tasks, counted on this computer. You chose which model got which task, so harder work may have gone to one of them.</p>

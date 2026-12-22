@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { hubs, read, signing, sSigning } from './github'
 import { B, Dialog, Icon, Mark } from './kit/kit'
 import { CopyB } from './md'
@@ -11,8 +12,9 @@ import { GhLogo } from './ghkit'
 const shows = { on: false }, sShows = new Signal()
 export const connect = () => { shows.on = true; sShows.fire() }
 const close = () => { shows.on = false; sShows.fire(); if (signing.on) { signing.on = false; void ask({ cmd: 'github.signin.stop', args: {} as never }).catch(() => {}) } }
-/// Stands once in every page about GitHub.
-export function ConnectHost() { useSignal(sShows); return shows.on ? <Connect /> : null }
+/// Stands once in every page about GitHub. The window hangs on the app and not in the page: a page slides in for a moment, and a
+/// window in it would stand in the middle of that page first and then jump, away from under a click.
+export function ConnectHost() { useSignal(sShows); return shows.on ? createPortal(<Connect />, document.body) : null }
 
 const missing = () => [...hubs.values()].some((g) => g.problem?.kind === 'github_missing')
 function Connect() {
