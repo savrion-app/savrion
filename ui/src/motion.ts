@@ -244,7 +244,7 @@ function sideMoved() {
 /// A task is done or ready: its new mark comes up with a small pop, so you see it without reading. A failure or a question only
 /// changes its mark; the colour says enough. The signs are those of Mark in kit.tsx (data-s). When many end at once, such as
 /// after the computer woke up, only the first few that can be seen pop.
-const DONE = '.side-l, .ov', GOOD = ['ready', 'idle', 'merged']
+const DONE = '.side-l, .ov', GOOD = ['ready', 'idle', 'done', 'merged']
 let popped = 0
 function settled(mark: Element) {
   if (much() < 2 || popped >= 3 || !GOOD.includes((mark as HTMLElement).dataset?.s ?? '') || !mark.closest(DONE) || mark.closest('.leaving')) return

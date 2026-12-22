@@ -3297,7 +3297,13 @@ async fn check_replies(
                 for row in list(&answer["data"]) {
                     let Some(choice) = model(row) else { continue };
                     if row["hidden"] == true {
-                        extra.push(choice);
+                        // Codex keeps these out of its own list. A numbered model works all the same;
+                        // the others are for its own work, such as its automatic review.
+                        if choice.id.to_lowercase().starts_with("gpt-")
+                            && choice.id[4..].starts_with(|c: char| c.is_ascii_digit())
+                        {
+                            extra.push(choice);
+                        }
                     } else if models.insert(choice.id.clone()) {
                         info.models.push(choice);
                     }
@@ -3345,11 +3351,7 @@ fn model(m: &Value) -> Option<Model> {
     let hidden = m["hidden"] == true;
     Some(Model {
         id: id.into(),
-        name: if hidden {
-            format!("{name} · Hidden by Codex")
-        } else {
-            name.into()
-        },
+        name: name.into(),
         efforts: all.into_iter().filter(has).collect(),
         default: !hidden && m["isDefault"] == true,
     })

@@ -563,8 +563,55 @@ fn model(m: &Value) -> Model {
     Model {
         default: id == "default",
         id,
-        name: text("displayName"),
+        name: named(
+            &text("displayName"),
+            m["resolvedModel"].as_str(),
+            &text("description"),
+        ),
         efforts,
+    }
+}
+
+/// `Opus` alone doesn't say which one it is now. Claude Code tells that next to it, as `claude-opus-5-6`,
+/// and before 2.1.197 only as the first words of its description. Without either the name stays as it is.
+fn named(shown: &str, resolved: Option<&str>, about: &str) -> String {
+    let version = |s: &str| s.len() <= 2 && !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let by_id = resolved.and_then(|id| {
+        let id = id.split(['[', '@']).next()?;
+        let parts: Vec<&str> = id[id.find("claude-")? + 7..].split('-').collect();
+        let family = parts
+            .iter()
+            .find(|p| p.len() > 2 && p.bytes().all(|b| b.is_ascii_lowercase()))?;
+        let number: Vec<&str> = parts.iter().copied().filter(|p| version(p)).collect();
+        (!number.is_empty()).then(|| {
+            let (first, rest) = family.split_at(1);
+            (
+                format!("{}{rest}", first.to_uppercase()),
+                number.join("."),
+            )
+        })
+    });
+    let words: Vec<&str> = about.split_whitespace().collect();
+    let by_words = || {
+        words.windows(2).find_map(|w| {
+            let number = w[1].trim_matches(|c: char| !c.is_ascii_digit());
+            (["Opus", "Sonnet", "Haiku", "Fable"].contains(&w[0].trim_start_matches('('))
+                && !number.is_empty()
+                && number.split('.').all(version))
+            .then(|| (w[0].trim_start_matches('(').to_string(), number.to_string()))
+        })
+    };
+    let Some((family, number)) = by_id.or_else(by_words) else {
+        return shown.into();
+    };
+    if shown.bytes().any(|b| b.is_ascii_digit()) && shown.contains(&number) {
+        shown.into()
+    } else if shown.starts_with("Default") {
+        format!("Default · {family} {number}")
+    } else if let Some(rest) = shown.strip_prefix(family.as_str()) {
+        format!("{family} {number}{rest}")
+    } else {
+        shown.into()
     }
 }
 

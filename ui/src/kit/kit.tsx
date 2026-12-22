@@ -58,7 +58,7 @@ export const Pick = ({ lead, children, ...p }: { lead?: ReactNode } & ButtonHTML
 const State = ({ s, label, z, spin, children }: { s: Sign; label: string; z: number; spin?: boolean; children: ReactNode }) =>
   <svg data-s={s} role="img" aria-label={label} className={cx('i', spin && 'spin')} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 14 14" fill="none">{children}</svg>
 const round = { strokeLinecap: 'round', strokeLinejoin: 'round' } as const
-export type Sign = 'ask' | 'warn' | 'ready' | 'work' | 'fail' | 'pause' | 'merged' | 'idle' | 'wait'
+export type Sign = 'ask' | 'warn' | 'ready' | 'work' | 'fail' | 'pause' | 'merged' | 'idle' | 'done' | 'wait'
 /// The one mark that says how a task is doing, the same everywhere.
 export const Mark = ({ s, z = 14 }: { s: Sign; z?: number }) => {
   switch (s) {
@@ -70,10 +70,11 @@ export const Mark = ({ s, z = 14 }: { s: Sign; z?: number }) => {
     case 'pause': return <Icon n="pause" z={z} className="dim" label="Stopped" s={s} />
     case 'wait': return <Icon n="clock" z={z} className="dim" label="Waits for its agent" s={s} />
     case 'merged': return <Icon n="git-merge" z={z} className="vio" label="Merged" s={s} />
+    case 'done': return <Icon n="check" z={z} className="dim" label="Answered" s={s} />
     case 'idle': return <Icon n="message-square" z={z} className="dim" label="Answered" s={s} />
   }
 }
-export const signOf = (s: TaskState): Sign => ({ starting: 'work', working: 'work', question: 'ask', stopped: 'pause', failed: 'fail', ready: 'ready', answered: 'idle', done: 'idle', merging: 'work', merged: 'merged' } as const)[s]
+export const signOf = (s: TaskState): Sign => ({ starting: 'work', working: 'work', question: 'ask', stopped: 'pause', failed: 'fail', ready: 'ready', answered: 'done', done: 'done', merging: 'work', merged: 'merged' } as const)[s]
 
 /// How full something is: a plan, or the memory of a chat. A still arc in one colour on a soft disc, so it never reads as
 /// something that loads. It doesn't turn; a new number glides to its place. `children`: the number in the middle, for a large one.
