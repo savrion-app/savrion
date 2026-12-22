@@ -287,3 +287,61 @@ async fn an_answer_to_a_tool_cant_be_taken_back() {
         assert!(matches!(orders.try_recv(), Ok(In::Answer { .. })));
     }
 }
+
+fn on_studio(kind: SpotKind) -> Spot {
+    Spot {
+        on: "s".into(),
+        kind,
+        name: "Studio".into(),
+        folder: "/home/me/work".into(),
+    }
+}
+
+/// Codex there got what it may do when its turn began, and keeps it until the turn ends. No step of it asks us anything.
+#[tokio::test(flavor = "multi_thread")]
+async fn less_access_stops_codex_on_another_computer() {
+    use Setting::*;
+    let elsewhere = Some(SpotKind::Ssh);
+    for (agent, spot, from, to, stops) in [
+        (AgentKind::Codex, elsewhere, OnItsOwn, Automatic, true),
+        (AgentKind::Codex, elsewhere, OnItsOwn, PlanFirst, true),
+        (AgentKind::Codex, elsewhere, Automatic, PlanFirst, true),
+        (AgentKind::Codex, elsewhere, Automatic, OnItsOwn, false),
+        (AgentKind::Codex, elsewhere, PlanFirst, Automatic, false),
+        (AgentKind::Codex, elsewhere, Automatic, Automatic, false),
+        // Those ask before each step, so only a step that runs now matters.
+        (AgentKind::Codex, None, OnItsOwn, Automatic, false),
+        (AgentKind::Claude, elsewhere, OnItsOwn, Automatic, false),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        (w.task.agent, w.task.setting) = (agent, from);
+        w.task.spot = spot.map(on_studio);
+        w.task.state = TaskState::Working;
+        w.turn = true;
+        w.change_setting(Some(to), None, None);
+        assert!(matches!(orders.try_recv(), Ok(In::Set { setting: Some(s), .. }) if s == to));
+        let stopped = matches!(orders.try_recv(), Ok(In::Stop));
+        assert_eq!(stopped, stops, "{agent:?} {spot:?} {from:?} to {to:?}");
+        if !stops {
+            continue;
+        }
+        // It isn't over with that: it goes on with what it may do now.
+        w.hear(Out::Body {
+            helper: None,
+            body: Body::TurnStopped { ms: 1, text: None },
+        });
+        assert!(w.stopping.is_some() && w.only_plan);
+        w.stopped();
+        // Codex starts again, and hears why.
+        assert_eq!(w.task.state, TaskState::Starting);
+        let words = w.nudge.as_ref().map(|n| n.0.clone()).unwrap_or_default();
+        let less = "gave you less access";
+        assert_eq!(words.contains(less), to == Automatic, "{words}");
+        assert!(
+            !bodies(&w)
+                .iter()
+                .any(|b| matches!(b, Body::TurnFailed { .. }))
+        );
+    }
+}

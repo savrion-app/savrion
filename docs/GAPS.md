@@ -164,6 +164,7 @@ Never tried with a real computer, a real WSL, a real agent there or the real clo
 
 - There is no Undo, no list of changes, no copy of its own, no checks and no terminal for such a task. You can't hand it to another agent, branch it, go back in it, plan it for later, ask something on the side or let another agent review it either. After a restart it waits for Continue, also when other work goes on by itself.
 - Codex can't ask before a step there. Claude Code can.
+- Codex there keeps what it may do until its turn ends. When you choose less access, Savrion stops the turn and goes on with less, as with Plan first. The step that ran is cut off halfway, and a command of it can go on there for a moment with the access it had. In the cloud your choice of access has no effect.
 - A link in a folder there that leads somewhere else can't be seen from here. In Automatic, Claude Code can then read or change what it leads to without a question.
 - After Stop or a lost connection, a command that already ran there can go on for a moment. Codex in the cloud goes on until it's done: it has no way to stop it from here.
 - When the connection was lost, the chat goes on with the next message. What the agent said in between can be missing from the chat.
