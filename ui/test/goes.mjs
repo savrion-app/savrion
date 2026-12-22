@@ -11,21 +11,23 @@ await withEdge(async (p) => {
   /// Does `act` in the page and follows `.leaving`: how see-through it was in each frame, and what it let through.
   const goes = async (name, act, { off, none } = {}) => {
     const r = await p.run(`(async () => {
-      const seen = [], from = performance.now(); let held = 0, focus = false, first = null, ms = 0
+      const seen = [], from = performance.now(); let held = 0, focus = false, first = null, ms = 0, long = 0
       ;(${act})()
       while (performance.now() - from < 600) {
         await new Promise((f) => requestAnimationFrame(f))
         const l = [...document.querySelectorAll('.leaving')].at(-1)
-        if (l) { first ??= l.className; ms = performance.now() - from; seen.push(+Number(getComputedStyle(l).opacity).toFixed(2)); if (!l.inert || getComputedStyle(l).pointerEvents !== 'none') held++; if (l.contains(document.activeElement)) focus = true }
+        if (l) { first ??= l.className; for (const a of l.getAnimations()) long = Math.max(long, a.effect.getTiming().duration); ms = performance.now() - from; seen.push(+Number(getComputedStyle(l).opacity).toFixed(2)); if (!l.inert || getComputedStyle(l).pointerEvents !== 'none') held++; if (l.contains(document.activeElement)) focus = true }
       }
       // A busy computer draws late. What stays for good is still there after this.
       for (let i = 0; i < 40 && document.querySelector('.leaving'); i++) await new Promise((f) => setTimeout(f, 50))
-      return { first, seen, held, focus, ms: Math.round(ms), left: document.querySelectorAll('.leaving').length }
+      return { first, long, seen, held, focus, ms: Math.round(ms), left: document.querySelectorAll('.leaving').length }
     })()`)
     assert.equal(r.left, 0, `${name}: nothing stays`)
     if (off || none) { assert.deepEqual(r.seen, [], `${name}: at once`); console.log(`ok  ${name}: at once`); return r }
     assert.ok(r.first, `${name}: it goes with motion`); assert.equal(r.held, 0, `${name}: takes no click`); assert.equal(r.focus, false, `${name}: has no focus`)
-    assert.ok(r.seen.some((o) => o > 0.01 && o < 0.99), `${name}: seen halfway, ${r.seen}`); 
+    assert.ok(r.long >= 150, `${name}: long enough to see, ${r.long} ms`)
+    // A very busy computer draws only a few frames, and none of them halfway.
+    assert.ok(r.seen.length < 5 || r.seen.some((o) => o > 0.01 && o < 0.99), `${name}: seen halfway, ${r.seen}`); 
     console.log(`ok  ${name}: ${r.first}, ${r.seen.length} frames, ${r.ms} ms`); return r
   }
   const there = (q) => until(p, `document.querySelector(${str(q)})`, q), esc = `() => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`
@@ -79,7 +81,11 @@ await withEdge(async (p) => {
     await there('.toast'); await wait(300); await goes('the words at the bottom', `() => [...document.querySelectorAll('.toast button')].at(-1).click()`)
   })
   await part('off', async () => {
-    await open(); for (const off of ['off', 'reduce']) {
+    // Less motion: it fades, and nothing changes its place or size.
+    await open(); await p.run(() => { document.documentElement.dataset.motion = 'less' }); await right('Faster photo'); await there('.menu'); await wait(250)
+    const less = await p.run(`(async () => { (${esc})(); for (let i = 0; i < 40; i++) { await new Promise((f) => requestAnimationFrame(f)); const l = document.querySelector('.leaving'); if (l) return l.getAnimations().map((a) => Object.keys(a.effect.getKeyframes().at(-1)).filter((k) => /opacity|transform|width/.test(k)).join()) } return null })()`)
+    assert.deepEqual(less, ['opacity'], 'only fades'); console.log('ok  a menu, motion less: only fades'); await wait(400)
+    for (const off of ['off', 'reduce']) {
       if (off === 'off') await p.run(() => { document.documentElement.dataset.motion = 'off' }); else { await p.run(() => { delete document.documentElement.dataset.motion }); await p.media({ 'prefers-reduced-motion': 'reduce' }) }
       await right('Faster photo'); await there('.menu'); await wait(100); await goes(`a menu, motion ${off}`, esc, { off: true })
     }
