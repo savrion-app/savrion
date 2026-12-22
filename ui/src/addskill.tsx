@@ -55,7 +55,7 @@ export function AddSkill({ from: first, offer, project, where, put, close, added
   const title = !plan ? offer ? `Add ${offer.name}?` : 'Looking at it' : plan.choices.length ? 'Which one do you want?' : again ? `${name} changed. Use it like this?` : `Add ${name}?`
   const link = plan && /^https:\/\//.test(plan.source) ? plan.source : offer?.source, l = plan ? facts(plan, offer) : []
   const kind = plan?.kind ?? offer?.kind ?? 'skill', about = offer?.about ?? (plan?.skills.length === 1 ? plan.skills[0].about : '')
-  return <Dialog label={title} className="pl-add as" close={() => { if (!wait) close() }}>
+  return <Dialog label={title} className="pl-add addsk" close={() => { if (!wait) close() }}>
     <div role="group" aria-label={title} aria-busy={!plan && !bad} tabIndex={-1} ref={box} className="pl-plan">
       <div className="pl-addh"><PlugIcon kind={kind} name={name || 'skill'} z={36} plain bare /><h2 dir="auto">{title}</h2></div>
       {about && !plan?.choices.length && <p dir="auto">{shownName(about).replace(/([^.!?…])$/, '$1.')}</p>}
@@ -63,15 +63,15 @@ export function AddSkill({ from: first, offer, project, where, put, close, added
       {plan && <>
         {again && <p>Someone or something changed it since you added it. Until you say yes, agents start without it.</p>}
         {plan.choices.length > 0 && <><p>There are {plan.choices.length} skills at this address. Look at one, and add what you want.</p>
-          <ul className="as-c">{plan.choices.map((c) => <li key={JSON.stringify(c.from)}><button type="button" onClick={() => setFrom(c.from)}><Icon n="book-open" z={16} /><span dir="auto">{shownName(c.name)}</span><Icon n="chevron-right" z={14} className="dim" /></button></li>)}</ul></>}
-        {l.length > 0 && <ul className="pl-facts">{l.map((f) => <li key={f.t}><Icon n={f.icon} z={16} /><span>{f.t}{f.list ? ':' : '.'}{f.list && <code className="as-l" tabIndex={0} dir="ltr">{f.list.slice(0, 40).map((x) => shown(x)).join('\n')}{f.list.length > 40 && `\nand ${f.list.length - 40} more`}</code>}</span></li>)}</ul>}
-        {plan.skills.length > 0 && <ul className="as-s">{plan.skills.map((s) => { const open = read === s.name; return <li key={s.name}>
+          <ul className="addsk-c">{plan.choices.map((c) => <li key={JSON.stringify(c.from)}><button type="button" onClick={() => setFrom(c.from)}><Icon n="book-open" z={16} /><span dir="auto">{shownName(c.name)}</span><Icon n="chevron-right" z={14} className="dim" /></button></li>)}</ul></>}
+        {l.length > 0 && <ul className="pl-facts">{l.map((f) => <li key={f.t}><Icon n={f.icon} z={16} /><span>{f.t}{f.list ? ':' : '.'}{f.list && <code className="addsk-l" tabIndex={0} dir="ltr">{f.list.slice(0, 40).map((x) => shown(x)).join('\n')}{f.list.length > 40 && `\nand ${f.list.length - 40} more`}</code>}</span></li>)}</ul>}
+        {plan.skills.length > 0 && <ul className="addsk-s">{plan.skills.map((s) => { const open = read === s.name; return <li key={s.name}>
           {plan.skills.length > 1 && !again ? <label><input type="checkbox" checked={!out.has(s.name)} onChange={() => setOut((o) => { const n = new Set(o); if (!n.delete(s.name)) n.add(s.name); return n })} /><span><b dir="auto">{shownName(s.name)}</b>{s.about && <small dir="auto">{shownName(s.about)}</small>}</span></label> : null}
           <button type="button" className="a" aria-expanded={open} onClick={() => setRead(open ? '' : s.name)}>{open ? 'Hide what it says' : plan.skills.length > 1 ? 'Read it' : 'Read what it tells agents'}</button>
           {open && <pre tabIndex={0} dir="auto" aria-label={`The text of ${shownName(s.name)}`}>{shown(s.text)}</pre>}</li> })}</ul>}
         {plan.notes.map((n) => <p key={n}>{shown(n)}</p>)}
         {own && !plan.no && <div className="pl-keys"><p>{to.length > 1 ? 'The agents get it themselves' : `${m.both(to) || 'The agent'} gets it itself`}, always in the newest version. This runs when you say yes:</p>{plan.commands.filter((c) => to.includes(c.agent)).map((c) => <span key={c.agent + c.command} className="pl-cmd"><AgentLogo a={c.agent} z={16} /><span><code>{shown(c.command)}</code></span></span>)}</div>}
-        {!again && !plan.no && !plan.choices.length && <div className="pl-l"><span>For</span><span className="pl-who"><Agents2 all={here} to={to} set={setTo} off={no.map((x) => x.a)} /><small>{project ? `Only in ${where}` : 'In every project'}</small>{no.map((x) => <small key={x.a} className="as-no">{shown(x.why)}.</small>)}</span></div>}
+        {!again && !plan.no && !plan.choices.length && <div className="pl-l"><span>For</span><span className="pl-who"><Agents2 all={here} to={to} set={setTo} off={no.map((x) => x.a)} /><small>{project ? `Only in ${where}` : 'In every project'}</small>{no.map((x) => <small key={x.a} className="addsk-no">{shown(x.why)}.</small>)}</span></div>}
         {!again && !own && !plan.no && !plan.choices.length && take.length > 0 && <p>It becomes a folder in the skills of {m.both(to.length ? to : here)}, so it works outside Savrion too. Remove takes it out again.</p>}
         <div className="pl-from">{link && <small><button type="button" className="a" onClick={() => void shell()?.openUrl(link)}>Its page</button>{plan.version && !own && `, version ${shownName(plan.version)}`}</small>}{!link && plan.source && <code>{shown(plan.source)}</code>}</div>
         {plan.no && <p role="alert" className="bad"><Mark s="warn" /><span>{shown(plan.no)}</span></p>}

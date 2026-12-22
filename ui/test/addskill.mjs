@@ -34,9 +34,9 @@ await withEdge(async (p) => {
   console.log('ok an official one says who made it and what it can run, and a plugin shows the commands')
 
   await open('x=1'); await link('https://github.com/some-studio/many'); await says('.pl-add', /Which one do you want\?[\s\S]*pitch/); await snap('several')
-  await named('.as-c button', 'pitch'); await says('.pl-add', /Add pitch\?[\s\S]*From some-studio, and not checked by Savrion/); await named('.pl-add .b', 'Back'); await says('.pl-add', /Which one/); await p.key('Escape'); await gone('.pl-add')
+  await named('.addsk-c button', 'pitch'); await says('.pl-add', /Add pitch\?[\s\S]*From some-studio, and not checked by Savrion/); await named('.pl-add .b', 'Back'); await says('.pl-add', /Which one/); await p.key('Escape'); await gone('.pl-add')
   await link('some-studio/risky'); await says('.pl-add', /no licence[\s\S]*Somebody Else made it[\s\S]*without asking[\s\S]*git status[\s\S]*every command runs without asking you[\s\S]*not its MCP servers and its hooks/); await snap('risky')
-  await p.run(() => document.querySelectorAll('.as-s input')[0].click()); await named('.pl-add .acts .b', 'Add'); await there(row('skill:rollback')); assert.equal(await p.run((s) => !!document.querySelector(s), row('skill:deploy')), false, 'only what you chose')
+  await p.run(() => document.querySelectorAll('.addsk-s input')[0].click()); await named('.pl-add .acts .b', 'Add'); await there(row('skill:rollback')); assert.equal(await p.run((s) => !!document.querySelector(s), row('skill:deploy')), false, 'only what you chose')
   await link('some-studio/refused'); await says('.pl-add', /hooks[\s\S]*doesn’t add those/); assert.equal(await p.run(() => [...document.querySelectorAll('.pl-add .acts .b')].length), 1, 'only Close'); await snap('refused'); await p.key('Escape')
   await press('.pl-addb'); await named('.pl-add .b', 'A skill in a folder'); await says('.pl-add', /From a folder on this computer/)
   console.log('ok several to choose from, what is risky is said, some are refused, and one in a folder')

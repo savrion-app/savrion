@@ -57,7 +57,8 @@ export function skillsDemo({ on, wait, no, list, plug, of }: Needs) {
     if (/many/.test(from.text)) return { ...base, name: 'skills', choices: ['meeting-notes', 'pitch', 'weekly-report'].map((name) => ({ name, from: { is: 'link', text: `https://github.com/some-studio/skills/tree/9f8e7d6/${name}` } })) }
     if (/refused/.test(from.text)) return { ...base, name: 'fast-everything', no: 'It has hooks: commands that run by themselves while an agent works. Savrion doesn’t add those.' }
     if (/risky/.test(from.text)) return { ...base, name: 'deploy-helper', kind: 'plugin', says: 'Somebody Else', licence: null, left: ['its MCP servers', 'its hooks'], skills: [one('deploy', 'Puts your site online', { runs: ['git status'], allows: ['Bash'], scripts: ['scripts/deploy.sh'], files: 6, tells: true }), one('rollback', 'Puts the last version back', { tells: true })] }
-    return { ...base, name: 'meeting-notes', skills: [one(from.text.split('/').at(-1)!.replace(/[^\w-]/g, '') || 'meeting-notes', 'Turns what was said into decisions and tasks')] }
+    const name = from.text.split('/').at(-1)!.replace(/[^\w-]/g, '') || 'meeting-notes'
+    return { ...base, name, skills: [one(name, 'Turns what was said into decisions and tasks')] }
   }
   return {
     kept,
