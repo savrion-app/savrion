@@ -928,6 +928,7 @@ A screen of its own (`ui/src/plugins.tsx`, view `{ at: 'plugins', item? }`), nex
 - **Ctrl Shift T** (`reopenKey` in `windows.tsx`) goes through `shut` in local storage: chats that were archived, put away, or closed beside another or in their own window. Deleting has Undo, so it isn't in it.
 - **Ctrl 1 to 9**: `chosen.order` gives the chats as the sidebar has them, also when it's hidden. In `theme.ts` it's one shortcut with a range (`holds`), so all nine change together.
 - **Enter while an agent works**: `enter` in the settings, read by `lined` in `composer.tsx`. Alt Enter does the other one. An answer to a question doesn't look at it.
+- **Web addresses**: `--lnk` in `tokens.css` is the blue of every `a[href]`, and nothing else gets it. Your own message goes through `Linked` in `linked.tsx`, which uses the same `Link` as an answer. Tests: `test/links.mjs` and `test/links-click.mjs`.
 - **Favourite models**: `agentPrefs.fav`, as `agent:model`. The star in the model menu, or `*` on a model.
 
 ### Menus, small words and empty states

@@ -53,6 +53,7 @@ You land on the message box. If your agent needs something, one line on the box 
 
 ## In a chat
 
+- Web addresses are blue, and you can open the ones in your own messages too. Savrion asks first for a site you never opened from it.
 - Press the star beside a model to keep it on top of the model menu.
 - **Settings → General → Messages** sets what **Enter** does while an agent works: send after this step, or wait until it’s done. **Alt Enter** does the other.
 - Messages you send while an agent works wait at the end of the chat as bubbles. Edit, move, send now or cancel them there. Cancelled messages keep their words: they go back in an empty message box, or you choose **Undo**.
