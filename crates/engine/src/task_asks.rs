@@ -52,7 +52,7 @@ const THREE: [(&str, Place); 3] = [
 async fn one_edit_of_several_files_is_one_question_and_undo_knows_them_all() {
     let tmp = tempfile::tempdir().unwrap();
     let (mut w, mut orders, _says) = worker(tmp.path());
-    w.extra.copy = tmp.path().join("copy");
+    w.extra.copy = tmp.path().join("copies").join("t");
     std::fs::create_dir_all(&w.extra.copy).unwrap();
     std::fs::write(w.extra.copy.join("style.css"), "old").unwrap();
     w.hear(asks(&THREE));
