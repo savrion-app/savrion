@@ -308,6 +308,7 @@ fn run(data: &Path) -> Result<(), String> {
                     // Unless a task began in the meantime.
                     if e.working().is_none() {
                         e.terms.close_all(&e);
+                        e.hold_files();
                         let _ = fs::remove_file(place::address(data));
                         end_programs().await;
                         return Ok(());
@@ -325,6 +326,7 @@ fn run(data: &Path) -> Result<(), String> {
             {
                 quiet = Instant::now();
             } else if quiet.elapsed() >= limit {
+                e.hold_files();
                 let _ = fs::remove_file(place::address(data));
                 end_programs().await;
                 return Ok(());

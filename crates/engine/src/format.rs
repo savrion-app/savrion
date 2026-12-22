@@ -58,7 +58,8 @@ fn of_format_2(row: &Value) -> bool {
             .as_array()
             .is_some_and(|all| all.iter().any(|q| !q["schedule"].is_null()))
     };
-    some(&item["scheduled"])
+    !row["placed"].is_null()
+        || some(&item["scheduled"])
         || !task["send"].is_null()
         || !task["subagent_model"].is_null()
         || !extra["interrupted_chat"].is_null()
@@ -73,7 +74,8 @@ fn of_format_2(row: &Value) -> bool {
 /// Of a line that can't be read, such as one that a crash cut off: it names something that only format 2 writes. Text of
 /// the user can't look like this, as its quotes have a backslash.
 fn names_format_2(line: &[u8]) -> bool {
-    let names: [&[u8]; 6] = [
+    let names: [&[u8]; 7] = [
+        b"\"placed\":",
         b"\"scheduled\":",
         b"\"send\":",
         b"\"subagent_model\":",
@@ -457,6 +459,8 @@ mod tests {
             task("", r#","interrupted_chat":"c1""#, ""),
             task("", r#","pending_handoff":{"seq":3}"#, ""),
             task(r#","subagent_model":"small""#, "", ""),
+            r#"{"v":1,"placed":{"task":{"id":"t9","from":"release"},"extra":{"turn":1}}}"#
+                .to_owned(),
             // Cut off by the same power cut.
             r#"{"v":1,"task":{"task":{"id":"t9","send":"s1","que"#.to_owned(),
             task(r#","queue":[{"id":"q","schedule":{"at":1}}]"#, "", ""),
