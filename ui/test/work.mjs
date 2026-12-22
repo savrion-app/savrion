@@ -106,6 +106,21 @@ await withEdge(async (p) => {
     await outside('README.md', null); await p.run(() => dispatchEvent(new Event('focus'))); await sees('isn’t there anymore', '.ed-c'); await click('.ed-c .b', 'Save it again'); await not('.ed-c'); assert.ok((await inFile('README.md')).endsWith('Mine again'))
   })
 
+  // The file was closed while an agent wrote in it. The warning stays until you choose, and Ctrl S doesn't choose for you.
+  await part('reopen', async () => {
+    const writes = () => p.run(`window.asked.filter((r) => r.cmd === 'task.write').length`), back = async () => { await click('.ft-u', 'README.md isn’t saved yet'); await until(p, `document.querySelector('.ed .cm-content')`, 'the editor by itself') }
+    await open(); await files(); await edit('README.md'); const was = await doc(); await toEnd(); await p.type('Mine'); await sees('Not saved', '.fp header'); await click('.fp .b', 'Close the file'); await not('.fp')
+    await outside('README.md', 'From the agent\n' + was); await back(); await sees('changed while you were writing', '.ed-c'); await wait(700); await p.run(() => dispatchEvent(new Event('focus'))); await wait(300)
+    assert.equal(await n('.ed-c'), 1, 'the warning stays'); await click('.ed .cm-line'); await p.key('s', ctrl); await wait(300)
+    assert.equal(await writes(), 0, 'nothing is saved without a choice'); assert.ok((await p.run(() => window.savrionDemo.read('Fix double', 'README.md'))).startsWith('From the agent')); assert.equal(await n('.ed-c'), 1)
+    // Closed and opened once more: still both.
+    await click('.fp .b', 'Close the file'); await not('.fp'); await back(); await wait(700); assert.equal(await n('.ed-c'), 1, 'the warning stays the second time')
+    // The agent takes its change back: nothing is in the way anymore, and your text can be saved.
+    await outside('README.md', was); await p.run(() => dispatchEvent(new Event('focus'))); await not('.ed-c'); await sees('Not saved', '.fp header'); await holds('Mine'); await p.key('s', ctrl); await sees('Saved', '.fp header'); assert.equal(await inFile('README.md'), was + 'Mine')
+    // The other one was chosen.
+    await toEnd(); await p.type('More'); await sees('Not saved', '.fp header'); await click('.fp .b', 'Close the file'); await not('.fp'); await outside('README.md', 'Again\n' + was); await back(); await sees('changed while', '.ed-c'); await wait(500); await click('.ed-c .b', 'Take the other'); await not('.ed-c'); await until(p, `document.querySelector('.ed .cm-line').innerText.startsWith('Again')`, 'theirs'); await until(p, `!document.querySelector('.fp header').innerText.includes('Not saved')`, 'as in the file')
+  })
+
   // Only what changed is in view, so a folder there has more in it than you see.
   await part('changed', async () => {
     await open(); await files(); await p.run(() => [...document.querySelectorAll('.seg button')].find((b) => /changed$/.test(b.innerText.trim())).click()); await until(p, `document.querySelector('.tr.dir')`, 'a folder with changes')

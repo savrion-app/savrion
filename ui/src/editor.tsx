@@ -87,7 +87,9 @@ export default function Editor({ t, task, path, line, ed, own, done }: Props) {
         if (!on || a.is !== 'text_file') return
         const { file } = a
         if (d && d.text === file.text) dropDraft(task.id, path)
-        setFirst({ text: d?.text ?? file.text, base: file, clash: d && d.text !== file.text && d.state !== file.state ? { now: file } : null })
+        // With a clash the file isn't what your text began from, so a save has to ask, also after a look at the file.
+        const clash = d && d.text !== file.text && d.state !== file.state
+        setFirst({ text: d?.text ?? file.text, base: clash ? { ...file, state: d.state } : file, clash: clash ? { now: file } : null })
       } catch (e) {
         const p = e as Problem
         if (!on) return
@@ -141,7 +143,7 @@ function Sheet({ t, task, path, line, ed, own, first }: Omit<Props, 'done'> & { 
     if (!c || !('now' in c)) return
     const { now } = c; from.current = now ? { doc: view.current!.state.toText(now.text), state: now.state, form: now.form } : { ...f, state: null }
     clashes.current = null
-    if (!await save()) { if (!clashes.current) meet(c); return }
+    if (!await save()) { if (!clashes.current) { from.current = f; meet(c) } return }
     const state = from.current.state
     say(now ? 'Your text is saved over the other one' : 'The file is there again', now ? { undo: () => void ask({ cmd: 'task.write', args: { task: task.id, path, text: now.text, form: now.form, state } }).then((a) => { if (a.is === 'written') { if (view.current && !differs()) take(now, a.state); say('The other text is back') } else say('The file changed again, so nothing was put back', { bad: true }) }, (p: Problem) => say(p.text, { bad: true })) } : {})
     view.current?.focus()
@@ -187,9 +189,9 @@ function Sheet({ t, task, path, line, ed, own, first }: Omit<Props, 'done'> & { 
         const a = await ask({ cmd: 'task.text', args: { task: task.id, path } }), v = view.current, f = from.current, c = clashes.current
         if (!on || !v || busy.current || a.is !== 'text_file') return
         const now = a.file, use = () => { from.current = { doc: v.state.doc, state: now.state, form: now.form }; meet(null); note() }
-        if (now.state === f.state) { if (c) meet(null) }
-        else if (c && 'now' in c && c.now?.state === now.state) return
+        if (now.state === f.state) { if (c) { from.current = { doc: v.state.toText(now.text), state: now.state, form: now.form }; meet(null); note() } }
         else if (v.state.doc.toString() === now.text) use()
+        else if (c && 'now' in c && c.now?.state === now.state) return
         else if (differs()) meet({ now })
         else { turnInto(v, now.text, { keepUndo: false }); use(); speak('The file changed, and this is the new text') }
       } catch (e) {
