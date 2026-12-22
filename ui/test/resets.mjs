@@ -28,8 +28,8 @@ await withEdge(async (p) => {
     await usage('none')
     assert.equal(await p.run(() => [...document.querySelectorAll('.rs-l')].filter((e) => !/claude/i.test(e.innerText)).length), 0)
     assert.equal(await p.run(() => /saved reset/.test([...document.querySelectorAll('.side .use')].map((e) => e.title).join())), false)
-    // Claude Code can't tell, so there is only the way to Anthropic's page.
-    assert.match(await text('.rs-l'), /Got a saved reset\? Use it on claude\.ai Open claude\.ai/)
+    // Claude Code can't tell, so there is only the way to Anthropic's page, once the plan gets tight.
+    await usage('none&atlimit'); assert.match(await text('.rs-l'), /Got a saved reset\? Use it on claude\.ai Open claude\.ai/)
   })
 
   await part('one reset is used after one yes, and the limits are new at once', async () => {
