@@ -9,7 +9,7 @@
 0.1.1 upgrades your data to a new format the first time it opens. **This is one-way: 0.1.0 can’t open the upgraded data.**
 
 - **Savrion makes a backup first.** Before it changes anything, it copies your chats, tasks and settings to a folder next to your data, named like `Savrion-backup-2026-12-22-153000`. It leaves out project copies, browser data and your agent sign-ins, which stay where they are.
-- **With many chats this takes a while.** A screen shows how far it is. With 5,000 made-up chats, the backup took 17.8 s and the chats were listed after 20.3 s, in one run on a GitHub test machine.
+- **With many chats this takes a while.** A screen shows how far it is. With 5,000 made-up chats, the backup took 18 to 29 s and the chats were listed after 20 to 31 s, in two runs on GitHub test machines.
 - **If the backup can’t be made**, for example because the disk is full, Savrion changes nothing, tells you why and closes. 0.1.0 can still open your data.
 - **Keep your own backup too.** Finish active tasks, quit Savrion from the tray and copy your data folder somewhere private. Back up your project folders as well.
 - **Going back to 0.1.0** is possible with the automatic backup. Chats from after the upgrade stay only in the 0.1.1 folder. Turn off **Look for new versions** in 0.1.0 right away, or it updates itself again.
