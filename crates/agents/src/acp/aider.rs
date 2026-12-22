@@ -732,6 +732,7 @@ async fn run(
             return;
         }
     };
+    crate::leftovers::agent(&child);
     let job = Job::new(&child).ok();
     let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
     let (Some(mut stdin), Some(mut stdout), Some(mut stderr)) = pipes else {

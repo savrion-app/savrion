@@ -235,6 +235,7 @@ fn spawn(mut c: Command) -> Result<Ran, Error> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = c.spawn()?;
+    crate::leftovers::agent(&child);
     let job = Job::new(&child)?;
     let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
     let (Some(mut stdin), Some(stdout), Some(mut stderr)) = pipes else {

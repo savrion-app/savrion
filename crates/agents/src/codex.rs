@@ -233,6 +233,7 @@ impl Codex {
             text: crate::or_too_long("Codex can't be started.", &how.cwd),
             ..cannot(e)
         })?;
+        crate::leftovers::agent(&child);
         // It does nothing before it reads our first line, so everything it starts ends up in the job.
         let job = Arc::new(Job::new(&child).map_err(cannot)?.runs_for(&how.cwd));
         let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());

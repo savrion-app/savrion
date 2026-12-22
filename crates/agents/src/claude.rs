@@ -139,6 +139,7 @@ pub async fn launch(mut how: Start) -> Result<(Session, u32), Problem> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = c.spawn().map_err(cannot)?;
+    crate::leftovers::agent(&child);
     // It runs no step before it reads our first line, so everything a step starts ends up in the job.
     let job = Arc::new(Job::new(&child).map_err(cannot)?.runs_for(&how.cwd));
     let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
