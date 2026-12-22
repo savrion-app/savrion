@@ -746,7 +746,7 @@ Calls and what the screen shows:
   - `held.back { id, name? }`: puts it back, or with another `name` in the same folder. Never over something that is there now: then
     nothing moves and the problem is `taken`. A folder goes into the one that is there now when no name in it is taken.
   - `held.delete { id }`: for good. Ask first, with the name and the size.
-  - `Storage::held` in `storage.read`: all of it together, for "Resources", and for one quiet line when `Storage::free` is under 5% of
+  - `Storage::held` in `storage.read`: all of it together, for "Storage and memory", and for one quiet line when `Storage::free` is under 5% of
     `Storage::size`. The list is `ui/src/set-held.tsx`, its demo `demo-held.ts` (`?helds` 500, `?taken`, `?gone`, `?stuck`).
   - The uninstaller asks `savrion-engine --held` for how much there is (`crates/engine/src/leave.rs`) and leaves the folder `aside`, with its
     list, so a new install shows it again. The second box, or `/DELETEHELD` with `/DELETECHATS`, calls `--held-delete`, also for other drives.
@@ -968,7 +968,7 @@ It then goes on until the user stops it, the task is merged, put away, archived,
 - **A dead link.** After each turn the last answer is read for local addresses. One where nobody listens gets a line "isn't running".
 - **Files.** In the user's own folder, what it writes after the turn belongs to no task: it isn't counted, and Undo leaves it alone. In a copy everything counts. During an Undo it stands still (`Kept::pause`). When it keeps a file to itself the turn is still done, and a note says that the changes couldn't be counted.
 - **Connections.** The engine checks process membership when handling incoming connections.
-- **Screen:** `ui/src/runs.tsx` (one line each above the message box and in Review, more than two fold), a globe in the sidebar, and its memory in Resources (`Load::goes_on`). Demo: `?full&runs`, see `demo-runs.ts`.
+- **Screen:** `ui/src/runs.tsx` (one line each above the message box and in Review, more than two fold), a globe in the sidebar, and its memory in Settings, Storage and memory (`Load::goes_on`). Demo: `?full&runs`, see `demo-runs.ts`.
 - Tests: `kept_tests.rs`, `real_goes_on.rs` (the installed Claude), `tests/codex_more/goes_on.rs` (the installed Codex), `acp/tests.rs`, `crates/engine/tests/whole/programs.rs`, `ui/test/runs.mjs`. Always a free port. The fake agent: `serve: <command> || <answer>`.
 
 ### Going back in a chat, branches, and another agent

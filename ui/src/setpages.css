@@ -149,9 +149,9 @@ button.tab-r { position: relative } button.tab-r::before { content: ''; position
 .res-bar > u { margin-left: 2px }
 .res-k { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-2); margin: var(--sp-2) 0 var(--sp-4); font-size: var(--fs-1); color: var(--d) } .res-k :is(i, u, s) { width: 8px; height: 8px; border-radius: var(--rd-round) } .res-k :is(u, s) { margin-left: var(--sp-3) } .res-k s { background: var(--f) } .res-k span { margin-left: auto }
 .res .tab-r:not(:has(.much)) > span:first-child b { font-weight: var(--fw-1); color: var(--s) } .res-g { padding-left: 24rem } .res-g b { font-weight: var(--fw-1) } .res-g .b { margin-left: 0 }
-.res .res-details p { margin: 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .res .res-d { margin-top: var(--sp-2) } .res .set-foot span { min-width: 0; overflow-wrap: anywhere }
+.res .set-foot span { min-width: 0; overflow-wrap: anywhere }
 
-/* ---------- Kept after a delete ---------- */
+/* ---------- Rescued files ---------- */
 .helds h2 { outline: none } .helds-p { max-width: 72ch; margin-bottom: var(--sp-2); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .helds ul { margin: 0; padding: 0; list-style: none }
 li.held { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-height: calc(56rem + var(--more, 0px)); padding: var(--sp-2) 0; content-visibility: auto; contain-intrinsic-size: auto 52rem; transition: opacity var(--dur-1) } li.held.busy { opacity: .55 } li.held > .i { flex: none; color: var(--s) }
 .held-w { flex: 1 1 260rem; min-width: 0 } .held-w > small, .held-w p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } li.held .held-f { display: flex; align-items: center; gap: 0 var(--sp-1); height: 18rem; overflow: visible } .held-f i { flex: none; font-style: normal } .held-f > :not(i) { min-width: 0; overflow: hidden; text-overflow: ellipsis } .held-f > :not(i) + i { margin-left: var(--sp-2) }

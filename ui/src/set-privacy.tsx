@@ -34,7 +34,7 @@ export function Privacy() {
       <Line r={{ t: 'Drafts', note: 'Saved unencrypted as you type, also what you never send. They can hold passwords or .env values' }} />
       {!!s?.copies.length && <Line r={{ t: 'Copies of the code', hint: 'One for each task', ui: size(s.copies.reduce((n, c) => n + c.size, 0)) }} />}
       <Line r={{ t: 'Your files before a change', hint: 'For Undo, in tasks that work in your own folder', ui: size(s?.desks) }} />
-      {!!s?.held && <Line r={{ t: 'Kept after a delete', hint: 'What an agent was about to delete, until you decide in Resources', ui: size(s.held) }} />}
+      {!!s?.held && <Line r={{ t: 'Rescued files', hint: 'What an agent was about to delete, until you decide in Storage and memory', ui: size(s.held) }} />}
       <Line r={{ t: 'Files you added to messages', hint: 'They go with their task', ui: size(s?.files) }} />
       <Line r={{ t: 'Settings and the rest', hint: 'Also your own background, logo and rules', ui: size(s?.other) }} />
     </Block>

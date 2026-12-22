@@ -1,4 +1,4 @@
-// What an agent started and that goes on after its turn: the line above the message box, the sign in the sidebar, and Resources.
+// What an agent started and that goes on after its turn: the line above the message box, the sign in the sidebar, and Storage and memory.
 import assert from 'node:assert/strict'
 import { until, wait, withEdge } from './edge.mjs'
 
@@ -38,6 +38,6 @@ await withEdge(async (p) => {
 
   await open('runs&several'); await sees('Running: localhost:5173, localhost:8080, localhost:5432 1 more isn’t running'); assert.equal(await n('.run-l'), 0)
   await click('.runs .line'); await until(p, `document.querySelectorAll('.run-l').length === 4`, 'all of them'); assert.equal(await n('.runs .b[aria-label="Open localhost:5432"]'), 0, 'a database is nothing for a browser')
-  await click('.side-b .nav', 'Settings'); await click('.side-l .nav', 'Resources'); await sees('localhost:8080', '.res'); await click('.res-g .b', 'Stop localhost:8080'); await until(p, `!document.querySelector('.res-g .b[aria-label="Stop localhost:8080"]')`, 'it is gone')
-  assert.deepEqual(p.errors, []); console.log('ok  several, and Resources')
+  await click('.side-b .nav', 'Settings'); await click('.side-l .nav', 'Storage and memory'); await sees('localhost:8080', '.res'); await click('.res-g .b', 'Stop localhost:8080'); await until(p, `!document.querySelector('.res-g .b[aria-label="Stop localhost:8080"]')`, 'it is gone')
+  assert.deepEqual(p.errors, []); console.log('ok  several, and Storage and memory')
 })
