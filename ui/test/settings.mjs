@@ -73,7 +73,7 @@ test('on glass, text can be read on any picture, in every theme', () => {
       // The deepest layer that a row may lie on it, as in glass.css: 10% white, or 8% black.
       for (let i = 0; i < out.length; i += 4) for (const layer of [0, day ? 0.08 : 0.1]) {
         const g = t.over(day ? '#000000' : '#FFFFFF', layer, hex(out[i], out[i + 1], out[i + 2]))
-        for (const k of ['t', 's', 'd', 'grn', 'red', 'blu', 'vio']) { const n = t.contrast(text[k], g); least = Math.min(least, n); assert.ok(n >= 4.5, `${skin}, ${name} at ${share * 100}%: --${k} on ${g}: ${n.toFixed(2)}`) }
+        for (const k of ['t', 's', 'd', 'grn', 'red', 'blu', 'lnk', 'vio']) { const n = t.contrast(text[k], g); least = Math.min(least, n); assert.ok(n >= 4.5, `${skin}, ${name} at ${share * 100}%: --${k} on ${g}: ${n.toFixed(2)}`) }
       }
     }
     for (const a of accents) assert.ok(t.contrast(t.colours(a, day, skin, true)['--ion'], t.glassGrounds[way]) >= 4.5, `links on glass, ${a} ${skin}`)

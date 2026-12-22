@@ -42,7 +42,7 @@ export default [
 
   ['another agent looks at the changes', async (t) => {
     const { copy } = await ready(t), was = readFileSync(join(copy, 'src/cart.js'), 'utf8')
-    await t.click('button.b.pri', 'Review'); await t.click('.ai-r .b', 'Review the changes'); await t.click('.ai-who .mi', 'Claude')
+    await t.click('button.b.pri', 'Read the changes'); await t.click('.ai-r .b', 'Get a second opinion'); await t.click('.ai-who .mi', 'Claude')
     await t.until(`!!document.querySelector('.ai-f')`, 'what it found', 60_000); await sees(t, 'An empty cart gives a wrong total.', '.ai-f'); await sees(t, 'Claude', '.ai-r'); assert.equal(readFileSync(join(copy, 'src/cart.js'), 'utf8'), was, 'it changed nothing')
     // Nothing goes back to the first agent before a click.
     const said = () => t.events().filter((e) => e.type === 'message.user').length, n = said(); await t.click('.ai-f .b', 'Fix this'); await t.wait(() => said() === n + 1, 'it goes to the first agent'); assert.match(t.events().filter((e) => e.type === 'message.user').at(-1).data.text, /^Claude looked at your changes[\s\S]*An empty cart/)

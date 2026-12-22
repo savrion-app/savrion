@@ -92,6 +92,24 @@ await withEdge(async (p) => {
     assert.equal(await n('.dw'), 0, 'nothing without a plan or steps')
   })
 
+  await part('nothing changed: Open in editor is in the three dots, and how many need you', async () => {
+    assert.equal(await n('.title .editor-b'), 0, 'no button while there is nothing to open')
+    const many = await text('.ov-count'), next = `document.querySelector('.title .next')`
+    assert.equal(await p.run(`${next}.innerText.trim()`), `${many} need you`, 'the same number as next to Overview')
+    const said = await p.run(`${next}.ariaLabel`); assert.ok(said.startsWith(`${many} need you`), said)
+    assert.match(said, /Next that needs you, Ctrl J$/); assert.equal(await p.run(`${next}.title`), 'Next that needs you, Ctrl J')
+    await click('.title .b', 'More for this task'); await click('.menu .mi', 'Open in editor')
+    await until(p, `document.querySelector('.menu.editor-m')`, 'the menu'); await sees('Nothing changed yet', '.menu.editor-m'); await sees('Show in Explorer', '.menu.editor-m'); await wait(150)
+    assert.equal(await n('.menu:not(.leaving)'), 1, 'one menu at a time'); await p.key('Escape'); await until(p, `!document.querySelector('.menu.editor-m')`, 'Esc closes')
+    assert.equal(await p.run(`document.activeElement?.ariaLabel`), 'More for this task', 'focus goes back to the three dots')
+    // The key, also with the other menu open.
+    await p.key('e', { ctrl: true, shift: true }); await until(p, `document.querySelector('.menu.editor-m')`, 'by its key'); await p.key('Escape'); await until(p, `!document.querySelector('.menu.editor-m')`, 'closed')
+    await click('.title .b', 'More for this task'); await p.key('e', { ctrl: true, shift: true }); await until(p, `document.querySelector('.menu.editor-m')`, 'by its key again'); await wait(150); assert.equal(await n('.menu:not(.leaving)'), 1, 'the other one closed'); await p.key('Escape')
+    await click('.title .next'); await until(p, `!document.querySelector('.title h1')?.innerText.startsWith('Where do we round')`, 'the next one')
+    await open('donewhen', 'Upgrade to Vite'); await p.key('e', { ctrl: true, shift: true }); await sees('Changed files, in VS Code', '.menu.editor-m'); await p.key('Escape')
+    await click('.title .b', 'More for this task'); await until(p, `document.querySelector('.menu')`, 'the three dots'); assert.ok(!(await text('.menu')).includes('Open in editor'), 'not twice'); await p.key('Escape')
+  })
+
   if (shots) for (const theme of ['dark', 'light']) for (const w of [1366, 900]) {
     const pre = `panel-${theme}-${w}-`
     await open('donewhen', 'Upgrade to Vite', { w, theme }); await wait(300); await shot(pre + 'working')

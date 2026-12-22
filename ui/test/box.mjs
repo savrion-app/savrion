@@ -143,7 +143,7 @@ await withEdge(async (p) => {
     await again('/delete the old files'); await wait(150); assert.equal(await p.run(() => document.querySelector('.pmt')), null, 'a message is no command')
     await again(' the old files'); await p.key('Home'); await type('/delete'); await wait(150); assert.ok(!(await p.run(() => document.querySelector('.pmt')?.innerText ?? '')).includes('Delete this chat'), 'with words behind the cursor it is a message too')
     await again('see /delete'); await wait(150); assert.ok(!(await p.run(() => document.querySelector('.pmt')?.innerText ?? '')).includes('Delete this chat'), 'only at the start')
-    await again('/review'); await shows(); assert.match(await on(), /changes|^\/review/); assert.ok(!(await list()).some((x) => /^Review/.test(x)))
+    await again('/review'); await shows(); assert.match(await on(), /changes|^\/review/); assert.ok(!(await list()).some((x) => /^Review/.test(x))); assert.ok((await list()).some((x) => /^Read the changes/.test(x)) && (await list()).some((x) => /^Get a second opinion/.test(x)), `both are found with /review: ${await list()}`)
     for (const [t, says, there] of [['/schedule', /^Automations/, 'Automations'], ['/usage', /^Usage/, 'Usage'], ['/keymap', /^Shortcuts/, 'Shortcuts'], ['/mcp', /^Plugins/, 'Plugins']]) {
       await open('?full&still&copies', 'Upgrade to Vite 8'); await again(t); await shows(); assert.match(await on(), says); await p.key('Enter'); await until(p, `!document.querySelector('.pmt') && [...document.querySelectorAll('h1, h2')].some((e) => e.innerText.startsWith(${JSON.stringify(there)}))`, there)
     }

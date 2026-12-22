@@ -3,6 +3,7 @@ import { allOf, alone, type Asking, GUARD, partOf, tell, toTool, useGiven } from
 import { AskedBy, type PlanEdit, planEdits, planOf, type PlanStep, sPlan, usePlanEdit } from './ask-more'
 import { going } from './going'
 import { B, Card, count, cx, Icon, Mark } from './kit/kit'
+import { Linked } from './linked'
 import { stepsOf } from './plain'
 import { shown } from './shown'
 import { agentName, shell } from './store'
@@ -103,7 +104,7 @@ export function QuestionCard({ task, q, details, api }: { task: Task; q: Questio
       <Card mark={<Mark s="ask" z={15} />} title={title} n={q.parts.length > 1 ? `${part + 1} of ${q.parts.length}` : undefined} acts={acts}>
         <AskedBy t={task} />
         {asksFor.length > 0 && <Wants steps={asksFor} who={agentName(task.agent)} seen={seen} />}
-        {p.line && q.kind !== 'plan' && <p className="ask-p">{p.line}</p>}
+        {p.line && q.kind !== 'plan' && <p className="ask-p"><Linked text={p.line} /></p>}
         {isPlan && <p>{edits ? `${count(edits, 'change')} to the plan, not sent yet. ${agentName(task.agent)} makes a new plan with ${edits === 1 ? 'it' : 'them'}.` : steps.length ? 'Nothing has changed yet. Comment on a step or leave one out, or say below what should be different.' : 'Nothing has changed yet.'}</p>}
         {list && <div className={cx('answers', drawn && 'pics')} role={p.many ? 'group' : 'radiogroup'} aria-label={p.title}>{p.answers.map((a, i) => (
           <button key={a.id} type="button" role={!p.many ? 'radio' : alone(a.id) ? undefined : 'checkbox'} aria-checked={!p.many ? i === pick : alone(a.id) ? undefined : many.has(a.id)} className={cx('answer', i === pick && 'on')} onPointerEnter={() => setPick(i)} onFocus={() => setPick(i)} onClick={() => answer(i)}>

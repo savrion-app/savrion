@@ -1,4 +1,5 @@
 import { type Filled, filling, roughly } from './fill'
+import { askLook, canAsk } from './ai-review'
 import { nameOf as fileName } from './chips'
 import './prompt.css'
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -316,6 +317,7 @@ function does(t: Task | undefined, words: string): Does[] {
       ...(answer ? [{ id: 'does copy', names: ['copy'], t: 'Copy the last answer', s: 'To paste it somewhere else', icon: 'note' as const, do: () => copy(answer) }] : []),
       ...(t.seq > 0 ? [{ id: 'does export', names: ['export'], t: 'Save the chat as a file', s: 'To read or share it anywhere', icon: 'note' as const, do: () => void import('./savechat').then((m) => m.saveChat(t)) }] : []),
       { id: 'does pin', names: ['pin'], t: allPinned([t]) ? 'Unpin' : 'Pin', s: allPinned([t]) ? 'Not on top anymore' : 'Keep this chat on top', icon: 'plus' as const, do: () => void pin([t]) },
+      ...(canAsk(t) ? [{ id: 'does look', names: ['review', 'opinion'], t: 'Get a second opinion', s: 'An agent looks for mistakes in the changes', icon: 'memory' as const, do: () => askLook(t) }] : []),
       { id: 'does subs', names: ['agents', 'subagents', 'tasks'], t: 'Subagents', s: 'What works along in this chat', icon: 'memory' as const, do: () => { go({ at: 'chat', task: t.id }); showSubs(t.id) } },
     ] : []),
     { id: 'does find', names: ['resume', 'continue'], t: 'Find another chat', s: 'Search in all your chats', icon: 'eye', do: openSearch },

@@ -192,7 +192,7 @@ li.held { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) 
 .set-more > summary { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 28rem; padding: 0 var(--sp-3); margin-left: calc(var(--sp-3) * -1); border-radius: var(--rd-1); font-size: var(--fs-1); color: var(--d); cursor: pointer; list-style: none; transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease) }
 .set-more > summary::-webkit-details-marker { display: none } .set-more > summary:hover { background: var(--h); color: var(--t) }
 .set-more > summary .tw { transition: rotate var(--dur-1) var(--ease) } .set-more[open] > summary .tw { rotate: 90deg }
-.set-more-b { display: grid; gap: var(--sp-2); padding: var(--sp-1) 0 var(--sp-2); max-width: 72ch; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty } .set-more-b p { margin: 0 }
+.set-more-b { display: grid; gap: var(--sp-2); padding: var(--sp-1) 0 var(--sp-2); max-width: 72ch; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty } .set-more-b p { margin: 0 } .set-more.speech > .set-more-b { max-width: none } .set-more.speech .b { font-size: var(--fs-2) }
 .res-top { margin-bottom: var(--sp-2) } .res-top > h2 { margin: 0 } .res-cpu { font-size: var(--fs-1); color: var(--d); font-variant-numeric: tabular-nums } .res-h { margin-bottom: var(--sp-4) }
 
 /* ---------- round 3: one segmented control, a column that doesn't move ---------- */

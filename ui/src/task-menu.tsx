@@ -18,8 +18,8 @@ import { cols, fits, go, markUnread, openTask, readTo, say, unread, view } from 
 const placeRow = (t: Task): MenuItem[] => (t.works !== 'alone' || t.spot || stoppable(t) ? [] : [{ t: 'Give it a folder', icon: 'folder', do: () => giveAny(t) }])
 
 /// Grouped by what you want: open it, get on with the work, keep it in order, its files, and last, in red, delete.
-/// What can't be done now isn't in it.
-export function taskItems(ts: Task[]): MenuItem[] {
+/// What can't be done now isn't in it. `editor`: opens a file in your editor, when the bar above the chat has no button for it.
+export function taskItems(ts: Task[], editor?: () => void): MenuItem[] {
   // What was chosen can be gone before the code of this menu is there.
   if (!ts.length) return []
   // The engine doesn't have these yet, so there is less to do with them.
@@ -58,6 +58,7 @@ export function taskItems(ts: Task[]): MenuItem[] {
     // The task's own copy, where the agent works. Your folder is in the project menu.
     one && [
       ...placeRow(t),
+      ...(editor ? [{ t: 'Open in editor', icon: 'external-link', r: keyOf('editor'), do: editor } as const] : []),
       ...(t.works === 'alone' && !t.folder ? [] : [{ t: t.works === 'folder' ? 'Show the folder in Explorer' : t.works === 'alone' ? 'Show its files in Explorer' : 'Show its copy in Explorer', icon: 'folder', do: () => void shell()?.showFolder({ task: t.id }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder', { bad: true })) } as const]),
       { t: 'Copy the title', icon: 'copy', do: () => copy(t.title) },
       ...(t.seq > 0 ? [{ t: 'Copy the whole chat', icon: 'copy', do: () => void import('./savechat').then((m) => m.copyChat(t)) }, { t: 'Save the chat as a file…', icon: 'file-text', do: () => void import('./savechat').then((m) => m.saveChat(t)) }] as const : []),
