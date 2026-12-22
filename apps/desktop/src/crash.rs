@@ -123,7 +123,7 @@ fn replace(app: &AppHandle, times: Option<usize>) {
         .is_some_and(|w| !w.is_visible().unwrap_or(true));
     // A new process asks for the lock at once.
     *crash.lock.lock().unwrap_or_else(PoisonError::into_inner) = None;
-    if let Ok(exe) = std::env::current_exe() {
+    if let Ok(exe) = crate::startup::program() {
         let quiet = crate::startup::QUIET;
         let mut c = crate::hidden::command(exe);
         c.args(std::env::args_os().skip(1).filter(|a| a != quiet))

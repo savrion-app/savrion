@@ -1,5 +1,5 @@
 //! Starting Savrion at sign-in, quietly in the tray, so automations run. Off until the user
-//! chooses it. Windows uses the user's Run key and Linux uses their XDG autostart folder.
+//! chooses it. Windows uses the user's Run key, Linux their XDG autostart folder and a Mac a file for launchd.
 //!
 //! Where that line is kept goes through [`Kept`], so that a test never touches the real one.
 
@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
 #[path = "linux_startup.rs"]
 mod linux;
+#[cfg(any(target_os = "macos", test))]
+#[path = "mac_startup.rs"]
+mod mac;
 
 /// Savrion starts without a window. It comes back from the tray.
 pub const QUIET: &str = "--tray";
@@ -55,8 +58,19 @@ pub fn kept(data: &Path) -> Option<Box<dyn Kept>> {
     return Some(Box::new(real::Registry));
     #[cfg(target_os = "linux")]
     return linux::user();
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    return mac::user();
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     None
+}
+
+/// What starts Savrion the next time. An AppImage runs from a folder that is gone when it ends, so there it's the file itself.
+pub fn program() -> std::io::Result<PathBuf> {
+    #[cfg(target_os = "linux")]
+    if let Some(file) = linux::appimage() {
+        return Ok(file);
+    }
+    std::env::current_exe()
 }
 
 fn line(exe: &Path) -> String {

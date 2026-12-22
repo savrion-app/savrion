@@ -140,9 +140,7 @@ fn arrange(window: &NSWindow) {
     let Some(bar) = BARS.with_borrow(|b| b.get(&address(window)).copied()) else {
         return;
     };
-    let full = window
-        .styleMask()
-        .contains(NSWindowStyleMask::FullScreen);
+    let full = window.styleMask().contains(NSWindowStyleMask::FullScreen);
     let buttons = [
         NSWindowButton::CloseButton,
         NSWindowButton::MiniaturizeButton,
@@ -185,11 +183,11 @@ fn arrange(window: &NSWindow) {
     for (i, b) in [&close, &small, &zoom].into_iter().enumerate() {
         b.setFrameOrigin(NSPoint::new(LEFT + i as f64 * step, y));
     }
-    said(window, bar, LEFT + 2.0 * step + size.width);
+    said(window, bar);
 }
 
 /// Tests read what AppKit made of it.
-fn said(window: &NSWindow, bar: f64, right: f64) {
+fn said(window: &NSWindow, bar: f64) {
     thread_local!(static LAST: RefCell<String> = RefCell::default());
     if crate::test_place().is_none() {
         return;
@@ -214,7 +212,8 @@ fn said(window: &NSWindow, bar: f64, right: f64) {
     .collect::<Vec<_>>()
     .join(" ");
     let line = format!(
-        "lights bar {bar} right {right} titled {} closes {} small {} sizes {} whole {} at {shown}",
+        "lights wide {} bar {bar} titled {} closes {} small {} sizes {} whole {} at {shown}",
+        window.frame().size.width,
         has(NSWindowStyleMask::Titled),
         has(NSWindowStyleMask::Closable),
         has(NSWindowStyleMask::Miniaturizable),

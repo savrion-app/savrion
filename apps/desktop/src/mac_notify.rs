@@ -23,7 +23,8 @@ use objc2_user_notifications::{
     UNNotificationAction, UNNotificationActionOptions, UNNotificationCategory,
     UNNotificationCategoryOptions, UNNotificationDefaultActionIdentifier,
     UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
-    UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+    UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter,
+    UNUserNotificationCenterDelegate,
 };
 use std::ptr::NonNull;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -68,12 +69,10 @@ define_class!(
             _notification: &UNNotification,
             done: &block2::DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
         ) {
-            done.call((
-                UNNotificationPresentationOptions::Banner
+            done.call((UNNotificationPresentationOptions::Banner
                     | UNNotificationPresentationOptions::List
                     // Only what has a sound makes one.
-                    | UNNotificationPresentationOptions::Sound,
-            ));
+                    | UNNotificationPresentationOptions::Sound,));
         }
 
         #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]

@@ -123,9 +123,7 @@ fn before_the_end(app: AppHandle) {
         let _ = tauri::async_runtime::spawn_blocking(move || crate::update::windows_drafts(&check))
             .await;
         // The engine stops when nothing works. Otherwise it says what does.
-        let stop = app
-            .state::<Link>()
-            .ask(protocol::Call::EngineStop {});
+        let stop = app.state::<Link>().ask(protocol::Call::EngineStop {});
         let busy = match tokio::time::timeout(Duration::from_secs(5), stop).await {
             Ok(Some(protocol::Outcome::Err(p))) => p.text,
             _ => return reply(true),
@@ -195,7 +193,14 @@ mod tests {
         // One question at a time.
         assert_eq!(answer(false, true, true), Answer::No);
         assert_eq!(answer(false, false, true), Answer::No);
-        assert_eq!([Answer::No as usize, Answer::Yes as usize, Answer::Later as usize], [0, 1, 2]);
+        assert_eq!(
+            [
+                Answer::No as usize,
+                Answer::Yes as usize,
+                Answer::Later as usize
+            ],
+            [0, 1, 2]
+        );
     }
 
     #[test]

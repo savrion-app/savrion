@@ -171,8 +171,7 @@ impl Outside for Real {
         {
             let (tag, xml) = news::still_here();
             let app = self.app.clone();
-            let xml =
-                crate::sounds::apply(&crate::place::data(), Key::Tray, xml, true);
+            let xml = crate::sounds::apply(&crate::place::data(), Key::Tray, xml, true);
             let _ = crate::toast::show(&tag, &xml, Arc::new(move |args| act(&app, &args)));
         }
     }

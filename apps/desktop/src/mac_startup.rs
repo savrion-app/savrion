@@ -47,7 +47,10 @@ pub fn user() -> Option<Box<dyn Kept>> {
 /// macOS runs an app that was downloaded and never moved from a folder that is gone afterwards, and a disk image is gone too.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn stays(exe: &Path) -> bool {
-    !exe.starts_with("/Volumes") && !exe.components().any(|c| c.as_os_str() == "AppTranslocation")
+    !exe.starts_with("/Volumes")
+        && !exe
+            .components()
+            .any(|c| c.as_os_str() == "AppTranslocation")
 }
 
 impl Agent {
@@ -65,7 +68,8 @@ impl Agent {
                 None => Ok(()),
             };
         };
-        let exe = program(line).ok_or_else(|| io::Error::other("The program folder name can’t be used here."))?;
+        let exe = program(line)
+            .ok_or_else(|| io::Error::other("The program folder name can’t be used here."))?;
         if self.line().is_none() && file.exists() {
             return Err(io::Error::other(
                 "Another file with the name of Savrion is already in Library/LaunchAgents.",
@@ -81,14 +85,19 @@ fn program(line: &str) -> Option<&str> {
     let exe = line
         .strip_prefix('"')?
         .strip_suffix(&format!("\" {QUIET}"))?;
-    (exe.starts_with('/') && !exe.contains('"') && !exe.chars().any(char::is_control)).then_some(exe)
+    (exe.starts_with('/') && !exe.contains('"') && !exe.chars().any(char::is_control))
+        .then_some(exe)
 }
 
 fn escaped(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 fn plain(text: &str) -> String {
-    text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
 }
 
 impl Kept for Agent {
@@ -117,7 +126,10 @@ mod tests {
     #[test]
     fn only_a_yes_makes_the_file_and_a_no_takes_it_away() {
         let home = tempfile::tempdir().unwrap();
-        let (k, file) = (Agent::of(home.path()), home.path().join("Library/LaunchAgents").join(NAME));
+        let (k, file) = (
+            Agent::of(home.path()),
+            home.path().join("Library/LaunchAgents").join(NAME),
+        );
         assert!(!on(&k));
         set(&k, Path::new(EXE), false).unwrap();
         assert!(!home.path().join("Library").exists(), "a no makes nothing");
@@ -125,10 +137,18 @@ mod tests {
         assert!(on(&k));
         assert_eq!(k.line().unwrap(), format!("\"{EXE}\" --tray"));
         let text = std::fs::read_to_string(&file).unwrap();
-        assert!(text.contains("<string>/Applications/Savrion &amp; &lt;co&gt;.app/Contents/MacOS/savrion</string>"));
+        assert!(text.contains(
+            "<string>/Applications/Savrion &amp; &lt;co&gt;.app/Contents/MacOS/savrion</string>"
+        ));
         #[cfg(target_os = "macos")]
         {
-            let read = |args: &[&str]| crate::hidden::command("plutil").args(args).arg(&file).output().unwrap();
+            let read = |args: &[&str]| {
+                crate::hidden::command("plutil")
+                    .args(args)
+                    .arg(&file)
+                    .output()
+                    .unwrap()
+            };
             assert!(read(&["-lint"]).status.success());
             let first = read(&["-extract", "ProgramArguments.0", "raw", "-o", "-"]);
             assert_eq!(String::from_utf8_lossy(&first.stdout).trim(), EXE);
@@ -156,7 +176,10 @@ mod tests {
     #[test]
     fn a_file_that_is_not_ours_stays() {
         let home = tempfile::tempdir().unwrap();
-        let (k, file) = (Agent::of(home.path()), home.path().join("Library/LaunchAgents").join(NAME));
+        let (k, file) = (
+            Agent::of(home.path()),
+            home.path().join("Library/LaunchAgents").join(NAME),
+        );
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, "mine").unwrap();
         assert!(!on(&k));
@@ -168,9 +191,18 @@ mod tests {
     #[test]
     fn a_copy_that_goes_away_is_never_started_again() {
         assert!(stays(Path::new(EXE)));
-        assert!(!stays(Path::new("/Volumes/Savrion/Savrion.app/Contents/MacOS/savrion")));
-        assert!(!stays(Path::new("/private/var/folders/x/T/AppTranslocation/1/d/Savrion.app/Contents/MacOS/savrion")));
-        for bad in ["savrion\" --tray", "\"rel/savrion\" --tray", "\"/a\nb\" --tray", "\"/a\""] {
+        assert!(!stays(Path::new(
+            "/Volumes/Savrion/Savrion.app/Contents/MacOS/savrion"
+        )));
+        assert!(!stays(Path::new(
+            "/private/var/folders/x/T/AppTranslocation/1/d/Savrion.app/Contents/MacOS/savrion"
+        )));
+        for bad in [
+            "savrion\" --tray",
+            "\"rel/savrion\" --tray",
+            "\"/a\nb\" --tray",
+            "\"/a\"",
+        ] {
             assert_eq!(program(bad), None, "{bad}");
         }
     }
