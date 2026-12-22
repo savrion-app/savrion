@@ -319,9 +319,9 @@ a[href] { color: var(--lnk); text-decoration: underline transparent; text-underl
 .fr-ex > button { animation: ex-in var(--dur-3) var(--ease) backwards } .fr-ex.away > button { animation: ex-out var(--dur-2) var(--ease) forwards } .fr-ex > :nth-child(2) { animation-delay: 35ms } .fr-ex > :nth-child(3) { animation-delay: 70ms }
 @keyframes ex-in { from { opacity: 0; transform: translateY(6px) } } @keyframes ex-out { to { opacity: 0; transform: translateY(6px); filter: blur(3px) } }
 /* Both choices of a new task are equally loud. */
-.start .box-u > .pick, .start .where .pick { color: var(--s) }
+.start .box-u .pick { color: var(--s); gap: 6rem }
 /* One left edge under the box: what is in the line, and the icons of the suggestions, start where the box's text starts. */
-.box-u > .pick:first-child { margin-left: calc(-1 * var(--sp-1)) }
+.box-u > .drop:first-child > .pick { margin-left: calc(-1 * var(--sp-1)) }
 /* A long folder or branch name gets dots; the whole name is in its title. */
 .box-u > span[title] { display: inline-flex; align-items: center; gap: 6rem; min-width: 0 } .box-u > span[title] > :is(.i, .gauge) { flex: none } .box-u > span[title] > i:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal }
 /* In a chat it stays one line: a long project name gives way first, so the chat above keeps the height. */
