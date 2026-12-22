@@ -44,6 +44,7 @@ The first screen lists every agent Savrion knows, with its state and one step: *
 ## In a chat
 
 - Code in answers has a file name, line numbers, **Copy** and **Open in your editor**. Changes show added and removed lines. Long blocks fold.
+- Charts and small visuals in answers are drawn. Point at a chart for its values, show it as a table or copy the numbers. Visuals can't run scripts or reach the internet; one that needs to is shown as code.
 - Select words in an answer and choose **Ask about this** to quote them above the message box.
 - The title shows the project and branch, with **Open in editor**. The side panel shows the task’s **Done when** points, its changes and whether it clashes with your other tasks.
 

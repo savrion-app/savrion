@@ -1,4 +1,5 @@
 import { webDemo } from './demo-web'
+import { VISUALS } from './demo-visuals'
 import { CODES } from './demo-code'
 import { lookAt } from './demo-files'
 import { allowedDemo, awayCalls, awayDemo } from './demo-allowed'
@@ -366,6 +367,8 @@ function full() {
     me(t, 'Compare it with the other three.'); ev(t, { type: 'todo', data: { items: [['Take a picture of each one', 'done'], ['Compare the title', 'doing'], ['Write down what differs', 'open']].map(([text, state]) => ({ text, state: state as 'open' })) } })
     shot(t, 'browser: take_screenshot', [at('morning'), at('deep'), at('above')], '1 picture isn’t shown: too large.'); ev(t, { type: 'step.started', data: { step: step('command', 'pnpm compare', { why: 'Compares the pictures' }) } }); set(t, { state: 'working' })
   }
+  // &visuals: answers with charts and small visuals. See demo-visuals.ts.
+  if (on('visuals')) { past = true; const c = task(tide, 'Charts in answers'); for (const [q, a] of VISUALS) { me(c, q); pass(2); says(c, a); done(c, 9000) } set(c, { state: 'answered' }) }
   // &codes: answers with every kind of code block. See demo-code.ts.
   if (on('codes')) { past = true; const c = task(tide, 'Code in answers'); for (const [i, a] of CODES.entries()) { me(c, ['Explain the new config.', 'Show me the change.', 'Put every plan in one list.', 'Build it again.', 'Write a seed script.', 'What did the log say?'][i]); pass(2); says(c, a); done(c, 9000 + i * 1000) } set(c, { state: 'answered' }) }
   if (on('many')) {

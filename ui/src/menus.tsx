@@ -89,7 +89,7 @@ function itemsFor(e: MouseEvent): MenuItem[] {
   if (path) out.push([...(v.at !== 'review' && chat ? [{ t: 'Open in Review', icon: 'eye', do: () => go({ at: 'review', task: chat.id, file: path }) } as const] : []), { t: 'Copy path', icon: 'copy', do: () => copy(path) }])
   const code = at('.codebox')?.querySelector('pre'), row = at('.row[data-i]'), r = row && chat ? chatOf(chat).rows.list[+row.dataset.i!] : undefined
   if (code && r) {
-    const i = [...row!.querySelectorAll('.codebox pre')].indexOf(code), all = () => codeAt(r.k === 'say' || r.k === 'plan' ? r.text : '', i) ?? code.innerText
+    const i = [...row!.querySelectorAll('.codebox pre, [data-drawn]')].indexOf(code), all = () => codeAt(r.k === 'say' || r.k === 'plan' ? r.text : '', i) ?? code.innerText
     out.push([{ t: 'Copy the code', icon: 'copy', do: () => copy(all()) }, ...(act.quote ? [{ t: 'Ask about this code', icon: 'message-square', do: () => { act.quote!(all()); act.focus?.() } } as const] : [])])
   }
   const table = at('.tablewrap'), whole = r && (r.k === 'say' || r.k === 'plan') && table && [...row!.querySelectorAll('.tablewrap')].indexOf(table)

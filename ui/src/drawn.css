@@ -1,0 +1,41 @@
+/* A chart or a small visual in an answer (drawn.tsx). It stands on the page like the text around it: no frame, no box.
+   Eight colours in an order that people with colour blindness can tell apart, in every theme (dataviz validator: dark against
+   #131416, light against #FFFFFF, neighbours 8.6 or more apart). A chart never gives one of them out twice. */
+.drawn {
+  --c1: #9887EF; --c2: #E76624; --c3: #00A888; --c4: #D28E05; --c5: #E24D8B; --c6: #0AAC23; --c7: #338CED; --c8: #EB6263;
+  position: relative; display: flex; flex-direction: column; width: 100%; margin: 0; container-type: inline-size; font-size: var(--fs-1); line-height: var(--lh-1)
+}
+:root[data-theme=light] .drawn { --c1: #6A4FE8; --c2: #E8622A; --c3: #008F72; --c4: #C08400; --c5: #D6457F; --c6: #008A17; --c7: #257DE0; --c8: #EC4647 }
+.md > * + .drawn, .md > .drawn + * { margin-top: var(--sp-4) }
+.vz-h { display: flex; align-items: center; gap: var(--sp-1); flex: none; height: 32rem }
+.vz-h figcaption { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t); font: var(--fw-2) var(--fs-2)/var(--lh-2) var(--sans) }
+.vz-h small { margin-left: var(--sp-2); color: var(--d); font: var(--fw-1) var(--fs-1)/var(--lh-1) var(--sans) }
+.vz-h .b { flex: none; color: var(--d) } .vz-h .b:hover { color: var(--t) } .vz-h .b.copied { color: var(--grn) }
+.vz-wait { margin: 0; line-height: 32rem; color: var(--d) } .vz-m, .vz-no > p { margin: 0 0 var(--sp-2); color: var(--s); font-size: var(--fs-2); line-height: var(--lh-2) }
+
+.vz-k { display: flex; flex-wrap: wrap; flex: none; gap: 2px var(--sp-4); max-height: 52rem; margin: 0 0 var(--sp-2); overflow: auto } .md .vz-k, .md .vz-w ul { padding: 0; list-style: none }
+.md .vz-k li { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; margin: 0; color: var(--s) } .vz-k span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.vz-k i, .vz-w li i { flex: none; width: 10px; height: 10px; border-radius: 3px } .vz-k i.vz-ln { width: 14px; height: 2px; border-radius: 1px }
+.vz-p { position: relative; flex: 1; min-height: 0 } .vz-i { position: absolute; inset: 0; border-radius: var(--rd-1); outline-offset: 4px }
+.vz-a { position: absolute; inset: 0 } .vz-s { position: absolute; inset: 0; overflow: auto hidden } .vz-p svg { display: block }
+.vz-p text { fill: var(--d); font-variant-numeric: tabular-nums } .vz-p .vz-cap { fill: var(--s) }
+.vz-p .vz-grid { stroke: var(--l) } .vz-p .vz-zero { stroke: var(--l2) } .vz-p .vz-cross { stroke: var(--d) } .vz-p .vz-hit { fill: transparent } .vz-band { fill: var(--h) }
+.vz-p .vz-bar { fill: currentColor } .vz-p .vz-area { fill: currentColor; opacity: .12 }
+.vz-p .vz-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round } .vz-p .vz-dot { fill: currentColor; stroke: var(--p); stroke-width: 2 }
+.vz-tip { position: absolute; z-index: 2; top: 0; display: grid; gap: 2px; max-width: min(260rem, 60%); padding: var(--sp-2) var(--sp-3); border-radius: var(--rd-2); background: var(--pop); box-shadow: var(--sh); color: var(--s); pointer-events: none }
+.vz-tip b { font-weight: var(--fw-2); color: var(--t) } .vz-tip > * { min-width: 0 } .vz-tip b { overflow-wrap: anywhere } .vz-tip span { display: flex; align-items: center; gap: var(--sp-2) } .vz-tip i { flex: none; width: 14px; height: 2px; border-radius: 1px }
+.md .vz-tip strong { color: var(--t); font-variant-numeric: tabular-nums; white-space: nowrap } .md .vz-tip em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; color: var(--d) }
+
+.vz-whole { display: flex; gap: 2px; height: 8px; margin: var(--sp-2) 0 var(--sp-2) } .vz-whole i { flex: 0 1 0; min-width: 2px; position: relative; transition: opacity var(--dur-1) } .vz-whole i::after { content: ''; position: absolute; inset: -8px -1px } .vz-whole i.vz-off { opacity: .35 }
+.vz-whole i:first-child { border-radius: 4px 0 0 4px } .vz-whole i:last-child { border-radius: 0 4px 4px 0 } .vz-whole i:only-child { border-radius: 4px }
+.vz-w ul { margin: 0 -8px } .md .vz-w li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 44rem; align-items: center; gap: var(--sp-2); min-height: 28rem; margin: 0; padding: 0 8px; border-radius: var(--rd-1); font-size: var(--fs-2); color: var(--s) }
+.vz-w li.vz-on { background: var(--h) } .vz-w li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t) } .md .vz-w em { font-style: normal; color: var(--d); font-variant-numeric: tabular-nums } .vz-w b { font-weight: var(--fw-1); text-align: right; font-variant-numeric: tabular-nums }
+
+.vz-t { flex: 1; min-height: 0; overflow: auto } .vz-share .vz-t { flex: none; max-height: 300rem } .vz-t table { width: calc(100% - 12px) }
+.md .vz-t :is(th, td) { padding: 5px 0 5px 18px; border-bottom: 1px solid var(--l); text-align: right; font-weight: var(--fw-1); font-variant-numeric: tabular-nums; color: var(--s) } .md .vz-t :is(th, td):first-child { padding-left: 0; text-align: left; color: var(--t) }
+.md .vz-t thead th { position: sticky; top: 0; background: var(--p); color: var(--d); border-color: var(--l2) }
+
+.vz-visual iframe { display: block; border: 0; background: transparent } .vz-visual iframe.vz-paper { border-radius: var(--rd-2); background: #FFFFFF } .vz-visual iframe.vz-flat { pointer-events: none }
+.vz-no { width: 100% }
+@media (forced-colors: active) { .vz-p g, .vz-k i, .vz-w i, .vz-tip i { forced-color-adjust: none } .vz-visual iframe { border: 1px solid CanvasText } }
+@media (prefers-reduced-motion: reduce) { .vz-whole i { transition: none } }

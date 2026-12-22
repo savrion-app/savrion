@@ -24,7 +24,7 @@ export type Look = (q: string) => AsyncGenerator<Hit[]>
 export const spots = (text: string, q: string) => { const out: number[] = []; for (let i = q ? text.indexOf(q) : -1; i >= 0; i = text.indexOf(q, i + q.length)) out.push(i); return out }
 
 const BLOCK = 'p,li,h3,td,th,pre,blockquote,button,.bubble,.line-t,.note,.out-c,.info,.dl > span'
-const LEAVE = '.num,.sg,.foot,.me-a,small,.line-r,.codebox-h,.comment,.chips,.over-bar,.more,.sect > header,.change'
+const LEAVE = '.num,.sg,.foot,.me-a,small,.line-r,.codebox-h,.comment,.chips,.over-bar,.more,.sect > header,.change,[data-drawn] :not(figcaption)'
 /// The same words as they are drawn now. A word can go on over a coloured or bold part.
 function ranges(root: Element, q: string): Range[] {
   const out: Range[] = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
