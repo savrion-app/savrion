@@ -183,19 +183,22 @@ async fn run(e: Arc<Engine>) {
     if e.fake && pretend.is_none() {
         return;
     }
-    let quick = Duration::from_millis(200);
-    let mut pause = if e.fake { quick } else { FIRST };
+    // `SAVRION_AGENTS_EVERY`, in ms: the short clock of packaging/test-agent-updates.mjs, which runs with real agents on a
+    // clean computer.
+    let short = std::env::var("SAVRION_AGENTS_EVERY").ok();
+    let short = short.and_then(|v| v.parse().ok()).filter(|ms| *ms > 0);
+    let quick = match e.fake {
+        true => Some(Duration::from_millis(200)),
+        false => short.map(Duration::from_millis),
+    };
+    let mut pause = quick.unwrap_or(FIRST);
     loop {
         tokio::select! {
             () = sleep(pause) => {}
             () = e.renews.look.notified() => {}
         }
         let waits = look(&e, pretend.as_deref()).await;
-        pause = match (e.fake, waits) {
-            (true, _) => quick,
-            (_, true) => BUSY,
-            (_, false) => CALM,
-        };
+        pause = quick.unwrap_or(if waits { BUSY } else { CALM });
     }
 }
 
