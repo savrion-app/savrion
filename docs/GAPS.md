@@ -463,6 +463,7 @@ If setup falls back to an older version, that version still uses its own startup
 - Keys and passwords are found by how they look or what they're called. A password in an ordinary sentence stays in a saved chat. Read it before you share it.
 - A saved chat has no pictures, only their names, and not what commands printed.
 - Edit and send again was only tried on the recording, not with a real agent.
+- On a French keyboard Ctrl 6 makes everything smaller, so the sixth chat has no key there until you change one of the two.
 
 ## Chats in their own window, and side by side
 - Layout presets are unavailable. Use “Back to the main window” or “Put beside the main chat” to return a chat.

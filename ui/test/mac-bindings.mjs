@@ -96,14 +96,14 @@ test('only an available disabled startup service offers sign-in, and enabling it
 test('settings display the active platform keys but preserve each stored binding and detect conflicts', () => {
   const body = 'type Where = ' + source('theme.ts').split('type Where = ')[1]
   const load = new Function('settings','shortcutLabel',stripTypeScriptTypes(body.replace(/^export /gm,'')) +
-    '\nreturn {pressedKeys,bindingOf,keyOf,bindings}')
+    '\nreturn {pressedKeys,bindingOf,keyOf,bindings,holds}')
   const prefs = source('themeset.ts').split('export type Shortcut = ')[1]
-  const table = new Function('shortcutLabel','keyOf','bindings',
+  const table = new Function('shortcutLabel','keyOf','bindings','holds',
     stripTypeScriptTypes('type Shortcut = '+prefs.replace(/^export /gm,''))+'\nreturn {refused,sameKeys,keyTable,shortcuts}')
   const settings = { keys: { new:'Ctrl J' } }
   for (const platform of [mac, 'Linux x86_64', 'Win32']) {
     const show = key => shortcutLabel(key,platform)
-    const t = load(settings,show), p = table(shortcutLabel,t.bindingOf,t.bindings)
+    const t = load(settings,show), p = table(shortcutLabel,t.bindingOf,t.bindings,t.holds)
     const by = id => p.shortcuts.find(s=>s.id===id)
     for (const { id, t } of p.shortcuts) assert.ok(t?.length, id)
     assert.equal(by('next').t, 'Next task that needs you')
@@ -112,6 +112,8 @@ test('settings display the active platform keys but preserve each stored binding
     assert.deepEqual(p.sameKeys(by('next')).map(s=>s.id),['new'])
     assert.equal(t.keyOf('mode'),platform===mac?'Cmd Shift D':'Alt M')
     assert.equal(t.keyOf('last'),'Ctrl Tab')
+    assert.equal(t.keyOf('chats'),platform===mac?'Cmd 1 to Cmd 9':'Ctrl 1 to Ctrl 9')
+    assert.equal(t.keyOf('reopen'),platform===mac?'Cmd Shift T':'Ctrl Shift T')
     assert.equal(t.keyOf('term'),'Ctrl `')
     assert.equal(p.refused(by('new'),'Ctrl C',platform),platform==='Win32'?'Windows uses Ctrl C':'Reserved shortcut ('+show('Ctrl C')+')')
     assert.equal(p.refused(by('new'),'Q',platform),platform===mac?'Add Cmd or Option to it':'Add Ctrl or Alt to it')

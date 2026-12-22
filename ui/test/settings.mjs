@@ -103,6 +103,18 @@ test('keys that cannot work are refused, and the standard ones are not', () => {
   assert.equal(t.refused(by('read'), 'Q'), null); assert.equal(t.refused(by('new'), 'Ctrl Q'), null)
   for (const s of t.shortcuts) { if (!s.fixed) assert.equal(t.refused(s, s.k), null, s.t); assert.deepEqual(t.sameKeys(s), [], s.t) }
 })
+test('nine keys for the chats in the sidebar change together', () => {
+  const s = by('chats'); assert.equal(t.asKeys(s, 'Alt Shift 4'), 'Alt Shift 1 to Alt Shift 9'); assert.equal(t.asKeys(s, 'Ctrl Q'), null); assert.equal(t.asKeys(s, '5'), null); assert.equal(t.asKeys(by('new'), 'Ctrl 5'), 'Ctrl 5')
+  for (const [keys, k, yes] of [[s.k, 'Ctrl 1', true], [s.k, 'Ctrl 9', true], [s.k, 'Ctrl 0', false], [s.k, 'Alt 3', false], ['Alt 1 to Alt 4', 'Alt 5', false], ['Ctrl J', 'Ctrl J', true], ['', '', true]]) assert.equal(t.holds(keys, k), yes, `${keys}, ${k}`)
+  const press = (e) => { const out = { stopped: false, sent: null }; heard.keydown({ ...e, isTrusted: true, isComposing: false, repeat: false, getModifierState: () => false, target: { closest: () => null, tagName: 'BODY', dispatchEvent: (x) => { out.sent = x } }, preventDefault() {}, stopImmediatePropagation: () => { out.stopped = true } }); return out }
+  t.begin({ read: () => ({ ...t.standard, keys: { chats: 'Alt Shift 1 to Alt Shift 9' } }), write() {} })
+  const four = press(key('$', { code: 'Digit4', altKey: true, shiftKey: true })); assert.equal(four.sent.key, '4'); assert.ok(four.sent.ctrlKey && !four.sent.altKey && !four.sent.shiftKey)
+  assert.deepEqual(press(key('4', { code: 'Digit4', ctrlKey: true })), { stopped: true, sent: null }, 'the old keys do nothing')
+  // One of the nine for something else: that one wins, and both rows say so.
+  t.begin({ read: () => ({ ...t.standard, keys: { new: 'Ctrl 5' } }), write() {} })
+  assert.equal(press(key('5', { code: 'Digit5', ctrlKey: true })).sent.key, 'n'); assert.deepEqual(press(key('6', { code: 'Digit6', ctrlKey: true })), { stopped: false, sent: null })
+  assert.deepEqual([t.sameKeys(by('chats')).map((x) => x.id), t.sameKeys(by('new')).map((x) => x.id)], [['new'], ['chats']])
+})
 test('your keys take the place of the standard ones, and two the same are found', () => {
   t.begin({ read: () => ({ ...t.standard, keys: { new: 'Ctrl Q', side: 'Ctrl J', panel: '' } }), write() {} })
   assert.deepEqual(t.sameKeys(by('next')).map((s) => s.id), ['side'])

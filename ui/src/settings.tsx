@@ -19,7 +19,7 @@ import { Block, Found, Line, PaletteIcon, Reset, Seg, Select, Switch } from './s
 import { GetClaude, GetCodex, SignB, SignHow, SignMore } from './signs'
 import { agentName, agentPrefs, keep, modelOf, shell, useSignal, useWorld } from './store'
 import { bindingOf, change, pressedKeys, type Settings as Chosen, settings, sizes, standard, useSettings } from './theme'
-import { fonts, keyList, refused, sameKeys, type Shortcut as Short, shortcuts } from './themeset'
+import { asKeys, fonts, keyList, refused, sameKeys, type Shortcut as Short, shortcuts } from './themeset'
 import { shownName } from './shown'
 import type { AgentInfo, Id } from './types'
 import { planNow, usageTitle, useUsageNow } from './usage'
@@ -96,9 +96,11 @@ function Shortcut({ s, q }: { s: Short; q?: string }) {
       if (!now) return
       if (now === 'Esc') return close()
       if (now === 'Backspace' || now === 'Delete') { put(s, ''); return close() }
-      const no = now === s.k ? null : refused(s, now)
+      const keys = asKeys(s, now)
+      if (!keys) return setWhy('Press them with a number, such as Alt Shift 1')
+      const no = keys === s.k ? null : refused(s, now)
       if (no) return setWhy(no)
-      put(s, now); close()
+      put(s, keys); close()
     }
     const out = (e: PointerEvent) => { if (!row.current?.contains(e.target as Node)) close() }
     addEventListener('keydown', key, true); addEventListener('pointerdown', out, true)

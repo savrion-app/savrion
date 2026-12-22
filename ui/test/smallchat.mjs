@@ -73,4 +73,19 @@ await withEdge(async (p) => {
     assert.equal(await p.run(`document.querySelectorAll('.col').length`) < 2, true, 'closed'); await again(); await until(p, `document.querySelectorAll('.col').length === 2`, 'two chats again')
   })
 
+  await part('numbers', async () => {
+    // With the place of the key, as a real keyboard gives it: Shift makes another sign of a number.
+    const digit = async (n) => { for (const type of ['keyDown', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: '!@#$%^&*('[n - 1], code: 'Digit' + n, modifiers: 9, windowsVirtualKeyCode: 48 + n }) }
+    await open(); const all = await tasks(), here = () => p.run(`document.querySelector('.side-l .nav.task.on')?.title ?? ''`)
+    for (const n of [1, 3, 2]) { await p.key(String(n), { ctrl: true }); await until(p, `document.querySelector('.side-l .nav.task.on')?.title === ${str(all[n - 1])}`, `chat ${n}`) }
+    // From the message box, with its words left alone, and with the sidebar hidden.
+    if (await p.run(`!!document.querySelector('.box textarea')`)) { await click('.box textarea'); await p.type('Half a sentence') }
+    await p.key('b', { ctrl: true }); await gone('.side'); await p.key('1', { ctrl: true }); await until(p, `document.querySelector('.title h1')?.innerText.trim() === ${str(all[0])}.trim()`, 'the first chat'); await p.key('b', { ctrl: true }); await there('.side'); assert.equal(await here(), all[0])
+    // In the list of shortcuts, and changed there for all nine at once.
+    await p.key('/', { ctrl: true }); await there('.shortcuts'); await sees('Chat in the sidebar'); await sees('Open a closed chat again'); await shot('keys-dark'); await press('Change shortcuts', '.shortcuts')
+    await until(p, `[...document.querySelectorAll('.sc')].some((x) => x.innerText.includes('Chat in the sidebar'))`, 'the page'); await p.run(`[...document.querySelectorAll('button.sc')].find((x) => x.innerText.includes('Chat in the sidebar')).setAttribute('data-nine', '')`); await click('[data-nine]'); await there('.ask-k')
+    await p.key('q', { ctrl: true }); await sees('Press them with a number'); await digit(7); await gone('.ask-k'); assert.deepEqual(await p.run(`JSON.parse(localStorage.settings).keys`), { chats: 'Alt Shift 1 to Alt Shift 9' })
+    await p.key('Escape'); await there('.nav.task'); await digit(2); await until(p, `document.querySelector('.side-l .nav.task.on')?.title === ${str(all[1])}`, 'your own keys')
+  })
+
 })
