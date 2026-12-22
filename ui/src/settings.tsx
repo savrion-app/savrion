@@ -173,7 +173,7 @@ const Agent = ({ a, q }: { a: AgentInfo; q?: string }) => {
   return <div className="agent"><AgentLogo a={a.kind} z={20} /><span><b><Found t={fullName(a)} q={q} /></b>{a.version && <i>{a.version}</i>}</span>
     {ready(a) ? <span>{a.signed_in ? 'Signed in' : 'Sign-in shows with the first task'}</span> : <span className="not"><Mark s="warn" z={12} />{notThere(a)}</span>}
     {ready(a) ? <span title={m.join(', ')}>{m.length > 3 ? `${m.slice(0, 2).join(', ')} and ${m.length - 2} more` : m.join(', ')}</span>
-      : <span>{a.version === null ? a.kind === 'codex' && !a.found ? <>Install Codex CLI, then check again. <GetCodex /></> : a.kind === 'claude' && !a.found ? <>Install Claude Code, then check again. <GetClaude /></> : howToSetUp(a) : <><SignHow a={a} /><SignB a={a} h={28} /><SignMore a={a} /></>}</span>}</div>
+      : <span>{a.version === null ? a.kind === 'codex' && !a.found ? <>Install Codex CLI, then check again. <GetCodex /></> : a.kind === 'claude' && !a.found ? <>{a.old ? 'Install or update' : 'Install'} Claude Code, then check again. <GetClaude /></> : howToSetUp(a) : <><SignHow a={a} /><SignB a={a} h={28} /><SignMore a={a} /></>}</span>}</div>
 }
 /// Claude Code or Codex: its row, what it costs when a key pays, and its accounts. Add an account is in its menu.
 function Mine({ a, check }: { a: AgentInfo; check: () => void }) {
