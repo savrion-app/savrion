@@ -35,6 +35,9 @@ await withEdge(async p => {
   const chat = 'document.querySelector(".title-l h1") && document.querySelector(".chat .box textarea")'
   await until(p, chat, 'first send without idle time')
   assert.equal(await p.run(() => window.sends), 1)
+  // Whatever asks for it: a menu that is always drawn once pulled the whole chat in before the first message box.
+  const early = await p.run(() => performance.getEntriesByType('resource').filter(r => /\/(chat|chat-history|chat-more|rowview|panelview|task-title)-[\w-]+\.js$/.test(r.name) && r.startTime < window.readyAt).map(r => r.name.split('/').at(-1)))
+  assert.deepEqual(early, [], 'no code of a chat is asked for before the first message box')
   const title = await p.run(() => performance.getEntriesByType('resource').find(r => /\/task-title-.*\.js$/.test(r.name))?.startTime - window.readyAt)
   assert.ok(title >= 0, 'chat title should load on demand after the first composer appears, got ' + title + ' ms')
   // The message box can now be ready before history finishes loading.
