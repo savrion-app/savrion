@@ -50,7 +50,7 @@ await withEdge(async (p) => {
     await open('?full&still&seefiles=plan.pdf'); await task('Fix double'); await click('[data-tab=files]'); await row('files'); await row('plan.pdf', { right: true })
     assert.deepEqual((await menu()).slice(0, 3), ['Open', 'Open in its own program', 'Show in folder']); await p.key('Escape')
     await open('?full&still'); await task('Fix double'); await click('[data-tab=files]'); await row('retry.ts', { right: true })
-    assert.deepEqual(await menu(), ['Open', 'Show changes', 'Open in Review', 'Open in editor', 'Show in folder', 'Copy path', 'Add to message', 'Rename', 'Move to a folder', 'Delete'])
+    assert.deepEqual(await menu(), ['Open', 'Show changes', 'Read all changes', 'Open in editor', 'Show in folder', 'Copy path', 'Add to message', 'Rename', 'Move to a folder', 'Delete'])
     await choose('Open in editor'); assert.equal(await p.run('window.edited.at(-1).path'), 'payments/retry.ts'); await row('retry.ts', { right: true }); await choose('Show in folder'); assert.equal(await p.run('window.shown.at(-1).path'), 'payments/retry.ts')
     await row('retry.ts', { right: true }); await choose('Show changes'); await there('.file-d .dl.cur, .file-d .dl'); assert.equal(await p.run(`document.querySelector('[data-tab=changes]').ariaSelected`), 'true')
     await click('[data-tab=files]'); await row('.env', { right: true }); await choose('Add to message'); await sees('A file with secrets can’t go with a message'); assert.equal(await n('.box .chip'), 0)

@@ -3,6 +3,7 @@ import type { Picture } from './colour'
 import type { IconName } from './kit/icons'
 import { B, cx, Icon, lineOf, Menu } from './kit/kit'
 import { change, type Settings as Chosen, settings, useSettings } from './theme'
+import { go, type SetPage } from './ui'
 
 /// What every page of the settings is made of.
 
@@ -53,6 +54,9 @@ export function Line({ r, q, className }: { r: Said; q?: string; className?: str
   return <div className={cx('ln', r.sub && 'sub', className)}><span className="ln-t" title={r.hint}><b><Found t={r.t} q={q} /></b>{r.tag && <small className="ln-g">{r.tag}</small>}
     {note && <span>{typeof note === 'string' ? <Found t={note} q={q} /> : note}</span>}{r.hint && note !== r.hint && <span className="hidden" id={r.hintId}>{r.hint}</span>}</span>{r.ui}</div>
 }
+/// A page inside a page: one line that opens it. Coming back, the line has the focus again (settings.tsx finds it by `data-into`).
+export const Into = ({ page, t, note }: { page: SetPage; t: string; note?: string }) =>
+  <button type="button" className="ln to" data-into={page} onClick={() => go({ at: 'settings', page })}><span className="ln-t"><b>{t}</b>{note && <span>{note}</span>}</span><Icon n="chevron-right" z={12} className="dim" /></button>
 /// What not everyone needs to read, one click away: a grey line that opens to the words under it. The same on every page.
 export const More = ({ t, children, className }: { t: string; children: ReactNode; className?: string }) =>
   <details className={className ? `set-more ${className}` : 'set-more'}><summary><span>{t}</span><Icon n="chevron-right" z={12} className="tw" /></summary><div className="set-more-b">{children}</div></details>

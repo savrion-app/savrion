@@ -58,10 +58,10 @@ Keep secrets out of the box, even while drafting. Savrion saves [unsent text on 
 
 For an edit, choose **New task** and check the folder. Below the box, switch **In the folder itself** to **In its own copy**. This separates project edits. The agent can still access other folders. Try “Add one sentence to the README explaining where the app starts.”
 
-Open **Review** when it finishes. Read the changed lines. To ask for changes, comment on a line (**C**), then choose **Send back**. The agent gets all comments as one message. **See the message** shows the exact text first.
+Choose **Read the changes** when it finishes. To ask for changes, comment on a line (**C**), then choose **Send back**. The agent gets all comments as one message. **See the message** shows the exact text first. **Get a second opinion** lets an agent of your choice look for mistakes. It only reads.
 
 A check marked **earlier** ran before the latest edit. Merge only if you want the change in your project. After **Merge**, a short countdown lets you choose **Undo**.
 
-**Overview** shows every task. Point at a finished task to **Review**, **Merge** or **Open** it. A task with a question offers **Answer**.
+**Overview** shows every task. Point at a finished task to **Read the changes**, **Merge** or **Open** it. A task with a question offers **Answer**.
 
 [Common questions](faq.md) · [Back to Savrion](../../README.md)

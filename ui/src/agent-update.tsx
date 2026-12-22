@@ -2,6 +2,7 @@ import './agent-update.css'
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { B, Dialog, Icon, Mark } from './kit/kit'
+import { Linked } from './linked'
 import { copy } from './md'
 import { shown } from './shown'
 import { agentName, ask, Signal, useSignal } from './store'
@@ -94,7 +95,7 @@ function Question({ a, then, close }: { a: AgentInfo; then?: () => void; close: 
   return <Dialog label={title} close={close} className="up-a"><h2 ref={mount} aria-live="polite">{is === 'runs' && <Mark s="work" />}{title}</h2>
     {is === 'runs' ? <><p>This can take a few minutes. You can close this window, it goes on.</p><pre><code>{line(a)}</code></pre>
         <div className="acts"><B k="pri" onClick={close}>Close</B><B k="gho" icon="stop" title={`Stopping halfway can leave ${who} broken until you install it again`} onClick={() => void ask({ cmd: 'agent.update.stop', args: {} }).catch(() => {})}>Stop it</B></div></>
-      : is ? <><p>{shown(is.why)}</p>{is.said && <pre className="up-s" tabIndex={0} aria-label="What the command said">{shown(is.said)}</pre>}
+      : is ? <><p>{shown(is.why)}</p>{is.said && <pre className="up-s" tabIndex={0} aria-label="What the command said"><Linked text={shown(is.said)} /></pre>}
         <div className="acts"><B k="pri" onClick={() => void update(a, then)}>Try again</B><B icon="copy" onClick={() => copy(line(a)!)}>Copy the command</B><B k="gho" onClick={close}>Close</B></div></>
       : <><p>Savrion runs this command for you, as if you typed it in a terminal:</p><pre><code>{line(a)}</code></pre>
         <p>It gets the new version from the internet, and {who} changes everywhere on this computer. New messages to {who} wait until it’s done. This doesn’t use your plan.</p>

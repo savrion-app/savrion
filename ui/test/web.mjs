@@ -137,7 +137,8 @@ await withEdge(async (p) => {
         row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }))
         return row.dataset.key
       }, task)
-      await click('.menu .mi', 'Open in its own window')
+      // With more than one place to open it, they stand behind Open in.
+      await click('.menu .mi', 'Open in'); if (await p.run(() => !!document.querySelector('.menu'))) await click('.menu .mi', 'Its own window')
       await until(p, 'window.asked.some(w => w.do === "open" && w.task === ' + str(other) + ')', 'a different chat moves without waiting')
     }
     // The box is still editable during the handoff. A new paste starts after the original save check.

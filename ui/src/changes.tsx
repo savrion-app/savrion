@@ -4,6 +4,7 @@ import { Diff, flowOf, Lines } from './diff'
 import { Ghost, type Opened } from './panel'
 import { count, cx, fileIcon, Icon, Mark, Pm } from './kit/kit'
 import { checkName, Path } from './row-tools'
+import { Linked } from './linked'
 import { shown, shownName } from './shown'
 import { agentName, ask, chatOf, useSignal, useWorld, world } from './store'
 import { part } from './part'
@@ -13,7 +14,7 @@ import { calm, go, openTab, openTask, say, scale, showFile } from './ui'
 import { behindLine, mergeLine } from './stands'
 import './changes.css'
 
-/// Read-only hint above the diff. Review still owns the commands and their output.
+/// Read-only hint above the diff. The page with the changes still owns the commands and their output.
 export function CheckSummary({ task }: { task: Task }) {
   const checks = task.checks ?? [], run = task.running_checks
   const current = checks.filter(c => !c.edited_after), failed = current.filter(c => !c.ok).length
@@ -23,7 +24,7 @@ export function CheckSummary({ task }: { task: Task }) {
     : !current.length ? `${count(earlier, 'check')} before the last change`
     : failed ? `${failed} of ${count(current.length, 'check')} failed`
     : current.length === 1 ? `${checkName[current[0].kind]} passed` : `${current.length} checks passed`
-  return <button type="button" className="nav change-checks" data-state={state} title="See checks in Review" onClick={() => go({ at: 'review', task: task.id })}>
+  return <button type="button" className="nav change-checks" data-state={state} title="See the checks beside the changes" onClick={() => go({ at: 'review', task: task.id })}>
     {state === 'idle' ? <Icon n="list-checks" /> : <Mark s={state} />}
     <span>{label}</span>
     {!run && !!current.length && earlier > 0 && <small title="These checks ran before the last change">{earlier} earlier</small>}
@@ -85,7 +86,7 @@ function toLine(lines: HTMLElement, y: number) { const b = lines.closest('.scrol
 
 const doneLines = (s: string | null) => (s ?? '').split('\n').map((x) => x.replace(/^\s*(?:[-*+]|\d+[.)])?\s*(?:\[[ xX]\]\s*)?/, '').trim()).filter(Boolean)
 /// `code` as code and **bold** as bold, like the plan's own steps. Nothing else of Markdown.
-const inline = (t: string) => t.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((x, i) => x.startsWith('`') && x.length > 2 && x.endsWith('`') ? <code key={i}>{shown(x.slice(1, -1))}</code> : x.startsWith('**') && x.endsWith('**') && x.length > 4 ? <b key={i}>{shown(x.slice(2, -2))}</b> : shown(x))
+const inline = (t: string) => t.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((x, i) => x.startsWith('`') && x.length > 2 && x.endsWith('`') ? <code key={i}>{shown(x.slice(1, -1))}</code> : x.startsWith('**') && x.endsWith('**') && x.length > 4 ? <b key={i}>{shown(x.slice(2, -2))}</b> : <Linked key={i} text={shown(x)} />)
 export function Goal({ p }: { p: PlanParts }) {
   const done = doneLines(p.done_when), n = p.will_change.length
   return <div className="goal">

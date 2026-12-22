@@ -8,7 +8,7 @@ import { ask, useWorld } from './store'
 import type { Held, Id, Problem } from './types'
 import { openTask, say } from './ui'
 
-/// Settings, Resources: what a command was going to delete and Savrion moved aside. It goes back, or away for good, when you say so.
+/// The top of Settings, Storage and memory: what a command was going to delete and Savrion moved aside. It goes back, or away for good, when you say so.
 
 const FEW = 6
 const cut = (p: string) => { const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')); return [p.slice(0, i < 1 ? 0 : i), p.slice(i + 1)] as const }
@@ -88,11 +88,11 @@ export const KeptAfter = memo(function KeptAfter({ sum, changed }: { sum: (bytes
   // The rows keep their own drawing, so five hundred of them don't all follow one click.
   const now = useRef({ back, open }); now.current = { back, open }
   const f = useRef({ back: (h: Held, n?: string) => now.current.back(h, n), gone: (h: Held) => setSure(h), stop: (h: Held) => { now.current.open(h, null); requestAnimationFrame(() => [...(box.current?.querySelectorAll<HTMLElement>('[data-held]') ?? [])].find((x) => x.dataset.held === h.id)?.querySelector<HTMLElement>('.held-b button')?.focus()) } }).current
-  return <section ref={box} className="helds" aria-label="Kept after a delete">
-    <div className="use-h"><h2 tabIndex={-1}>Kept after a delete</h2>{list.length > 0 && <span>{count(list.length, 'thing')}, {bytes(total)}</span>}{list.length > FEW && <Seg label="Order" value={order} of={[['new', 'Newest'], ['large', 'Largest']]} set={setOrder} />}</div>
+  return <section ref={box} className="helds" aria-label="Rescued files">
+    <div className="use-h"><h2 tabIndex={-1}>Rescued files</h2>{list.length > 0 && <span>{count(list.length, 'thing')}, {bytes(total)}</span>}{list.length > FEW && <Seg label="Order" value={order} of={[['new', 'Newest'], ['large', 'Largest']]} set={setOrder} />}</div>
     {!data ? (problem ? <p className="nothing-s" role="alert">{problem.text} <B k="gho" h={26} onClick={() => void again()}>Try again</B></p> : <div className="wait-s" aria-label="Looking what is kept" />)
       : !list.length ? <p className="helds-p">Nothing now. When an agent is about to delete something that nobody could bring back, Savrion moves it here first.</p>
-        : <><p className="helds-p">Agents were about to delete these, and nobody could have brought them back. Savrion moved them aside until you decide.</p>
+        : <><p className="helds-p">Agents were about to delete these for good. Savrion moved them aside until you decide.</p>
           <ul>{seen.map((h) => { const t = w.tasks.get(h.task); return <Row key={h.id} h={h} task={t && !t.deleted ? t.title : null} busy={busy.has(h.id)} other={other.get(h.id) ?? null} {...f} /> })}</ul>
           {list.length > FEW && <B k="gho" className="more-b" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Show less' : `${(list.length - FEW).toLocaleString('en')} more`}</B>}</>}
     {sure && <Dialog label={`Delete ${name(sure)} for good?`} close={() => setSure(null)} className="ask"><h2 className="held-q" title={name(sure)}>Delete “{brief(name(sure))}” for good?</h2>

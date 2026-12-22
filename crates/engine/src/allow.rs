@@ -423,9 +423,7 @@ pub fn words(
             "Allow all edits in this task".to_string(),
             None,
             match works {
-                WorksIn::Copy => {
-                    "In its own copy. You still see each change in Review before a merge."
-                }
+                WorksIn::Copy => "In its own copy. You still see each change before a merge.",
                 WorksIn::Folder => "In your own folder. Each change stands in the chat, with Undo.",
                 WorksIn::Alone => "In the folder of this chat.",
             }
@@ -503,7 +501,7 @@ fn there(text: &str, works: WorksIn) -> String {
     .replace("the task's copy", own)
     .replace("the task’s copy", own)
     .replace(
-        "so you wouldn’t see the change in Review",
+        "so you wouldn’t see it among the changes",
         "so Undo can’t bring it back",
     )
     .replace("in this copy", "in this folder")

@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef } from 'react'
 import { giveBack } from './composer'
 import { B, Icon, Over } from './kit/kit'
+import { Linked } from './linked'
 import { CopyB, Markdown } from './md'
 import { quoted } from './quotes'
 import { agentName, ask, hears, Signal, useSignal } from './store'
@@ -63,11 +64,11 @@ export function Aside({ task, close }: { task: Task; close: () => void }) {
     <div className="as-l scroll" tabIndex={-1}><Over>
       {!list.length && <div className="as-none"><p>Ask something about this chat. {who} goes on with its work and doesn’t hear of it.</p><p>It answers from what was said so far, and can read files of the project. It changes nothing. Each question uses some of your plan, and more in a long chat that was quiet for a while.</p></div>}
       {list.map((s) => <section key={s.id} className="as" aria-label={s.question}>
-        <p className="as-q" dir="auto">{s.question}</p>
+        <p className="as-q" dir="auto"><Linked text={s.question} /></p>
         <div className="as-a" aria-busy={s.state === 'busy'}>
           {s.answer && <Markdown text={s.answer} live={s.state === 'busy'} />}
           {s.state === 'busy' && (!s.answer || s.doing) && <p className="as-w" role="status">{s.doing ? `Reads ${s.doing}` : 'Thinking…'}</p>}
-          {s.state === 'failed' && <p className="as-w">{s.why}</p>}
+          {s.state === 'failed' && <p className="as-w"><Linked text={s.why ?? ''} /></p>}
         </div>
         {s.state !== 'busy' && <div className="as-f">
           {s.state === 'done' ? <><B k="gho" h={26} icon="message-square" onClick={() => toChat(task, s)}>Put it in the chat</B><CopyB lab="Copy the answer" text={() => s.answer} md />

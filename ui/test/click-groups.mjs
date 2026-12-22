@@ -12,7 +12,7 @@ const tests = [
   'agent-disappears', 'task-frame', 'chat-code', 'visuals', 'visual-safe',
   'attachment-retry', 'schedule-conflict-first', 'schedule-conflict-quota',
   'appearance-design', 'changes-design', 'model-pages', 'permissions-design',
-  'schedule-location', 'schedule-recovery', 'settings-design', 'settings-meters',
+  'schedule-location', 'schedule-recovery', 'settings-design', 'settings-meters', 'settings-places',
   'settings-privacy-layout', 'sidebar-design', 'sounds-events', 'startup-projects',
   'startup-ready', 'startup-toast', 'subagent-model', 'support',
   'overview-helpers', 'overview-actions', 'pull-change-warning', 'settings-loading', 'schedule-workplace', 'schedule-owner', 'schedule-next-time', 'schedule-remount', 'schedule-edit', 'scheduled-helper', 'settings-shortcut-search',
@@ -20,7 +20,7 @@ const tests = [
   'detached-close', 'schedule-destination', 'schedule-returned', 'startup-stall', 'glass-contrast',
   'palette-draft', 'goes', 'search-sidebar', 'follow-clear', 'first-quota', 'first-accepted', 'first-navigation', 'first-send', 'appearance-search', 'subagent-model-attachment', 'account-attachment', 'access-folder', 'sa-providers', 'recovery-width', 'send-restart', 'overview-handoff', 'overview-owner', 'low-chat', 'clock', 'first-press', 'chat-loading', 'chat-news', 'large-text', 'schedule-retry', 'back', 'motion', 'first-crash', 'schedule-damaged', 'recovery-design', 'review-keys', 'ai-review-click',
   'keyboard', 'a11y', 'update-looks', 'as-webkit',
-  'news', 'copy', 'errors', 'waiting', 'sense', 'speak', 'usage-meter', 'firstrun', 'settle', 'aside', 'see', 'smallchat', 'links-click', 'exact',
+  'news', 'copy', 'errors', 'waiting', 'sense', 'speak', 'usage-meter', 'firstrun', 'settle', 'aside', 'see', 'smallchat', 'links-click', 'exact', 'menus',
 ]
 const [mode, part] = process.argv.slice(2)
 const list = mode === '--list'

@@ -131,7 +131,7 @@ impl One {
             "month"
         };
         Some(format!(
-            "Your limit of {amount} a {per} for {} is reached. You can change it in Settings, Connections.",
+            "Your limit of {amount} a {per} for {} is reached. You can change it under Plugins.",
             service.name()
         ))
     }
@@ -238,7 +238,7 @@ impl Connect {
         let one = self.one(service);
         if one.since.is_none() {
             return Err(format!(
-                "{} isn’t connected anymore. Add it in Settings, Connections.",
+                "{} isn’t connected anymore. Add it under Plugins.",
                 service.name()
             ));
         }
@@ -248,7 +248,7 @@ impl Connect {
         let key = self.keys.get(service)?;
         let key = key.ok_or_else(|| {
             format!(
-                "The key for {} isn’t in {} anymore. Add it again in Settings, Connections.",
+                "The key for {} isn’t in {} anymore. Add it again under Plugins.",
                 service.name(),
                 connect::keys::PLACE
             )

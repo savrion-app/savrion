@@ -1,7 +1,8 @@
 import { memo, type ReactNode, useMemo } from 'react'
 import { hostOf, Link } from './md'
+import { shown } from './shown'
 
-/// Addresses in text that isn't Markdown: your own message, for one. Only the address becomes a link, by the
+/// Addresses in text that isn't Markdown: your own message, what a command said, an error. Only the address becomes a link, by the
 /// same rules as in an answer (`Link` in md.tsx), and every other sign stays as it is.
 
 /// Every part of it has an end, so that no text can make this slow (test/links.mjs). Something like `file://x` or `ssh://git@x` is
@@ -42,3 +43,6 @@ export const Linked = memo(({ text }: { text: string }): ReactNode => {
   const all = useMemo(() => addresses(text), [text])
   return all.map((x, i) => (typeof x === 'string' ? x : <Link key={i} href={x.href} text={x.text}>{x.text}</Link>))
 })
+
+/// Text with `code` in it, as the agent wrote it. Plan steps and what you said about them. `links`: not inside a button.
+export const inline = (t: string, links = true) => t.split(/(`[^`]+`)/).map((x, i) => (x.startsWith('`') && x.endsWith('`') && x.length > 2 ? <code key={i}>{shown(x.slice(1, -1))}</code> : links ? <Linked key={i} text={shown(x)} /> : shown(x)))

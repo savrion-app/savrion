@@ -32,13 +32,13 @@ await withEdge(async (p) => {
 
   await part('save', async () => {
     // From the sidebar, also when the chat was never opened.
-    await open(); await menuOf(T); await shot('save-menu-dark'); await press('Save the chat as a file', '.menu'); await sees('Saved as Fix double')
+    await open(); await menuOf(T); await shot('save-menu-dark'); await press('Copy or save', '.menu'); await press('Save the chat as a file', '.menu'); await sees('Saved as Fix double')
     const [f] = await p.run(`window.savedTexts`); assert.match(f.name, /^Fix double.*\.md$/); assert.match(f.text, /^# Fix double/); assert.match(f.text, /\n## You, \d+ \w+ \d{4} at \d\d:\d\d\n/); assert.match(f.text, /\n## Claude\n/); assert.doesNotMatch(f.text, /Users[\\/]|undefined|\[object/)
-    await menuOf(T); await press('Copy the whole chat', '.menu'); await sees('The whole chat is copied'); assert.equal(await p.run(`window.clips.at(-1)`), f.text)
+    await menuOf(T); await press('Copy or save', '.menu'); await press('Copy the whole chat', '.menu'); await sees('The whole chat is copied'); assert.equal(await p.run(`window.clips.at(-1)`), f.text)
     // The same behind / in the chat.
     await toTask(T); await click('.box textarea'); await p.type('/export'); await sees('To read or share it anywhere'); await wait(150); await p.key('Enter'); await until(p, `window.savedTexts.length === 2`, 'saved with /export')
     // Changed your mind in the window to save: nothing is said.
-    await open('&nosave'); await menuOf(T); await press('Save the chat as a file', '.menu'); await wait(500); assert.equal(await p.run(`document.body.innerText.includes('Saved as') || document.body.innerText.includes('Couldn’t')`), false)
+    await open('&nosave'); await menuOf(T); await press('Copy or save', '.menu'); await press('Save the chat as a file', '.menu'); await wait(500); assert.equal(await p.run(`document.body.innerText.includes('Saved as') || document.body.innerText.includes('Couldn’t')`), false)
   })
   await part('edit', async () => {
     const field = () => p.run(`document.querySelector('.me-ed textarea')?.value`), edit = async () => { await p.run(`document.querySelector('.r-me .bubble').scrollIntoView({ block: 'center' })`); await wait(150); await click('.me [aria-label^="Edit and send again"]'); await there('.me-ed .pri:not([aria-disabled=true]):not([disabled])') }
@@ -55,6 +55,8 @@ await withEdge(async (p) => {
     await open(); await toTask(T); await edit(); await there('.me-ed input'); await click('.me-ed input'); await p.run(`document.querySelector('.me-ed .pri').click()`); await until(p, `window.said.some((r) => r.cmd === 'task.send')`, 'sent'); assert.equal((await asked('task.back'))[0].files, false)
     await open(); await toTask(T); await edit(); await click('.me-ed textarea'); await p.key('End', { ctrl: true }); await p.type(' XY'); assert.match(await field(), / XY$/, 'typed in the field'); await press('Which files', '.me-ed'); await there('.goback .go-c'); assert.match(await p.run(`document.querySelector('.goback .go-q').innerText`), / XY$/)
     // Refused after going back: the words are in the box.
+    // The other button sends the same words at the end: nothing goes back, and nothing leaves the chat.
+    await open(); await toTask(T); await edit(); await click('.me-ed textarea'); await p.key('End', { ctrl: true }); await p.type(' Once more.'); await shot('edit-anew'); await press('Send as a new message', '.me-ed'); await gone('.me-ed'); await until(p, `window.said.some((r) => r.cmd === 'task.send')`, 'sent as a new message'); { const [m] = await asked('task.send'); assert.match(m.text, / Once more\.$/); assert.equal(m.when, 'after_step'); assert.deepEqual(await asked('task.back'), []) } await until(p, `[...document.querySelectorAll('.r-me .bubble')].at(-1)?.innerText.endsWith('Once more.')`, 'it stands at the end')
     await open('&refuseonce'); await toTask(T); await edit(); await p.run(`document.querySelector('.me-ed .pri').click()`); await until(p, `document.querySelector('.box textarea').value.length > 5`, 'the words in the box')
     if (shots) for (const [n, size, scheme] of [['light', [1440, 900], 'light'], ['narrow', [560, 800], 'dark']]) { await open('', [1440, 900], scheme); await toTask(T); await p.size(...size); await wait(300); await edit(); await shot('edit-' + n) }
   })

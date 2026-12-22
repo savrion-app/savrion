@@ -9,6 +9,8 @@ export const systemName = (platform = globalThis.navigator?.platform ?? '') =>
   /^Win/i.test(platform) ? 'Windows' : /^Mac/i.test(platform) ? 'macOS' : /^Linux/i.test(platform) ? 'Linux' : ''
 export const inFolders = (platform = globalThis.navigator?.platform ?? '') =>
   /^Win/i.test(platform) ? 'in Explorer' : /^Mac/i.test(platform) ? 'in Finder' : 'in the file manager'
+/// Its name alone, for a list that says "Open in" above it.
+export const folderApp = (platform?: string) => { const s = inFolders(platform).replace(/^in (the )?/, ''); return s[0].toUpperCase() + s.slice(1) }
 
 /// Which part of an install guide is yours: "choose Windows".
 export function guidePart(platform = globalThis.navigator?.platform ?? '') {

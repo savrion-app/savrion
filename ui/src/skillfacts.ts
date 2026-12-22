@@ -1,5 +1,6 @@
 import type { Offer } from './catalogue'
 import type { IconName } from './kit/icons'
+import { apps } from './plugs'
 import { shownName } from './shown'
 import type { SkillPlan } from './types'
 
@@ -26,6 +27,6 @@ export function facts(p: SkillPlan, o?: Offer): Fact[] {
   else if (all.some((s) => s.tells) && !runs.length) l.push({ icon: 'file-code', t: `${it} ${all.length > 1 ? 'tell' : 'tells'} agents to use commands. Your permissions decide whether they ask first` })
   if (p.commands.length) l.push(o?.runs === 'text' ? { icon: 'book-open', t: 'It’s text that agents read' } : { icon: 'monitor', t: 'It can run programs on this computer with the same rights as you: your files, your programs and the internet' })
   else if (!runs.length && !allows.length && !scripts.length && !all.some((s) => s.tells) && all.length) l.push({ icon: 'book-open', t: 'Only text that agents read. It goes to the model with your messages' })
-  if (p.left.length) l.push({ icon: 'package', t: `Only its skills are added, and not ${p.left.join(', ').replace(/, ([^,]*)$/, ' and $1')}` })
+  if (p.left.length) l.push({ icon: 'package', t: `Only its skills are added, and not ${apps(p.left.join(', ')).replace(/, ([^,]*)$/, ' and $1')}` })
   return l
 }

@@ -124,6 +124,40 @@ await withEdge(async (p) => {
     for (let i = 1; i < row.length; i++) { assert.ok(row[i].l >= row[i - 1].r - 0.5, `${i} lies over the one before it`); assert.ok(Math.abs(row[i].y - row[0].y) < 2, `${i} is on the same line`) }
     assert.ok(r.send.r <= r.row.r + 0.5 && !r.row.cut, 'the row fits'); assert.ok(r.mic.w >= r.mic.h - 1, 'the microphone keeps its width')
   })
+  // Settings, General: one line with one button. The other model and who made them are a click away.
+  const settings = async (q, w = 1366, h = 820) => {
+    await p.size(w, h); await open(q); await p.key(',', { ctrl: true })
+    const general = `[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'General')`
+    // In a small window the list of pages is folded away.
+    await until(p, `document.querySelector('.set-page')`, 'the settings'); await wait(200); if (!await p.run(`!!${general}`)) await p.run(() => document.querySelector('.show-side')?.click())
+    await until(p, general, 'General'); await p.run(`${general}.click()`)
+    await until(p, block, 'speaking'); await p.run(`${block}.scrollIntoView({ block: 'center' })`); await wait(200)
+  }
+  const block = `document.querySelector('.block[aria-label="Speaking a message"]')`, says = () => p.run(`${block}.innerText.replace(/\\s+/g, ' ')`), names = () => p.run(`[...${block}.querySelectorAll('.b')].filter((b) => b.checkVisibility()).map((b) => b.innerText.trim())`)
+  const act = async (t) => { await p.run(`[...${block}.querySelectorAll('.b, summary')].find((b) => b.checkVisibility() && b.innerText.trim().startsWith(${JSON.stringify(t)})).scrollIntoView({ block: 'center' })`); await p.run(`for (const b of document.querySelectorAll('[data-hit]')) delete b.dataset.hit; [...${block}.querySelectorAll('.b, summary')].find((b) => b.checkVisibility() && b.innerText.trim().startsWith(${JSON.stringify(t)})).dataset.hit = ''`); await press('[data-hit]') }
+  await test('settings: one button with the size, the rest one click away', async () => {
+    await settings('?full&still')
+    assert.deepEqual(await names(), ['English', 'Download, 486 MB'], 'one download'); assert.ok(!/Parakeet|Whisper|NVIDIA/.test(await p.run(`[...${block}.querySelectorAll('b, .ln-t > span')].filter((e) => e.checkVisibility()).map((e) => e.innerText).join()`)), 'no technical names'); await shot('settings')
+    await act('Smaller model, and who made them'); await wait(200); assert.deepEqual(await names(), ['English', 'Download, 486 MB', 'Download, 194 MB']); assert.match(await says(), /Parakeet Ultra, by Moondream and NVIDIA \(CC BY 4\.0\)\. 486 MB/); assert.match(await says(), /Whisper small, by OpenAI \(Apache 2\.0\)\. 194 MB/); await shot('settings-open')
+    assert.equal(await p.run(`${block}.innerText.includes('Downloading')`), false, 'nothing comes before the click')
+    // The smaller one moves up while it comes in, and the focus goes along.
+    await act('Download, 194 MB'); assert.equal(await p.run(() => document.activeElement?.closest('[data-model]')?.dataset.model), 'whisper', 'the focus stays with it')
+    await until(p, `${block}.innerText.includes('194 MB on this computer')`, 'the smaller one'); assert.match(await says(), /Smaller speech model/); assert.ok((await names()).includes('Remove'))
+    await act('Download, 486 MB'); await until(p, `${block}.innerText.includes('486 MB on this computer')`, 'the better one too'); assert.equal((await says()).split('In use').length, 2, 'one is in use'); await shot('settings-both')
+    await act('Use this one'); await wait(100); assert.ok(await p.run(`${block}.querySelector('[data-model=whisper]').innerText.includes('In use')`))
+    await act('Remove'); await wait(200); await act('Remove'); await wait(200); assert.ok((await names()).some((x) => x.startsWith('Download, '))); assert.notEqual(await p.run(() => document.activeElement?.tagName), 'BODY', 'the focus is not lost')
+  })
+  await test('settings: a download can be cancelled, and one that fails says why', async () => {
+    await settings('?full&still&dct=slow'); await act('Download, 486 MB'); await until(p, `/Downloading, \\d+% of 486 MB/.test(${block}.innerText)`, 'how far it is'); await act('Cancel'); assert.deepEqual(await names(), ['English', 'Download, 486 MB'])
+    await settings('?full&still&dct=away'); await act('Download, 486 MB'); await until(p, `${block}.innerText.includes('No internet right now')`, 'why'); assert.deepEqual(await names(), ['English', 'Download, 486 MB'])
+  })
+  for (const [w, h, scheme, large] of [[1366, 820, 'dark'], [1366, 820, 'light'], [480, 800, 'dark'], [480, 800, 'light', true]]) await test(`settings fit, ${w} wide, ${scheme}${large ? ', text 200%' : ''}`, async () => {
+    await p.media({ 'prefers-color-scheme': scheme }); await settings('?full&still', w, h)
+    if (large) await p.run(() => { const s = document.createElement('style'); s.textContent = ':root { font-size: 12.5% !important }'; document.head.append(s); dispatchEvent(new Event('resize')) })
+    await wait(200); await p.run(`${block}.scrollIntoView({ block: 'center' })`); await wait(200); await shot(`settings-${w}-${scheme}${large ? '-large' : ''}`)
+    await act('Smaller model'); await wait(200); await p.run(`${block}.scrollIntoView({ block: 'center' })`); await wait(200); await shot(`settings-${w}-${scheme}${large ? '-large' : ''}-open`)
+    assert.deepEqual(await p.run(`[...${block}.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect(); return e.checkVisibility() && r.width && (r.left < -1 || r.right > innerWidth + 1) }).map((e) => e.outerHTML.slice(0, 80))`), [], 'inside the window')
+  })
   for (const [w, h, scheme] of [[480, 400, 'dark'], [800, 600, 'dark'], [480, 400, 'light'], [1440, 900, 'light']]) await test(`everything fits, ${w} wide, ${scheme}`, async () => {
     await p.media({ 'prefers-color-scheme': scheme }); await p.size(w, h); await open('?full&still'); await ready(); await press(mic); await until(p, `document.querySelector('.dct-c')`, 'the card'); await wait(250)
     const inside = (s) => p.run((s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }, s)

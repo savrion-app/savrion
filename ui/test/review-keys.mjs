@@ -106,7 +106,7 @@ await withEdge(async (p) => {
     const hovered = await box('Fix double charge'); assert.equal(hovered.more, '1', 'actions show on the pointer')
     assert.equal(hovered.q, (await box('Fix double charge')).q, 'nothing moves')
     const names = await p.run(`[...${row('Fix double charge')}.querySelectorAll('.ov-more .b')].map((b) => b.innerText || b.ariaLabel)`)
-    assert.deepEqual(names.slice(0, 3), ['Review', 'Merge', 'Open'], `actions of a ready row: ${names}`)
+    assert.deepEqual(names.slice(0, 3), ['Read the changes', 'Merge', 'Open'], `actions of a ready row: ${names}`)
     await asked(); await click('.ov-more .b', 'Merge', 2); await until(p, `document.querySelector('[data-merge]')`, 'the merge with its 10 seconds', 8000)
     assert.equal((await asked()).filter((r) => r.cmd === 'task.merge').length, 1, 'one merge')
     await p.run(() => document.activeElement?.blur()); await p.key('z'); await wait(400)
@@ -133,7 +133,7 @@ await withEdge(async (p) => {
     const [x, y] = await p.run(`(() => { const r = ${row}.getBoundingClientRect(); return [r.x + 80, r.y + r.height / 2] })()`)
     await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none' }); await wait(250)
     const names = await p.run(`[...${row}.querySelectorAll('.ov-more .b')].map((b) => b.innerText || b.ariaLabel)`)
-    assert.ok(names.includes('Review') && !names.includes('Merge'), `no Merge without reading what changed: ${names}`)
+    assert.ok(names.includes('Read the changes') && !names.includes('Merge'), `no Merge without reading what changed: ${names}`)
     assert.equal((await asked()).filter((r) => r.cmd === 'task.merge').length, 0)
   })
 

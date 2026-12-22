@@ -23,7 +23,7 @@ const Whose = ({ a }: { a: Seen }) => <span className="plan-n"><AgentLogo a={a.k
 /// How much is used is the word you look for, so it is the bright one. The rest of the sentence is quieter.
 const Says = ({ s }: { s: string }) => { const m = /^(\d+% used)(.+)$/.exec(s); return <b>{m ? <>{m[1]}<span>{m[2]}</span></> : s}</b> }
 /// One that can't work is set up on the page of the agents.
-const Open = () => <B k="gho" h={26} onClick={() => go({ at: 'settings', page: 'agents' })}>Open Agents</B>
+const Open = () => <B k="gho" h={26} onClick={() => go({ at: 'settings', page: 'agents' })}>Open Agents and models</B>
 function Plan({ a }: { a: Seen }) {
   useUsageNow() // ticks, so the numbers move on by themselves
   const list = a.limits.filter(fresh), main = list.find((l) => l.name === '5 hours') ?? list[0], rest = list.filter((l) => l !== main)

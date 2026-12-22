@@ -1,9 +1,7 @@
 import { tell } from './ask'
-import { openChecks } from './checks-open'
 import { B, count, Dialog, groups, type MenuItem } from './kit/kit'
 import { hubs } from './github'
 import { copy } from './md'
-import { openSetup } from './setup-open'
 import { shell, world } from './store'
 import type { Problem, Project } from './types'
 import { go, readTo, say, unread } from './ui'
@@ -19,8 +17,9 @@ export function projectItems(p: Project, gone: (p: Project) => void): MenuItem[]
   return groups(
     [{ t: 'New task here', icon: 'square-pen', do: () => go({ at: 'new', project: p.id }) }, ...(news.length ? [{ t: 'Mark all as read', icon: 'check', r: news.length, do: () => news.forEach(readTo) } as const] : [])],
     [{ t: 'Open folder', icon: 'folder', do: () => void shell()?.showFolder({ project: p.id }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder', { bad: true })) }, { t: 'Copy path', icon: 'copy', do: () => copy(p.folder) },
-      ...(p.base && hubs.get(p.id)?.problem?.kind !== 'github_none' ? [{ t: 'Get what’s new from GitHub', icon: 'arrow-down', do: () => getNew(p) } as const] : []), { t: 'Find the folder', icon: 'search', r: 'if you moved it', do: () => void import('./computer').then((m) => m.findFolder(p)) }],
-    [{ t: 'Getting copies ready', icon: 'package', do: () => openSetup(p.id) }, { t: 'Checks', icon: 'list-checks', r: 'yours to run', do: () => openChecks(p.id) }, { t: 'Project settings', icon: 'settings', do: () => go({ at: 'settings', page: 'project', project: p.id }) }],
+      ...(p.base && hubs.get(p.id)?.problem?.kind !== 'github_none' ? [{ t: 'Get what’s new from GitHub', icon: 'arrow-down', do: () => getNew(p) } as const] : [])],
+    // What you set once is on the page of the project: finding a folder you moved, getting copies ready, the checks.
+    [{ t: 'Project settings', icon: 'settings', do: () => go({ at: 'settings', page: 'project', project: p.id }) }],
     [{ t: 'Take it off the list…', icon: 'x', red: true, r: 'your files stay', do: () => gone(p) }],
   )
 }
@@ -31,7 +30,7 @@ export const moreItems = (): MenuItem[] => [
   ...(shelf().length ? [{ t: 'Later', icon: 'clock', do: () => laterBox.open([]) } as const] : []),
   null,
   { t: 'Usage', icon: 'gauge', do: () => go({ at: 'settings', page: 'usage' }) },
-  { t: 'Resources', icon: 'monitor', do: () => go({ at: 'settings', page: 'resources' }) },
+  { t: 'Storage and memory', icon: 'monitor', do: () => go({ at: 'settings', page: 'resources' }) },
   { t: 'Shortcuts', icon: 'keyboard', r: keyOf('keys'), do: () => go({ at: 'settings', page: 'keys' }) },
 ]
 

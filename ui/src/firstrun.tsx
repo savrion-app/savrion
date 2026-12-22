@@ -161,7 +161,7 @@ export function Examples({ project }: { project: string | null }) {
 }
 
 const rows: [keyof NonNullable<ReturnType<typeof factsOf>>, string, IconName][] = [['install', 'Install', 'package'], ['signin', 'Sign in with', 'lock'], ['models', 'Models', 'cpu'], ['pays', 'Paid through', 'gauge'], ['offline', 'Without internet', 'globe']]
-/// What each agent asks of you, side by side. From the first start and from Settings, Agents.
+/// What each agent asks of you, side by side. From the first start and from Settings, Agents and models.
 export function Compare({ close }: { close: () => void }) {
   const list = shownAgents(useWorld().all).filter((a) => factsOf(a))
   return <Dialog label="What each agent needs" close={close} className="cmp-d">

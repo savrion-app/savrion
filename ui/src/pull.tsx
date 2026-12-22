@@ -8,6 +8,7 @@ import { agentNow, begin, BeginHost, solvePull } from './ghstart'
 import { bad, hubs, canMerge, canWait, listOf, merge, names, person, post, pullScope, readable, runsNow, shownProjects, taskOf, undoPull, unread, useHubs, usePull, wayName, wayOf } from './github'
 import { B, base, clock, count, cx, Dialog, dir, Icon, Mark, Menu, Over, Pm, took } from './kit/kit'
 import { longDay } from './times'
+import { Linked } from './linked'
 import { Markdown } from './md'
 import { type ChangePull, PullChange, reviewTarget } from './pull-change'
 import { exactPull } from './pull-guard'
@@ -245,10 +246,10 @@ function Failed({ g, p, c, fix, log }: { g: GitHub; p: Pull; c: Ci; fix: () => v
   useEffect(() => { let on = true; if (c.id) ask({ cmd: 'github.why', args: { project: g.project, check: c.id } }).then((r) => { if (on && r.is === 'why') setWhy(r.why) }, (x: Problem) => { if (on) setProblem(x) }); return () => { on = false } }, [c.id])
   const located = why !== null && why.of > 0 && why.line !== null
   return <section className="gh-fail" aria-label={`${name} fails`}>
-    <h2><span>{name} fails</span>{c.ended && <small>{when(c.ended)}</small>}</h2>{c.says && <p dir="auto">{shownText(c.says)}</p>}
+    <h2><span>{name} fails</span>{c.ended && <small>{when(c.ended)}</small>}</h2>{c.says && <p dir="auto"><Linked text={shownText(c.says)} /></p>}
     {c.id ? <div className="gh-err" aria-busy={!why && !problem}>
       <div><code title={why?.place ? shownName(why.place) : undefined}>{why?.place ? shownName(why.place) : why ? 'from the log' : ''}</code>{located && <><small>line {why.at.toLocaleString('en')} of {why.of.toLocaleString('en')}</small><i aria-hidden><i style={{ left: `${Math.min(98, (why.at / why.of) * 100)}%` }} /></i></>}</div>
-      {why?.line ? <pre tabIndex={0}><b>{shown(why.line)}</b>{why.after.map((l, i) => <span key={i}>{shown(l)}</span>)}</pre> : why ? <p>No line in the log says clearly what went wrong.</p> : problem ? <p role="alert">{problem.text}</p> : <div className="gh-load"><i style={{ width: '64%' }} /><i style={{ width: '42%' }} /></div>}
+      {why?.line ? <pre tabIndex={0}><b><Linked text={shown(why.line)} /></b>{why.after.map((l, i) => <span key={i}><Linked text={shown(l)} /></span>)}</pre> : why ? <p>No line in the log says clearly what went wrong.</p> : problem ? <p role="alert">{problem.text}</p> : <div className="gh-load"><i style={{ width: '64%' }} /><i style={{ width: '42%' }} /></div>}
     </div> : <p className="dim">Another service ran this check, so its log isn’t here.</p>}
     <div className="ov-acts">{c.id && <B k="pri" h={30} keys="F" onClick={fix}><GhIcon n="wrench" z={14} />{t ? `Let ${agentName(t.agent)} fix it` : 'Fix it'}</B>}{c.id ? <B h={30} onClick={log}><GhIcon n="log" z={14} />Open full log</B> : c.url && <Open url={c.url} text="See it there" h={30} />}
       {c.run && g.repo && <B k="gho" h={30} icon="refresh-cw" off={busy} onClick={() => once(() => post(g.project, g.repo!, { is: 'rerun', number: p.number, run: c.run! }, 'The failed checks run again'))}>Run CI again</B>}</div>

@@ -80,7 +80,7 @@ pub fn words(name: &str, why: Why) -> String {
              ssh-agent, and then check again. Savrion never asks for it."
         ),
         Why::NoName => format!(
-            "There is no computer with the address of {name}. Look at the address in Settings, Computers."
+            "There is no computer with the address of {name}. Look at the address in Settings, Agents and models, Other computers."
         ),
         Why::NoAnswer => {
             format!("{name} doesn't answer. It can be off, asleep or on another network.")

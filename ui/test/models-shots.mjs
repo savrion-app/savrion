@@ -1,4 +1,4 @@
-// Pictures of Settings: Models, Rules and a project page, through the demo, in dark and light, 1366 and 900 wide.
+// Pictures of Settings: Agents and models, How each model did, Rules and a project page, through the demo, in dark and light, 1366 and 900 wide.
 // OUT=<folder> PRE=<prefix>, after `npm run demo`. Headless Edge only: nothing opens on the screen.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,9 +11,10 @@ const J = JSON.stringify
 // What to show: the demo query, then the page and, for a project, its name.
 const states = [
   ['?full&still&judged', 'models', 'models'],
+  ['?full&still&judged', 'agents', 'agents'],
   ['?empty&still', 'models', 'models-empty'],
-  ['?slowagent&empty&still', 'models', 'models-no-agent'],
-  ['?full&still&opencode', 'models', 'models-opencode'],
+  ['?slowagent&empty&still', 'agents', 'agents-no-agent'],
+  ['?full&still&opencode', 'agents', 'agents-opencode'],
   ['?full&still', 'rules', 'rules'],
   ['?full&unused&still', 'rules', 'rules-empty'],
   ['?full&still&rulesfail', 'rules', 'rules-error'],
@@ -37,9 +38,10 @@ await withEdge(async (p) => {
       await until(p, () => document.querySelector('.side .nav'), 'the app')
       await wait(400)
       if (!(await clickText('.nav', 'Settings'))) await p.key(',', { ctrl: true })
-      const pg = { models: 'Models', rules: 'Rules' }[page] ?? page
+      const pg = { models: 'Agents and models', agents: 'Agents and models', rules: 'Rules' }[page] ?? page
       await until(p, `[...document.querySelectorAll('.side-l .nav')].some(x => x.innerText.trim().split('\\n')[0] === ${J(pg)})`, 'the settings')
       if (!(await clickText('.side-l .nav', pg))) throw new Error(`No page ${pg}`)
+      if (page === 'models') { await until(p, () => document.querySelector('[data-into=models]'), 'its line'); await p.run(() => document.querySelector('[data-into=models]').click()) }
       await until(p, () => !document.querySelector('.set-page [role=status]')?.textContent?.startsWith('Loading') && !document.querySelector('.set-page .wait-s'), 'the page')
       await wait(700)
       if (act) { await p.run(act); await wait(600); await shot(`${theme}-${w}-${name}`); continue }

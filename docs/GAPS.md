@@ -97,8 +97,8 @@ Tests cover simulated requests for information from tools and simulated provider
 - Going on after a restart needs the agent's own file of the chat, to see that it has your last message. Savrion knows those of Claude Code and Codex. Work of every other agent waits until you press Continue, also when the setting is on. So does a message with a value from an `.env` file in it, because Savrion's own chat has that value hidden and can't compare. Tested with made-up files and the test agent, not with a real crash of Claude Code or Codex.
 - After a crash on macOS the agent itself can still be running, and on Linux something it started (see "After an engine crash" in PARTS.md). With going on after a restart switched on, the two could work in the same folder for a moment.
 
-## A review by an agent
-The tests use the test agent only: whether Claude, Codex and OpenCode keep to the list, how good their findings are, and what a look costs of a plan need real accounts. Settings, Usage counts a look by another agent or account than the task's only in your own limits, and after a restart not there either: the line about use in a chat doesn't say whose it is. The last review of a task is gone from the engine after a restart, and stays in the window that asked for it.
+## A second opinion by an agent
+The tests use the test agent only: whether Claude, Codex and OpenCode keep to the list, how good their findings are, and what a look costs of a plan need real accounts. Settings, Usage counts a look by another agent or account than the task's only in your own limits, and after a restart not there either: the line about use in a chat doesn't say whose it is. The last opinion about a task is gone from the engine after a restart, and stays in the window that asked for it.
 
 Write it for me in the Commit window asks the agent of the task. Whether a real one keeps to the length and leaves out everything around the message needs a real account. The text for a pull request and for a merge is still only made from the chat.
 
@@ -164,7 +164,7 @@ What Undo in your own folder can't do:
 - Nothing of this was tried with a disk that is really full, a power cut, or real OneDrive files: those were imitated.
 - A commit from there runs no hooks and isn't signed. A file of Git LFS doesn't go into a pull request from the folder.
 - After a crash in the middle of moving a task to another place, its work can be in both places.
-- Programs of tasks that share a folder are shown with one of them in Resources.
+- Programs of tasks that share a folder are shown with one of them in Storage and memory.
 - A first scan or backup of a large folder can delay a message or the first command that writes files. Subsequent commands can still wait for a scan.
 - Finished tasks move to Earlier after a change of day and at least eight hours. The interval is fixed.
 
@@ -199,7 +199,7 @@ Tested with a Git that is hidden by a test (`SAVRION_NO_GIT`), files held open b
 
 ## Project setup, checks and settings
 1. From GitHub, Start from nothing, held messages, Move and the plan parts are in the window and tested with the fake agent; not yet seen with a real GitHub clone or a real Claude plan.
-2. Review, checks: what the agent ran itself comes as `task.checks`, and the engine runs the user's own checks in the copy on their click (`project.checks`, `project.checks.set`, `task.checks.run`, `task.checks.stop`, tested with the fake agent). The window has the list (Set up checks in Review, Checks in the project menu), Run checks and Stop in Review and next to Merge, and the checks as quiet steps in the chat; tested in Edge with the demo (test/chat.mjs, test/sizes.mjs). Still waiting: a run with the real engine in the real window.
+2. Review, checks: what the agent ran itself comes as `task.checks`, and the engine runs the user's own checks in the copy on their click (`project.checks`, `project.checks.set`, `task.checks.run`, `task.checks.stop`, tested with the fake agent). The window has the list (Set up checks in Review, Checks before merging on the page of the project), Run checks and Stop in Review and next to Merge, and the checks as quiet steps in the chat; tested in Edge with the demo (test/chat.mjs, test/sizes.mjs). Still waiting: a run with the real engine in the real window.
    Getting a new copy ready: built, tested with real small projects and the fake agent, not with a real agent. Open:
    - Commands run without a sandbox, with the user's rights. There is no trial run before the first task.
    - Secret detection is incomplete. Keep credentials out of the copy where possible and review all changes before sharing.
@@ -211,12 +211,12 @@ Tested with a Git that is hidden by a test (`SAVRION_NO_GIT`), files held open b
 4. Open in editor: the editors are found in the usual places too (tested with made-up folders) and chosen in Settings, General. Not yet seen with a real editor. Only the known ones can be chosen, not a program of your own. Visual Studio and JetBrains don't get project files.
 5. Some settings are unavailable, including language, device management, agent version selection and theme sharing. The existing settings have these limitations.
    - Under **Settings → General → Notification sounds**, you can choose which alerts may play the Windows sound. Tests check the saved choices and notification instructions silently. Real playback, system mute and changes across open windows still need checking. That also goes for the sound of a message inside the window, which plays by itself and doesn't know about Do not disturb.
-   - **Settings → Support** offers GitHub and feedback buttons when a repository is configured.
+   - The page with help in Settings offers GitHub and feedback buttons when a repository is configured.
    - Saved resets: Codex tells them to Savrion (its count from 0.141, each one from 0.143), so they show and can be used here. Tested with a pretend Codex only: no real reset was ever used, so what OpenAI really answers, how fast its new numbers come and which limits one reset starts again still need a real account. Someone who gets one while Savrion is open sees it after a restart, Check again, a chat that reaches its limit, or opening the question.
      Claude Code gives other programs no way to see or use a saved reset ([Anthropic's help page](https://support.claude.com/en/articles/17007452-what-is-a-limit-reset)), so for Claude there is only a button to claude.ai. Savrion can't say whether you have one there. When you come back from that page it asks Claude Code for its limits once; not tested with a real Claude account.
    - Usage: no API prices. Use outside Savrion is only in the plan's own percentage. The numbers come from the chats: before the first change of model in a chat, its model isn't known.
    - Models: no public tests. A task that moved to another agent counts for the last one. Passed checks are from the last run, not the first.
-   - Resources: no limits, sleep is always after 5 minutes, and copies of merged tasks can't be removed there. Only Windows gives memory and processor; elsewhere they are 0.
+   - Storage and memory: no limits, sleep is always after 5 minutes, and copies of merged tasks can't be removed there. Only Windows gives memory and processor; elsewhere they are 0.
    - Privacy: no connection log, no offline switch and no amounts per connection. Chats can't be exported or all deleted at once.
    - Rules: an agent gets them as text in front of a message, so it can miss one. Savrion doesn't count how often one was broken and suggests none. Automations get them too. Not tested with the real Claude and Codex.
    - A project: its name, main branch, env files, account and the place of its copies are only shown or not there. What its new tasks start with is kept in the window, so a task that starts elsewhere (an automation) doesn't use it.
@@ -233,7 +233,7 @@ Agents can't change Savrion's own files, such as the list of what may run withou
 - **Commands run with your permissions.** Automatic and saved rules use the command text and selected project files. They cannot isolate a program, determine everything it will run or prevent access to sensitive data. Use a separate environment for code you do not trust.
 - **Review permissions when a project changes.** Savrion can ask again when a recognised input changes. Related settings and dependencies may fall outside that check. Undoing removal of a rule is available until Savrion closes.
 - **Keep an independent backup.** Savrion tries to move files aside before a recognised deletion. It cannot recover every overwrite, indirect change, change by an external program, deletion outside the project or loss of Git history. Generated and ignored files have limited coverage.
-- An uncertain operation can be refused, and a file may already have been set aside when the command fails. Look under Settings → Resources → Kept after a delete. These files use disk space until you remove them. They are separate from the Windows Recycle Bin.
+- An uncertain operation can be refused, and a file may already have been set aside when the command fails. Look under Settings → Storage and memory → Rescued files. These files use disk space until you remove them. They are separate from the Windows Recycle Bin.
 - Shell behaviour varies. Automated comparisons covered Windows PowerShell 5.1. Behaviour with PowerShell 7 needs further testing.
 - Question countdowns appear in the chat. A live agent’s handling of automatic choices and “Left for you” has not been verified.
 
@@ -250,7 +250,7 @@ Agents can't change Savrion's own files, such as the list of what may run withou
 - Sign-in tests simulate the agent's login flow. Opening a browser, entering a code and completing login with a live account are unverified.
 - Use the agent’s own tools to sign out and manage credentials.
 
-## Connections
+## Connections (apps with a key of your own)
 
 - Nothing here was tried with a real key. The shapes of the answers come from the official descriptions of 21 December 2026.
 - On Windows every program that runs as you can ask Credential Manager for a key. That is how Windows works. Only a separate Windows account shuts them out.
@@ -288,7 +288,7 @@ Agents can't change Savrion's own files, such as the list of what may run withou
 ## Message box
 Works in the demo, in Edge (test/box.mjs) and with the fake agent. Still open:
 - Live handling of quoted paths, unusual characters, skill selection and input methods remains unverified.
-- Skills and commands are known once an agent has started in the project. Before that the list has none. Codex's app-server has no list of commands, so for Codex only its skills and Savrion's own items are there, and the names of its other commands are written in `prompt.tsx`, taken from `codex-rs/tui/src/slash_command.rs` in December 2026: `does` has the ones that Savrion does itself (such as `/rename`, `/archive`, `/fork`, `/usage`), `CODEX_ELSE` says where to find it, and `CODEX_ONLY` says that only Codex's own apps have it. With words behind it only `/rename` is taken; other names with words go to the agent as a message, and Codex reads that as plain words. `/review` with Codex offers the list of changes, under that name; Savrion has no review by the agent itself.
+- Skills and commands are known once an agent has started in the project. Before that the list has none. Codex's app-server has no list of commands, so for Codex only its skills and Savrion's own items are there, and the names of its other commands are written in `prompt.tsx`, taken from `codex-rs/tui/src/slash_command.rs` in December 2026: `does` has the ones that Savrion does itself (such as `/rename`, `/archive`, `/fork`, `/usage`), `CODEX_ELSE` says where to find it, and `CODEX_ONLY` says that only Codex's own apps have it. With words behind it only `/rename` is taken; other names with words go to the agent as a message, and Codex reads that as plain words. `/review` finds **Read the changes** and, once files changed, **Get a second opinion**; Codex's own review isn't used.
 - `/goal` doesn't work. Claude Code refuses it while `disableAllHooks` is set, which Savrion sets so that no hook of the user answers a question before the user does. Claude only sends `active_goal` with `CLAUDE_CODE_REMOTE`. Codex has `thread/goal/*` and `thread/goal/updated`, but its `goals` feature is off (`OFF` in `codex.rs`) because a goal starts turns by itself. Both show one line instead.
 - Claude's commands list was read from Claude Code 2.1.206 itself (`initialize` gives `commands`, `commands_changed` changes them); no test with the real program yet.
 - The memory card does not break down token usage by file or message.
@@ -314,7 +314,7 @@ Tests for new tasks and existing chats use a pretend GitHub provider. Try real a
 Tests use a simulated `gh` and local repositories. Live device sign-in, lists, comments, pull requests and merges still need verification on a test repository.
 - Only the project's remote on github.com. No GitHub Enterprise, no names of an ssh config, no GitLab, no Linear.
 - A task that works in your own folder can become a pull request too. After it's merged on GitHub, its changes are still in your folder without a commit, so a pull there can stop on them. A task from GitHub always gets its own copy.
-- Kept after a delete (Settings, Resources): one thing at a time, so emptying it all means a confirmation for each. Put back in the chat only says it when something else has the name now; another name is offered in Settings. What is on a drive that isn't connected isn't in the list until it is. A size can be too low with hundreds of very large folders. The uninstaller leaves these files unless the second box is ticked; its page was tried with stand-ins for the programs, not with a real install.
+- Rescued files (Settings, Storage and memory): one thing at a time, so emptying it all means a confirmation for each. Put back in the chat only says it when something else has the name now; another name is offered in Settings. What is on a drive that isn't connected isn't in the list until it is. A size can be too low with hundreds of very large folders. The uninstaller leaves these files unless the second box is ticked; its page was tried with stand-ins for the programs, not with a real install.
 - Savrion’s GitHub commits are unsigned and do not run project commit hooks.
 - After "Put mine after that one and push" no tests run by themselves. The page says so.
 - Merging on GitHub leaves your local branch and task copy unchanged.
@@ -444,7 +444,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 ## Title and panel of a chat
 These parts show only what the engine already reports. Click tests: `node test/task-frame.mjs` (demo `?full&donewhen`, `&pair`, `&clash`, `&folder`).
 - **Branch in the title.** Shown for a branch on GitHub, for your own folder only after a commit from this chat (`commit.done`), and for a copy as "copy of main". The engine doesn't report which branch is open in your folder now, and a copy has no branch of its own until it's pushed. A `branch` field on `Task` would fill this.
-- **Open in editor** opens the files a task changed, one at a time, or shows the folder in Explorer. A whole folder doesn't open as a project, because an editor can run what an agent wrote there. Not seen with a real editor yet.
+- **Open in editor** opens the files a task changed, one at a time, or shows the folder in Explorer. Its button stands in the bar once a file changed; before that it's in the three dots, and Ctrl Shift E works. A whole folder doesn't open as a project, because an editor can run what an agent wrote there. Not seen with a real editor yet.
 - **Done when** takes the points from the last plan of the chat, and how far the work is from the agent's own list of steps. Which points are met isn't known, so they have no tick. The count says so: "2 of 4 steps", not "2 of 4". A plan in an older part of a long chat that isn't loaded doesn't show.
 - **Does it fit**: other tasks are compared after every turn and every 30 seconds, so "No clash with your other tasks" can be up to 30 seconds old. Whether the branch a copy goes into has moved on is only known at the merge ("Checked against main when you merge"). "Up to date with main" needs the engine to compare the copy with the branch before that.
 - **Browser** is a tab of every task in a folder, also before a website runs. Before, it came only once a page or a server was found.

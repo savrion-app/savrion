@@ -7,7 +7,7 @@ import { going } from './goopen'
 import { editing, type Editing } from './goopen-chat'
 import { shown } from './shown'
 import { agentName, ask, busy, useSignal, useTask } from './store'
-import { bindingOf, pressedKeys } from './theme'
+import { bindingOf, pressedKeys, settings } from './theme'
 import type { BackLook, Problem, Task } from './types'
 import { act, say, speak } from './ui'
 import './editme.css'
@@ -41,6 +41,12 @@ function Edit({ task, it, openAt }: { task: Task; it: Editing; openAt: Opens }) 
     if (await tell({ cmd: 'task.send', args: { task: task.id, text: it.text.trim(), files: it.files, when: 'now' } })) speak('Your changed message is sent')
     else giveBack(task.id, it.text, it.files)
   }) }
+  // The same words at the end of the chat, as from the box: nothing leaves the chat. While the agent works, what you chose for Enter counts.
+  const anew = () => { if (some) once(async () => {
+    end()
+    if (await tell({ cmd: 'task.send', args: { task: task.id, text: it.text.trim(), files: it.files, when: settings.enter === 'done' ? 'when_done' : 'after_step' } })) speak('Sent as a new message')
+    else giveBack(task.id, it.text, it.files)
+  }) }
   return <div ref={field} className="bubble fr-ed me-ed" role="group" aria-label="Edit your message">
     <Chips files={it.files} remove={(f) => { put({ files: it.files.filter((x) => x !== f) }); el.current?.focus() }} />
     <textarea ref={el} dir="auto" aria-label="Your message" value={it.text} onChange={(e) => put({ text: e.target.value })} onKeyDown={(e) => {
@@ -55,6 +61,6 @@ function Edit({ task, it, openAt }: { task: Task; it: Editing; openAt: Opens }) 
       {all.length > 0 ? <div className="me-ed-f"><label><input type="checkbox" checked={it.back} onChange={() => put({ back: !it.back })} />{`Also put ${count(all.length, 'file')} back to how ${all.length === 1 ? 'it was' : 'they were'} then`}</label>
         <B k="gho" h={24} aria-haspopup="dialog" onClick={() => { editing.set(task.id, null); going.set({ is: 'back', task: task.id, message: it.message, text: it.text, files: it.files }) }}>Which files</B></div>
         : look.stay && task.lines.files > 0 && <p>{shown(look.stay)}</p>}</>}</div>
-    <div className="fr-eb"><B k="gho" h={28} onClick={cancel}>Cancel</B><B k="pri" h={28} icon="arrow-up" off={!look || !some || on} onClick={send}>{look?.busy ? 'Stop and send' : 'Send'}</B></div>
+    <div className="fr-eb"><B k="gho" h={28} onClick={cancel}>Cancel</B><B k="gho" h={28} off={!some || on} title="At the end of the chat. Nothing leaves it" onClick={anew}>Send as a new message</B><B k="pri" h={28} icon="arrow-up" off={!look || !some || on} onClick={send}>{look?.busy ? 'Stop and send' : 'Send'}</B></div>
   </div>
 }

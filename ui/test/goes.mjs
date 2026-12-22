@@ -114,7 +114,7 @@ await withEdge(async (p) => {
   })
   await part('rows', async () => {
     const settings = async (page) => { await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click()); await wait(300); await p.run((t) => [...document.querySelectorAll('.side-l .nav')].find((b) => b.innerText.trim().startsWith(t)).click(), page); await wait(400) }
-    await open(); await settings('Resources'); await there('li.held .held-b .b'); const n = await p.run(`document.querySelectorAll('li.held').length`)
+    await open(); await settings('Storage and memory'); await there('li.held .held-b .b'); const n = await p.run(`document.querySelectorAll('li.held').length`)
     const h = await goes('a row of Settings', `() => document.querySelector('.held-b .b').click()`); assert.match(h.first, /held/); assert.equal(await p.run(`document.querySelectorAll('li.held').length`), n - 1)
     await open(); await p.run(() => [...document.querySelectorAll('.side .nav')].find((b) => b.innerText.startsWith('Overview')).click()); await there('.ov .ov-run[data-row]'); await wait(700)
     await p.run(() => { const e = [...document.querySelectorAll('.ov [data-row].ov-task')].at(-1), r = e.getBoundingClientRect(); window.row = e.dataset.row; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 60, clientY: r.y + 10 })) }); await until(p, `[...document.querySelectorAll('.menu .mi')].some((x) => x.innerText.startsWith('Archive'))`, 'Archive'); await wait(250)

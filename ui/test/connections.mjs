@@ -1,4 +1,4 @@
-// Connections: adding a service with a key, what belongs to it, a picture and speech in the chat, and that nothing of it is
+// Apps with a key of your own, on the Plugins screen: adding one, what belongs to it, a picture and speech in the chat, and that nothing of it is
 // there without a connection. `npm run demo` first. With a folder behind it: pictures, dark and light.
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -12,45 +12,73 @@ await withEdge(async (p) => {
   const press = (s) => p.run((s) => document.querySelector(s).click(), s), sees = (re) => until(p, `(${re}).test(document.body.innerText)`, String(re))
   const named = (s, t) => p.run((s, t) => { const b = [...document.querySelectorAll(s)].find((b) => b.innerText.trim().startsWith(t)); if (!b) throw Error(`no ${t}`); b.click() }, s, t)
   const snap = async (name, also = []) => { if (!shots) return; for (const scheme of ['dark', 'light']) { await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }, ...also] }); await wait(300); writeFileSync(join(shots, `${name}-${scheme}.png`), await p.shot()) } await p.cdp('Emulation.setEmulatedMedia', { features: [] }) }
-  const page = async (q) => { await p.open(`?full&still&${q}`); await there('.side-b .nav'); await named('.side-b .nav', 'Settings'); await there('.set-page'); await named('.side-l .nav', 'Connections'); await there('.cn-r', 'the services') }
-  const row = (s) => `[data-service="${s}"]`
+  const list = async (q) => { await p.open(`?full&still&${q}`); await there('.side-plugins'); await press('.side-plugins'); await there('.sv', 'the apps with a key of your own') }
+  const row = (s) => `[data-service="${s}"]`, open = async (s) => { await press(`${row(s)} .pl-open`); await there(`.pl-det${row(s)}`, 'its page') }, back = async () => { await p.key('Escape'); await until(p, `!document.querySelector('.pl-det')`, 'the list') }
+  const flat = (s) => p.run((s) => document.querySelector(s).innerText.replace(/\s+/g, ' ').trim(), s)
   await p.size(1440, 900)
 
-  // Nothing added yet.
-  await page('x=1'); await snap('page-empty')
-  assert.equal(await p.run(() => document.querySelectorAll('.cn-r').length), 3)
-  assert.equal(await p.run(() => document.querySelectorAll('.cn-r svg.cn-logo path').length), 3, 'each with its own mark')
-  assert.equal(await p.run(() => [...document.querySelectorAll('.cn-r .b')].map((b) => b.innerText.trim()).join()), 'Add,Add,Add')
-  console.log('ok three services, one line each, one Add')
+  // Nothing added yet: with the other apps, in one list.
+  await list('x=1'); await snap('page-empty')
+  assert.deepEqual(await p.run(() => [...document.querySelectorAll('[aria-label="Apps"] [data-key]')].slice(0, 5).map((e) => e.dataset.key)), ['service:openai', 'service:openrouter', 'service:elevenlabs', 'server:playwright', 'server:claude.ai gmail'])
+  assert.equal(await p.run(() => document.querySelectorAll('.sv svg.cn-logo path').length), 3, 'each with its own mark')
+  assert.equal(await p.run(() => [...document.querySelectorAll('.sv > .b')].map((b) => b.innerText.trim()).join()), 'Add,Add,Add')
+  assert.match(await flat('.pl-tabs'), /^All 12 Apps 7 Plugins 2 Skills 3$/)
+  // The old words find them too, and MCP finds the servers and not these.
+  const find = async (t) => { await p.run(() => { const e = document.querySelector('.pl-find input'); e.focus(); e.select() }); await p.type(t); await wait(120); return p.run(() => [...document.querySelectorAll('.pl-list [data-key]')].map((e) => e.dataset.key)) }
+  assert.deepEqual(await find('connection'), ['service:openai', 'service:openrouter', 'service:elevenlabs']); assert.deepEqual(await find('voice'), ['service:elevenlabs'])
+  assert.deepEqual((await find('mcp server')).sort(), ['server:claude.ai gmail', 'server:playwright', 'server:postgres', 'server:sentry']); await p.key('Escape')
+  await open('elevenlabs'); assert.match(await flat('.pl-det'), /With your own key[\s\S]*Reads text aloud[\s\S]*bills you, not Savrion[\s\S]*api\.elevenlabs\.io[\s\S]*Windows Credential Manager/); await snap('page-not-added'); await back()
+  assert.ok(await p.run(() => document.activeElement?.closest('[data-key]')?.dataset.key === 'service:elevenlabs'), 'back on its row')
+  console.log('ok three apps with a key, one line each, one Add')
 
   // A wrong key says so and stays; a right one is out of the page at once.
-  await press(`${row('openai')} .b`); await there('.cn-k input[type=password]', 'the key'); await wait(80)
+  await p.run((s) => { const b = document.querySelector(s); b.focus(); b.click() }, `${row('openai')} > .b`); await there('.cn-k input[type=password]', 'the key'); await wait(80)
   assert.ok(await p.run(() => document.activeElement?.matches('.cn-k input')), 'ready to paste'); await snap('add-key')
-  assert.match(await text('.cn-k'), /Windows Credential Manager[\s\S]*api\.openai\.com/)
+  assert.match(await text('.cn-k'), /bills you, not Savrion[\s\S]*Windows Credential Manager[\s\S]*api\.openai\.com/)
+  await p.key('Escape'); await until(p, `!document.querySelector('.cn-k')`, 'closed'); assert.ok(await p.run((s) => document.activeElement?.matches(s), `${row('openai')} > .b`), 'back on Add'); await press(`${row('openai')} > .b`); await there('.cn-k input'); await wait(80)
   await p.key('Enter'); await sees('/Paste your key first/')
   await p.type('made-up-wrong-key'); await p.key('Enter'); await sees('/doesn’t accept this key/'); await snap('wrong-key')
   assert.ok(await p.run(() => document.activeElement?.matches('.cn-k input')), 'back in the box')
   await p.run(() => { document.querySelector('.cn-k input').value = '' }); await p.type('made-up-test-key-0123456789'); await p.key('Enter')
-  await until(p, `document.querySelector('${row('openai')} .cn-l[aria-expanded=true]')`, 'its choices')
-  assert.match(await text(row('openai')), /Ready/)
+  await there(`.pl-det${row('openai')} .cn-lim`, 'its choices'); assert.match(await flat('.pl-meta'), /App · Ready/)
   assert.equal(await p.run(() => document.documentElement.outerHTML.includes('made-up-test-key') || JSON.stringify({ ...localStorage, ...sessionStorage }).includes('made-up-test-key')), false, 'the key stays nowhere in the page')
   console.log('ok a key is added, and stays nowhere in the page')
 
-  // Everything of a service under its line.
-  await page('connected'); await snap('page')
-  assert.match(await text('.cn'), /12\.50 left on this key[\s\S]*27,500 credits left[\s\S]*Pictures are made with/)
-  await press(`${row('openrouter')} .cn-l`); await there(`${row('openrouter')} .cn-o`); await wait(200); await snap('openrouter')
-  assert.match(await text(row('openrouter')), /OpenCode, Codex[\s\S]*\$3\.40 of \$20\.00/)
-  await named(`${row('openrouter')} .drop > .b`, '8 models'); await there('.cn-pl .mi'); await snap('models')
-  await p.type('llama'); await until(p, `document.querySelectorAll('.cn-pl .mi').length === 1`, 'the search'); await press('.cn-pl .mi'); await p.key('Escape'); await sees('/9 models/')
-  await press(`${row('elevenlabs')} .cn-l`); await named(`${row('elevenlabs')} .drop > .b`, 'Alice'); await there('.cn-pl .mi'); await snap('voices')
-  await named('.cn-pl .mi', 'George'); await until(p, `/George/.test(document.querySelector('${row('elevenlabs')}').innerText)`, 'the voice')
-  await p.run((s) => { document.querySelector(s).focus() }, `${row('elevenlabs')} .cn-lim input`); await p.type('5000'); await p.key('Enter'); await sees('/2,140 credits of 5,000 credits/')
-  await named(`${row('elevenlabs')} .b`, 'Remove'); await sees('/takes your key out of/'); await named(`${row('elevenlabs')} .b`, 'Remove ElevenLabs'); await until(p, `/Reads text aloud/.test(document.querySelector('${row('elevenlabs')}').innerText)`, 'it is gone')
-  assert.equal(await p.run(() => document.querySelectorAll('.cn-np').length), 0, 'nothing about prices when all are known')
-  await page('connected&noprice'); await press(`${row('openrouter')} .cn-l`); await there('.cn-np'); assert.match(await text('.cn-np'), /3 requests this month gave no price[\s\S]*They aren’t counted here/); await snap('no-price')
-  await page('connecttrouble'); assert.match(await text(row('openai')), /no credit left at OpenAI/); await snap('trouble')
-  console.log('ok models, a voice, a limit and removing')
+  // What is left and what was used stand in the list; the rest is on the page of each.
+  await list('connected'); await snap('page')
+  assert.match(await flat(row('openrouter')), /12\.50 left on this key · \$3\.40 of \$20\.00 used this month Ready/); assert.match(await flat(row('elevenlabs')), /27,500 credits left · 2,140 credits used this month/)
+  await open('openrouter'); await wait(200); await snap('openrouter')
+  assert.match(await flat('.pl-det'), /Pictures are made with[\s\S]*OpenCode, Codex[\s\S]*\$3\.40 of \$20\.00/); assert.equal(await p.run(() => document.querySelectorAll('.cn-np').length), 0, 'nothing about prices when all are known')
+  await named('.pl-det .drop > .b', '8 models'); await there('.cn-pl .mi'); await snap('models')
+  await p.type('llama'); await until(p, `document.querySelectorAll('.cn-pl .mi').length === 1`, 'the search'); await press('.cn-pl .mi'); await p.key('Escape'); await sees('/9 models/'); assert.ok(await p.run(() => !!document.querySelector('.pl-det')), 'Esc only closed the choices')
+  await back(); await open('elevenlabs'); await named('.pl-det .drop > .b', 'Alice'); await there('.cn-pl .mi'); await snap('voices')
+  await named('.cn-pl .mi', 'George'); await until(p, `/George/.test(document.querySelector('.pl-det').innerText)`, 'the voice')
+  // Your own limit: under what was used it's simply there, and once it's reached both the list and the page say so.
+  const limit = async (n) => { await p.run(() => { const e = document.querySelector('.cn-lim input'); e.focus(); e.select() }); await p.type(n); await p.key('Enter') }
+  await limit('5000'); await sees('/2,140 credits of 5,000 credits/'); await limit('2000'); await sees('/Your limit is reached/'); await snap('limit-reached'); await back()
+  assert.match(await flat('[aria-label="Needs attention"]'), /ElevenLabs[\s\S]*Your limit is reached[\s\S]*2,140 credits of 2,000 credits this month[\s\S]*Change it/); await snap('limit-reached-list')
+  await named(`${row('elevenlabs')} .b`, 'Change it'); await there('.cn-lim input')
+  await named('.pl-end .b', 'Remove'); await sees('/takes your key out of/'); await snap('remove'); assert.ok(await p.run(() => /Keep it/.test(document.activeElement.innerText)), 'Keep it has the keys'); await named('.dialog .b', 'Remove ElevenLabs'); await until(p, `/With your own key/.test(document.querySelector('.pl-meta')?.innerText)`, 'it is gone')
+  await list('connected&noprice'); assert.match(await flat(row('openrouter')), /3 requests without a known price/); await open('openrouter'); assert.match(await flat('.cn-np'), /3 requests this month gave no price[\s\S]*They aren’t counted here/); await snap('no-price')
+  await list('connecttrouble'); assert.match(await flat('[aria-label="Needs attention"]'), /OpenAI[\s\S]*Doesn’t work[\s\S]*no credit left at OpenAI/); await snap('trouble')
+  await named(`${row('openai')} .b`, 'Check again'); await until(p, `/Ready/.test(document.querySelector('[aria-label="Apps"] [data-service=openai]')?.innerText)`, 'it works again')
+  // Nothing of the agents themselves: then these are what there is to add.
+  await list('noplugs'); await sees('/Give your agents more to work with/'); assert.equal(await p.run(() => document.querySelectorAll('.sv').length), 3); await snap('page-nothing')
+  // Small windows and large text.
+  for (const [w, zoom] of [[480, 1], [900, 2]]) for (const q of ['connected&noprice', 'x=1']) {
+    await p.size(1440, 900); await p.open(`?full&still&${q}`); await there('.side-plugins'); await press('.side-plugins'); await there('.sv'); await p.size(w, 800); if (zoom > 1) await p.run(() => { const s = document.createElement('style'); s.textContent = ':root { font-size: 12.5% !important }'; document.head.append(s); dispatchEvent(new Event('resize')) }); await wait(300); await snap(`list-${q[0]}-${w}-${zoom}`)
+    const fits = () => p.run(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.pl-screen')].every((e) => e.scrollWidth <= e.clientWidth)); assert.ok(await fits(), `the list at ${w}, ${zoom} times`)
+    await open('openrouter'); await wait(200); assert.ok(await fits(), `the page at ${w}, ${zoom} times`); await snap(`one-${q[0]}-${w}-${zoom}`)
+  }
+  await p.size(1440, 900)
+  console.log('ok models, a voice, a limit, what has no price, trouble and removing')
+
+  // From the settings: every old word leads there.
+  await p.open('?full&still&connected'); await there('.side-b .nav'); await named('.side-b .nav', 'Settings'); await there('.set-find input'); assert.equal(await p.run(() => [...document.querySelectorAll('.side-l .nav')].some((b) => /^Connections/.test(b.innerText))), false)
+  const look = async (t) => { await p.run(() => { const e = document.querySelector('.set-find input'); e.focus(); e.select() }); await p.type(t); await wait(150); return p.run(() => [...document.querySelectorAll('.set-in .ln.to b')].map((b) => b.innerText)) }
+  assert.deepEqual((await look('connections')).slice(0, 4), ['Apps, skills and plugins of your agents', 'Pictures with OpenAI', 'Pictures and models of OpenRouter', 'Reading aloud with ElevenLabs'])
+  assert.ok((await look('mcp server')).includes('Apps, skills and plugins of your agents')); await look('elevenlabs'); await named('.set-in .ln.to', 'Reading aloud'); await there(`.pl-det${row('elevenlabs')}`, 'its page')
+  console.log('ok found from the settings')
 
   // In the chat.
   await p.open('?full&still&connected'); await there('.nav.task'); await named('.nav.task', 'A picture for the harbour'); await there('.mk-say', 'the player')
@@ -97,7 +125,7 @@ await withEdge(async (p) => {
   await harbour('making'); await named('.mk-pic .b', 'Stop'); await sees('/Stopped before it was done/'); assert.equal(await p.run(() => document.querySelectorAll('.mk-place').length), 2, 'only that one')
   await named('.mk-no .b', 'Try again'); await until(p, `document.querySelectorAll('.mk-place .mk-tiles').length === 3`, 'it is made again')
   await harbour('making&makingfails'); await sees('/no credit left at OpenAI/'); await sees('/too many requests/'); assert.equal(await p.run(() => document.querySelectorAll('.mk-tiles').length), 0); await snap('making-failed')
-  await harbour('making&makingcut'); await sees('/Savrion closed before this was done/'); assert.equal(await p.run(() => document.querySelectorAll('.mk-no .b').length), 4)
+  await harbour('making&makingcut'); await sees('/Savrion closed before this was done/'); await until(p, `document.querySelectorAll('.mk-no .b').length === 4`, 'each says so, a moment apart')
   // Without motion.
   await p.media({ 'prefers-reduced-motion': 'reduce' }); await harbour('making'); await there('.mk-tiles'); await wait(300); assert.ok(!(await moves('.mk-tiles')).some(Boolean), 'it stands still'); assert.ok(await p.run(() => { const c = document.querySelector('.mk-tiles canvas'), t = document.createElement('canvas'); t.width = 200; t.height = 200; const x = t.getContext('2d'); x.drawImage(c, 0, 0, 200, 200); return x.getImageData(0, 0, 200, 200).data.some((v, i) => i % 4 === 3 && v > 60) }), 'and there is something to see'); await snap('making-still', [{ name: 'prefers-reduced-motion', value: 'reduce' }]); await p.media({}); await p.size(1440, 900)
   console.log('ok stopped, failed, cut off and without motion')
