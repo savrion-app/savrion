@@ -65,6 +65,11 @@ pub struct Judged {
 }
 
 impl Judged {
+    /// The user can say yes to this, but not from now on.
+    pub fn never(&mut self, why: Why) {
+        self.offer = Err(why);
+    }
+
     fn no(why: Why) -> Self {
         Self {
             risk: Some(why),

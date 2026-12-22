@@ -493,7 +493,11 @@ account?: string | null,
 /**
  * The window's own ID for this send, kept on the task as `Task::send`. The window finds the task by it after a crash.
  */
-send?: string | null, } } | { "cmd": "task.schedule", "args": { project: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, subagent_model?: string | null, effort: Effort | null, setting: Setting, at: number, works?: WorksIn | null, after_plan?: Setting | null, account?: string | null, send?: string | null, } } | { "cmd": "task.place", "args": { task: string, project: string, works: WorksIn, bring: boolean, } } | { "cmd": "task.undo", "args": { task: string, from: string | null, files: Array<string> | null, look: boolean, } } | { "cmd": "task.commit.draft", "args": { task: string, } } | { "cmd": "task.commit", "args": { task: string, seen: string, message: string, leave: Array<string>, } } | { "cmd": "task.save", "args": { task: string, path: string, to: string, over: boolean, } } | { "cmd": "task.lost", "args": { task: string, paths: Array<string>, } } | { "cmd": "held.read", "args": Record<symbol, never> } | { "cmd": "held.back", "args": { id: string, name?: string | null, } } | { "cmd": "held.delete", "args": { id: string, } } | { "cmd": "task.send", "args": { task: string, text: string, files: Array<string>, when: When, until?: string | null, limit?: string | null, } } | { "cmd": "task.unqueue", "args": { task: string, queued: string, } } | { "cmd": "queue.approve", "args": { task: string, queued: string, revision: string, } } | { "cmd": "queue.promote", "args": { task: string, queued: string, } } | { "cmd": "task.answer", "args": { task: string, question: string, given: Array<Given>, } } | { "cmd": "task.answer.undo", "args": { task: string, question: string, } } | { "cmd": "question.wait", "args": { task: string, question: string, } } | { "cmd": "queue.edit", "args": { task: string, queued: string, text: string, } } | { "cmd": "queue.move", "args": { task: string, queued: string, before: string | null, } } | { "cmd": "queue.hold", "args": { task: string, queued: string, until: string | null, limit: string | null, } } | { "cmd": "task.stop", "args": { task: string, } } | { "cmd": "task.move", "args": { task: string, agent: AgentKind, model: string | null, until?: string | null, limit?: string | null, 
+send?: string | null, } } | { "cmd": "task.start_at", "args": { on: string, folder: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, effort: Effort | null, setting: Setting, 
+/**
+ * Of this computer, so only for the cloud.
+ */
+account?: string | null, send?: string | null, } } | { "cmd": "computers.read", "args": { look: boolean, } } | { "cmd": "computer.add", "args": { kind: SpotKind, name: string, address: string, } } | { "cmd": "computer.change", "args": { id: string, name: string, address: string, } } | { "cmd": "computer.remove", "args": { id: string, } } | { "cmd": "computer.check", "args": { id: string, } } | { "cmd": "computer.folders", "args": { id: string, folder: string, } } | { "cmd": "task.schedule", "args": { project: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, subagent_model?: string | null, effort: Effort | null, setting: Setting, at: number, works?: WorksIn | null, after_plan?: Setting | null, account?: string | null, send?: string | null, } } | { "cmd": "task.place", "args": { task: string, project: string, works: WorksIn, bring: boolean, } } | { "cmd": "task.undo", "args": { task: string, from: string | null, files: Array<string> | null, look: boolean, } } | { "cmd": "task.commit.draft", "args": { task: string, } } | { "cmd": "task.commit", "args": { task: string, seen: string, message: string, leave: Array<string>, } } | { "cmd": "task.save", "args": { task: string, path: string, to: string, over: boolean, } } | { "cmd": "task.lost", "args": { task: string, paths: Array<string>, } } | { "cmd": "held.read", "args": Record<symbol, never> } | { "cmd": "held.back", "args": { id: string, name?: string | null, } } | { "cmd": "held.delete", "args": { id: string, } } | { "cmd": "task.send", "args": { task: string, text: string, files: Array<string>, when: When, until?: string | null, limit?: string | null, } } | { "cmd": "task.unqueue", "args": { task: string, queued: string, } } | { "cmd": "queue.approve", "args": { task: string, queued: string, revision: string, } } | { "cmd": "queue.promote", "args": { task: string, queued: string, } } | { "cmd": "task.answer", "args": { task: string, question: string, given: Array<Given>, } } | { "cmd": "task.answer.undo", "args": { task: string, question: string, } } | { "cmd": "question.wait", "args": { task: string, question: string, } } | { "cmd": "queue.edit", "args": { task: string, queued: string, text: string, } } | { "cmd": "queue.move", "args": { task: string, queued: string, before: string | null, } } | { "cmd": "queue.hold", "args": { task: string, queued: string, until: string | null, limit: string | null, } } | { "cmd": "task.stop", "args": { task: string, } } | { "cmd": "task.move", "args": { task: string, agent: AgentKind, model: string | null, until?: string | null, limit?: string | null, 
 /**
  * Also to another account of the same agent. None: what the project uses.
  */
@@ -726,6 +730,71 @@ left: Array<LeftAlone>,
  * Give it to `task.commit`.
  */
 state: string, };
+
+/**
+ * A computer that the user added. Kept in `computers.json`.
+ */
+export type Computer = { id: string, kind: SpotKind, name: string, 
+/**
+ * What `ssh` gets, such as `me@studio` or a name of the user's own settings of ssh. For WSL: the name of the Linux.
+ */
+address: string, 
+/**
+ * The folders that tasks worked in there, the last one first.
+ */
+folders: Array<string>, 
+/**
+ * What was there when Savrion last got in. None: never yet.
+ */
+seen?: ComputerSeen | null, 
+/**
+ * Why Savrion couldn't get there the last time.
+ */
+problem?: string | null, 
+/**
+ * Which one that was. None: another reason.
+ */
+why?: ComputerWhy | null, };
+
+export type ComputerAgent = { agent: AgentKind, version: string, };
+
+export type ComputerFolders = { 
+/**
+ * The whole path of this folder.
+ */
+folder: string, 
+/**
+ * The names of the folders in it. Hidden ones aren't there.
+ */
+inside: Array<string>, };
+
+export type ComputerSeen = { 
+/**
+ * `Linux`, `Mac` or what it calls itself.
+ */
+system: string, agents: Array<ComputerAgent>, at: string, };
+
+/**
+ * `new_key`: this computer doesn't know that one yet. `other_key`: it has another key than before.
+ */
+export type ComputerWhy = "new_key" | "other_key" | "wants_key" | "no_name" | "no_answer" | "no_shell";
+
+/**
+ * The reply to every call about computers, except `computer.folders`.
+ */
+export type Computers = { all: Array<Computer>, 
+/**
+ * The Linuxes of WSL 2 on this computer that aren't in `all` yet.
+ */
+linuxes: Array<string>, 
+/**
+ * False: this computer has no `ssh`.
+ */
+ssh: boolean, 
+/**
+ * The agents here that can work in the cloud of their maker.
+ */
+cloud: Array<AgentKind>, };
 
 export type Context = { used: number, max: number, };
 
@@ -1671,7 +1740,7 @@ export type Reply = { "is": "done" } | { "is": "project", project: Project, } | 
 /**
  * There are older ones. 
  */
-more: boolean, } | { "is": "text", text: string, } | { "is": "look", look: FileLook, } | { "is": "files", files: Array<FileChange>, state: string, } | { "is": "undo", undo: Undo, } | { "is": "calm", calm: Calm, } | { "is": "back", look: BackLook, } | { "is": "commit_draft", draft: CommitDraft, } | { "is": "lost", lost: Lost, } | { "is": "held", held: Array<Held>, } | { "is": "away", waits: boolean, } | { "is": "awake", awake: Awake, } | { "is": "agents", agents: Array<AgentInfo>, } | { "is": "reset_offer", offer: ResetOffer | null, used: boolean, } | { "is": "reset_used", end: ResetEnd, limits: Array<Limit>, left: number | null, tasks: number, } | { "is": "known", agents: Array<KnownAgent>, } | { "is": "checks", saved: CheckList | null, suggested: CheckList, } | { "is": "setup", setup: ProjectSetup, } | { "is": "tree", folder: string, entries: Array<TreeEntry>, } | { "is": "found", hits: Array<Hit>, fresh: boolean, } | { "is": "term", term: TermInfo, } | { "is": "auto", auto: Automation, } | { "is": "auto_runs", runs: Array<AutoRun>, 
+more: boolean, } | { "is": "text", text: string, } | { "is": "look", look: FileLook, } | { "is": "files", files: Array<FileChange>, state: string, } | { "is": "undo", undo: Undo, } | { "is": "calm", calm: Calm, } | { "is": "back", look: BackLook, } | { "is": "commit_draft", draft: CommitDraft, } | { "is": "lost", lost: Lost, } | { "is": "held", held: Array<Held>, } | { "is": "away", waits: boolean, } | { "is": "awake", awake: Awake, } | { "is": "agents", agents: Array<AgentInfo>, } | { "is": "reset_offer", offer: ResetOffer | null, used: boolean, } | { "is": "reset_used", end: ResetEnd, limits: Array<Limit>, left: number | null, tasks: number, } | { "is": "known", agents: Array<KnownAgent>, } | { "is": "checks", saved: CheckList | null, suggested: CheckList, } | { "is": "setup", setup: ProjectSetup, } | { "is": "computers", computers: Computers, } | { "is": "computer_folders", folders: ComputerFolders, } | { "is": "tree", folder: string, entries: Array<TreeEntry>, } | { "is": "found", hits: Array<Hit>, fresh: boolean, } | { "is": "term", term: TermInfo, } | { "is": "auto", auto: Automation, } | { "is": "auto_runs", runs: Array<AutoRun>, 
 /**
  * There are older ones. 
  */
@@ -1696,7 +1765,11 @@ account?: string | null,
 /**
  * The window's own ID for this send, kept on the task as `Task::send`. The window finds the task by it after a crash.
  */
-send?: string | null, } } | { "cmd": "task.schedule", "args": { project: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, subagent_model?: string | null, effort: Effort | null, setting: Setting, at: number, works?: WorksIn | null, after_plan?: Setting | null, account?: string | null, send?: string | null, } } | { "cmd": "task.place", "args": { task: string, project: string, works: WorksIn, bring: boolean, } } | { "cmd": "task.undo", "args": { task: string, from: string | null, files: Array<string> | null, look: boolean, } } | { "cmd": "task.commit.draft", "args": { task: string, } } | { "cmd": "task.commit", "args": { task: string, seen: string, message: string, leave: Array<string>, } } | { "cmd": "task.save", "args": { task: string, path: string, to: string, over: boolean, } } | { "cmd": "task.lost", "args": { task: string, paths: Array<string>, } } | { "cmd": "held.read", "args": Record<symbol, never> } | { "cmd": "held.back", "args": { id: string, name?: string | null, } } | { "cmd": "held.delete", "args": { id: string, } } | { "cmd": "task.send", "args": { task: string, text: string, files: Array<string>, when: When, until?: string | null, limit?: string | null, } } | { "cmd": "task.unqueue", "args": { task: string, queued: string, } } | { "cmd": "queue.approve", "args": { task: string, queued: string, revision: string, } } | { "cmd": "queue.promote", "args": { task: string, queued: string, } } | { "cmd": "task.answer", "args": { task: string, question: string, given: Array<Given>, } } | { "cmd": "task.answer.undo", "args": { task: string, question: string, } } | { "cmd": "question.wait", "args": { task: string, question: string, } } | { "cmd": "queue.edit", "args": { task: string, queued: string, text: string, } } | { "cmd": "queue.move", "args": { task: string, queued: string, before: string | null, } } | { "cmd": "queue.hold", "args": { task: string, queued: string, until: string | null, limit: string | null, } } | { "cmd": "task.stop", "args": { task: string, } } | { "cmd": "task.move", "args": { task: string, agent: AgentKind, model: string | null, until?: string | null, limit?: string | null, 
+send?: string | null, } } | { "cmd": "task.start_at", "args": { on: string, folder: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, effort: Effort | null, setting: Setting, 
+/**
+ * Of this computer, so only for the cloud.
+ */
+account?: string | null, send?: string | null, } } | { "cmd": "computers.read", "args": { look: boolean, } } | { "cmd": "computer.add", "args": { kind: SpotKind, name: string, address: string, } } | { "cmd": "computer.change", "args": { id: string, name: string, address: string, } } | { "cmd": "computer.remove", "args": { id: string, } } | { "cmd": "computer.check", "args": { id: string, } } | { "cmd": "computer.folders", "args": { id: string, folder: string, } } | { "cmd": "task.schedule", "args": { project: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, subagent_model?: string | null, effort: Effort | null, setting: Setting, at: number, works?: WorksIn | null, after_plan?: Setting | null, account?: string | null, send?: string | null, } } | { "cmd": "task.place", "args": { task: string, project: string, works: WorksIn, bring: boolean, } } | { "cmd": "task.undo", "args": { task: string, from: string | null, files: Array<string> | null, look: boolean, } } | { "cmd": "task.commit.draft", "args": { task: string, } } | { "cmd": "task.commit", "args": { task: string, seen: string, message: string, leave: Array<string>, } } | { "cmd": "task.save", "args": { task: string, path: string, to: string, over: boolean, } } | { "cmd": "task.lost", "args": { task: string, paths: Array<string>, } } | { "cmd": "held.read", "args": Record<symbol, never> } | { "cmd": "held.back", "args": { id: string, name?: string | null, } } | { "cmd": "held.delete", "args": { id: string, } } | { "cmd": "task.send", "args": { task: string, text: string, files: Array<string>, when: When, until?: string | null, limit?: string | null, } } | { "cmd": "task.unqueue", "args": { task: string, queued: string, } } | { "cmd": "queue.approve", "args": { task: string, queued: string, revision: string, } } | { "cmd": "queue.promote", "args": { task: string, queued: string, } } | { "cmd": "task.answer", "args": { task: string, question: string, given: Array<Given>, } } | { "cmd": "task.answer.undo", "args": { task: string, question: string, } } | { "cmd": "question.wait", "args": { task: string, question: string, } } | { "cmd": "queue.edit", "args": { task: string, queued: string, text: string, } } | { "cmd": "queue.move", "args": { task: string, queued: string, before: string | null, } } | { "cmd": "queue.hold", "args": { task: string, queued: string, until: string | null, limit: string | null, } } | { "cmd": "task.stop", "args": { task: string, } } | { "cmd": "task.move", "args": { task: string, agent: AgentKind, model: string | null, until?: string | null, limit?: string | null, 
 /**
  * Also to another account of the same agent. None: what the project uses.
  */
@@ -1966,6 +2039,26 @@ export type SolveStage = "found" | "fitting" | "working" | "left" | "solved";
  */
 export type Sourced = { text: string, from: string, };
 
+/**
+ * Where a task runs that doesn't run on this computer. What it makes stays there: there is no Undo, no list of changes and
+ * no copy of its own in Savrion.
+ */
+export type Spot = { 
+/**
+ * `Computer::id`. "" for the cloud.
+ */
+on: string, kind: SpotKind, 
+/**
+ * How the computer was called when the task began. Show the name in the list when it's still there.
+ */
+name: string, 
+/**
+ * The whole path there. For the cloud: the folder here whose repository on GitHub it works from.
+ */
+folder: string, };
+
+export type SpotKind = "ssh" | "wsl" | "cloud";
+
 export type Starts = { "on": "hand", } | { "on": "time", every: Every, } | { "on": "files", only: string | null, quiet: number, } | { "on": "task", merged: boolean, } | { "on": "github", event: GitHubEvent, anyone: boolean, };
 
 export type Step = { id: string, kind: StepKind, 
@@ -2229,7 +2322,11 @@ behind?: number | null,
  * The window's ID of the send that started it (`send` in `task.start` and `task.schedule`). None: started without
  * one, such as by an automation or before Savrion kept it. It stays when the task is renamed.
  */
-send?: string | null, };
+send?: string | null, 
+/**
+ * It runs somewhere else than on this computer. `works` is `alone` then. None: here.
+ */
+spot?: Spot | null, };
 
 /**
  * Two tasks with a copy of their own that change the same lines, so the second can't merge after the first. One question
