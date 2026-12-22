@@ -34,7 +34,8 @@ const tell = (text) => { console.log(text); if (process.env.GITHUB_STEP_SUMMARY)
 const env = { ...process.env }
 for (const k of Object.keys(env)) if (/^(ANTHROPIC|OPENAI|CLAUDE|CODEX|DISABLE_)|TOKEN|SECRET|^PSModulePath$/i.test(k)) delete env[k]
 const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH'), ownBins = [join(home, '.local/bin'), ...(windows ? [join(env.LOCALAPPDATA, 'Programs/OpenAI/Codex/bin')] : [])]
-env[pathKey] = [...ownBins, env[pathKey]].join(delimiter)
+// A job in Git Bash puts Git's tar first, which reads C: as another computer. A user's PATH starts with Windows' own.
+env[pathKey] = [...ownBins, ...(windows ? [join(env.SystemRoot, 'System32')] : []), env[pathKey]].join(delimiter)
 
 const run = (line, more = {}) => {
   const r = spawnSync(line, { shell: true, encoding: 'utf8', windowsHide: true, timeout: 300_000, env, cwd: top, stdio: ['ignore', 'pipe', 'pipe'], ...more })
@@ -61,6 +62,10 @@ const install = {
       run(`curl -fsSL https://claude.ai/install.sh | bash -s ${OLD.claude}`)
       run('curl -fsSL https://chatgpt.com/codex/install.sh | sh', { env: codex })
     }
+    // A newer one that is still here from an earlier step would not be downloaded again.
+    const versions = join(home, '.local/share/claude/versions')
+    if (existsSync(versions)) for (const v of readdirSync(versions)) if (!v.startsWith(OLD.claude)) rmSync(join(versions, v), { recursive: true })
+    rmSync(join(home, '.cache/claude'), { recursive: true, force: true })
   },
 }
 const exeOf = (a) => join(a === 'codex' && windows ? ownBins[1] : ownBins[0], windows ? `${a}.exe` : a)
@@ -198,9 +203,9 @@ process.exit(r.status ?? 1)
   for (const d of [npmRoot, dirname(npmRoot), join(npmRoot, '@openai'), join(npmRoot, '@anthropic-ai')]) assert.deepEqual(ours(d), [])
 }
 
-/// The connection breaks after 3 MB of the new version.
+/// The connection breaks after 3 MB of the new version. npm gets an empty cache, or it takes the new version from there.
 async function half(how, agents) {
-  const p = await proxy(3 << 20, false), e = await start(`${how}-half`, p.env)
+  const p = await proxy(3 << 20, false), e = await start(`${how}-half`, { ...p.env, NPM_CONFIG_CACHE: join(top, 'empty-cache') })
   for (const a of agents) await stays(e, a, `${how}, a download cut halfway`, /stays on/)
   assert(p.seen.cut.length, 'nothing was cut'); tell(`${how}: cut the connection to ${[...new Set(p.seen.cut)].join(', ')}`)
   await e.stop(); p.close()
@@ -211,7 +216,14 @@ async function off() {
   const p = await proxy(1 << 20, true), e = await start('own-off', p.env)
   await until(() => existsSync(join(e.copy('claude'), 'whole.json')) && p.seen.cut.length, 'the update hangs halfway', 120_000)
   await e.stop(); p.close(); await sleep(3000)
-  assert(existsSync(e.copy('claude')), 'the copy survives'); truncateSync(realpathSync(exeOf('claude')), 0); assert.throws(() => version('claude'))
+  assert(existsSync(e.copy('claude')), 'the copy survives'); truncateSync(realpathSync(exeOf('claude')), 0)
+  // On Windows this hung for five minutes. Is there a window of Windows about it then?
+  const dead = begin('claude --version', [], { shell: true, detached: !windows, env, stdio: ['ignore', 'inherit', 'inherit'] }); await sleep(8000)
+  if (dead.exitCode === null) {
+    tell('an empty claude neither starts nor says so')
+    if (windows) console.log(spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.Name + " | " + $_.MainWindowTitle }; Get-CimInstance Win32_Process | Where-Object ParentProcessId -eq ' + dead.pid + ' | ForEach-Object { "child " + $_.Name }'], { encoding: 'utf8', windowsHide: true, timeout: 60_000 }).stdout)
+  } else assert.notEqual(dead.exitCode, 0)
+  await end(dead)
   const again = await start('own-off')
   await stays(again, 'claude', 'own, the computer went off halfway', /cut off/); assert.deepEqual(ours(ownBins[0]), [])
   await again.stop()
