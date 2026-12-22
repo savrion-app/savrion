@@ -1,6 +1,6 @@
 # Linux task browser · private port checklist
 
-**Keep the task browser unavailable on Linux for now.** WebKitGTK can host a separate view. The current desktop manifest has no direct GTK or WebKit binding for constructing that view, and the Linux adapter, permission handlers and native tests do not exist. This checklist changes no dependencies or code.
+**The browser tab is written for Linux (`apps/desktop/src/browser/linux.rs`) and switched off. It has never run on Linux.** How it's built is in `docs/PARTS.md`, and what is missing in `docs/GAPS.md`. The list below is the plan from before.
 
 ## Evidence from this copy
 

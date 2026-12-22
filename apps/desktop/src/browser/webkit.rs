@@ -3,6 +3,9 @@
 //!
 //! Never hold `STATE` while calling the view: many of its calls call us back at once.
 
+#[cfg(target_os = "linux")]
+use super::linux as native;
+#[cfg(target_os = "macos")]
 use super::mac as native;
 use super::rules::{self, Go, Wish};
 use super::{Area, Do, Who, agent, keep_last, rest, said, site, sweep};
@@ -150,15 +153,19 @@ fn make(app: &AppHandle, who: &Who) -> Said<()> {
 
 /// The view asks before it goes anywhere, also for a frame and for each address that it's sent on to.
 pub fn goes(app: &AppHandle, task: &str, w: Wish) -> Go {
-    let Some(from_file) = view(task, |v| v.here.starts_with(rules::FILES)) else {
-        return Go::No;
-    };
-    let clicked = w.clicked;
-    let go = rules::goes(task, Wish { from_file, ..w });
+    let go = would(task, w);
     if go == Go::Leaves {
-        leave(app, task, w.url, clicked);
+        leave(app, task, w.url, w.clicked);
     }
     go
+}
+
+/// The same, while nothing happens yet.
+pub fn would(task: &str, w: Wish) -> Go {
+    match view(task, |v| v.here.starts_with(rules::FILES)) {
+        Some(from_file) => rules::goes(task, Wish { from_file, ..w }),
+        None => Go::No,
+    }
 }
 
 /// The page wants to go to another site, which never opens here. After a click it opens in the user's own browser. From a file

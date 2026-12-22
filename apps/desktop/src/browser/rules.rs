@@ -120,7 +120,7 @@ pub fn mac_reason(domain: &str, code: isize) -> Option<&'static str> {
 
 /// The store of WebKit for the pages of one project in this data folder. Never the one of the interface: that has another
 /// name (`mac_profile.rs`), or is WebKit's own.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(not(windows), test))]
 pub fn store(data: &[u8], profile: &str) -> [u8; 16] {
     use sha2::{Digest, Sha256};
     let mut all = Sha256::new();

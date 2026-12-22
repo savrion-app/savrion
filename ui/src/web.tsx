@@ -112,7 +112,7 @@ export default function Web({ task }: { task: Task }) {
   const dev = SIZES[p.size], fit = dev ? Math.min(1, (box[0] - 24) / dev[0], (box[1] - 24) / dev[1]) : 1
   const factor = dev ? fit * k * p.zoom : p.zoom
   useEffect(() => { p.fit = dev ? fit * k : 1; if (p.alive) void ask(task, { do: 'zoom', to: factor }) }, [factor, p.alive])
-  useEffect(() => { if (p.alive) void ask(task, { do: 'scheme', scheme: p.scheme === 'savrion' ? (isLight() ? 'light' : 'dark') : p.scheme }) }, [p.scheme, p.alive, isLight()])
+  useEffect(() => { if (p.alive && !shell()?.browserLacks?.includes('scheme')) void ask(task, { do: 'scheme', scheme: p.scheme === 'savrion' ? (isLight() ? 'light' : 'dark') : p.scheme }) }, [p.scheme, p.alive, isLight()])
 
   const broken = p.error !== null, shown = p.alive && !broken, still = usePlace(task, p, frame, shown, point)
   useLayer(() => setPoint(false), point, true)
@@ -134,12 +134,12 @@ export default function Web({ task }: { task: Task }) {
   const fixes = () => { putText.f?.(`Start the website of this project, and tell me its address.${ended ? ` The last time it ended with: ${ended}` : ''}`, []) }
 
   const sized: MenuItem[] = [['full', 'As wide as the panel', 'monitor'], ['tablet', 'Tablet, 820 × 1180', 'tablet'], ['phone', 'Phone, 390 × 844', 'smartphone']].map(([s, t, icon]) => ({ t, icon: icon as 'monitor', radio: true, on: p.size === s, do: () => p.set({ size: s as Page['size'] }) }))
-  const looks: MenuItem[] = [['savrion', 'Page like Savrion'], ['light', 'Light page'], ['dark', 'Dark page']].map(([s, t]) => ({ t, icon: s === 'light' ? 'sun' : s === 'dark' ? 'moon' : 'monitor', radio: true, on: p.scheme === s, do: () => p.set({ scheme: s as Page['scheme'] }) }))
   const none = !p.alive, lacks = (x: string) => !!shell()?.browserLacks?.includes(x)
+  const looks: MenuItem[] = lacks('scheme') ? [] : [['savrion', 'Page like Savrion'], ['light', 'Light page'], ['dark', 'Dark page']].map(([s, t]) => ({ t, icon: s === 'light' ? 'sun' : s === 'dark' ? 'moon' : 'monitor', radio: true, on: p.scheme === s, do: () => p.set({ scheme: s as Page['scheme'] }) }))
   const more: MenuItem[] = [
     ...(lacks('find') ? [] : [{ t: 'Find in the page', icon: 'search', r: 'Ctrl F', off: none, do: none ? undefined : () => void ask(task, { do: 'find' }) } as const]),
     { t: 'Zoom in', icon: 'plus', r: `${Math.round(p.zoom * 100)}%`, off: none, do: () => zoomTo(1) }, { t: 'Zoom out', icon: 'minus', off: none, do: () => zoomTo(-1) }, ...(p.zoom !== 1 ? [{ t: 'Back to 100%', icon: 'undo-2', do: () => zoomTo(0) } as const] : []), null,
-    ...looks, null,
+    ...(looks.length ? [...looks, null] : []),
     { t: 'Load everything again', icon: 'refresh-cw', off: none, do: none ? undefined : () => void ask(task, { do: 'reload', fresh: true }) },
     ...(lacks('tools') ? [] : [{ t: 'Developer tools', icon: 'file-code', off: none, do: none ? undefined : () => void ask(task, { do: 'tools' }) } as const]),
     { t: 'Open in your own browser', icon: 'external-link', off: !p.url, do: p.url ? own : undefined },

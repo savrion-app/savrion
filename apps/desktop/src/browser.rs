@@ -1,4 +1,4 @@
-//! The browser tab of a task: a page of WebView2, and of WebKit on a Mac, that stands in our window, above the interface.
+//! The browser tab of a task: a page of WebView2, and of WebKit on Mac and Linux, that stands in our window, above the interface.
 //! On which system it's there is one switch each: `computer::browser_tab`.
 //!
 //! It isn't made through Tauri. So the page has no command of ours, no `invoke`, no address such as `pic.localhost`, and it has a
@@ -8,24 +8,25 @@
 pub mod agent;
 #[cfg(windows)]
 mod ask;
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(not(windows), test))]
 mod rules;
 pub mod site;
 #[cfg(windows)]
 mod view;
-#[cfg(target_os = "macos")]
+#[cfg(not(windows))]
 mod webkit;
 
 use crate::{link, place};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::PathBuf;
-#[cfg(any(windows, target_os = "macos"))]
 use std::time::Duration;
 use tauri::Manager;
-#[cfg(target_os = "macos")]
+#[cfg(not(windows))]
 use webkit as view;
 
 /// Pixels of the window.
@@ -137,11 +138,9 @@ pub enum Do {
 
 /// A request can still be releasing a key when a reconnected window starts
 /// another action on the same tab. Only the last matching Rest can put it away.
-#[cfg(any(windows, target_os = "macos", test))]
 #[derive(Default)]
 struct PageUses(std::collections::HashSet<String>);
 
-#[cfg(any(windows, target_os = "macos", test))]
 impl PageUses {
     fn active(&self) -> bool {
         !self.0.is_empty()
@@ -162,7 +161,6 @@ impl PageUses {
 pub struct Who {
     pub task: String,
     /// One for each project, so that no project sees the cookies of another one. `localhost` is the same site in all of them.
-    #[cfg(any(windows, target_os = "macos"))]
     pub profile: String,
     pub top: PathBuf,
 }
@@ -187,8 +185,10 @@ pub async fn browser(
 /// What the interface doesn't offer, because WebKit has nothing for it or because it isn't built yet.
 const LACKS: &[&str] = if cfg!(windows) {
     &[]
-} else {
+} else if cfg!(target_os = "macos") {
     &["find", "tools", "point"]
+} else {
+    &["find", "tools", "point", "scheme"]
 };
 
 /// Null: no tab on this system. The interface then opens addresses in the user's own browser.
@@ -204,12 +204,9 @@ fn person(app: &tauri::AppHandle, task: String, project: &str) -> Result<Who, St
         .state::<link::Link>()
         .task_folder(&place::data(), &task)
         .ok_or("This task isn't there.")?;
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let _ = project;
     Ok(Who {
         task,
         // The name of a profile has rules of its own.
-        #[cfg(any(windows, target_os = "macos"))]
         profile: {
             let letters = project.chars().filter(char::is_ascii_alphanumeric);
             format!("p{}", letters.take(60).collect::<String>())
@@ -218,7 +215,6 @@ fn person(app: &tauri::AppHandle, task: String, project: &str) -> Result<Who, St
     })
 }
 
-#[cfg(any(windows, target_os = "macos"))]
 async fn run(app: tauri::AppHandle, who: Who, what: Do) -> Result<Value, String> {
     if !computer::browser_tab() {
         return Err("The browser tab isn't there on this system yet.".into());
@@ -234,13 +230,8 @@ async fn run(app: tauri::AppHandle, who: Who, what: Do) -> Result<Value, String>
     }
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
-async fn run(_: tauri::AppHandle, _: Who, _: Do) -> Result<Value, String> {
-    Err("The browser tab isn't there on this system yet.".into())
-}
-
 /// A place in points of the window, where the whole interface is `width` points wide.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(not(windows), test))]
 fn in_points(at: Area, width: f64) -> (f64, f64, f64, f64) {
     let k = match at.of {
         1.. => width / f64::from(at.of),
@@ -253,22 +244,16 @@ fn in_points(at: Area, width: f64) -> (f64, f64, f64, f64) {
 /// Nothing of it stays above the window: the interface begins again, or has crashed.
 /// `window`: only of the chats in that one.
 pub fn out(app: &tauri::AppHandle, window: &str) {
-    #[cfg(any(windows, target_os = "macos"))]
     {
         let (on, window) = (app.clone(), window.to_owned());
         let _ = app.run_on_main_thread(move || view::out(&on, &window));
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let _ = (app, window);
 }
 
 /// On the thread of the windows: its chat is in another window now, so its page goes there too, out of sight until it's
 /// asked for.
 pub fn home(app: &tauri::AppHandle, task: &str) {
-    #[cfg(any(windows, target_os = "macos"))]
     view::home(app, task);
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let _ = (app, task);
 }
 
 fn folder() -> PathBuf {
@@ -281,7 +266,6 @@ fn last(task: &str) -> Option<Value> {
     serde_json::from_slice(&text).ok()
 }
 
-#[cfg(any(windows, target_os = "macos"))]
 fn keep_last(task: &str, what: &Value) {
     let dir = folder().join("last");
     let _ = std::fs::create_dir_all(&dir);
@@ -289,7 +273,6 @@ fn keep_last(task: &str, what: &Value) {
 }
 
 /// Pictures of tasks that weren't opened for a month.
-#[cfg(any(windows, target_os = "macos"))]
 fn sweep() {
     let month = Duration::from_secs(30 * 24 * 3600);
     let files = std::fs::read_dir(folder().join("last"));
@@ -303,7 +286,6 @@ fn sweep() {
 }
 
 /// How long a page that nobody looks at stays in memory. `SAVRION_BROWSER_REST`, in milliseconds, is for tests.
-#[cfg(any(windows, target_os = "macos"))]
 fn rest() -> Duration {
     let own = std::env::var("SAVRION_BROWSER_REST").ok();
     own.and_then(|ms| ms.parse().ok())

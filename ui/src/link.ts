@@ -64,7 +64,7 @@ export interface Link {
   /// The browser tab of a task: what it should do, and what its page does. Not there: this system has no such tab.
   browser?(task: string, project: string, what: Do): Promise<unknown>
   onBrowser?(f: (h: Heard) => void): void
-  /// What the tab doesn't have on this system: `find`, `tools` or `point`. Not there: it has everything, as on Windows.
+  /// What the tab doesn't have on this system: `find`, `tools`, `point` or `scheme`. Not there: it has everything, as on Windows.
   browserLacks?: string[]
   /// Said once: the page crashed and was loaded again just now, or the whole window was.
   cameBack?(): Promise<'page' | 'window' | null>

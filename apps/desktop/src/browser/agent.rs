@@ -394,7 +394,6 @@ fn address(top: &Path, at: &str) -> Result<To, String> {
 }
 
 /// What the console had, in lines. All of it is the page's word.
-#[cfg(any(windows, target_os = "macos", test))]
 pub fn console(events: &[(String, Value)]) -> Vec<String> {
     let place =
         |url: &Value, line: &Value| match (url.as_str().filter(|u| !u.is_empty()), line.as_u64()) {

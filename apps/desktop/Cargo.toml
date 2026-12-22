@@ -30,7 +30,11 @@ sha2 = "0.11"
 
 # Notifications with buttons (src/linux_notify.rs). Already in the Linux build through tauri-plugin-opener: no new crate.
 [target.'cfg(target_os = "linux")'.dependencies]
-# The microphone for the page (src/dictation.rs). Already in the Linux build through Tauri.
+# The microphone for the page (src/dictation.rs) and the page in the browser tab (src/browser/linux.rs). All four are already in
+# the Linux build through Tauri.
+gtk = "0.19"
+javascriptcore-rs = "2"
+soup3 = "0.9"
 webkit2gtk = { version = "3", features = ["v2_40"] }
 zbus = "5"
 
