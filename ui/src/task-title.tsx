@@ -54,7 +54,7 @@ function Branch({ t }: { t: Task }) {
   const chat = chatOf(t), ev = chat.events; useSignal(t.works === 'folder' ? chat.signal : still)
   const last = useMemo(() => { const c = t.works === 'folder' && !t.head ? ev.findLast((e) => e.type === 'commit.done') : undefined; return c?.type === 'commit.done' ? c.data.branch : null }, [t.works, t.head, ev, ev.length])
   const b = branchLine(t, world.projects.get(t.project)?.base ?? null, last)
-  return b && <span className="branch" title={shownName(b.title)} data-branch={b.name ?? undefined} data-known={b.known ? undefined : 'no'}><Icon n={b.icon} z={12} />{b.lead && <span className={b.name ? 'branch-c' : 'branch-u'}>{b.lead}</span>}{b.name && <bdi>{shownName(b.name)}</bdi>}</span>
+  return b && <span className="branch" title={shownName(b.title)} data-branch={b.name ?? undefined} data-known={b.known ? undefined : 'no'}><Icon n={b.icon} z={14} />{b.lead && <span className={b.name ? 'branch-c' : 'branch-u'}>{b.lead}</span>}{b.name && <bdi>{shownName(b.name)}</bdi>}</span>
 }
 /// Asks the engine to look again where this task stands: when its chat opens, and when the window comes to the front. The answer
 /// comes as a change of the task. An engine from before `git.look` says no, and then the title says "not known yet".

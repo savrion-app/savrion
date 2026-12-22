@@ -60,7 +60,7 @@ export function StepLine({ it, chat, live, n, openAt }: { it: Extract<Item, { k:
   return (
     <div className={cx('step', run && 'run')}>
       <button type="button" className="line" aria-expanded={has ? open : undefined} aria-disabled={!has || undefined} title={shown(file ?? s.why ?? said)} onClick={() => { if (has) openAt(() => chat.open.set(key, !open)) }}>
-        {run ? <Mark s="work" /> : <Icon n={state === 'cut' ? 'pause' : state === 'not' ? 'x' : c ? 'list-checks' : kinds[s.kind]} z={14} />}<span className="line-t">{name}</span>{it.free && state !== 'not' && <span className="line-f" title={`You allowed this ${it.free === 'task' ? 'in this task' : 'in this project'}. It’s in Settings, Permissions`}><Icon n="shield-check" z={12} />Allowed before</span>}<span className="line-r">{info}</span>
+        {run ? <Mark s="work" /> : <Icon n={state === 'cut' ? 'pause' : state === 'not' ? 'x' : c ? 'list-checks' : kinds[s.kind]} z={16} className="wide" />}<span className="line-t">{name}</span>{it.free && state !== 'not' && <span className="line-f" title={`You allowed this ${it.free === 'task' ? 'in this task' : 'in this project'}. It’s in Settings, Permissions`}><Icon n="shield-check" z={12} />Allowed before</span>}<span className="line-r">{info}</span>
       </button>
       {seen(it) && <Shots of={[it]} chat={chat} />}
       {open && (s.diff && (!out || state === 'not') ? <>{state === 'not' && out && <p className="step-n">{out}</p>}<DiffBox raw={s.diff} name={file ?? ''} /></> : (
@@ -79,7 +79,7 @@ function Think({ it, chat, openAt }: { it: Extract<Item, { k: 'think' }>; chat: 
   const open = chat.open.get('x' + it.id) ?? ui.detail === 'all'
   return <div className="step">
     <button type="button" className="line" aria-expanded={open} onClick={() => openAt(() => chat.open.set('x' + it.id, !open))}>
-      {it.live ? <Mark s="work" /> : <Icon n="clock" z={14} />}<span className="line-t">{it.live ? 'Thinking' : `Thought for ${took(it.ms)}`}</span></button>
+      {it.live ? <Mark s="work" /> : <Icon n="clock" z={16} className="wide" />}<span className="line-t">{it.live ? 'Thinking' : `Thought for ${took(it.ms)}`}</span></button>
     {open && it.text && <div className="note" dir="auto">{it.text}</div>}
   </div>
 }
@@ -89,7 +89,7 @@ function Reads({ list, at, chat, openAt }: { list: Item[]; at: number; chat: Cha
   for (let i = at; readRun(list, i) === at; i++) { const s = list[i]; if (s.k === 'step') names.push(shownName(base(s.step.title))) }
   const t = names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
   return <div className="step"><button type="button" className="line" aria-expanded={false} title={names.join('\n')} onClick={() => openAt(() => chat.open.set('g' + list[at].id, true))}>
-    <Icon n="eye" z={14} /><span className="line-t">Read <code>{t}</code></span></button></div>
+    <Icon n="eye" z={16} className="wide" /><span className="line-t">Read <code>{t}</code></span></button></div>
 }
 const items = (chat: Chat, list: Item[], live: boolean, from: number, openAt: OpenAt) => list.map((it, i) => {
   const run = live ? -1 : readRun(list, i)
@@ -194,7 +194,7 @@ export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; la
     case 'pics': return <div className="work"><Shots of={[r]} chat={chat} /></div>
     case 'plan': return <WithPictures chat={chat} of={r.key}><PlanRow title={r.title} text={r.text} chat={chat} /></WithPictures>
     case 'line': {
-      const open = chat.open.get(r.key) ?? false, back = brought.has(r.after), redo = r.undone && !back && <span><Redo chat={chat} id={r.key} one={/^1 /.test(r.text)} /></span>, inner = <>{r.icon === 'fail' ? <Mark s="fail" /> : <Icon n={lineIcon[r.icon]} z={14} className={r.icon === 'yes' ? 'grn' : r.icon === 'merge' ? 'vio' : undefined} />}<span><i>{back ? 'Brought back' : r.soft} </i><bdi>{r.code ? inline(r.text) : shown(r.text)}</bdi></span><small>{clock(r.at)}</small></>
+      const open = chat.open.get(r.key) ?? false, back = brought.has(r.after), redo = r.undone && !back && <span><Redo chat={chat} id={r.key} one={/^1 /.test(r.text)} /></span>, inner = <>{r.icon === 'fail' ? <Mark s="fail" /> : <Icon n={lineIcon[r.icon]} z={16} className={cx('wide', r.icon === 'yes' && 'grn', r.icon === 'merge' && 'vio')} />}<span><i>{back ? 'Brought back' : r.soft} </i><bdi>{r.code ? inline(r.text) : shown(r.text)}</bdi></span><small>{clock(r.at)}</small></>
       return r.raw || r.left ? <div className={cx('info', r.icon)}><button type="button" aria-expanded={open} onClick={() => openAt(() => chat.open.set(r.key, !open))}>{inner}<Icon n="chevron-right" z={14} className="tw" /></button>{redo}{r.kept && <BringPart task={chat.task} kept={r.kept} />}{r.away && <span><PutBack task={chat.task} paths={r.away} /></span>}{open && (r.left ? <ul className="why-l">{r.left.map((x) => <li key={x.path}>{x.path && <Icon n={fileIcon(x.path)} z={14} />}<span>{x.path && <Path p={x.path} />}{x.why && <small>{shown(x.why)}</small>}</span></li>)}</ul> : <pre className="raw" tabIndex={0}>{r.raw}</pre>)}</div>
         : <div className={cx('info', r.icon)}>{inner}{r.q && <span className="take"><TakeBack q={r.q} chose={r.chose} alone={r.alone} /></span>}{redo}{r.kept && <BringPart task={chat.task} kept={r.kept} />}{r.from && <FromChat id={r.from} task={chat.task} />}{r.away && <span><PutBack task={chat.task} paths={r.away} /></span>}</div>
     }
