@@ -25,7 +25,7 @@ import { asKeys, fonts, keyList, refused, sameKeys, type Shortcut as Short, shor
 import { shownName } from './shown'
 import type { AgentInfo, Id } from './types'
 import { planNow, usageTitle, useUsageNow } from './usage'
-import { go as goTo, isLight, narrow, say, type SetPage as Page, set, themes, useLayer, useUi } from './ui'
+import { go as goTo, isLight, narrow, say, type SetPage as Page, set, themes, useLayer, useUi, view } from './ui'
 
 // The other pages come in files of their own, read as soon as the settings open.
 const Models = part(() => import('./set-models').then((m) => m.Models)), Rules = part(() => import('./set-rules').then((m) => m.Rules)), Usage = part(() => import('./set-usage').then((m) => m.Usage))
@@ -39,6 +39,8 @@ const Accounts = part(() => import('./set-accounts').then((m) => m.Accounts))
 const PayRow = part(() => import('./pays').then((m) => m.PayRow))
 const More = part(() => import('./set-agents').then((m) => m.More))
 const AgentsNewRow = part(() => import('./agents-new').then((m) => m.AgentsNewRow))
+// A screen of its own beside your work, and here a page of the settings.
+const Plugins = part(() => import('./plugins').then((m) => m.Plugins))
 const CheckB = part(() => import('./set-agents').then((m) => m.CheckB))
 const RuleRow = part(() => import('./set-rules').then((m) => m.RuleRow))
 
@@ -280,6 +282,8 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
     const el = up === from ? '.set-up' : nav.find((x) => x.page === from)?.in === page ? `[data-into=${from}]` : null
     if (el) box.current?.querySelector<HTMLElement>(el)?.focus()
   }, [page])
+  // It has its own title and buttons in the bar of the window. A search shows what it found instead.
+  const now = view(), plugins = !hit && page === 'plugins'
   // The title stands on the page, in the column, with what belongs to the whole page on its right.
   const tabs = !hit && look && <Tabs page={page} open={open} />, back = !hit && look && <Reset icon="undo-2" to={usual(page)}>Back to default</Reset>
   const go = (p: Page) => <B k="gho" h={26} after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => to(p)}>Open page</B>
@@ -291,7 +295,7 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
         <Find label="Search settings" hint="Search settings" q={q} set={setQ} done={() => { if (f) set('over', null) }} />
         <nav className="side-l" aria-label="Pages">{listed.map((x) => {
           const on = !hit && (x.page === page || x.page === up || (x.page === 'look' && look)), n = family(x).reduce((k, y) => k + hits(y), 0)
-          return <button key={x.page} type="button" className={cx('nav', x.gap && 'gap-t', on && 'on', hit && (n ? 'hits' : 'none-of'))} aria-current={on ? (x.page === up ? 'true' : 'page') : undefined} onClick={() => to(x.page)}>{x.icon}<span>{x.t}</span>{n > 0 && <small>{n}</small>}</button>
+          return <button key={x.page} type="button" title={x.t} className={cx('nav', x.gap && 'gap-t', on && 'on', hit && (n ? 'hits' : 'none-of'))} aria-current={on ? (x.page === up ? 'true' : 'page') : undefined} onClick={() => to(x.page)}>{x.icon}<span>{x.t}</span>{n > 0 && <small>{n}</small>}</button>
         })}
           <div className="nav-h">Projects</div>
           {!work.length && <button type="button" className="nav quiet" title="A folder with files you want to work on" onClick={() => void addProject().then((x) => x && to('project', x.id))}><Icon n="folder" z={18} /><span>Open a folder</span></button>}
@@ -302,7 +306,7 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
       </aside></>
   return <>
     {s.sidebar === 'left' && side}
-    <main data-part="chat">
+    <main data-part="chat">{plugins ? <Suspense fallback={<TitleBar />}><Plugins item={now.at === 'settings' ? now.item : undefined} /></Suspense> : <>
       <TitleBar />
       <div className="body"><section ref={box} className="set-page scroll">
         <header className="set-h">{up && !hit && <button type="button" className="set-up" onClick={() => to(up)}><Icon n="arrow-left" z={14} /><span>{nameOf(up)}</span></button>}<div className="set-t"><h1 title={title}>{title}</h1></div>{back}{tabs && <div className="set-tabs">{tabs}</div>}</header>
@@ -312,11 +316,11 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
           {nav.filter((x) => !x.in && (found(x).length || (x.page === 'agents' && hit.agents.length) || (x.page === 'rules' && hit.rules.length))).map((x) => <Block key={x.page} t={x.t} act={x.page === 'agents' || x.page === 'rules' ? go(x.page) : undefined}>
             {x.page === 'agents' && hit.agents.map((a) => <Agent key={a.kind} a={a} q={q.trim()} />)}
             {x.page === 'rules' && hit.rules.length > 0 && <Suspense fallback={null}>{hit.rules.map((r) => <RuleRow key={r.id} r={r} q={q.trim()} />)}</Suspense>}
-            {found(x).map((y) => <button key={y.page + y.t} type="button" className="ln to" onClick={() => (y.plug ? goTo({ at: 'plugins', item: y.plug }) : to(y.page))}><span className="ln-t"><b><Found t={y.t} q={q.trim()} /></b></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>)}
+            {found(x).map((y) => <button key={y.page + y.t} type="button" className="ln to" onClick={() => { if (!y.plug) return to(y.page); setQ(''); set('over', null); goTo({ at: 'settings', page: 'plugins', item: y.plug }) }}><span className="ln-t"><b><Found t={y.t} q={q.trim()} /></b></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>)}
           {hit.projects.length > 0 && <Block t="Projects">{hit.projects.map((x) => <button key={x.id} type="button" className="ln to" onClick={() => to('project', x.id)}><span className="ln-t"><b><Found t={shownName(x.name)} q={q.trim()} /></b><span><Found t={shownName(x.folder)} q={q.trim()} /></span></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>}
           {!sum && <Empty k="low" live t={`Nothing found for “${q.trim()}”`} help="Try another word, such as “dark” or “font”." act={<B h={30} icon="x" onClick={() => setQ('')}>Clear the search</B>} />}
         </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : <Suspense fallback={<div className="set-in"><p className="dim" role="status">Loading settings…</p></div>}>{page === 'agents' ? <Agents /> : page === 'computers' ? <Computers /> : page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'support' ? <Support /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
-      </section></div>
+      </section></div></>}
     </main>
     {s.sidebar === 'right' && side}
   </>

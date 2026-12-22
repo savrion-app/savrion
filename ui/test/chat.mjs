@@ -345,7 +345,7 @@ await withEdge(async (p) => {
     assert.equal(m.length, 2, JSON.stringify(m)); assert.match(m[0].head, /^Claude/); assert.deepEqual(m[0].models, ['Opus 5.5', 'Sonnet 5.5']); assert.doesNotMatch(m[0].how, /Takes over/)
     assert.match(m[1].head, /^Codex.*not signed in/i); assert.deepEqual(m[1].models, []); assert.doesNotMatch(m[1].how, /Takes over/); await shut()
     assert.match(m[0].head, /39%/)
-    // Settings: the menu of an agent has only its models, and one that isn't ready has none.
+    // Settings: the menu of an agent has only its models and how hard it thinks, and one that isn't ready has none.
     await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click())
     await until(p, `document.querySelectorAll('.side-l .nav')[3]?.innerText.includes('Agents')`, 'Agents settings')
     await click('.side-l .nav', 3)
@@ -353,7 +353,7 @@ await withEdge(async (p) => {
     assert.equal(await p.run(() => document.querySelectorAll('.set-page [data-subagent-model]').length), 0, 'real agents have no separate subagent model picker')
     await click('[aria-label^="Model for new tasks"]')
     await until(p, `document.querySelector('[role=menuitemradio]')`, 'the settings model menu')
-    assert.deepEqual(await p.run(() => [...document.querySelectorAll('[role=menuitemradio]')].map((x) => x.textContent.trim())), ['Opus 5.5', 'Sonnet 5.5']); await shut()
+    assert.deepEqual(await p.run(() => [...document.querySelectorAll('[role=menuitemradio]')].map((x) => x.textContent.trim())), ['Opus 5.5', 'Sonnet 5.5', 'Low effort', 'Medium effort', 'High effort', 'Extra effort', 'Max effort']); await shut()
     await until(p, `document.querySelectorAll('[aria-label^="Model for new tasks"]').length === 1`, 'signed-out Codex has no model menu')
     await until(p, `[...document.querySelectorAll('.set-page .b')].some((b) => b.innerText.trim().startsWith('Sign in'))`, 'the button to sign in')
   })

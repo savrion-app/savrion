@@ -94,7 +94,7 @@ await withEdge(async (p) => {
 
   await part('nothing changed: Open in editor is in the three dots, and how many need you', async () => {
     assert.equal(await n('.title .editor-b'), 0, 'no button while there is nothing to open')
-    const many = await text('.ov-count'), next = `document.querySelector('.title .next')`
+    const many = await text('.ov-count'), next = `document.querySelector('.title .next')`; await until(p, next, 'how many need you')
     assert.equal(await p.run(`${next}.innerText.trim()`), `${many} need you`, 'the same number as next to Overview')
     const said = await p.run(`${next}.ariaLabel`); assert.ok(said.startsWith(`${many} need you`), said)
     assert.match(said, /Next that needs you, Ctrl J$/); assert.equal(await p.run(`${next}.title`), 'Next that needs you, Ctrl J')

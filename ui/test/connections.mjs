@@ -24,10 +24,11 @@ await withEdge(async (p) => {
   assert.equal(await p.run(() => [...document.querySelectorAll('.sv > .b')].map((b) => b.innerText.trim()).join()), 'Add,Add,Add')
   assert.match(await flat('.pl-tabs'), /^All 12 Apps 7 Plugins 2 Skills 3$/)
   // The old words find them too, and MCP finds the servers and not these.
-  /// What it finds, as soon as that is what it should be: the list follows the words a moment later.
-  const find = async (t, want) => { await p.run(() => { const e = document.querySelector('.pl-find input'); e.focus(); e.select() }); await p.type(t); let now = []; for (let n = 0; n < 60; n++) { await wait(80); now = await p.run(() => [...document.querySelectorAll('.pl-list [data-key]')].map((e) => e.dataset.key)); if (String([...now].sort()) === String([...want].sort())) break } return now }
-  assert.deepEqual(await find('connection', ['service:openai', 'service:openrouter', 'service:elevenlabs']), ['service:openai', 'service:openrouter', 'service:elevenlabs']); assert.deepEqual(await find('voice', ['service:elevenlabs']), ['service:elevenlabs'])
-  assert.deepEqual((await find('mcp server', ['server:claude.ai gmail', 'server:playwright', 'server:postgres', 'server:sentry'])).sort(), ['server:claude.ai gmail', 'server:playwright', 'server:postgres', 'server:sentry']); await p.key('Escape')
+  // The list follows the typing a moment later, so wait for what should be there.
+  const keys = () => p.run(() => [...document.querySelectorAll('.pl-list [data-key]')].map((e) => e.dataset.key).sort())
+  const find = async (t, want) => { await p.run(() => { const e = document.querySelector('.pl-find input'); e.focus(); e.select() }); await p.type(t); for (let i = 0; i < 50 && (await keys()).join() !== [...want].sort().join(); i++) await wait(100); assert.deepEqual(await keys(), [...want].sort(), `“${t}” finds`) }
+  await find('connection', ['service:openai', 'service:openrouter', 'service:elevenlabs']); await find('voice', ['service:elevenlabs'])
+  await find('mcp server', ['server:claude.ai gmail', 'server:playwright', 'server:postgres', 'server:sentry']); await p.key('Escape')
   await open('elevenlabs'); assert.match(await flat('.pl-det'), /With your own key[\s\S]*Reads text aloud[\s\S]*bills you, not Savrion[\s\S]*api\.elevenlabs\.io[\s\S]*Windows Credential Manager/); await snap('page-not-added'); await back()
   assert.ok(await p.run(() => document.activeElement?.closest('[data-key]')?.dataset.key === 'service:elevenlabs'), 'back on its row')
   console.log('ok three apps with a key, one line each, one Add')

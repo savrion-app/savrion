@@ -43,7 +43,7 @@ await withEdge(async (p) => {
   await open('?full&still'); await p.key('k', { ctrl: true }); await there('[role=dialog] input'); await p.type('review'); await wait(300)
   const found = await text('[role=dialog]'); assert.match(found, /Read the changes/); assert.match(found, /Get a second opinion/)
   const [x, y] = await p.run(`(() => { const r = [...document.querySelectorAll('[role=dialog] [role=option], [role=dialog] button')].find((e) => e.innerText.trim().startsWith('Get a second opinion')).getBoundingClientRect(); return [r.x + 60, r.y + r.height / 2] })()`)
-  await mouse('mouseMoved', x, y, { button: 'none' }); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); await there('.review .ai-who')
+  await mouse('mouseMoved', x, y, { button: 'none' }); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); await there('.ai-who'); assert.ok(await p.run(() => { const m = document.querySelector('.ai-who').getBoundingClientRect(), b = document.querySelector('.review .ai-r .b').getBoundingClientRect(); return m.width > 0 && Math.abs(m.left - b.left) < 40 && m.top >= b.top }), 'the menu stands at its button')
   assert.equal((await asked()).filter((r) => r.cmd === 'task.review').length, 0, 'it only asks'); await p.key('Escape'); await until(p, `!document.querySelector('.ai-who')`, 'Esc closes'); await wait(200); assert.equal(await p.run(() => document.querySelector('.ai-who')), null, 'and it stays closed')
   assert.deepEqual(p.errors, [])
 })

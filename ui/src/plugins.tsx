@@ -18,11 +18,11 @@ import { Found, roam, Seg, Switch } from './setkit'
 import { shown, shownName } from './shown'
 import { ask, shell, useSignal, useWorld } from './store'
 import type { AgentKind, ConnectService, Id, Plug, PlugKind, PlugPage, PlugPlan, Problem, SkillFrom } from './types'
-import { before, go, say, step, useLayer } from './ui'
+import { before, go, say, step, useLayer, view, type View } from './ui'
 import { onWindows } from './startup-label'
 
 /// Plugins: everything agents can use. The skills, apps (MCP servers) and plugins that Claude Code and Codex have, with a switch for
-/// each, and the apps with a key of your own (plugservice.tsx). One list, and a page for each. Opening it only reads files. Names and descriptions were written by somebody else, so they're shown as plain text.
+/// each, and the apps with a key of your own (plugservice.tsx). One list, and a page for each. Beside your work, or as a page of Settings after a search there. Opening it only reads files. Names and descriptions were written by somebody else, so they're shown as plain text.
 
 type Tab = 'all' | PlugKind
 /// What stays when you open one and come back, or leave the screen and return.
@@ -283,8 +283,11 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
     </footer>
   </div>
 }
+/// Opened from Settings it stays there, also for the page of one of them.
+const inSettings = (v = view()) => v.at === 'settings' && v.page === 'plugins'
+const show = (item?: string) => { const to: View = inSettings() ? { at: 'settings', page: 'plugins' } : { at: 'plugins' }; go(item ? { ...to, item } : to) }
 /// Back where you came from on this screen, else to the list.
-const back = () => { if (before()?.at === 'plugins') step(-1); else go({ at: 'plugins' }) }
+const back = () => { const b = before(); if (b && (inSettings() ? inSettings(b) : b.at === 'plugins')) step(-1); else show() }
 
 // ---------- adding one
 
@@ -460,7 +463,7 @@ export function Plugins({ item }: { item?: string }) {
     setBusy((b) => new Set([...b].filter((k) => k !== x.key)))
     if (ok) say(`${m.nameOf(a)} is signed out of ${shownName(x.name)}`)
   }
-  const openKey = (to: string) => { if (!item) { mem.top = box.current?.scrollTop ?? 0; mem.from = to } go({ at: 'plugins', item: to }) }, open = (x: m.Item) => openKey(x.key)
+  const openKey = (to: string) => { if (!item) { mem.top = box.current?.scrollTop ?? 0; mem.from = to } show(to) }, open = (x: m.Item) => openKey(x.key)
   const act: Act = {
     project, where, busy, pending, failed, q: q.trim(), page: put, remove: (x) => void remove(x), look: () => setLook(true), add: setAdding, known: setKnown, skill: (from, o) => { setAdding(null); setSkill({ from, o }) }, open,
     sign: (x) => void sign(x), signOut: (x, a) => void signOut(x, a),
