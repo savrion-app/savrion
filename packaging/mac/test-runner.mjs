@@ -14,7 +14,15 @@ test('the first kind is taken as soon as it answers, and another one only when t
   assert.equal(choose([job(L[0], 'failure'), job(L[1])], L, 60, 5), null, 'the second can still come')
   assert.throws(() => choose([job(L[0], 'failure'), job(L[1], 'cancelled')], L, 1, 5), /No Mac was free/)
 })
-test('the names of the jobs are those that it looks for', () => {
-  const file = readFileSync(new URL('../../.github/workflows/mac-runner.yml', import.meta.url), 'utf8')
-  assert.match(file, /name: Free \(\$\{\{ matrix\.label \}\}\)/); assert.match(file, /default: '\["macos-26","macos-15"\]'/)
+const flow = (name) => readFileSync(new URL(`../../.github/workflows/${name}.yml`, import.meta.url), 'utf8').replaceAll('\r', '')
+test('the names of the jobs are those that it looks for, and both files name the same kinds', () => {
+  assert.match(flow('mac-free'), /name: Free \(\$\{\{ matrix\.label \}\}\)/)
+  for (const name of ['mac-free', 'mac-runner']) assert.match(flow(name), /default: '\["macos-26","macos-15"\]'/)
+})
+test('nothing waits for a kind that never comes', () => {
+  assert.doesNotMatch(flow('mac-runner'), /matrix/, 'who needs the choice would wait for every kind')
+  for (const name of ['mac-build', 'mac-trial', 'real-window', 'self-update']) {
+    assert.match(flow(name), /uses: \.\/\.github\/workflows\/mac-free\.yml/, name); assert.match(flow(name), /uses: \.\/\.github\/workflows\/mac-runner\.yml/, name)
+    assert.doesNotMatch(flow(name), /needs: (free|\[[^\]]*\bfree\b)/, `${name} waits for all kinds`)
+  }
 })

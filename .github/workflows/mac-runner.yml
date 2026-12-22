@@ -1,9 +1,10 @@
 # Says which kind of Mac of GitHub has a machine free. A job can only ask for one kind, and then waits for hours or fails when none
-# comes. So a small job asks for each kind, and the ones that do the work take what answered. The first kind of the list gets some
-# minutes before another one is taken. No secrets: it only reads the jobs of its own run.
+# comes. So mac-free.yml asks for each kind with a small job, and the ones that do the work take what answered. The first kind of the
+# list gets some minutes before another one is taken. No secrets: it only reads the jobs of its own run.
+# Those small jobs are in a file of their own, because who needs a called workflow waits for all of it, also for a kind that never comes.
 # A machine that is free now can be gone a minute later, so this makes waiting less likely and doesn't end it. A kind that never
 # answers can keep the run open, while the other jobs are done long before.
-name: A free Mac
+name: Which Mac
 on:
   workflow_call:
     inputs:
@@ -28,19 +29,6 @@ permissions:
   actions: read
 
 jobs:
-  try:
-    name: Free (${{ matrix.label }})
-    if: inputs.fixed == ''
-    strategy:
-      fail-fast: false
-      matrix:
-        label: ${{ fromJSON(inputs.labels) }}
-    runs-on: ${{ matrix.label }}
-    # One that gets no machine isn't a fault.
-    continue-on-error: true
-    timeout-minutes: 5
-    steps:
-      - run: sw_vers
   choose:
     name: Choose
     runs-on: ubuntu-24.04
