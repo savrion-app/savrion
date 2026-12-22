@@ -218,7 +218,8 @@ async fn it_starts_with_what_the_user_chose_last_and_ends_with_the_task() {
 #[tokio::test]
 async fn nothing_starts_for_a_chat_that_waits_or_is_put_away() {
     let p = Place::new();
-    let _engine = start(&p, 0, 400);
+    // Longer than a look at the files takes on a busy computer: the agent waits for that without anything to do.
+    let _engine = start(&p, 0, 2500);
     let mut w = p.window().await;
     let task = asleep(&p, &mut w, WorksIn::Copy).await;
     let t = || task.clone();
