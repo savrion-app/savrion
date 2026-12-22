@@ -286,6 +286,8 @@ export const act: {
   comment?: (file: string, a: number, b: number) => void
   /// Opens what the task changed in this file.
   change?: (path: string) => void
+  /// Opens the list of changed files, each in your own editor.
+  editor?: () => void
   /// Asks for files of this computer, to go with your message.
   files?: () => void
   /// Starts to listen to your message, or stops. Only when this computer has a microphone.

@@ -60,7 +60,7 @@ You land on the message box. If your agent needs something, one line on the box 
 - If a folder’s path is too long for Windows, Savrion says so. Move the project to a folder with a shorter path.
 - Code in answers has a file name, line numbers, **Copy** and **Open in your editor**. Changes show added and removed lines. Long blocks fold.
 - Select words in an answer and choose **Ask about this** to quote them above the message box.
-- The title shows the project and branch, with **Open in editor**. The side panel shows the task’s **Done when** points, its changes and whether it clashes with your other tasks.
+- The title shows the project and branch, with **Open in editor** once files changed (**Ctrl Shift E**), and how many tasks need you. The side panel shows the task’s **Done when** points, its changes and whether it clashes with your other tasks.
 
 ## Review and Overview
 

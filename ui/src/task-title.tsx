@@ -22,13 +22,15 @@ export function TaskTitle({ id }: { id: string }) {
   useEffect(() => { renames.id = null }, [])
   useLook(t)
   if (!t) return <TitleBar />
-  const others = waitingTasks().some((x) => x.id !== id), inChat = view().at === 'chat'
+  const waiting = waitingTasks(), others = waiting.some((x) => x.id !== id), inChat = view().at === 'chat'
+  // Only once there is a changed file to open. Until then it is in the three dots, and its key works.
+  const editor = inChat && !many && t.lines.files > 0
   return <>
     <TitleBar right={<>
-      {inChat && !many && <Editor t={t} />}
-      {others && !many && <B k="gho" icon="arrow-down" className="next" lab={`Next that needs you, ${keyOf('next')}`} keys={keyOf('next')} onClick={nextTask}><span>Next that needs you</span></B>}
+      {editor && <Editor t={t} button first={() => setMenu(false)} />}
+      {others && !many && <NextB n={waiting.length} />}
       {inChat && <B k="gho" icon={mirrored ? 'panel-left' : 'panel-right'} lab={`${u.panel ? 'Hide' : 'Show'} the changes, ${keyOf('panel')}`} data-shot="panel" onClick={togglePanel} />}
-      <span className="drop down"><B k="gho" icon="ellipsis" lab="More for this task" aria-haspopup="menu" aria-expanded={!!menu} data-opens={menu ? 'on' : undefined} onClick={() => setMenu(menu ? false : mine ? 'window' : 'task')} />{menu === 'window' && <Suspense fallback={null}><OwnMenu close={() => setMenu(false)} more={() => setMenu('task')} /></Suspense>}{menu === 'task' && <Menu className="end" label="This task" close={() => setMenu(false)} items={taskItems([t])} />}</span>{many && <Suspense fallback={null}><ColActs id={id} /></Suspense>}</>}>
+      <span className="drop down"><B k="gho" icon="ellipsis" lab="More for this task" aria-haspopup="menu" aria-expanded={!!menu} data-opens={menu ? 'on' : undefined} onClick={() => setMenu(menu ? false : mine ? 'window' : 'task')} />{menu === 'window' && <Suspense fallback={null}><OwnMenu close={() => setMenu(false)} more={() => setMenu('task')} /></Suspense>}{menu === 'task' && <Menu className="end" label="This task" close={() => setMenu(false)} items={taskItems([t], editor || !canEdit(t) ? undefined : () => act.editor?.())} />}{!editor && <Editor t={t} first={() => setMenu(false)} />}</span>{many && <Suspense fallback={null}><ColActs id={id} /></Suspense>}</>}>
       <AgentLogo a={t.agent} z={15} />
       {edit ? <Rename t={t} done={() => setEdit(false)} /> : <h1 title={t.title} dir="auto" data-tauri-drag-region={many ? undefined : true} onPointerDown={many ? (e) => dragChat(e, id) : undefined} onMouseDown={(e) => {
         // The second press would also maximise the window, because the title bar drags and does that too. So it stops here.
@@ -38,6 +40,11 @@ export function TaskTitle({ id }: { id: string }) {
       {!many && <Branch t={t} />}
     </TitleBar>
   </>
+}
+/// To the next task that needs you. How many there are is the same number as next to Overview, this one too when it waits.
+function NextB({ n }: { n: number }) {
+  const says = `${n.toLocaleString('en')} ${n === 1 ? 'needs' : 'need'} you`, does = `Next that needs you, ${keyOf('next')}`
+  return <B k="gho" icon="arrow-down" className="next" lab={`${says}. ${does}`} title={does} onClick={nextTask}><span>{says}</span></B>
 }
 function Rename({ t, done }: { t: Task; done: () => void }) {
   const el = useRef<HTMLInputElement>(null), over = useRef(false)
@@ -76,16 +83,18 @@ const editorName = async () => {
 }
 const FEW = 8
 /// The files this task changed, in your own editor, and its folder in Explorer. A whole folder isn't opened as a project: an editor
-/// can run what stands in a folder an agent wrote (see `open_in_editor`).
-function Editor({ t }: { t: Task }) {
-  const [menu, setMenu] = useState<{ files: FileChange[]; name: string | null } | null>(null), going = useRef(false)
-  if (!shell()?.openEditor || t.works === 'alone' || !world.projects.has(t.project)) return null
+/// can run what stands in a folder an agent wrote (see `open_in_editor`). Without `button` it's only the menu, under the three dots.
+const canEdit = (t: Task) => !!shell()?.openEditor && t.works !== 'alone' && world.projects.has(t.project)
+function Editor({ t, button, first }: { t: Task; button?: boolean; first?: () => void }) {
+  const [menu, setMenu] = useState<{ files: FileChange[]; name: string | null } | null>(null), going = useRef(false), can = canEdit(t), { on } = useCol()
+  useLayoutEffect(() => { if (!on || !can) return; act.editor = open; return () => { act.editor = undefined } })
+  if (!can) return null
   const fail = (or: string) => (e: Problem) => say(e?.text ?? or, { bad: true })
   // Opens once it knows what is in it, which is a moment: nothing in it jumps. A second press while it looks does nothing.
-  const open = () => {
+  function open() {
     if (menu) return setMenu(null)
     if (going.current) return
-    going.current = true
+    going.current = true; first?.()
     void Promise.all([ask({ cmd: 'task.files', args: { task: t.id, from: null } }).then((a) => (a.is === 'files' ? a.files : []), () => []), editorName()])
       .then(([files, name]) => setMenu({ files: files.filter((f) => f.state !== 'removed' && !f.binary && !f.path.endsWith('/')), name })).finally(() => { going.current = false })
   }
@@ -95,8 +104,8 @@ function Editor({ t }: { t: Task }) {
     ...(files.length ? [null] : []),
     { t: 'Show in Explorer', icon: 'folder', do: () => void shell()!.showFolder({ task: t.id }).catch(fail('Couldn’t open the folder')) },
   ]
-  return <span className="drop down"><B k="gho" icon="external-link" className="editor-b" lab={medium() ? 'Open in editor' : undefined} aria-haspopup="menu" aria-expanded={!!menu} data-opens={menu ? 'on' : undefined} onClick={open}>{medium() ? undefined : 'Open in editor'}</B>
-    {menu && <Menu className="end editor-m" label="Open in editor" close={() => setMenu(null)} items={items}
+  const list = menu && <Menu className="end editor-m" label="Open in editor" close={() => setMenu(null)} items={items}
       head={<div className="menu-h">{files.length ? `Changed files, in ${menu.name ?? 'your editor'}` : 'Nothing changed yet'}</div>}
-      foot={files.length ? undefined : <p className="menu-f">Changed files show up here. Any other file opens from Files.</p>} />}</span>
+      foot={files.length ? undefined : <p className="menu-f">Changed files show up here. Any other file opens from Files.</p>} />
+  return button ? <span className="drop down"><B k="gho" icon="external-link" className="editor-b" lab={medium() ? 'Open in editor' : undefined} title={`Open in editor, ${keyOf('editor')}`} aria-haspopup="menu" aria-expanded={!!menu} data-opens={menu ? 'on' : undefined} onClick={open}>{medium() ? undefined : 'Open in editor'}</B>{list}</span> : list
 }
