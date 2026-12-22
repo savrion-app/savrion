@@ -43,26 +43,29 @@ const isField = (e: Element) => e.localName === 'input' && !/^(checkbox|radio|ra
 const allOf = (d: Document) => [...d.documentElement.querySelectorAll('*')]
 
 /// More than this isn't a small visual. One `use` can stand for thousands of shapes, so what it draws is counted, not what is written.
-const LETTERS = 300_000, ELEMENTS = 5000, DRAWN = 20_000
-function drawn(d: Document): number {
-  const had = new Map<Element, number>(), cost = (e: Element): number => {
-    const was = had.get(e)
-    if (was !== undefined) return was
-    // A circle draws nothing the second time round.
-    had.set(e, 0)
-    let n = 1
-    for (const c of e.children) n += cost(c)
+/// Deeper than DEEP isn't one either: a browser stops nesting elements at 512, but a chain of `use` can be as long as its text.
+const LETTERS = 300_000, ELEMENTS = 5000, DRAWN = 20_000, DEEP = 600
+/// Without a function that calls itself: a long chain would break it, and with it the whole chat.
+export function tooMuch(d: Pick<Document, 'documentElement' | 'getElementById'>): boolean {
+  type At = { e: Element; to: Element[]; i: number; n: number; deep: number }
+  const had = new Map<Element, { n: number; deep: number }>(), at: At[] = [], NONE = { n: 0, deep: 0 }
+  const enter = (e: Element) => {
+    const to = [...e.children]
     for (const a of e.attributes) for (const m of a.value.matchAll(/^#(.+)$|url\(\s*["']?#([^"')]+)/g)) {
-      if (m[1] && !/href$/.test(a.name)) continue
-      const to = d.getElementById((m[1] ?? m[2]).trim())
-      if (to) n += cost(to)
-      if (n > DRAWN) break
+      const x = m[1] && !/href$/.test(a.name) ? null : d.getElementById((m[1] ?? m[2]).trim())
+      if (x) to.push(x)
     }
-    n = Math.min(n, DRAWN + 1)
-    had.set(e, n)
-    return n
+    // A circle draws nothing the second time round.
+    had.set(e, NONE); at.push({ e, to, i: 0, n: 1, deep: 1 })
   }
-  return cost(d.documentElement)
+  enter(d.documentElement)
+  while (at.length) {
+    const now = at.at(-1)!, next = now.to[now.i]
+    if (next && !had.has(next)) { if (at.length >= DEEP) return true; enter(next); continue }
+    if (next) { const x = had.get(next)!; now.i++; now.n += x.n; now.deep = Math.max(now.deep, x.deep + 1); if (now.n > DRAWN || now.deep > DEEP) return true; continue }
+    had.set(now.e, { n: now.n, deep: now.deep }); at.pop()
+  }
+  return false
 }
 
 /// `moves`: something in it answers to the mouse, so the frame has to get it. `own`: it goes with the colours of the app.
@@ -72,7 +75,7 @@ export function ready(text: string): Ready | { why: string } {
   if (text.length > LETTERS) return NOT('it’s too large')
   // Read apart from the page: nothing in it runs or is fetched.
   const parse = (s: string) => new DOMParser().parseFromString(s, 'text/html'), d = parse(text.replace(/^\s*<\?xml[^>]*>/i, '')), all = allOf(d)
-  if (all.length > ELEMENTS || drawn(d) > DRAWN) return NOT('it’s too large')
+  if (all.length > ELEMENTS || tooMuch(d)) return NOT('it’s too large')
   if (all.some((e) => e.localName === 'script' || e.getAttributeNames().some((n) => /^on/i.test(n)))) return NOT('it needs a script, and Savrion doesn’t run scripts from answers')
   const title = (d.querySelector('title')?.textContent ?? d.querySelector('svg')?.getAttribute('aria-label') ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
   let css = ''

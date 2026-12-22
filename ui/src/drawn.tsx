@@ -1,5 +1,5 @@
 import './drawn.css'
-import { useEffect, useMemo, useState } from 'react'
+import { Component, type ReactNode, useEffect, useMemo, useState } from 'react'
 import { Draw, Legend, Table, tooMany } from './chart'
 import { asMarkdown, read } from './chartdata'
 import { type Kind, room, tall, widthOf } from './drawnkind'
@@ -13,7 +13,13 @@ type Props = { kind: Kind; text: string; info: string; open: boolean }
 export function Drawn(p: Props) {
   // While it's being written its place is there already, as high as it will be, so the answer around it stays where it is.
   if (p.open) return <div className="drawn" data-drawn style={{ height: room(p.kind, p.text, p.info) }}><p className="vz-wait">{p.kind === 'chart' ? 'Drawing the chart…' : 'Drawing…'}</p></div>
-  return p.kind === 'chart' ? <ChartBox {...p} /> : <VisualBox {...p} />
+  return <Whole key={p.text} {...p}>{p.kind === 'chart' ? <ChartBox {...p} /> : <VisualBox {...p} />}</Whole>
+}
+/// One that breaks while it's drawn is shown as its code, and the chat around it stays.
+class Whole extends Component<Props & { children: ReactNode }, { broke: boolean }> {
+  state = { broke: false }
+  static getDerivedStateFromError = () => ({ broke: true })
+  render() { const { kind, text, info, children } = this.props; return this.state.broke ? <AsCode why={`This ${kind} can’t be ${kind === 'chart' ? 'drawn' : 'shown'}: something in it went wrong, so here is its code.`} text={text} info={info} /> : children }
 }
 const AsCode = ({ why, text, info }: { why: string; text: string; info: string }) => <div className="vz-no"><p>{why}</p><Code text={text} info={info === 'chart' ? 'json' : /^\s*<svg/i.test(text) ? 'svg' : 'html'} /></div>
 

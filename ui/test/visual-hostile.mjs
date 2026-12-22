@@ -28,6 +28,19 @@ test('which block it is, its title and its height', () => {
     quick(`kindOf: ${name}`, () => k.kindOf(t)); quick(`kindOf visual: ${name}`, () => k.kindOf('visual' + t)); quick(`unsure: ${name}`, () => k.unsure(t, t)); quick(`tall: ${name}`, () => k.tall('<p>', t))
   }
 })
+/// As much of a document as counting needs. Each element: its id, its attributes, and what is in it.
+const el = (attributes, children = []) => ({ attributes: Object.entries(attributes).map(([name, value]) => ({ name, value })), children })
+const page = (...all) => { const ids = new Map(), see = (e) => { for (const a of e.attributes) if (a.name === 'id') ids.set(a.value, e); e.children.forEach(see) }; all.forEach(see); return { documentElement: el({}, all), getElementById: (id) => ids.get(id) ?? null } }
+test('how much a visual draws is counted without breaking', () => {
+  const chain = (n) => page(...Array.from({ length: n }, (_, i) => el({ id: `a${i}`, href: `#a${i + 1}` })), el({ id: `a${n}` }))
+  for (const n of [2400, 40_000]) { let r; const d = chain(n); quick(`a chain of ${n}`, () => { r = v.tooMuch(d) }); assert.equal(r, true) }
+  assert.equal(v.tooMuch(chain(100)), false)
+  const bomb = (n) => page(el({ id: 'a0' }), ...Array.from({ length: n }, (_, i) => el({ id: `a${i + 1}` }, Array.from({ length: 10 }, () => el({ 'xlink:href': `#a${i}` })))))
+  assert.equal(v.tooMuch(bomb(3)), false); assert.equal(v.tooMuch(bomb(8)), true)
+  // Round in a circle, itself, somewhere that isn't there, and by a style.
+  assert.equal(v.tooMuch(page(el({ id: 'a', href: '#b' }), el({ id: 'b', href: '#a' }), el({ id: 'c', href: '#c' }), el({ href: '#d' }), el({ fill: 'url(#a)', style: `mask: url( "#b") url('#c')` }), el({ title: '#a' }))), false)
+  assert.equal(v.tooMuch(page(el({ id: 'a' }, Array.from({ length: 4000 }, () => el({})))) ), false); assert.equal(v.tooMuch(page(el({ id: 'a' }, Array.from({ length: 4000 }, () => el({}))), ...Array.from({ length: 5 }, () => el({ filter: 'url(#a)' })))), true)
+})
 test('the colours and the movement of a visual', () => { for (const [name, t] of Object.entries(texts)) { quick(`colours: ${name}`, () => v.ownColours(t, false)); quick(`moves: ${name}`, () => v.answersMouse(t)); quick(`picture: ${name}`, () => v.isPicture('data:image/png;base64,' + t)) } })
 test('the data of a chart', () => {
   for (const [name, t] of Object.entries(texts)) for (const x of [{ type: 'bar', title: t, unit: t, labels: [t], values: [1] }, { type: 'line', labels: ['a'], series: [{ name: t, values: [1] }] }, { type: t, labels: ['a'], values: [1] }]) {
