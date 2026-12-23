@@ -28,7 +28,10 @@ let mode = 'nothing'; const asked = []
 const server = createServer((q, a) => { asked.push(`${mode} ${q.url}`); const f = join(web, mode, basename(q.url)); if (!existsSync(f)) return void a.writeHead(404).end(); const b = readFileSync(f); a.writeHead(200, { 'content-length': b.length }).end(b) })
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: '-30000,-30000', SAVRION_FAKE_SPEED: '20', SAVRION_UPDATES: `http://127.0.0.1:${server.address().port}/ ${key} 300`, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none') }
-const portFile = join(data, 'webview/EBWebView/DevToolsActivePort'), end = () => { try { execFileSync('python', ['-I', join(root, 'ui/test/window/look.py'), 'end', data], { windowsHide: true, stdio: 'ignore' }) } catch { /* nothing left */ } }
+const portFile = join(data, 'webview/EBWebView/DevToolsActivePort')
+/// Both programs by name: this machine is thrown away, and nothing else of Savrion runs on it. The window starts its engine again, so more than once.
+const runs = () => /savrion/i.test(execFileSync('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true }))
+const end = () => { for (const f of NAMES) try { execFileSync('taskkill', ['/F', '/IM', f], { windowsHide: true, stdio: 'ignore' }) } catch { /* not there */ } }
 let page, p
 const see = async () => {
   page = await cdp(() => Number(readFileSync(portFile, 'utf8').split('\n')[0]), (t) => /tauri\.localhost/.test(t.url)); await page.send('Emulation.setFocusEmulationEnabled', { enabled: true })
@@ -62,7 +65,7 @@ try {
     assert.deepEqual(readdirSync(dir).sort(), ['LICENSE.txt', 'savrion-engine.exe', 'savrion.exe', 'third-party.txt', 'uninstall.exe'])
   })
   await step('the chat and the draft are there, also after one more start', async () => {
-    assert.deepEqual(chats(), before); await sleep(3000); page.close(); await until(() => { end(); try { rmSync(portFile, { force: true }); return true } catch { return false } }, 'all of it is gone'); await sleep(2000)
+    assert.deepEqual(chats(), before); await sleep(3000); page.close(); await until(() => { end(); if (runs()) return false; try { rmSync(portFile, { force: true }); return true } catch { return false } }, 'all of it is gone'); await sleep(2000)
     await open(); assert.equal((await state()).version, NEW); await click('.nav.task'); await page.until(`document.querySelector('.box textarea')?.value === ${JSON.stringify(DRAFT)}`, 'the draft', 30_000); assert.ok(before.every((t) => chats().some((c) => c.startsWith(t)))); await shot('4 after')
   })
   await step('and the chat goes on', async () => { const n = turns(); await page.run(`document.querySelector('.box textarea').focus()`); await page.key('Enter'); await until(() => turns() > n, 'an answer'); assert.deepEqual(page.errors, []) })

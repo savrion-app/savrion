@@ -222,13 +222,14 @@ try {
   })
   await step('a missing installer waits quietly and explains a manual check', async () => {
     await shut()
-    const f = join(data, 'update/state.json')
-    writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), looked: null }))
+    const f = join(data, 'update/state.json'), state = () => JSON.parse(readFileSync(f, 'utf8')), { seen } = state(); assert.ok(seen)
+    writeFileSync(f, JSON.stringify({ ...state(), looked: null }))
     mode = 'missing-installer'; asked.length = 0; await open()
     await until(async () => asked.length >= 2 && !(await say()).doing, 'the missing installer')
     await sleep(2000)
     const u = await say()
-    assert.equal(u.ready, null); assert.equal(u.problem, null); assert.equal(u.looked, null)
+    assert.equal(u.ready, null); assert.equal(u.problem, null)
+    assert.equal(u.looked, seen); assert.equal(state().looked, null)
     assert.deepEqual(asked, ['/windows-x64.txt', '/Savrion-0.2.0-setup.exe'])
     assert.deepEqual(kept(), ['state.json'])
     await refuses('missing-installer', /installer isn’t available/)
@@ -250,7 +251,7 @@ try {
   await step('it waits for an agent that works, and then goes by itself, with the chat and what was typed', async () => {
     const u = await look(); assert.equal(u.ready.version, '0.2.0')
     await type('long'); await enter(); await page.until(`document.querySelector('.title h1')`, 'the chat'); await type('half a thought')
-    await page.until(`document.querySelector('.nav.upd')`, 'the line'); await shot('line'); await click('.nav.upd'); await page.until(`document.querySelector('.upd-d')`, 'what is new'); await shot('new'); await click('.upd-d .b')
+    await page.until(`document.querySelector('.nav.upd')`, 'the line'); await shot('line'); await click('.nav.upd'); await page.until(`document.querySelector('.upd-d')`, 'what is new'); await shot('new'); await click('.upd-d .acts .b', 'Restart')
     const w = await until(async () => { const x = await say(); return x.doing && x }, 'it waits'); assert.equal(w.doing, 'waiting', JSON.stringify(w)); assert.equal(w.calm.works.length, 1); await shot('waits')
     await sleep(1200); assert.equal(which(), '0.1.0'); assert.ok(p.exitCode === null, 'the window is still there')
     page.close(); page = null; const t = Date.now(); await until(() => p.exitCode !== null, 'the window ends when the agent is done', 120_000); console.log(`    the window went ${((Date.now() - t) / 1000).toFixed(1)} s later: the agent was done, and nobody had typed for a minute`)
@@ -284,7 +285,7 @@ try {
   await step('a setup that can\'t do it leaves the old version, which comes back and says so', async () => {
     await shut(); await back(); await open(); await look(); const hold = spawn('python', ['-I', '-c', `import ctypes,sys,time\nh=ctypes.windll.kernel32.CreateFileW(sys.argv[1],0x80000000,1,None,3,0,None)\nprint(h,flush=True)\ntime.sleep(60)`, join(dir, 'third-party.txt')], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); await new Promise((r) => hold.stdout.once('data', r))
     page.close(); const gone = ended(p); await see(); void call({ do: 'install', anyway: false }).catch(() => {}); await gone; page.close(); page = null; rmSync(portFile, { force: true }); await see(); hold.kill()
-    const u = await say(); assert.equal(which(), '0.1.0'); assert.equal(u.version, '0.1.0'); assert.match(u.problem, /couldn’t be installed\. You still have 0\.1\.0/); assert.equal(u.ready.version, '0.2.0', 'it can be tried again'); assert.deepEqual(chats(), before)
+    const u = await say(); assert.equal(which(), '0.1.0'); assert.equal(u.version, '0.1.0'); assert.match(u.problem, /couldn’t be installed.*You still have 0\.1\.0/); assert.equal(u.ready.version, '0.2.0', 'it can be tried again'); assert.deepEqual(chats(), before)
     assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith('.')), [])
   })
   await step('a setup that is ended at any moment leaves one whole version', async () => {
