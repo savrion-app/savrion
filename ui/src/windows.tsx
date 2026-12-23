@@ -1,6 +1,7 @@
 import { arrived, place, remove } from './beside'
 import { editingQueue } from './chat-parts'
 import { saveBeforeMove, takeBackDraft } from './composer'
+import { editing } from './editkept'
 import { Menu } from './kit/kit'
 import type { WinSaid } from './link'
 import { search, toggle } from './nav'
@@ -16,6 +17,7 @@ import { act, cols, fits, go, medium, nextTask, openTask, say, sUi, sView, toggl
 /// window and in those windows, where `mine` is the chat. The desktop side is chats.rs.
 
 const readyToMove = (id: Id) => {
+  if (!editing.saved(id)) { say('Couldn’t save the draft in this chat', { bad: true }); return false }
   if (!editingQueue(id)) return true
   say('Finish editing the queued message before moving or closing this chat')
   return false
@@ -61,6 +63,7 @@ export function hear(h: WinSaid) {
       const kept = takeBackDraft(h.task, h.draft ?? undefined)
       say(kept ? 'Your draft is in this window. Keep it open until you can save.' : 'Couldn’t read this draft. Check the message before sending.', { bad: true })
     }
+    editing.back(h.task, h.draft)
     try { for (const k of ['panel', 'panelW']) localStorage.removeItem(`${k}:${h.task}`) } catch { /* Optional layout preferences. */ }
     const t = world.tasks.get(h.task)
     if (t?.deleted) say(`“${short(t.title)}” is deleted`, { undo: () => void bringBack([t]) })
