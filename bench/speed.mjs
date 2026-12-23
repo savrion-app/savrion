@@ -10,6 +10,7 @@
 //          Also on Windows (zero-line.rs), so that per system it shows what Savrion itself adds
 //   use    new chat, first word, typing in an empty box and in a long chat, opening chats, moving through one
 //   one, five   that many agents write: processor, memory and typing meanwhile
+//   five-flat   the same without the layers of WebKitGTK (Linux): how much of it is drawing by the processor for want of a graphics card
 //   many   memory after 5, 20 and 35 chats
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import { appendFileSync, chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
@@ -195,7 +196,7 @@ async function driven(v, body, name) {
     const t = helpers(w); t.at = { pid: w.pid, engine: join(w.bin, 'savrion-engine' + exe), before }
     try { await t.sized(); await t.run(TOOLS); await sleep(1500); gives = await body(t); gives.facts = { ...gives.facts, odd_times: await t.run('B.odd'), wrong: await t.main.wrong() } }
     catch (e) { for (const f of [() => w.shot(join(process.env.E2E_OUT, `${name}.png`)), async () => writeFileSync(join(process.env.E2E_OUT, `${name}.txt`), await t.text())]) try { await f() } catch { /* the words stay */ } throw e }
-  }, { SAVRION_FAKE_SPEED: '1' }, ({ data }) => { if (existsSync(saved)) cpSync(saved, data, { recursive: true }); writeFileSync(join(data, 'agents.json'), str(own)) }, { programs: mac ? join(place(v), 'bare') : place(v), lost: (logs) => { for (const [f, from] of Object.entries(logs)) try { cpSync(from, join(process.env.E2E_OUT, `${name}.${f}`)) } catch { /* nothing */ } } })
+  }, { SAVRION_FAKE_SPEED: '1', ...(name.startsWith('five-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }) }, ({ data }) => { if (existsSync(saved)) cpSync(saved, data, { recursive: true }); writeFileSync(join(data, 'agents.json'), str(own)) }, { programs: mac ? join(place(v), 'bare') : place(v), lost: (logs) => { for (const [f, from] of Object.entries(logs)) try { cpSync(from, join(process.env.E2E_OUT, `${name}.${f}`)) } catch { /* nothing */ } } })
   for (const s = Date.now(); Date.now() - s < 15_000 && [...every().values()].some((p) => webkit(p) && !before.has(p.pid)); await sleep(200));
   return gives
 }
@@ -278,7 +279,7 @@ async function make() {
     cpSync(t.data, saved, { recursive: true, filter: (f) => { const s = lstatSync(f); return (s.isDirectory() || s.isFile()) && !/\/data\/(webview|browser)(\/|$)|engine\.address|\.lock$/.test(f.replaceAll('\\', '/')) } }); return { facts: {} }
   }, 'make')
 }
-const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), use, one: writes(1), five: writes(5), many }
+const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), use, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
 const ZERO = ['empty', 'box', 'old', 'new', ...(mac || win ? [] : ['empty-flat', 'new-flat'])]
 const order = (i) => what === 'zero' ? (short ? ZERO : i % 2 ? [...ZERO].reverse() : ZERO) : (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
 let failed = 0; console.log(`load at the start: ${loadavg().map((x) => r(x, 2))}`)
