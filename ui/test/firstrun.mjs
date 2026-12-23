@@ -74,6 +74,11 @@ await withEdge(async (p) => {
     await until(p, () => document.querySelector('.fr-ex'), 'the examples are back')
   })
 
+  await test('back in the window twice, quickly: it still looks after the second time, once', async () => {
+    await open('empty&noagent'); await asks(); const back = () => p.run(() => window.dispatchEvent(new Event('focus'))), looks = async () => (await asked('agents.check')).length
+    await back(); assert.equal(await looks(), 1); await wait(500); await back(); await back(); assert.equal(await looks(), 1, 'not at once')
+    await wait(10_000); assert.equal(await looks(), 2)
+  })
   // Back in the window after a while: it looks at most every ten seconds.
   const later = () => p.run(() => { const now = Date.now.bind(Date); Date.now = () => now() + 11_000; window.dispatchEvent(new Event('focus')) })
   await test('nothing installed: one line with one button, the rest behind Other agents', async () => {
