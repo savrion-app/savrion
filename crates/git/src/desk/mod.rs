@@ -36,6 +36,7 @@ use book::{Book, Line, One, Side, Why};
 use names::{Stamp, stamp};
 use protocol::{AlsoChanged, FileChange, FileState, Id, LeftAlone, Problem};
 use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -77,6 +78,8 @@ struct Room<'a> {
     part: Option<std::time::Duration>,
     /// A look found something to read or to write down.
     read: bool,
+    /// Copies in our store that can't be read anymore, as far as we looked.
+    bad: RefCell<HashSet<String>>,
 }
 
 /// What one task did to one file, oldest first. Pieces that follow on each other are one.
@@ -282,7 +285,8 @@ impl Git {
         }
         tree::unlock(&dir.join("store.git"));
         let (book, excludes) = (Book::open(&dir)?, excludes(&dir));
-        let mut room = Room { git: self, top, hold, book, excludes, dir, ours: false, part: None, read: false };
+        let bad = RefCell::default();
+        let mut room = Room { git: self, top, hold, book, excludes, dir, ours: false, part: None, read: false, bad };
         room.finish()?;
         Ok(room)
     }
@@ -355,12 +359,46 @@ impl Room<'_> {
 
     fn did(&self, task: &Id, from: Option<&str>) -> Result<Did, Problem> {
         let nets = self.nets(task, self.moment(task, from)?);
+        let done = self.did_of(task, from, &nets);
+        if done.is_ok() || !self.check(nets.values().flat_map(Net::sides))? {
+            return done;
+        }
+        // One damaged copy doesn't take the rest along.
+        self.did_of(task, from, &nets)
+    }
+
+    /// Looks if our copies of these can still be read. True: one can't, and we didn't know that yet.
+    fn check<'s>(&self, sides: impl Iterator<Item = &'s Side>) -> Result<bool, Problem> {
+        let ids = sides.filter_map(|s| if let Side::Blob(id) = s { Some(id.as_str()) } else { None });
+        let (more, mut all) = (self.damaged(ids)?, self.bad.borrow_mut());
+        let had = all.len();
+        all.extend(more);
+        Ok(all.len() > had)
+    }
+
+    /// See [`Room::check`].
+    fn is_damaged(&self, side: &Side) -> bool {
+        matches!(side, Side::Blob(id) if self.bad.borrow().contains(id))
+    }
+
+    /// Then [`Room::ends`] can't say what this task did in it.
+    fn has_damage(&self, net: &Net) -> bool {
+        net.sides().any(|s| self.is_damaged(s))
+    }
+
+    fn did_of(&self, task: &Id, from: Option<&str>, nets: &BTreeMap<String, Net>) -> Result<Did, Problem> {
         let (mut was, mut now) = (vec![], vec![]);
         let (mut did, mut lost) = (Did::default(), vec![]);
-        for (path, net) in &nets {
+        for (path, net) in nets {
             if let Some(why) = net.lost() {
                 let after = net.parts.last().map_or(Side::Gone, |p| p.1.clone());
                 did.no_undo.push(LeftAlone { path: path.clone(), why: why.words().into() });
+                lost.push((path, net, after));
+                continue;
+            }
+            if self.has_damage(net) {
+                let after = net.parts.last().map_or(Side::Gone, |p| p.1.clone());
+                did.no_undo.push(LeftAlone { path: path.clone(), why: DAMAGED.into() });
                 lost.push((path, net, after));
                 continue;
             }
@@ -411,7 +449,7 @@ impl Room<'_> {
         }
         did.files.sort_by(|a, b| a.path.cmp(&b.path));
         did.state = format!("{was}{now}");
-        did.also = self.also(task, &nets);
+        did.also = self.also(task, nets);
         Ok(did)
     }
 
@@ -488,6 +526,8 @@ impl Room<'_> {
     }
 }
 
+/// Why a file has no Undo when our own copy of it is no good anymore.
+const DAMAGED: &str = "Savrion's own copy of this file is damaged.";
 /// More files than this that nobody has a copy of are one line for their folder.
 const MANY: usize = 100;
 /// In a Git tree every name is from the top, so a file somewhere else is in a folder with this name there.

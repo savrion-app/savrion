@@ -149,6 +149,29 @@ fn a_command_during_which_the_clock_went_back_is_not_missed_without_a_word() {
     assert_eq!((undo.back, p.text(2).as_str()), (vec![name(2)], "file 2\n"));
 }
 
+/// The same with the real clock of the computer. Needs a computer that nobody uses, and `sudo`.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "sets the clock of the computer"]
+fn the_real_clock_goes_back_during_a_command() {
+    let set = |by: i64| {
+        let to = format!("@{:.3}", (book::now() as i64 + by * SECOND as i64) as f64 / SECOND as f64);
+        let o = sys::command(Path::new("sudo")).args(["date", "-s", &to]).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    };
+    let p = new();
+    p.command(|| {
+        fs::write(p.top.join(name(2)), "by the command\n").unwrap();
+        set(-30);
+        fs::write(p.top.join(name(3)), "by the command\n").unwrap();
+    });
+    let undo = p.undo(&[]);
+    set(30);
+    assert_eq!((left(&undo), undo.back.len()), (vec![name(2).as_str(), name(3).as_str()], 0), "{undo:?}");
+    let undo = p.undo(&[name(2)]);
+    assert_eq!((undo.back, p.text(2).as_str()), (vec![name(2)], "file 2\n"));
+}
+
 /// The clock was a minute ahead when a command ran, and right again at the next look. A file that the user puts there after
 /// that, with an old time, is of the user.
 #[test]
@@ -212,6 +235,113 @@ fn a_file_that_is_only_touched_did_not_change() {
     let undo = p.undo(&[]);
     assert_eq!((undo.back, undo.left.len(), undo.maybe.len()), (vec![name(1)], 0, 0));
     assert_eq!(p.git.desk_did(&p.desk, &A.to_string(), None).unwrap().files.len(), 0);
+}
+
+/// The file of the store with this text in it, as Git calls it.
+fn copy_of(p: &Place, text: &str) -> PathBuf {
+    let store = p.git.desk_dir(&p.desk.key).join("store.git");
+    let ask = p.top.join("ask");
+    fs::write(&ask, text).unwrap();
+    let o = sys::command(Path::new("git")).args(["hash-object", "--no-filters"]).arg(&ask).output().unwrap();
+    fs::remove_file(&ask).unwrap();
+    let id = String::from_utf8(o.stdout).unwrap();
+    let copy = store.join("objects").join(&id[..2]).join(id[2..].trim());
+    assert!(copy.exists(), "the store has {text:?} in another way, so this test says nothing");
+    copy
+}
+
+/// As a fault of the disk does it. `gone`: the whole copy is away.
+#[allow(clippy::permissions_set_readonly_false)]
+fn damage(p: &Place, text: &str, gone: bool) {
+    let copy = copy_of(p, text);
+    let size = fs::metadata(&copy).unwrap().len() as usize;
+    if cfg!(windows) {
+        let mut may = fs::metadata(&copy).unwrap().permissions();
+        may.set_readonly(false);
+        fs::set_permissions(&copy, may).unwrap();
+    }
+    fs::remove_file(&copy).unwrap();
+    if !gone {
+        fs::write(&copy, vec![7; size]).unwrap();
+    }
+}
+
+#[test]
+fn one_damaged_copy_keeps_only_that_file_from_an_undo() {
+    for gone in [false, true] {
+        let p = new();
+        for i in 1..5 {
+            p.edit(i, &format!("by the agent {i}\n"), 0);
+        }
+        damage(&p, "file 2\n", gone);
+        damage(&p, "by the agent 4\n", gone);
+        let did = p.git.desk_did(&p.desk, &A.to_string(), None).unwrap();
+        assert_eq!(did.files.iter().map(|f| f.path.clone()).collect::<Vec<_>>(), [1, 2, 3, 4].map(name), "{gone}");
+        let undo = p.undo(&[]);
+        assert_eq!(undo.back, [name(1), name(3)], "{gone}: {undo:?}");
+        assert_eq!(left(&undo), [name(2), name(4)], "{gone}: {undo:?}");
+        assert_eq!([1, 2, 3, 4].map(|i| p.text(i)), ["file 1\n", "by the agent 2\n", "file 3\n", "by the agent 4\n"]);
+        // By itself it can't come back either, and the next edit just goes on.
+        let undo = p.undo(&[name(2)]);
+        assert_eq!((undo.back.len(), left(&undo)), (0, vec![name(2).as_str()]), "{gone}: {undo:?}");
+        p.edit(1, "by the agent again\n", 0);
+        assert_eq!(p.undo(&[name(1)]).back, [name(1)], "{gone}");
+    }
+}
+
+/// The agent gave a file another name and changed it. What was in it before can't be read, so its new name stays too: that
+/// is the only text that is left of it.
+#[test]
+fn a_file_with_another_name_stays_when_its_old_text_is_damaged() {
+    let p = new();
+    let (old, new) = (name(1), "other name.txt".to_string());
+    let (files, task) = ([old.clone(), new.clone()], A.to_string());
+    p.git.desk_before(&p.desk, &files).unwrap();
+    p.git.desk_begin(&p.desk, &task, "e", &files).unwrap();
+    fs::remove_file(p.top.join(&old)).unwrap();
+    fs::write(p.top.join(&new), "file 1\nand more\n").unwrap();
+    p.git.desk_end(&p.desk, &task, "e", &files).unwrap();
+    damage(&p, "file 1\n", false);
+    let undo = p.undo(&[]);
+    assert_eq!((undo.back.len(), left(&undo)), (0, vec![old.as_str(), new.as_str()]), "{undo:?}");
+    assert_eq!(fs::read_to_string(p.top.join(&new)).unwrap(), "file 1\nand more\n");
+}
+
+/// Savrion stopped in the middle of an Undo, and one of its copies is damaged. The other files go back to how they were, and
+/// this one is named once. After that the work goes on.
+#[test]
+fn an_undo_that_was_cut_off_doesnt_wait_for_a_damaged_copy() {
+    use super::book::{Line, One, Side};
+    let p = new();
+    for i in 1..5 {
+        p.edit(i, &format!("by the agent {i}\n"), 0);
+    }
+    let dir = p.git.desk_dir(&p.desk.key);
+    p.git.desk_look(&p.desk, None).unwrap();
+    let mut book = Book::open(&dir).unwrap();
+    // One by one: written, not yet written, written, and written halfway.
+    let one = |i: usize| {
+        let o = book.ones(0).filter(|o| o.path == name(i)).last().unwrap();
+        One { before: o.after.clone(), after: o.before.clone(), ..o.clone() }
+    };
+    let files: Vec<One> = (1..5).map(one).collect();
+    assert!(files.iter().all(|o| matches!((&o.before, &o.after), (Side::Blob(_), Side::Blob(_)))));
+    book.add(Line::Undo { at: book::now(), files }, true).unwrap();
+    drop(book);
+    for (i, text) in [(1, "file 1\n"), (3, "file 3\n"), (4, "file 4\n agent 4\n")] {
+        fs::write(p.top.join(name(i)), text).unwrap();
+    }
+    for i in 2..5 {
+        damage(&p, &format!("by the agent {i}\n"), false);
+    }
+    let said = p.git.desk_look(&p.desk, None).unwrap_err();
+    assert!(said.text.contains(&name(4)) && ![1, 2, 3].iter().any(|i| said.text.contains(&name(*i))), "{said:?}");
+    p.git.desk_look(&p.desk, None).unwrap();
+    let is = [1, 2, 3, 4].map(|i| p.text(i));
+    assert_eq!(is, ["by the agent 1\n", "by the agent 2\n", "file 3\n", "file 4\n agent 4\n"]);
+    // What came back by that Undo isn't a change of the task anymore.
+    let did = p.git.desk_did(&p.desk, &A.to_string(), None).unwrap();
+    assert!(!did.files.iter().any(|f| f.path == name(3)), "{:?}", did.no_undo);
 }
 
 /// Says how long a look takes with many files, to compare two versions. Measured, not judged.

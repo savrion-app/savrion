@@ -6,7 +6,7 @@
 use super::blend::{There, Want, by_name, conflicts, taken, under_another};
 use super::book::Side;
 use super::look::outside;
-use super::{Desk, Did, Room};
+use super::{DAMAGED, Desk, Did, Room};
 use crate::merge::who;
 use crate::push::{key_file, new_key};
 use crate::run::Run;
@@ -266,6 +266,7 @@ impl Room<'_> {
                 _ if is_env(&name) || key_file(&name) => Some(KEYS),
                 _ if net.out => Some(OUT),
                 Some(why) => Some(why.words()),
+                None if self.has_damage(net) => Some(DAMAGED),
                 None => net.maybe.then_some(MAYBE),
             };
             if let Some(why) = why {
