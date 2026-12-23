@@ -220,22 +220,22 @@ Withdraw a faulty release and verify what Latest serves. This does not undo inst
 
 ### Change the update key
 
-Copies up to 0.1.2 know only the first key and read `<platform>.txt`. From the version with the new key on (here called 0.1.3; use the real number) a copy knows only the new key and reads `<platform>.2.txt`. Each release has both lists for every file, with the same text and another signature, so nobody is left behind.
+Copies up to 0.1.2 know only the first key and read `<platform>.txt`. From the version with the new key on, 0.2.0, a copy knows only the new key and reads `<platform>.2.txt`. Each release has both lists for every file, with the same text and another signature, so nobody is left behind.
 
 1. The key holder double-clicks `packaging/NEW-KEY.cmd` in a checkout and passes on the public half: one line of 128 letters and digits.
-2. **Before the build of 0.1.3**, run `node packaging/release.mjs trust <public half>` and commit. It puts the new key and the new list name in `apps/desktop/src/update/source.rs`, and takes the first key out. Compare the key with `savrion-new-update-key-public.txt` of the key holder: with a wrong key here, no copy that has 0.1.3 can ever update itself. `node packaging/release.mjs which` must now say `OLD key, NEW key`.
-3. Sign 0.1.3 and every release after it with both keys, and attach **both** kinds of list to the release. `node packaging/owner.mjs ready <folder>` makes the double-click file for it, see below.
+2. **Before the build of 0.2.0**, run `node packaging/release.mjs trust <public half>` and commit. It puts the new key and the new list name in `apps/desktop/src/update/source.rs`, and takes the first key out. Compare the key with `savrion-new-update-key-public.txt` of the key holder: with a wrong key here, no copy that has 0.2.0 can ever update itself. `node packaging/release.mjs which` must now say `OLD key, NEW key`.
+3. Sign 0.2.0 and every release after it with both keys, and attach **both** kinds of list to the release. `node packaging/owner.mjs ready <folder>` makes the double-click file for it, see below.
 4. Once hardly anyone has 0.1.2 or older, empty `OLD` in `packaging/release.mjs`. Only the new key signs then.
 
 | Copy | `<platform>.txt`, old key | `<platform>.2.txt`, new key | Its list is missing |
 | --- | --- | --- | --- |
 | 0.1.2 and older | Any newer version | Doesn't read it, and refuses it | No update; a check by hand says it couldn't check |
-| 0.1.3 and newer | Doesn't read it, and refuses it | Any newer version | The same |
+| 0.2.0 and newer | Doesn't read it, and refuses it | Any newer version | The same |
 
-- Somebody with the old key can still make updates for copies that never went past 0.1.2, if they can also change what those copies fetch from the GitHub release. They can do nothing to a copy that has 0.1.3.
+- Somebody with the old key can still make updates for copies that never went past 0.1.2, if they can also change what those copies fetch from the GitHub release. They can do nothing to a copy that has 0.2.0.
 - A release without the `.2.txt` lists stops all updates for new copies without a message, until the next good release. Check both names after publishing.
 - The password is all that protects a key file that somebody finds: at least five random words. `release.mjs key` puts 2,000,000 rounds on it (PBKDF2), so each guess costs about half a second on a personal computer. A key made before 23 December 2026 has 2,048 rounds and still opens.
-- Keep the new key in two places. Without it no copy with 0.1.3 or newer can update itself.
+- Keep the new key in two places. Without it no copy with 0.2.0 or newer can update itself.
 
 `node packaging/owner.mjs ready <folder>` puts a `SIGN.cmd` in a release folder that holds `sign-in/` (the files of [Sign every platform at once](#sign-every-platform-at-once)) and `news.txt`. The key holder double-clicks it, and for each key chooses its file and types its password; the result is in `signed/`, or nothing is. `node packaging/test-owner.mjs` checks both double-click files with keys made in the test.
 

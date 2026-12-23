@@ -1,12 +1,12 @@
-# Savrion 0.1.3
+# Savrion 0.2.0
 
 *24 December 2026*
 
-You can now open files beside the chat, change them yourself and switch branches. Claude Code and Codex stay up to date by themselves. Mac and Linux get many repairs.
+You can now do more without leaving Savrion: read a PDF, Word file or web page beside the chat, fix a line in a text file yourself, and switch branches. You can also ask a second agent to look for mistakes, or ask a question on the side while the first one keeps working. Claude Code and Codex now stay up to date by themselves, and Mac and Linux get many repairs.
 
-**Do you have 0.1.1 on a Mac or Linux?** Please [download 0.1.3](#download) again yourself. In 0.1.1 the page was drawn far too large, so its update button may be out of reach. Your chats and settings stay.
+**Do you have 0.1.1 on a Mac or Linux?** Please [download 0.2.0](#download) again yourself. In 0.1.1 the page was drawn far too large, so its update button may be out of reach. Your chats and settings stay.
 
-Everyone else gets 0.1.3 through Savrion’s own update. It doesn’t restart by itself while an agent works. A `.deb` copy asks for your computer’s password first. Still on 0.1.0? [Read this before you upgrade](https://github.com/savrion-app/savrion/blob/main/docs/guide/what-changed.md#before-you-upgrade-from-010).
+Everyone else gets 0.2.0 through Savrion’s own update. It doesn’t restart by itself while an agent works. A `.deb` copy asks for your computer’s password first. Still on 0.1.0? [Read this before you upgrade](https://github.com/savrion-app/savrion/blob/main/docs/guide/what-changed.md#before-you-upgrade-from-010).
 
 ## What’s new
 
@@ -47,11 +47,11 @@ It’s on by default. Turn it off in **Settings → Agents and models**.
 
 | Your system | File |
 | --- | --- |
-| Windows 10 (1809) or newer, x64 | `Savrion-0.1.3-setup.exe` |
+| Windows 10 (1809) or newer, x64 | `Savrion-0.2.0-setup.exe` |
 | Mac with Apple Silicon, macOS 13.3 or newer | `Savrion-macos-arm64.dmg` |
 | Mac with Intel, macOS 13.3 or newer | `Savrion-macos-x64.dmg` |
-| Ubuntu 22.04, Debian 12, or newer, x64 | `savrion_0.1.3_amd64.deb` |
-| Fedora, x64 | `savrion-0.1.3-1.x86_64.rpm` (doesn’t update itself) |
+| Ubuntu 22.04, Debian 12, or newer, x64 | `savrion_0.2.0_amd64.deb` |
+| Fedora, x64 | `savrion-0.2.0-1.x86_64.rpm` (doesn’t update itself) |
 | Linux without installing, x64 | `Savrion-linux-x64.AppImage` |
 
 You don’t need the other files. Savrion’s updater and the Mac install script use them.
@@ -64,7 +64,10 @@ You don’t need the other files. Savrion’s updater and the Mac install script
 2. Open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** next to Savrion. Enter your password.
 3. Choose **Open**. After this it opens normally.
 
-**Projects and Undo need Git 2.45 or newer.** The Git that comes with Ubuntu 22.04, Ubuntu 24.04 and Debian 12 is older. [Get a newer Git](https://git-scm.com/downloads/linux). A chat without a folder works without it.
+**Projects and Undo need Git 2.45 or newer.** The Git that comes with Ubuntu 22.04, Ubuntu 24.04 and Debian 12 is older. A chat without a folder works without it. To get a newer one:
+
+- **Ubuntu 22.04 and 24.04:** `sudo add-apt-repository ppa:git-core/ppa && sudo apt update && sudo apt install git`
+- **Debian 12:** Git’s own site has no ready package with a newer version, so [build it from source](https://git-scm.com/install/source).
 
 ## Good to know
 

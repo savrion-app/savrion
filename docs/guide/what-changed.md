@@ -1,12 +1,12 @@
 # What changed in Savrion
 
-This page describes **0.1.3**, of 24 December 2026. [Release notes of 0.1.3](../RELEASE-NOTES-0.1.3.md) · [Release notes of 0.1.1](../RELEASE-NOTES-0.1.1.md)
+This page describes **0.2.0**, of 24 December 2026. [Release notes of 0.2.0](../RELEASE-NOTES-0.2.0.md) · [Release notes of 0.1.1](../RELEASE-NOTES-0.1.1.md)
 
-- **Coming from 0.1.1 or 0.1.2?** Read [New in 0.1.3](#new-in-013). Your data keeps the same format.
+- **Coming from 0.1.1 or 0.1.2?** Read [New in 0.2.0](#new-in-020). Your data keeps the same format.
 - **Still on 0.1.1 on a Mac or Linux?** [Download the newest version](https://github.com/savrion-app/savrion/releases/latest) again yourself. In 0.1.1 the page was drawn far too large, so its update button may be out of reach.
 - **Coming from the Windows 0.1.0 beta?** First read [Before you upgrade from 0.1.0](#before-you-upgrade-from-010).
 
-## New in 0.1.3
+## New in 0.2.0
 
 ### Files and branches
 
@@ -84,7 +84,7 @@ Check the project, account and permissions before sending an older draft. If Sav
 
 ---
 
-The rest of this page is what came since 0.1.0, as it works in 0.1.3.
+The rest of this page is what came since 0.1.0, as it works in 0.2.0.
 
 ## First start
 
@@ -171,7 +171,7 @@ The GitHub steps have been tested with simulated responses. Live accounts still 
 
 ## Starting with many chats
 
-The start no longer opens every chat file. On one busy Windows PC, the first start with 5,000 simulated chats and no chat index took a median of 24.7 s until the message box was ready. With a test build of 0.1.1 it took 4.7 s on the same PC, and 4.9 s with 5 chats. We haven’t measured 0.1.3. That PC was so busy that a start in 2.5 s, the goal, is not proven yet. See [Known limitations](../GAPS.md).
+The start no longer opens every chat file. On one busy Windows PC, the first start with 5,000 simulated chats and no chat index took a median of 24.7 s until the message box was ready. With a test build of 0.1.1 it took 4.7 s on the same PC, and 4.9 s with 5 chats. We haven’t measured 0.2.0. That PC was so busy that a start in 2.5 s, the goal, is not proven yet. See [Known limitations](../GAPS.md).
 
 The first start after updating from 0.1.0 takes longer, because Savrion makes a backup first. In two runs on GitHub test machines with 5,000 made-up chats, the backup took 18 to 29 s and the chats were listed after 20 to 31 s.
 

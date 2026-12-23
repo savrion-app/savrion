@@ -4,7 +4,7 @@
 
 The beta installer lacks a Windows publisher signature. Windows can’t verify who made it. Leave Windows protections on and cancel if you’re unsure.
 
-Get `Savrion-0.1.3-setup.exe` from the [official 0.1.3 release](https://github.com/savrion-app/savrion/releases/tag/v0.1.3). To check your copy, open PowerShell in your download folder and run `Get-FileHash .\Savrion-0.1.3-setup.exe`. Compare the result with the `sha256` value in [windows-x64.txt](https://github.com/savrion-app/savrion/releases/download/v0.1.3/windows-x64.txt). If they differ, don’t run it. Savrion’s automatic update checks don’t cover the first installer you download yourself.
+Get `Savrion-0.2.0-setup.exe` from the [official 0.2.0 release](https://github.com/savrion-app/savrion/releases/tag/v0.2.0). To check your copy, open PowerShell in your download folder and run `Get-FileHash .\Savrion-0.2.0-setup.exe`. Compare the result with the `sha256` value in [windows-x64.txt](https://github.com/savrion-app/savrion/releases/download/v0.2.0/windows-x64.txt). If they differ, don’t run it. Savrion’s automatic update checks don’t cover the first installer you download yourself.
 
 ### Which systems work?
 
@@ -36,7 +36,10 @@ The app isn’t signed by Apple. Double-click it once and choose **Done**. Then 
 
 ### Why can’t I open a project?
 
-Projects and Undo need Git 2.45 or newer. Use **Get Git** if offered and then **Check again**. The Git that comes with Ubuntu 22.04, Ubuntu 24.04 and Debian 12 is older, so [get a newer one](https://git-scm.com/downloads/linux) there. A chat without a folder works without Git.
+Projects and Undo need Git 2.45 or newer. Use **Get Git** if offered and then **Check again**. The Git that comes with Ubuntu 22.04, Ubuntu 24.04 and Debian 12 is older. A chat without a folder works without Git. To get a newer one:
+
+- **Ubuntu 22.04 and 24.04:** `sudo add-apt-repository ppa:git-core/ppa && sudo apt update && sudo apt install git`
+- **Debian 12:** Git’s own site has no ready package with a newer version, so [build it from source](https://git-scm.com/install/source).
 
 ### How do I see GitHub issues and pull requests?
 

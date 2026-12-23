@@ -9,8 +9,8 @@
 Run Claude Code, Codex and about 35 other agents side by side in one calm app. Give each task its own copy of your project, then review and merge what you want to keep. Free and open source.</p>
 
 <p align="center">
-  <a href="https://github.com/savrion-app/savrion/releases/download/v0.1.3/Savrion-0.1.3-setup.exe"><img src="docs/guide/download-windows.svg" width="304" height="42" alt="Download Savrion 0.1.3 beta for Windows x64"></a><br>
-  <a href="#install">Mac and Linux (preview)</a> · <a href="docs/RELEASE-NOTES-0.1.3.md">Release notes</a> · <a href="docs/guide/start.md">First task guide</a> · <a href="docs/guide/faq.md">FAQ</a>
+  <a href="https://github.com/savrion-app/savrion/releases/download/v0.2.0/Savrion-0.2.0-setup.exe"><img src="docs/guide/download-windows.svg" width="304" height="42" alt="Download Savrion 0.2.0 beta for Windows x64"></a><br>
+  <a href="#install">Mac and Linux (preview)</a> · <a href="docs/RELEASE-NOTES-0.2.0.md">Release notes</a> · <a href="docs/guide/start.md">First task guide</a> · <a href="docs/guide/faq.md">FAQ</a>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@ Run Claude Code, Codex and about 35 other agents side by side in one calm app. G
 
 <p align="center"><em>A 14-second simulation with an example project. The model name illustrates the interface. No live agent ran.</em></p>
 
-## New in 0.1.3
+## New in 0.2.0
 
 - **Files beside the chat.** Open PDF, Word, Excel, PowerPoint, pictures, web pages, film and sound next to your chat. Change text files yourself in the **Files** tab.
 - **Branches.** Open another branch or make a new one from the line under the message box.
@@ -34,7 +34,7 @@ Run Claude Code, Codex and about 35 other agents side by side in one calm app. G
 - **No internet?** Your message waits and goes when you’re online again.
 - **Calmer menus**, and many repairs for Mac and Linux.
 
-[Everything that’s new](docs/RELEASE-NOTES-0.1.3.md) · [What came with 0.1.1](docs/RELEASE-NOTES-0.1.1.md)
+[Everything that’s new](docs/RELEASE-NOTES-0.2.0.md) · [What came with 0.1.1](docs/RELEASE-NOTES-0.1.1.md)
 
 ## What it does
 
@@ -75,7 +75,7 @@ Projects and Undo need Git 2.45 or newer. A first chat needs no folder or Git.
 
 ### Windows
 
-Download [Savrion-0.1.3-setup.exe](https://github.com/savrion-app/savrion/releases/download/v0.1.3/Savrion-0.1.3-setup.exe) and run it.
+Download [Savrion-0.2.0-setup.exe](https://github.com/savrion-app/savrion/releases/download/v0.2.0/Savrion-0.2.0-setup.exe) and run it.
 
 The installer has no Windows publisher signature yet, so SmartScreen may say **Windows protected your PC**. Choose **More info**, check the file name, then **Run anyway**. To check your copy first, see [Why does Windows say the publisher is unknown?](docs/guide/faq.md#why-does-windows-say-the-publisher-is-unknown)
 
@@ -106,8 +106,8 @@ If macOS says Savrion **is damaged**, don’t work around it. Delete the copy an
 Get one of these from the [latest release](https://github.com/savrion-app/savrion/releases/latest):
 
 - **AppImage** (`Savrion-linux-x64.AppImage`): one file, no install. Make it executable (`chmod +x`) and run it.
-- **.deb** (`savrion_0.1.3_amd64.deb`) for Ubuntu 22.04+ and Debian 12+: `sudo apt install ./savrion_0.1.3_amd64.deb`
-- **.rpm** (`savrion-0.1.3-1.x86_64.rpm`) for Fedora: `sudo dnf install ./savrion-0.1.3-1.x86_64.rpm`. It doesn’t update itself: Savrion says when there is a new version, and you install it.
+- **.deb** (`savrion_0.2.0_amd64.deb`) for Ubuntu 22.04+ and Debian 12+: `sudo apt install ./savrion_0.2.0_amd64.deb`
+- **.rpm** (`savrion-0.2.0-1.x86_64.rpm`) for Fedora: `sudo dnf install ./savrion-0.2.0-1.x86_64.rpm`. It doesn’t update itself: Savrion says when there is a new version, and you install it.
 - **.tar.gz** (`Savrion-linux-x64.tar.gz`): unpack anywhere and run `Savrion/savrion`.
 
 The AppImage and .tar.gz use the system’s WebKitGTK 4.1 and GTK 3:
@@ -118,7 +118,12 @@ sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 libxd
 sudo dnf install webkit2gtk4.1 gtk3 libayatana-appindicator-gtk3 libxdo fuse3 git            # Fedora
 ```
 
-The Git that comes with Ubuntu 22.04, Ubuntu 24.04 and Debian 12 is older than 2.45. For projects and Undo, [get a newer Git](https://git-scm.com/downloads/linux). Systems older than Ubuntu 22.04 and Debian 12 can’t start these builds.
+The Git that comes with Ubuntu 22.04, Ubuntu 24.04 and Debian 12 is older than 2.45. For projects and Undo, get a newer one:
+
+- **Ubuntu 22.04 and 24.04:** `sudo add-apt-repository ppa:git-core/ppa && sudo apt update && sudo apt install git`
+- **Debian 12:** Git’s own site has no ready package with a newer version, so [build it from source](https://git-scm.com/install/source).
+
+Systems older than Ubuntu 22.04 and Debian 12 can’t start these builds.
 
 Every release has a `SHA256SUMS.txt` to check your download against.
 
@@ -142,7 +147,7 @@ Savrion also keeps Claude Code and Codex up to date. It asks npm once a day whic
 
 ## Good to know
 
-- An earlier 0.1.1 test build used about **208 MB** of memory at idle, on one Windows PC with a simulated agent. We haven’t measured 0.1.3 yet. [How we measured](docs/guide/performance.md).
+- An earlier 0.1.1 test build used about **208 MB** of memory at idle, on one Windows PC with a simulated agent. We haven’t measured 0.2.0 yet. [How we measured](docs/guide/performance.md).
 - Many chats? The first start after updating from 0.1.0 makes a backup and can take a while. [How long it took with 5,000 chats](docs/guide/what-changed.md#starting-with-many-chats).
 - The built-in browser tab works on Windows only.
 - HEIC photos need converting to JPEG or PNG.
