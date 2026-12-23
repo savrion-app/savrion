@@ -5,6 +5,7 @@
 ## Before building
 
 - **Self-update** and **Real window** passed on the exact commit of the release, on every system. The first one installs the released version, updates it to this one and looks for the chats. A Mac job that never got a machine counts as not passed.
+- **Self-update of this version** passed on it too. There this version updates itself to a next one that is made up in the job, signed with only a new key. The updater that does an update is the one that is already installed, so this is the only proof of the one that you are about to release.
 
 1. Confirm the repository is `savrion-app/savrion`. Review public files, third-party rights, private vulnerability reporting and [the reporting instructions](../SECURITY.md).
 2. The public verification key is already configured. Keep the matching private signing key offline with a separate backup. Keep the password separate from the key and both out of chats, Git, build logs and GitHub.
