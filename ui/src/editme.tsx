@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { tell, useOnce } from './ask'
 import { giveBack } from './composer'
+import { changed, editing, type Editing } from './editkept'
 import { Chips } from './files'
 import { B, count, Mark } from './kit/kit'
 import { going } from './goopen'
-import { editing, type Editing } from './goopen-chat'
 import { shown } from './shown'
 import { agentName, ask, busy, useSignal, useTask } from './store'
 import { bindingOf, pressedKeys, settings } from './theme'
@@ -16,7 +16,7 @@ import './editme.css'
 type Opens = (f: () => void) => void
 /// Your own earlier message in its own place, to change it and send it again. Sending goes back to it first, the same way as "Go back
 /// to this message": what came after leaves the chat and is kept, so one click brings it back.
-export function EditMe({ id, openAt }: { id: string; openAt: Opens }) { const t = useTask(id); useSignal(editing.s); const it = editing.all.get(id); return t && it ? <Edit task={t} it={it} openAt={openAt} /> : null }
+export function EditMe({ id, openAt }: { id: string; openAt: Opens }) { const t = useTask(id); useSignal(editing.s); const it = editing.open(id); return t && it ? <Edit task={t} it={it} openAt={openAt} /> : null }
 /// `it`: what you typed stands outside of this row, because a row that scrolls out of view isn't drawn anymore.
 function Edit({ task, it, openAt }: { task: Task; it: Editing; openAt: Opens }) {
   const put = (c: Partial<typeof it>) => editing.set(task.id, { ...it, ...c })
@@ -30,8 +30,8 @@ function Edit({ task, it, openAt }: { task: Task; it: Editing; openAt: Opens }) 
   const works = busy(task)
   useEffect(() => { let here = true; ask({ cmd: 'task.back.look', args: { task: task.id, message: it.message } }).then((r) => { if (here && r.is === 'back') openAt(() => { setLook(r.look); setWrong(null) }) }, (p: Problem) => here && openAt(() => setWrong(p))); return () => { here = false } }, [works, task.lines.files, it.message])
   const all = look?.undo ? [...look.undo.back, ...look.undo.part] : [], files = it.back && all.length > 0, some = !!it.text.trim() || it.files.length > 0, after = (look?.messages ?? 1) - 1, who = agentName(look?.agent ?? task.agent)
-  const end = () => { editing.set(task.id, null); setTimeout(() => act.focus?.()) }
-  const cancel = () => { if (it.text !== it.was) say('Your message stays as it was', { undo: () => editing.set(task.id, { ...it, seen: false }) }); end() }
+  const end = () => { editing.done(task.id, it.message); setTimeout(() => act.focus?.()) }
+  const cancel = () => { if (changed(it)) say('Your message stays as it was', { undo: () => editing.set(task.id, { ...it, seen: false }) }); end() }
   const send = () => { if (look && some) once(async () => {
     const r = await tell({ cmd: 'task.back', args: { task: task.id, message: it.message, files, seen: all, leave: [] } })
     if (r?.is === 'back') { setLook(r.look); setNewer(true); return }

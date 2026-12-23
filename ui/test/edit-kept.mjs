@@ -42,6 +42,17 @@ await withEdge(async (p) => {
     await gone('.goback'); await until(p, `document.querySelector('.chat .box textarea').value.includes('MY NEW WORDS')`, 'the words in the box'); assert.match(await box(), /^A draft of my own\n/); assert.equal((await box()).split('MY NEW WORDS').length, 2)
     await sees('Bring the newer part back'); await press('Bring the newer part back', '[data-chat]'); await until(p, `document.querySelectorAll('[data-chat] [aria-label^="Edit and send again"]').length > 1`, 'the newer part'); assert.equal(await field(), null, 'it stays done')
   })
+
+  await part('pencil', async () => {
+    // A second pencil: the first message stands as it was, says so with Undo, and its own pencil still has what you typed.
+    await open(); await chat(T); await pencil(0); await ready(); await add(' FIRST'); await pencil(0); await until(p, `document.querySelector('.me-ed textarea') && !document.querySelector('.me-ed textarea').value.endsWith('FIRST')`, 'the second message')
+    assert.equal(await p.run(() => document.querySelectorAll('.me-ed').length), 1); await sees('Your message stays as it was'); await press('Undo', '.toast-a'); await until(p, `document.querySelector('.me-ed textarea')?.value.endsWith(' FIRST')`, 'the first one is back')
+    await pencil(0); await until(p, `!document.querySelector('.me-ed textarea')?.value.endsWith('FIRST')`, 'the second message'); await ready(); await add(' SECOND'); await pencil(0); await until(p, `document.querySelector('.me-ed textarea')?.value.endsWith(' FIRST')`, 'its pencil has the words')
+    await p.key('Escape'); await gone('.me-ed'); await pencil(1); await until(p, `document.querySelector('.me-ed textarea')?.value.endsWith(' SECOND')`, 'the second one too'); assert.equal(await box(), '')
+    // One that you cancelled begins with its own words again. Nothing is said when nothing was changed.
+    await pencil(0); await until(p, `document.querySelector('.me-ed textarea') && !document.querySelector('.me-ed textarea').value.includes('SECOND')`, 'the first message'); assert.doesNotMatch(await field(), /FIRST/)
+    await open(); await chat(T); await pencil(0); await ready(); await pencil(0); await wait(300); assert.equal(await p.run(() => document.body.innerText.includes('Your message stays as it was')), false)
+  })
   if (failed.length) process.exitCode = 1
 })
 assert.deepEqual(failed, []); console.log('A changed message is never lost')

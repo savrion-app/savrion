@@ -17,7 +17,8 @@ import { UndoTurn } from './ask-more'
 import { putText } from './composer'
 import { MORE, offline, Waiting } from './queue'
 import { branch } from './goopen'
-import { answerAt, BringPart, editing, EditMe, FromChat, MeActs } from './goopen-chat'
+import { editing } from './editkept'
+import { answerAt, BringPart, EditMe, FromChat, MeActs } from './goopen-chat'
 import { brought, direct, undoWork } from './works'
 import { DoneLine } from './where'
 import { Said } from './quotes'
@@ -199,7 +200,7 @@ export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; la
   useSettings()
   const [undo, setUndo] = useState(false)
   // Only this answer matters here, so that typing in one message doesn't draw every row again.
-  const edits = useSyncExternalStore(editing.s.sub, () => r.k === 'me' && !r.unsent && !chat.helper && r.seq !== undefined && editing.all.get(chat.task)?.message === r.id)
+  const edits = useSyncExternalStore(editing.s.sub, () => r.k === 'me' && !r.unsent && !chat.helper && r.seq !== undefined && editing.open(chat.task)?.message === r.id)
   switch (r.k) {
     case 'me': return edits ? <div className="me"><Suspense fallback={<div className="bubble">{r.text}</div>}><EditMe id={chat.task} openAt={openAt} /></Suspense></div> : <Yours r={r} chat={chat} openAt={openAt} />
     case 'work': return <WorkRow r={r} chat={chat} openAt={openAt} />
