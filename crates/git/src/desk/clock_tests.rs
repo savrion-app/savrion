@@ -211,7 +211,17 @@ fn a_command_that_puts_the_old_time_back_is_undone() {
     assert_eq!(p.text(1), "file 1\n");
 }
 
-/// And when the user did that just before an edit, it's still there after an Undo.
+/// The user did that, and just after it an agent edits the file. Only the words of the user count here, so nothing else can
+/// make this test fail before it shows that they are gone.
+#[test]
+fn an_undo_never_takes_what_the_user_wrote_with_an_old_time() {
+    let p = new();
+    write_unseen(&p.top.join(name(1)), "USER 1\n");
+    p.edit(1, "by the agent\n", 0);
+    let undo = p.undo(&[]);
+    assert_eq!(p.text(1), "USER 1\n", "the words of the user are gone: {undo:?}");
+}
+
 #[test]
 fn what_the_user_did_with_an_old_time_is_not_lost() {
     let p = new();
