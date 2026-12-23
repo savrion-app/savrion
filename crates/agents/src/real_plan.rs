@@ -293,6 +293,15 @@ async fn old_file_and_the_new_plan_is_in_the_input() {
     assert!(after_an_old_file(vec![new], NEW, false).await);
 }
 
+/// It writes its whole plan to the file, and gives only a few words in the input.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn new_file_and_a_few_words_in_the_input() {
+    let few = "See the plan file.";
+    let rest = vec![writes_new(), says(vec![leaves(json!({ "plan": few }))])];
+    assert!(after_an_old_file(rest, &format!("{NEW}\n\n{few}"), false).await);
+}
+
 /// Claude's own way: it writes the file again and asks.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts the installed Claude Code"]

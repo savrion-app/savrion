@@ -562,6 +562,36 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
     assert_eq!(plan_of(&q), whole(&two));
     let yes = t.says_of_plan(ask, Some("start"), None);
     assert_eq!(yes["updatedInput"]["plan"], json!(two));
+    // Its whole plan is in the file, and the input is only about it. Or the other way around: the plan is its answer.
+    for words_in in ["See the file.", "In short:\n\n1. Sand\n2. Paint"] {
+        let mut t = asked_once();
+        t.writes_plan("w", &two);
+        let (ask, q) = t.leaves_plan("b", json!({ "plan": words_in }), in_file(&two));
+        let both = format!("{two}\n\n{words_in}");
+        assert_eq!(plan_of(&q), whole(&both));
+        let yes = t.says_of_plan(ask, Some("start"), None);
+        assert_eq!(yes["updatedInput"]["plan"], json!(both));
+    }
+    let mut t = Test::new(Setting::PlanFirst);
+    t.says(words(&two));
+    let (_, q) = t.leaves_plan("a", json!({ "plan": "See above." }), json!({}));
+    assert_eq!(plan_of(&q), whole(&format!("{two}\n\nSee above.")));
+    // The same plan in both stands there once.
+    let mut t = asked_once();
+    t.writes_plan("w", &two);
+    let (_, q) = t.leaves_plan("b", json!({ "plan": two }), in_file(&two));
+    assert_eq!(plan_of(&q), whole(&two));
+    // What the model wrote for a step is gone with its next message.
+    let mut t = Test::new(Setting::PlanFirst);
+    t.streams_leaving("a", &json!({ "plan": two }));
+    let start = json!({ "type": "message_start", "message": { "usage": {} } });
+    t.says(json!({ "type": "stream_event", "parent_tool_use_id": null, "event": start }));
+    t.permission("a", "ExitPlanMode", json!({}));
+    let shown = t.told().into_iter().find_map(|o| match o {
+        Out::Ask { question, .. } => Some(question),
+        _ => None,
+    });
+    assert_eq!(shown.unwrap().parts[0].line, None);
     // A write that failed left the file as it was.
     let mut t = asked_once();
     let input =

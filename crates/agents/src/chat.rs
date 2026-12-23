@@ -247,6 +247,11 @@ fn only_reads(kind: StepKind) -> bool {
     matches!(kind, StepKind::Read | StepKind::Web)
 }
 
+/// How many lines have words.
+fn filled(s: &str) -> usize {
+    s.lines().filter(|l| !l.trim().is_empty()).count()
+}
+
 fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
 }
@@ -974,6 +979,7 @@ impl Chat {
                 }
             }
             "message_start" => {
+                self.plan_raw = None;
                 self.context.used = tokens(&event["message"]["usage"]);
                 self.spends(&event["message"]["usage"], false);
             }
@@ -1018,7 +1024,10 @@ impl Chat {
                     let (plan, file) = (text(&b["input"]["plan"]), &b["input"]["planFilePath"]);
                     let given = !plan.trim().is_empty() && file.is_null();
                     if name == "ExitPlanMode" && helper.is_none() && given {
-                        self.forget_plan();
+                        // A few words, such as "See above", don't take the place of what it said.
+                        if filled(plan) > 2 {
+                            self.forget_plan();
+                        }
                         self.plan_given = Some((id.into(), plan.into()));
                     }
                     // A whole list. A helper has one of its own, and that isn't the list of this chat.
@@ -1719,32 +1728,42 @@ impl Chat {
     /// The newest plan of Claude, and whether it is short for one. `file`: what Claude Code says is in its plan file, of any
     /// age. None: that file is older than a whole new text, and only Claude knows if that text is the plan.
     fn plan_now(&mut self, tool: &str, file: &str) -> Option<(String, bool)> {
-        let raw = self.plan_raw.take().filter(|(step, _, _)| step == tool);
+        let file = Some(file.trim()).filter(|f| !f.is_empty());
+        // In the input of this same step.
+        let raw = self.plan_raw.take_if(|(step, _, _)| step == tool);
         let raw = raw.and_then(|(_, _, raw)| serde_json::from_str::<Value>(&raw).ok());
         let raw = raw.map(|raw| text(&raw["plan"]).to_string());
-        if let Some(plan) = raw.filter(|p| !p.trim().is_empty()) {
-            self.plan_is_old();
-            return Some((plan, false));
+        let given = self.plan_given.take_if(|(step, _)| step == tool);
+        let given = raw.or(given.map(|(_, plan)| plan));
+        let given = given.filter(|p| !p.trim().is_empty());
+        let written = self.plan_written;
+        if let Some(plan) = &given {
+            let now = match file {
+                // It can be about the file it just wrote, or replace it. Those words stand nowhere else, so both show.
+                Some(file) if written && file != plan.trim() => {
+                    Some(format!("{file}\n\n{}", plan.trim()))
+                }
+                _ => (filled(plan) > 2).then(|| plan.clone()),
+            };
+            if let Some(now) = now {
+                self.plan_is_old();
+                return Some((now, false));
+            }
         }
-        let count = |s: &str| s.lines().filter(|l| !l.trim().is_empty()).count();
+        // A few words in there are like words in its answer.
+        self.said_since.extend(given.map(|p| p.trim().to_string()));
         let mut said = std::mem::take(&mut self.said_since).join("\n\n");
         // What went back still counts, unless it said a whole text again.
-        let kept = self.plan_kept.take().filter(|_| count(&said) < 3);
+        let kept = self.plan_kept.take().filter(|_| filled(&said) < 3);
         let again = kept.is_some();
         if let Some(kept) = kept {
             said = format!("{kept}\n\n{said}").trim().to_string();
         }
-        let (given, written) = (self.plan_given.take(), self.plan_written);
-        let lines = count(&said);
+        let lines = filled(&said);
         // A sign of Chinese, Japanese or Korean says about as much as three letters.
         let size = |c: char| -> usize { if c > '\u{2e80}' { 3 } else { 1 } };
         let short = lines < 3 && said.chars().map(size).sum::<usize>() < 160;
-        let file = Some(file.trim()).filter(|f| !f.is_empty());
-        let old = match given {
-            Some((step, plan)) if step == tool => {
-                self.plan_is_old();
-                return Some((plan, false));
-            }
+        let old = match self.plan_given.take() {
             // One that Claude Code refused.
             Some((_, plan)) if !written || file.is_none() => Some(plan.trim().to_string()),
             _ => file.map(Into::into),
