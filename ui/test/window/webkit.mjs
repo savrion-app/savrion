@@ -104,6 +104,8 @@ export function passed(socket) {
   socket.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); for (const l of lines) { const m = JSON.parse(l), w = wait.get(m.id); wait.delete(m.id); if (m.wrong) w?.no(new Error(m.wrong)); else w?.ok(m.value) } })
   const tell = (m) => new Promise((ok, no) => { if (over) return no(over); const id = ++n, t = setTimeout(() => { wait.delete(id); no(new Error(`No answer to ${str(m).slice(0, 120)}`)) }, 30_000); wait.set(id, { ok: (v) => { clearTimeout(t); ok(v) }, no: (e) => { clearTimeout(t); no(e) } }); socket.write(str({ id, ...m }) + '\n') })
   const page = pageOf({ tell: (words, body) => tell({ do: 'run', code: body, ...(words !== null && { frame: words }) }), shot: (file) => tell({ do: 'shot', file }), front: () => tell({ do: 'front' }), mouse: (x, y, type = 'click') => page.run(PRESS, x, y, type !== 'click'), right: (x, y) => page.run(RIGHT, x, y), key: (key, m = {}) => page.run(STRIKE, key, m), close: () => socket.end() })
+  /// A key with a letter as it comes from a keyboard, only on a Mac. On Linux `key` is that already.
+  page.press = (text) => tell({ do: 'press', text })
   return page
 }
 async function onMac({ program, top, said, env }) {

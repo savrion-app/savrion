@@ -4,7 +4,7 @@
 //   DYLD_INSERT_LIBRARIES=drive.dylib SAVRION_DRIVE=<socket> savrion --fake
 // It listens on a socket that only this user can reach. A line {"id":1,"do":"run","code":"return 1","frame":"doc:"} runs in the page,
 // or in the frame whose address has these words, {"id":2,"do":"shot","file":"a.png"} draws the page, and {"id":3,"do":"front"} gives
-// the window the focus. Each gets a line back.
+// the window the focus. {"id":4,"do":"press","text":"x"} is that key as the window gets it from a keyboard. Each gets a line back.
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
 #import <objc/message.h>
@@ -102,6 +102,18 @@ static void front(int to, NSNumber *number) {
   });
 }
 
+/// One key, down and up, the way a real one comes in: through the window, the text system of macOS and WebKit.
+static void press(int to, NSNumber *number, NSString *text) {
+  NSWindow *window = page.window;
+  if (window == nil || text.length == 0) return answer(to, number, nil, @"there is nothing to press");
+  if (window.firstResponder != page) [window makeFirstResponder:page];
+  for (NSNumber *type in @[ @(NSEventTypeKeyDown), @(NSEventTypeKeyUp) ]) {
+    [window sendEvent:[NSEvent keyEventWithType:type.unsignedIntegerValue location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+                                   windowNumber:window.windowNumber context:nil characters:text charactersIgnoringModifiers:text isARepeat:NO keyCode:7]];
+  }
+  answer(to, number, @"pressed", nil);
+}
+
 static void hear(int from) {
   NSMutableData *rest = [NSMutableData data];
   char part[65536];
@@ -115,6 +127,7 @@ static void hear(int from) {
         if (page == nil) return answer(from, asked[@"id"], nil, @"there is no page");
         if ([asked[@"do"] isEqual:@"shot"]) return draw(from, asked[@"id"], asked[@"file"]);
         if ([asked[@"do"] isEqual:@"front"]) return front(from, asked[@"id"]);
+        if ([asked[@"do"] isEqual:@"press"]) return press(from, asked[@"id"], asked[@"text"]);
         run(from, asked[@"id"], asked);
       });
     }

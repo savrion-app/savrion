@@ -1,0 +1,256 @@
+// How fast and light Savrion is on a Mac and on Linux: node bench/speed.mjs <part> <rounds> <folder with old/ and new/> <out folder>
+// Only on a machine of GitHub, started by speed.sh, which puts the programs and the small libraries in place. A pretend agent, no internet.
+// Each number is of one window: what is measured often in it gives its median. The table has the median of the windows and the lowest and
+// highest of them. A round is old, new, new, old, and the next one the other way round, so what slowly changes counts for both.
+//   start  opening again, as after Quit: the engine is gone too, and the files are still in memory
+//   cold   the same after the files were put out of memory. The machine under this one can still have them
+//   rest   a window with five finished chats that nobody touches: processor over 60 s after the first minute, then memory
+//   use    new chat, first word, typing in an empty box and in a long chat, opening chats, moving through one
+//   one, five   that many agents write: processor, memory and typing meanwhile
+//   many   memory after 5, 20 and 35 chats
+import { spawn, spawnSync, execFileSync } from 'node:child_process'
+import { appendFileSync, chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
+import { cpus, loadavg, tmpdir } from 'node:os'
+import { join } from 'node:path'
+const [, , what, rounds, programs, out] = process.argv, here = import.meta.dirname, mac = process.platform === 'darwin', short = process.env.TRIAL === '1'
+process.env.E2E_OUT = join(out, 'windows')
+const { helpers, shop, sleep, str } = await import('../ui/test/e2e/lib.mjs'), { hosted, withWindow } = await import('../ui/test/window/kit.mjs')
+if (!hosted || !(mac || process.platform === 'linux')) throw new Error('Only on a Mac or a Linux machine of GitHub')
+const top = mkdtempSync(join(tmpdir(), 's-')), saved = join(top, 'saved'), log = join(top, 'agent.txt'), folder = shop(join(top, 'shop')), text = (f) => { try { return readFileSync(f, 'utf8') } catch { return '' } }
+writeFileSync(log, ''); writeFileSync(join(folder, 'notes.md'), 'a small file'); mkdirSync(out, { recursive: true }); mkdirSync(process.env.E2E_OUT, { recursive: true })
+const med = (l) => { const s = [...l].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }, p95 = (l) => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * .95))], r = (x, n = 1) => +(+x).toFixed(n)
+const own = { own: [{ id: 'bench', name: 'Bench', command: `"${process.execPath}" "${join(here, 'agent.mjs')}" "${log}"`, on: true }] }
+
+// ---------- Processes
+
+/// Every process: id, parent, program, processor time in ms, bytes read from the disk. On a Mac also its footprint and who asked for it.
+function every() {
+  const all = new Map()
+  if (mac) {
+    for (const l of execFileSync('sudo', ['-n', process.env.METER_PROCS], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\n')) {
+      const [pid, parent, asked, foot, cpu, read, wakes, path] = l.split('\t'); if (path) all.set(+pid, { pid: +pid, parent: +parent, asked: +asked, foot: +foot, cpu: +cpu / 1e6, read: +read, wakes: +wakes, path })
+    }
+    return all
+  }
+  for (const d of readdirSync('/proc')) {
+    if (!/^\d+$/.test(d)) continue
+    const stat = text(`/proc/${d}/stat`), at = stat.lastIndexOf(')'); if (at < 0) continue
+    const f = stat.slice(at + 2).split(' '); let path = stat.slice(stat.indexOf('(') + 1, at); try { path = readlinkSync(`/proc/${d}/exe`) } catch { /* of another user */ }
+    all.set(+d, { pid: +d, parent: +f[1], path, cpu: (+f[11] + +f[12]) * 10 })
+  }
+  return all
+}
+/// Bytes that a process of Linux holds. `pss` divides what is shared between its users, `uss` is only its own.
+function held(pid) {
+  const t = text(`/proc/${pid}/smaps_rollup`), kb = (n) => +(new RegExp(`^${n}:\\s+(\\d+)`, 'm').exec(t)?.[1] ?? 0) * 1024
+  return { pss: kb('Pss'), uss: kb('Private_Clean') + kb('Private_Dirty'), read: +(/read_bytes: (\d+)/.exec(text(`/proc/${pid}/io`))?.[1] ?? 0) }
+}
+const webkit = (p) => /WebKit/.test(p.path) && !/WebKitWebDriver/.test(p.path)
+/// The processes of one window by what they do. On Linux the parts of WebKit are its children. On a Mac the system starts them (parent 1):
+/// they are those of WebKit that weren't there before the window. `found` says what the other two ways give: who asked for them, by a function
+/// that Apple doesn't document, and what WebKit itself says (rest only, meter.m).
+function family(all, pid, engine, before) {
+  const kids = new Map(); for (const p of all.values()) kids.set(p.parent, [...(kids.get(p.parent) ?? []), p])
+  const mine = new Map(), add = (p, role) => { if (!p || mine.has(p.pid) || /WebKitWebDriver/.test(p.path)) return; mine.set(p.pid, { ...p, role }); for (const k of kids.get(p.pid) ?? []) add(k, role === 'engine' || role === 'agents' ? 'agents' : 'other') }
+  const engines = [...all.values()].filter((p) => p.path === engine); for (const p of engines) add(p, 'engine')
+  add(all.get(pid), 'window')
+  for (const p of all.values()) if (webkit(p) && (mine.has(p.pid) || !before.has(p.pid))) mine.set(p.pid, { ...p, role: /GPU/i.test(p.path) ? 'drawing' : /Network/.test(p.path) ? 'network' : /WebContent|WebProcess/.test(p.path) ? 'page' : 'other' })
+  return mine
+}
+const names = (m) => [...m.values()].map((p) => `${p.role} ${p.path.split('/').at(-1)}`).sort().join(', ')
+const screenOf = (all) => [...all.values()].filter((p) => /\/WindowServer$|Xvfb$/.test(p.path)).reduce((n, p) => n + p.cpu, 0)
+const whole = () => { let busy = 0, all = 0; for (const c of cpus()) { const t = Object.values(c.times).reduce((a, b) => a + b, 0); all += t; busy += t - c.times.idle } return [busy, all] }
+/// Percent of one core over so many seconds, by part, without the pretend agents. `screen`: the program of the system that puts all windows together.
+async function processor(w, secs) {
+  const a = every(), x = whole(), t = performance.now(); await sleep(secs * 1000); const b = every(), y = whole(), ms = performance.now() - t, parts = {}, mine = family(b, w.pid, w.engine, w.before); let wakes = 0
+  for (const p of mine.values()) { parts[p.role] = (parts[p.role] ?? 0) + 100 * (p.cpu - (a.get(p.pid)?.cpu ?? 0)) / ms; wakes += (p.role === 'agents' ? 0 : p.wakes - (a.get(p.pid)?.wakes ?? 0)) / ms * 1000 }
+  const app = Object.entries(parts).filter(([k]) => k !== 'agents').reduce((n, [, v]) => n + v, 0)
+  return { cpu: r(app, 2), ...Object.fromEntries(Object.entries(parts).map(([k, v]) => [`cpu_${k}`, r(v, 2)])), cpu_screen: r(100 * (screenOf(b) - screenOf(a)) / ms, 2), machine_busy: r(100 * (y[0] - x[0]) / (y[1] - x[1])), ...(mac && { wakes: r(wakes) }) }
+}
+/// Memory in MB (of a million bytes) by part, the middle one of five looks. On a Mac the footprint, as Activity Monitor shows it.
+async function memory(w) {
+  const looks = []
+  for (let i = 0; i < 5; i++) {
+    if (i) await sleep(1200)
+    const o = { mb: 0, own_mb: 0, agents: 0, mb_agents: 0 }, mine = family(every(), w.pid, w.engine, w.before)
+    for (const p of mine.values()) {
+      const h = mac ? { pss: p.foot } : held(p.pid), mb = h.pss / 1e6
+      if (p.role === 'agents') { o.mb_agents += mb; o.agents++; continue }
+      o.mb += mb; if (!mac) o.own_mb += h.uss / 1e6; o[`mb_${p.role}`] = (o[`mb_${p.role}`] ?? 0) + mb
+    }
+    if (mac) delete o.own_mb
+    looks.push({ o, mine })
+  }
+  looks.sort((a, b) => a.o.mb - b.o.mb); const { o, mine } = looks[2]
+  return { values: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, r(v)])), names: names(mine), mine }
+}
+
+// ---------- A window that only the small library knows: opening and rest
+
+const place = (v) => join(programs, v), program = (v) => (mac ? join(place(v), 'Savrion.app/Contents/MacOS/savrion') : join(place(v), 'savrion'))
+const running = (path) => [...every().values()].filter((p) => p.path === path).map((p) => p.pid), stop = (pid) => { try { process.kill(pid, 'SIGKILL') } catch { /* gone */ } }
+let n = 0
+async function open(v, data, meter, front = 0) {
+  const lines = join(top, `lines-${++n}`), page = join(top, `page-${n}.js`), said = openSync(join(out, 'windows', 'said.txt'), 'a'), engine = program(v) + '-engine', before = new Set([...every().values()].filter(webkit).map((p) => p.pid))
+  writeFileSync(page, `const METER = ${str(meter)};\n${readFileSync(join(here, 'meter-page.js'), 'utf8')}`); writeFileSync(lines, '')
+  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }
+  const from = Date.now(), child = spawn(program(v), ['--fake'], { stdio: ['ignore', said, said], env }); closeSync(said); let ended = null; child.once('exit', (c, s) => { ended = c ?? s }); child.once('error', (e) => { ended = e.message })
+  const all = () => Object.assign({}, ...text(lines).split('\n').filter((l) => l.endsWith('}')).map((l) => JSON.parse(l)))
+  const until = async (key, ms = 60_000) => { for (const s = Date.now(); ; await sleep(25)) { const a = all(); if (key in a) return a; if (ended !== null) throw new Error(`the window ended with ${ended}`); if (Date.now() - s > ms) throw new Error(`the page never said ${key}: ${str(a)}`) } }
+  const end = async () => {
+    for (const s = Date.now(); meter.stop && Date.now() - s < 3000 && running(engine).length; await sleep(10)); const left = meter.stop && running(engine).length
+    stop(child.pid); for (let i = 0; i < 3; i++) { for (const p of running(engine)) stop(p); await sleep(150) }
+    // WebKit on a Mac ends its own parts a moment later. The next window may not count them.
+    for (const s = Date.now(); Date.now() - s < 15_000 && [...every().values()].some((p) => webkit(p) && !before.has(p.pid)); await sleep(200));
+    return left
+  }
+  return { pid: child.pid, engine, before, from, until, all, end }
+}
+const fresh = (name) => { const d = join(top, name); rmSync(d, { recursive: true, force: true }); cpSync(saved, d, { recursive: true }); chmodSync(d, 0o700); return d }
+const homes = {}
+/// The first start of a copy isn't counted: then the system looks at the new program, and Savrion at its new data.
+async function starts(v, cold) {
+  if (!homes[v]) { homes[v] = fresh('home-' + v); const w = await open(v, homes[v], { type: true, stop: true }); try { note({ part: 'first', v, facts: (await w.until('done')).facts }) } finally { await w.end() } await sleep(1500) }
+  if (cold) { execFileSync('sync'); spawnSync('sudo', ['-n', ...(mac ? ['purge'] : ['sh', '-c', 'echo 3 > /proc/sys/vm/drop_caches'])], { stdio: 'inherit' }); await sleep(4000) }
+  const w = await open(v, homes[v], { type: true, stop: true }); let left
+  try {
+    const a = await w.until('done'), at = (k) => (k in a ? r(a[k] - w.from) : NaN), read = [...family(every(), w.pid, w.engine, w.before).values()].reduce((s, p) => s + (mac ? p.read : held(p.pid).read), 0) / 1e6
+    if (a.had) console.log(`     The box had "${a.had}" already`); if (a.facts.wrong.length) console.log(`     Errors in the page: ${a.facts.wrong.join('; ').slice(0, 400)}`)
+    return { values: { first_picture_ms: r(Math.max(a.paint ?? NaN, a.shown) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), read_mb: r(read) }, facts: a.facts }
+  } finally { left = await w.end(); if (left) console.log('     The engine didn’t stop by itself'); await sleep(1500) }
+}
+async function rest(v) {
+  const [settle, secs] = short ? [15, 15] : [60, 60], w = await open(v, fresh('rest'), {}, 3000)
+  try {
+    const a = await w.until('done'); focus(w.pid); const early = await processor(w, settle - 5), p = await processor(w, secs), m = await memory(w), now = w.all(), mine = m.mine
+    const parts = [...mine.values()].filter(webkit), asked = parts.filter((p) => p.asked === w.pid || p.asked === every().get(w.pid)?.asked).length
+    return { values: { ...p, cpu_first_minute: early.cpu, ...m.values }, facts: { ...a.facts, front: now.front, names: m.names, webkit: parts.map((p) => [p.role, p.pid, p.asked]), app_asked: every().get(w.pid)?.asked, asked, says: now.parts, agrees: mac ? Object.values(now.parts ?? {}).filter(Boolean).every((id) => mine.has(id)) : undefined } }
+  } finally { await w.end() }
+}
+/// The window of Savrion gets the focus, as when a user opened it. A test asks for one that leaves it alone.
+function focus(pid) { if (!mac) { const f = spawnSync('xdotool', ['search', '--all', '--onlyvisible', '--pid', String(pid), '--name', '^Savrion$', 'windowactivate'], { encoding: 'utf8', timeout: 5000 }); if (f.status !== 0) console.log('     xdotool: ' + (f.stderr || f.error?.message)) } }
+
+// ---------- A window that is driven, as the end-to-end tests do
+
+/// In the page. A driver does one thing at a time, so what waits keeps its answer in `B.res`. `B.k` and `B.m`: the last key and the last click.
+const TOOLS = `(() => { if (window.B) return 1; const b = window.B = { k: 0, m: 0, odd: 0, res: {} }, at = (e) => { const now = performance.now(), t = e.timeStamp; if (t > 0 && t <= now + 1 && now - t < 1000) return t; b.odd++; return now }
+  addEventListener('keydown', (e) => { b.k = at(e) }, true); addEventListener('mousedown', (e) => { b.m = at(e) }, true)
+  b.drawn = () => new Promise((r) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => r(performance.now()); c.port2.postMessage(0) }))
+  b.when = async (f, ms = 20000) => { for (const s = performance.now(); ;) { const now = await b.drawn(); let v = false; try { v = f() } catch {} if (v) return now; if (performance.now() - s > ms) throw Error('waited too long: ' + f) } }
+  b.seen = (w, ms = 30000) => new Promise((r, no) => { const has = () => [...document.querySelectorAll('.md, [data-chat] p')].some((e) => e.textContent.includes(w)); const stop = setTimeout(() => { o.disconnect(); no(Error('never seen: ' + w)) }, ms)
+    const o = new MutationObserver((l) => { if (l.some((m) => m.target.textContent?.includes(w) || [...m.addedNodes].some((n) => n.textContent?.includes(w))) && has()) { clearTimeout(stop); o.disconnect(); b.drawn().then(r) } }); o.observe(document.body, { subtree: true, childList: true, characterData: true }) })
+  b.go = (name, f) => { b.res[name] = null; f().then((v) => { b.res[name] = { v } }, (e) => { b.res[name] = { e: String(e) } }); return 1 }
+  return 1 })()`
+const FRESH = `(() => { const e = document.querySelector('.start textarea'); return !!e && document.activeElement === e && e.checkVisibility() && !e.value })()`
+const got = async (t, name) => { const x = await t.until(`B.res[${str(name)}]`, name, 40_000); if (x.e) throw new Error(x.e); return x.v }
+const go = (t, name, f) => t.run(`B.go(${str(name)}, () => ${f})`)
+const done = (t) => t.events().filter((e) => e.type === 'turn.done').length
+async function driven(v, body, name) {
+  const before = new Set([...every().values()].filter(webkit).map((p) => p.pid)); let gives
+  await withWindow(() => '', async (w) => {
+    const t = helpers(w); t.at = { pid: w.pid, engine: join(w.bin, 'savrion-engine'), before }
+    try { await t.fix(); await t.run(TOOLS); await sleep(1500); gives = await body(t); gives.facts = { ...gives.facts, odd_times: await t.run('B.odd'), wrong: await t.main.wrong() } }
+    catch (e) { for (const f of [() => w.shot(join(process.env.E2E_OUT, `${name}.png`)), async () => writeFileSync(join(process.env.E2E_OUT, `${name}.txt`), await t.text())]) try { await f() } catch { /* the words stay */ } throw e }
+  }, { SAVRION_FAKE_SPEED: '1' }, ({ data }) => { if (existsSync(saved)) cpSync(saved, data, { recursive: true }); writeFileSync(join(data, 'agents.json'), str(own)) }, { programs: mac ? join(place(v), 'bare') : place(v), lost: (logs) => { for (const [f, from] of Object.entries(logs)) try { cpSync(from, join(process.env.E2E_OUT, `${name}.${f}`)) } catch { /* nothing */ } } })
+  for (const s = Date.now(); Date.now() - s < 15_000 && [...every().values()].some((p) => webkit(p) && !before.has(p.pid)); await sleep(200));
+  return gives
+}
+const pick = async (t) => {
+  if (await t.run(`!!document.querySelector('[aria-label^="Model:"]')?.ariaLabel.includes('Bench one')`)) return
+  for (let i = 0; ; i++) { await t.click('[aria-label^="Model:"]'); try { await t.click('.menu.models [role=option]', 'Bench one', 4000); break } catch (e) { if (i > 6) throw e; await t.key('Escape'); await sleep(800) } }
+  await t.key('Escape'); await t.until(`!document.querySelector('.menu.models')`, 'the menu closes')
+}
+const inShop = async (t) => {
+  await t.until(`!!document.querySelector('.start textarea') && !!document.querySelector('button[data-folder]')`, 'the start screen')
+  if (await t.run(`document.querySelector('button[data-folder]').ariaLabel === 'Folder: shop'`)) return
+  await t.click('button[data-folder]'); await t.click('.menu .mi', 'shop'); await t.until(`document.querySelector('button[data-folder]')?.ariaLabel === 'Folder: shop'`, 'the folder is chosen')
+}
+const newTask = async (t) => { await t.key('n', { ctrl: true }); await t.until(FRESH, 'an empty box'); await sleep(120); await inShop(t); await pick(t) }
+const ask = async (t, words) => { const had = done(t); await t.say(words); return () => t.wait(() => done(t) > had, 'an answer to ' + words, 120_000) }
+const chat = async (t, i, first) => { if (!first) await newTask(t); else { await inShop(t); await pick(t) } await (await ask(t, `bench seed ${i}`))(); await sleep(200) }
+/// The box of this screen gets letters, each some time after the other. On a Mac real keys of the window, if it takes them.
+const typing = async (t, count, facts) => {
+  const at = `[...document.querySelectorAll('textarea')].find((e) => e.checkVisibility())`, took = []
+  await t.run(`(${at}.focus(), 1)`); await sleep(500)
+  const wait = () => go(t, 'typed', `(() => { const e = document.activeElement, n = e.value.length; return B.when(() => e.value.length > n, 4000) })()`)
+  if (mac && keys === null) { await wait(); await t.main.press('x'); try { await got(t, 'typed'); keys = 'a key of the window' } catch { keys = 'text put in by a script' } }
+  for (let i = 0; i < count; i++) {
+    await wait(); await sleep(150 + Math.random() * 100)
+    if (!mac) await t.key('x'); else if (keys.startsWith('a key')) await t.main.press('x'); else await t.run(`(B.k = performance.now(), document.execCommand('insertText', false, 'x'), 1)`)
+    took.push(await got(t, 'typed') - await t.run('B.k'))
+  }
+  facts.keys = keys ?? 'a key of the driver'; await t.run(`(${at}.select(), document.execCommand('delete'), 1)`); await sleep(300); return took
+}
+let keys = null, longChat = ''
+
+async function use(v, name) {
+  return driven(v, async (t) => {
+    const facts = {}, times = short ? 3 : 8, count = short ? 10 : 40; await sleep(2500)
+    await go(t, 'frames', `(async () => { const a = performance.now(); for (let i = 0; i < 60; i++) await B.drawn(); return 60000 / (performance.now() - a) })()`); const frames = await got(t, 'frames')
+    await inShop(t); await pick(t); const empty = await typing(t, count, facts)
+    const small = await t.until(`[...document.querySelectorAll('.nav.task')].map((e) => e.dataset.key).find((k) => k !== ${str(longChat)})`, 'a short chat')
+    const press = async (key, f) => {
+      const at = await t.run(`(() => { const r = document.querySelector('.nav.task[data-key=' + JSON.stringify(${str(key)}) + ']').getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2] })()`)
+      await go(t, 'open', `B.when(() => ${f})`); await sleep(30); await t.main.mouse(...at); const took = await got(t, 'open') - await t.run('B.m'); await sleep(900); return took
+    }
+    const inSmall = `document.querySelector('.nav.task.on')?.dataset.key === ${str(small)} && !!document.querySelector('[data-chat] .md')`
+    const newChat = [], word = [], agent = [], shown = [], begun = []
+    for (let i = 0; i < times; i++) {
+      await press(small, inSmall); await go(t, 'fresh', `B.when(() => ${FRESH})`); await sleep(30); await t.key('n', { ctrl: true }); newChat.push(await got(t, 'fresh') - await t.run('B.k')); await sleep(700); await inShop(t); await pick(t); await sleep(300)
+      await t.say('bench hi', { send: false }); await sleep(400); const was = text(log).length, had = done(t)
+      await go(t, 'seen', `B.seen('LEDGERMARK')`); await sleep(50); await t.key('Enter'); const at = await got(t, 'seen'), k = await t.run('B.k'), origin = await t.run('performance.timeOrigin')
+      const lines = text(log).slice(was).trim().split('\n').map((l) => l.split(' ')), had_it = +lines.find((l) => l[2] === 'prompt')[0], s = lines.find((l) => l[2] === 'start')
+      word.push(at - k); agent.push(had_it - origin - k); shown.push(at + origin - had_it); if (s) begun.push(+s[0] - origin - k); await t.wait(() => done(t) > had, 'the turn ends'); await sleep(400)
+    }
+    const end = `[...document.querySelectorAll('.md')].some((e) => { if (!e.textContent.includes('LONGTHREAD-END')) return false; const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && e.checkVisibility() })`
+    const long = [], back = []; for (let i = 0; i < (short ? 2 : 6); i++) { back.push(await press(small, `!(${end}) && ${inSmall}`)); long.push(await press(longChat, end)) }
+    const inLong = await typing(t, count, facts); facts.elements = await t.run(`document.querySelectorAll('[data-chat] *').length`)
+    await go(t, 'gaps', `(async () => { const c = document.querySelector('[data-chat]'), g = []; let last = await B.drawn(); for (let i = 0; i < 40; i++) { c.scrollTop -= 240; const now = await B.drawn(); g.push(now - last); last = now } return g })()`); const gaps = await got(t, 'gaps')
+    const box = await t.run('[innerWidth, innerHeight]')
+    return { values: { frames_a_second: r(frames), new_chat_ms: r(med(newChat)), first_word_ms: r(med(word)), first_word_until_agent_ms: r(med(agent)), ...(begun.length && { first_word_agent_begun_ms: r(med(begun)) }), first_word_agent_to_screen_ms: r(med(shown)), typing_empty_ms: r(med(empty)), typing_empty_p95_ms: r(p95(empty)), typing_long_ms: r(med(inLong)), typing_long_p95_ms: r(p95(inLong)), long_chat_open_ms: r(med(long)), short_chat_open_ms: r(med(back)), scroll_worst_frame_ms: r(Math.max(...gaps)), scroll_slow_frames_of_40: gaps.filter((g) => g > 33).length }, facts: { ...facts, box }, raw: { newChat, word, empty, inLong, long, back, gaps } }
+  }, name)
+}
+const writes = (many) => (v, name) => driven(v, async (t) => {
+  const secs = short ? 10 : 30, facts = {}; await inShop(t); await pick(t); let first
+  for (let i = 0; i < many; i++) { if (i) await newTask(t); await ask(t, `bench stream ${secs + 45 + many * 12}`); await t.until(`!!document.querySelector('.title h1') && !document.querySelector('.start textarea')`, 'the chat'); await sleep(900); first ??= await t.task() }
+  if (many > 1) await t.run(`(document.querySelector('.nav.task[data-key=' + JSON.stringify(${str(first)}) + ']').click(), 1)`)
+  await sleep(4000); const p = await processor(t.at, secs), m = await memory(t.at), keys = await typing(t, short ? 8 : 30, facts)
+  facts.still_writes = m.values.agents; facts.names = m.names
+  return { values: { ...p, ...m.values, typing_ms: r(med(keys)), typing_p95_ms: r(p95(keys)) }, facts, raw: { keys } }
+}, name)
+const many = (v, name) => driven(v, async (t) => {
+  const lot = short ? 3 : 15, wait = short ? 5000 : 45_000, values = {}; let i = 5, first = true; await sleep(short ? 3000 : 20_000); let last = await memory(t.at); values.mb_at_5 = last.values.mb
+  for (const l of [1, 2]) { for (let k = 0; k < lot; k++) { await chat(t, i++, first); first = false } await sleep(wait); const m = await memory(t.at), role = (x) => m.values[x] - last.values[x]; values[`mb_after_lot_${l}`] = m.values.mb; values[`per_chat_lot_${l}_mb`] = r(role('mb') / lot, 2); values[`per_chat_lot_${l}_page_mb`] = r(role('mb_page') / lot, 2); last = m }
+  return { values, facts: { names: last.names, elements: await t.run(`document.querySelectorAll('*').length`) } }
+}, name)
+
+// ---------- In turns
+
+const rows = []; function note(row) { rows.push({ ...row, at: new Date().toISOString() }); writeFileSync(join(out, `${what}.json`), str(rows)); console.log(str({ ...row, raw: undefined })) }
+async function make() {
+  console.log('--- the chats that every window begins with'); await driven('old', async (t) => {
+    await t.folder(folder, 'shop'); await pick(t); await (await ask(t, `bench long ${short ? 300 : 1000}`))(); await sleep(1000); longChat = await t.task()
+    for (let i = 0; i < 5; i++) await chat(t, i); await sleep(1500)
+    cpSync(t.data, saved, { recursive: true, filter: (f) => { const s = lstatSync(f); return (s.isDirectory() || s.isFile()) && !/\/data\/(webview|browser)(\/|$)|engine\.address|\.lock$/.test(f) } }); return { facts: {} }
+  }, 'make')
+}
+const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, use, one: writes(1), five: writes(5), many }
+const order = (i) => (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
+let failed = 0; console.log(`load at the start: ${loadavg().map((x) => r(x, 2))}`)
+await make()
+all: for (let i = 0; i < +rounds; i++) for (const [k, v] of order(i).entries()) {
+  const name = `${what}-${i + 1}-${k + 1}-${v}`, from = Date.now()
+  try { note({ part: what, v, round: i + 1, turn: k + 1, ...await PARTS[what](v, name), took_s: r((Date.now() - from) / 1000) }) }
+  catch (e) { failed++; console.log(`FAILED ${name}: ${e.stack}`); note({ part: 'failed', v, name, why: e.message }); if (failed > 3 && failed > rows.length / 2) break all }
+}
+// The difference of the medians, and between which two numbers it lies in 95 of 100 draws from the same windows. With few windows that is rough.
+let seed = 7; const chance = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }, draw = (l) => l.map(() => l[Math.floor(chance() * l.length)])
+const of = (v, k) => rows.filter((x) => x.part === what && x.v === v).map((x) => x.values[k]).filter(Number.isFinite), kinds = [...new Set(rows.filter((x) => x.part === what).flatMap((x) => Object.keys(x.values)))]
+const say = (l) => (l.length ? `${r(med(l), 2)} (${Math.min(...l)} to ${Math.max(...l)}, ${l.length})` : '-')
+const lines = kinds.map((k) => {
+  const a = of('old', k), b = of('new', k); if (!a.length || !b.length) return `| ${k} | ${say(a)} | ${say(b)} | - |`
+  const d = [...Array(2000)].map(() => med(draw(b)) - med(draw(a))).sort((x, y) => x - y); return `| ${k} | ${say(a)} | ${say(b)} | ${r(med(b) - med(a), 2)} (${r(d[50], 2)} to ${r(d[1949], 2)}) |`
+})
+const table = [`## ${process.env.METER_SYSTEM}: ${what}${short ? ', short trial' : ''}`, '', process.env.METER_PAIR, '', 'Median of the windows (lowest to highest, how many). Last: the difference, and where it lies in 95 of 100 draws.', '', '| | old | new | new minus old |', '| --- | --- | --- | --- |', ...lines, '', failed ? `**${failed} turns failed.**` : 'No turn failed.', ''].join('\n')
+writeFileSync(join(out, `${what}.md`), table); console.log(table); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, table + '\n')
+rmSync(top, { recursive: true, force: true }); process.exit(failed || !of('new', kinds[0]).length ? 1 : 0)
