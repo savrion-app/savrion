@@ -1,0 +1,53 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: release-013-update"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "win22 / update from 0.1.1 and 0.1.2, and to a next one"
+    runs-on: windows-2022
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "update from 0.1.1 and 0.1.2, and to a next one"
+        run: |
+          set -eu
+          python -m pip install --disable-pip-version-check --quiet psutil Pillow
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/nsis.zip" https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip
+          echo "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8  $RUNNER_TEMP/nsis.zip" | tr '\\' '/' | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/nsis"; /c/Windows/System32/tar.exe -xf "$RUNNER_TEMP/nsis.zip" -C "$RUNNER_TEMP/nsis"; test -n "$(find "$RUNNER_TEMP/nsis" -name makensis.exe)"; export MAKENSIS=$(cygpath -w "$(find "$RUNNER_TEMP/nsis" -name makensis.exe | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2-)")
+          node packaging/build.mjs; failed=0
+          new=$(ls target/packaging/Savrion-0.1.3-setup.exe); mkdir -p released
+          for v in 0.1.1 0.1.2; do
+            curl -fsSL --retry 3 -o released/Savrion-$v-setup.exe https://github.com/savrion-app/savrion/releases/download/v$v/Savrion-$v-setup.exe
+            echo "== $v"; node packaging/test-update-released.mjs released/Savrion-$v-setup.exe "$new" target/packaging/app || { failed=1; echo "::error::from $v"; }
+          done
+          echo "== 0.1.3 to a next one that is made up"; SHOTS=out/next node packaging/test-update.mjs target/packaging/app || { failed=1; echo "::error::to a next one"; }
+          exit $failed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
