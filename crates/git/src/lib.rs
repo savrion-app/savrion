@@ -744,9 +744,9 @@ impl Git {
             }
         }
         let ask = git.run().cwd(&scratch).env("GIT_WORK_TREE", &scratch);
-        let out = ask.args(["check-ignore", "--no-index", "-z", "--stdin"]).names(names).run()?;
+        let ignored = tree::check_ignore(ask, &["--no-index"], names);
         delete(&scratch)?;
-        Ok(run::split(&out.out))
+        ignored
     }
 
     fn mirror(&self, p: &Project) -> PathBuf {
