@@ -1,6 +1,5 @@
-//! Undo when a time doesn't say what we would think: another clock on the disk, a clock that goes back, an old time that is
-//! put back. And when a copy is damaged. Either it's right, or it says which file it left alone. It never says that a file is
-//! back when it isn't, and it never touches what the user did.
+//! Undo when a time doesn't say what we would think: another clock on the disk, or a clock that goes back. Either it's right,
+//! or it says which file it left alone.
 
 use super::Desk;
 use super::book::{self, Book};
@@ -145,6 +144,29 @@ fn a_command_during_which_the_clock_went_back_is_not_missed_without_a_word() {
     let undo = p.undo(&[]);
     assert_eq!((left(&undo), undo.back.len()), (vec![name(2).as_str()], 0), "{undo:?}");
     assert_eq!(p.text(2), "by the command\n");
+    let undo = p.undo(&[name(2)]);
+    assert_eq!((undo.back, p.text(2).as_str()), (vec![name(2)], "file 2\n"));
+}
+
+/// The same with the real clock of the computer. Needs a computer that nobody uses, and `sudo`.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "sets the clock of the computer"]
+fn the_real_clock_goes_back_during_a_command() {
+    let set = |by: i64| {
+        let to = format!("@{:.3}", (book::now() as i64 + by * SECOND as i64) as f64 / SECOND as f64);
+        let o = sys::command(Path::new("sudo")).args(["date", "-s", &to]).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    };
+    let p = new();
+    p.command(|| {
+        fs::write(p.top.join(name(2)), "by the command\n").unwrap();
+        set(-30);
+        fs::write(p.top.join(name(3)), "by the command\n").unwrap();
+    });
+    let undo = p.undo(&[]);
+    set(30);
+    assert_eq!((left(&undo), undo.back.len()), (vec![name(2).as_str(), name(3).as_str()], 0), "{undo:?}");
     let undo = p.undo(&[name(2)]);
     assert_eq!((undo.back, p.text(2).as_str()), (vec![name(2)], "file 2\n"));
 }

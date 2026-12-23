@@ -195,6 +195,14 @@ fn drive_of_another(all: &str, folder: &Path) -> bool {
     drives.max_by_key(|d| d.0).is_some_and(|d| KINDS.split(' ').any(|k| k == d.1))
 }
 
+#[cfg(all(test, windows))]
+#[test]
+fn a_drive_of_another_computer() {
+    let is = |folder: &str| on_another_computer(Path::new(folder));
+    assert!(is(r"\\server\share\shop") && is(r"\\wsl.localhost\Ubuntu\home\jan") && is(r"\\?\UNC\server\share\shop"));
+    assert!(!is(r"C:\Users") && !is(r"\\?\C:\Users") && !is("shop"));
+}
+
 #[cfg(all(test, not(windows)))]
 #[test]
 fn a_drive_of_another_computer() {
