@@ -97,7 +97,8 @@ function Open({ task, file }: { task: Task; file?: string }) {
   const again = useRef(put); again.current = put
   // Before the window draws, so you never see anything jump.
   useLayoutEffect(() => {
-    const b = box.current!, ro = new ResizeObserver(() => again.current()); ro.observe(b); for (const c of b.children) ro.observe(c)
+    // A file that is read gets another height, and then another header can stand at the bottom edge.
+    const b = box.current!, ro = new ResizeObserver(() => { again.current(); peek() }); ro.observe(b); for (const c of b.children) ro.observe(c)
     return () => ro.disconnect()
   }, [])
   useLayoutEffect(() => { again.current(); peek() })
