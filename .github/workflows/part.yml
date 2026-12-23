@@ -1,0 +1,110 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: motion-see"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / what is seen"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "what is seen"
+        run: |
+          npm --prefix ui run demo
+          cat > ui/test/reds.mjs <<'EOF'
+          const { until, wait, withEdge } = await import('./edge.mjs')
+          await withEdge(async (p) => {
+            const tasks = () => until(p, `document.querySelector('.nav.task') && document.documentElement.dataset.parts !== undefined`, 'tasks')
+            const errs = () => p.errors.splice(0).map((e) => e.split('\n')[0].slice(0, 160))
+            const step = async (n, f) => { try { await f() } catch (e) { console.log(n, 'PROBE STOPPED:', e.message.slice(0, 200)) } }
+            await p.size(1440, 900)
+            await step('see', async () => { const got = {}
+              for (const how of ['throws', 'mended']) { await p.media({ 'prefers-reduced-motion': 'no-preference' }); await p.open('?full'); await tasks()
+                if (how === 'mended') await p.run(() => { const f = Animation.prototype.finish; Animation.prototype.finish = function () { if (this.effect.getComputedTiming().endTime !== Infinity) f.call(this) } })
+                await wait(1500); await p.key('n', { ctrl: true }); await until(p, `document.querySelector('.start .box textarea')`, 'new'); await wait(900); errs(); got[how] = []
+                for (let i = 0; i < 3; i++) { await p.run((i) => document.querySelectorAll('.side-l h2 button[aria-label^="New task in"]')[i].click(), i)
+                  await wait(60); const soon = await p.run(() => document.querySelectorAll('.leaving').length); await wait(900)
+                  got[how].push(await p.run(() => ({ leaving: document.querySelectorAll('.leaving').length, project: document.querySelector('.start .box')?.innerText.replace(/\n/g, ' ').slice(0, 90), hidden: [...document.querySelectorAll('.start, .box, .side-l, .side-l .nav')].filter((e) => { const r = e.getBoundingClientRect(); return !r.width || getComputedStyle(e).opacity === '0' }).length, rows: [...document.querySelectorAll('.start *, .side-l [data-line], .side-b *, .title *')].map((e) => { const r = e.getBoundingClientRect(); return [e.tagName, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), getComputedStyle(e).opacity].join(' ') }).filter((x) => !/^(path|circle|g|svg) /i.test(x)) })))
+                  Object.assign(got[how].at(-1), { soon, errors: errs() }) }
+                await p.run(() => document.querySelector('.start .box textarea').focus()); await p.type('still works'); got[how].typed = await p.run(() => document.querySelector('.start .box textarea').value)
+                await p.key('Enter'); await until(p, `document.querySelector('.chat .box textarea')`, 'the chat'); await wait(1200); got[how].chat = await p.run(() => [!!document.querySelector('.chat .bubble'), document.querySelectorAll('.leaving').length, document.querySelectorAll('.side-l .nav.task.on').length]) }
+              for (let i = 0; i < 3; i++) { const [x, y] = [got.throws[i], got.mended[i]]; const d = x.rows.map((r, k) => [r, y.rows[k]]).filter(([a, b]) => a !== b)
+                console.log('SEE change', i + 1, '| errors', JSON.stringify(x.errors), 'mended', y.errors.length, '| left over', x.leaving, y.leaving, '| hidden', x.hidden, y.hidden, '| box', x.project === y.project ? 'same: ' + x.project : x.project + ' <> ' + y.project, '| parts', x.rows.length, y.rows.length, 'other place or see-through', d.length, JSON.stringify(d.slice(0, 4))) }
+              console.log('SEE after: typed', got.throws.typed, '|', got.mended.typed, '| chat', got.throws.chat, got.mended.chat) })
+            await step('sun', async () => { for (const [q, m] of [['?full', 'no-preference'], ['?full', 'reduce']]) {
+              await p.media({ 'prefers-reduced-motion': m }); await p.open(q); await tasks(); await wait(1500); await p.key('n', { ctrl: true }); await until(p, `document.querySelector('.start .box textarea')`, 'new'); await wait(700); errs()
+              const n = await p.run(() => document.querySelectorAll('.side-l h2 button[aria-label^="New task in"]').length); const out = []
+              for (let i = 0; i < Math.min(n, 3); i++) { await p.run((i) => document.querySelectorAll('.side-l h2 button[aria-label^="New task in"]')[i].click(), i); await wait(600); out.push(errs().length) }
+              console.log('SUN motion', m, 'agent works', await p.run(() => document.documentElement.hasAttribute('data-alive')), 'errors per project change', JSON.stringify(out)) } })
+            await p.media({ 'prefers-reduced-motion': 'no-preference' })
+            await step('merge', async () => { await p.open('?full&speed=6'); await tasks(); await wait(300); const open = (t) => p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t)
+              await open('Faster photo'); await wait(500); await p.run(() => { const was = Date.now; Date.now = () => was() + 2 * 864e5 }); await p.key('b', { ctrl: true }); await wait(300); await p.key('b', { ctrl: true }); await wait(500)
+              await p.run(() => { window.fr = []; let last = ''; const t0 = performance.now(), f = () => { const s = [...document.querySelectorAll('.nav.task')].filter((b) => b.title.startsWith('Faster photo')).map((b) => (b.closest('.leaving') ? 'fading' : 'ROW')).join('+') || 'none'; if (s !== last) { last = s; window.fr.push(Math.round(performance.now() - t0) + ' ms ' + s) } requestAnimationFrame(f) }; f() })
+              await open('Fix double'); await wait(1000); console.log('MERGE row that goes to Earlier:', (await p.run(() => window.fr)).join(', ')) })
+            await step('folder', async () => { await p.open('?full&folder&own&speed=8'); await tasks(); await wait(300)
+              await p.run(() => { window.fr = []; let last = ''; const t0 = performance.now(), f = () => { const s = [...document.querySelectorAll('.dialog')].map((b) => (b.closest('.leaving') ? 'fading ' : 'DIALOG ') + b.innerText.slice(0, 22).replace(/\n/g, ' ')).join(' + ') || 'none', w = document.body.innerText.includes('total.ts is as before'), x = s + (w ? ' | undone' : ''); if (x !== last) { last = x; window.fr.push(Math.round(performance.now() - t0) + ' ms ' + x) } requestAnimationFrame(f) }; f() })
+              const click = async (sel, t) => { const js = `[...document.querySelectorAll('${sel}')].find((b) => (b.innerText.trim() || b.ariaLabel || '').startsWith('${t}'))`; await until(p, js, sel + t); await p.run(js + '.click()'); await wait(120) }
+              const sees = (t) => until(p, `document.body.innerText.includes(${JSON.stringify(t)})`, t)
+              await click('.nav.task', 'Round the totals'); await until(p, `document.querySelector('.done-l')`, 'done'); await click('.panel .bar .b', 'Undo everything'); await sees('Undo 2 files?'); await p.key('Enter'); await sees('2 files are as before'); await click('.info .b', 'Bring them back'); await sees('The changes are back')
+              await until(p, `document.querySelector('.file-u[aria-label="Undo total.ts"]')`, 'undo'); await p.run(() => document.querySelector('.file-u[aria-label="Undo total.ts"]').click()); await sees('total.ts is as before'); await wait(800); console.log('FOLDER\n  ' + (await p.run(() => window.fr)).join('\n  ')) })
+            await step('links', async () => { await p.open('?full&still'); await tasks(); await wait(300)
+              await p.run(() => { const copy = window.structuredClone; window.structuredClone = (v, o) => { const r = copy(v, o), ok = r?.result?.ok; if (ok?.is === 'events') for (const e of ok.events) if (e.type === 'step.done' && e.data.step.kind === 'command') e.data.output = 'npm error network https://registry.example.org/react failed\n' + (e.data.output ?? ''); return r } })
+              await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Fix double')).click()); await until(p, `document.querySelector('.review .bar, .dock .box textarea')`, 'task'); await wait(500)
+              await p.run(() => [...document.querySelectorAll('.review .bar .b')].find((b) => b.innerText.startsWith('Chat'))?.click()); await until(p, `document.querySelector('.dock .box textarea')`, 'chat'); await wait(500)
+              await p.run(() => { for (const b of document.querySelectorAll('.work-in > button, .work > button, .line[aria-expanded=false]')) if (b.getAttribute('aria-expanded') === 'false') b.click() }); await wait(300)
+              await p.run(() => { window.link = () => [...document.querySelectorAll('.out a[href]')].find((a) => a.innerText.startsWith('https://registry')); window.fr = []; for (const b of document.querySelectorAll('.step .line[aria-expanded=false]')) b.click(); const t0 = performance.now(); let last = -1; const f = () => { const a = window.link(); if (a) { const r = a.getClientRects()[0], y = Math.round(r.y), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === a; const s = y + (hit ? ' hit' : ' covered or out'); if (s !== last) { last = s; window.fr.push(Math.round(performance.now() - t0) + 'ms y=' + s) } } if (performance.now() - t0 < 1500) requestAnimationFrame(f) }; requestAnimationFrame(f) })
+              await wait(1700); console.log('LINKS', (await p.run(() => window.fr)).join(', '))
+              const xy = await p.run(() => { const a = window.link(); a.scrollIntoView({ block: 'center' }); const r = a.getClientRects()[0]; return [r.x + r.width / 2, r.y + r.height / 2] }); for (const [type, o] of [['mouseMoved', { button: 'none' }], ['mousePressed', {}], ['mouseReleased', {}]]) await p.cdp('Input.dispatchMouseEvent', { type, x: xy[0], y: xy[1], button: 'left', clickCount: 1, ...o })
+              await wait(400); console.log('LINKS pressed once it stands still, asks first:', await p.run(() => !!document.querySelector('[role=dialog][aria-label="Open this website?"]'))) })
+          })
+          console.log('ENDED')
+          EOF
+          node ui/test/reds.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / panel on this base"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "panel on this base"
+        run: |
+          npm --prefix ui run demo
+          cp ui/test/edge.mjs edge-on.mjs
+          sed "s/'--force-prefers-no-reduced-motion', //" edge-on.mjs > edge-off.mjs
+          cat > diag.py <<'EOF'
+          p='ui/test/panel.mjs'; s=open(p,encoding='utf-8').read()
+          a="'still a split');"
+          assert s.count(a)==1
+          s=s.replace(a,"'still a split').catch(async (e) => { console.log('STATE', JSON.stringify(await p.run(() => ({ ended: document.querySelectorAll('.sh-e').length, panes: [...document.querySelectorAll('.sh-p')].map((x) => x.innerText.slice(-160)), tabs: [...document.querySelectorAll('.sh-t')].map((x) => x.innerText), asked: window.asked.map((r) => r.cmd + ' ' + (r.args?.term ?? '') + ' ' + (r.args?.data ?? '')), said: document.querySelector('.toast')?.innerText ?? null, motion: !matchMedia('(prefers-reduced-motion: reduce)').matches })))); throw e });")
+          open(p,'w',encoding='utf-8').write(s)
+          EOF
+          python diag.py
+          for i in 1 2 3 4 5 6; do for m in on off; do cp edge-$m.mjs ui/test/edge.mjs; if node ui/test/panel.mjs > out.txt 2>&1; then echo "PANEL $m green"; else echo "PANEL $m red"; grep "STATE\|Waited\|Assertion" out.txt | cut -c1-1500; fi; done; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
