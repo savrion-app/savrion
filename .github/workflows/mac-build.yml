@@ -89,7 +89,7 @@ jobs:
       ARCH: ${{ matrix.arch }}
       TRIPLE: ${{ matrix.triple }}
       # The same lowest macOS for both: the first whose WebKit (Safari 16.4) reads the page, see build.target in ui/vite.config.ts.
-      # Never higher without a check in the updater: 0.1.1 puts a version in its place without asking which macOS it needs.
+      # Copies up to 0.1.2 put a new version in its place without asking which macOS it needs. Newer ones look first (update/swap.rs).
       MACOSX_DEPLOYMENT_TARGET: '13.3'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
