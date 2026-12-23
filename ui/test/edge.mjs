@@ -70,7 +70,7 @@ async function drive(use, how) {
     let n = 0, crashed, loaded = () => {}, session, rest = '', left = -1
     const cdp = (method, params = {}, at = session) => new Promise((ok, no) => {
       if (gone) return no(new Error('Edge closed by itself'))
-      open.set(++n, { ok, no }); out.write(JSON.stringify({ id: n, method, params, ...(at && !method.startsWith('Target.') ? { sessionId: at } : {}) }) + '\0')
+      open.set(++n, { ok, no, at }); out.write(JSON.stringify({ id: n, method, params, ...(at && !method.startsWith('Target.') ? { sessionId: at } : {}) }) + '\0')
     })
     out.on('error', () => {}); edge.on('exit', () => { for (const w of open.values()) w.no(new Error('Edge closed by itself')) })
     on.setEncoding('utf8'); on.on('data', (d) => {
@@ -78,6 +78,8 @@ async function drive(use, how) {
       for (const x of all) {
         const m = JSON.parse(x)
         if (m.id) { const w = open.get(m.id); open.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result) }
+        // The app put another frame in the place of this one. What was still asked there gets no answer from Edge any more, so it ends here.
+        else if (m.method === 'Target.detachedFromTarget' && m.params.sessionId !== session) { for (const [id, w] of open) if (w.at === m.params.sessionId) { open.delete(id); w.no(Object.assign(new Error('The frame was replaced'), { replaced: true })) } }
         else if (m.method === 'Inspector.targetCrashed' && m.sessionId === session) crashed?.()
         else if (m.method === 'Page.loadEventFired') loaded()
         // A page that is left while it loads a part of itself says that the part failed. That is not a fault: only what the old
@@ -101,7 +103,7 @@ async function drive(use, how) {
         })])
       } finally { clearTimeout(timer) }
     }
-    const ask = async (method, params = {}, at = session) => { if (hung) throw hung; return inTime(cdp(method, params, at), () => `${method} ${params.expression ?? JSON.stringify(params)}`) }
+    const ask = async (method, params = {}, at = session, where = '') => { if (hung) throw hung; return inTime(cdp(method, params, at), () => `${method} ${where}${params.expression ?? JSON.stringify(params)}`) }
     const late = setTimeout(() => { console.error('Edge did not start'); process.exit(1) }, 30_000)
     let page
     while (!(page = (await ask('Target.getTargets')).targetInfos.find((t) => t.type === 'page'))) await wait(50)
@@ -132,17 +134,23 @@ async function drive(use, how) {
         } finally { clearTimeout(timer); crashed = undefined }
       },
       /// Runs something inside a frame whose address has these words, also when the browser gave it a program of its own.
+      /// When the app puts a new frame in its place meanwhile, it asks the new one. A frame that stays and says nothing is a hang, with its address.
       frame: async (words, expression) => {
-        const own = (await ask('Target.getTargets')).targetInfos.find((t) => t.type === 'iframe' && t.url.includes(words))
-        const at = own ? (await ask('Target.attachToTarget', { targetId: own.targetId, flatten: true })).sessionId : session
-        try {
-          const seek = (n) => (n.frame.url.includes(words) ? n.frame.id : (n.childFrames ?? []).map(seek).find(Boolean)), frameId = seek((await ask('Page.getFrameTree', {}, at)).frameTree)
-          if (!frameId) throw new Error(`no frame at ${words}`)
-          const { executionContextId } = await ask('Page.createIsolatedWorld', { frameId }, at)
-          const r = await ask('Runtime.evaluate', { expression, contextId: executionContextId, awaitPromise: true, returnByValue: true }, at)
-          if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
-          return r.result.value
-        } finally { if (own && !hung) await ask('Target.detachFromTarget', { sessionId: at }) }
+        const where = `in the frame ${words}: `
+        const once = async () => {
+          const own = (await ask('Target.getTargets')).targetInfos.find((t) => t.type === 'iframe' && t.url.includes(words))
+          const at = own ? (await ask('Target.attachToTarget', { targetId: own.targetId, flatten: true })).sessionId : session
+          try {
+            const seek = (n) => (n.frame.url.includes(words) ? n.frame.id : (n.childFrames ?? []).map(seek).find(Boolean)), frameId = seek((await ask('Page.getFrameTree', {}, at, where)).frameTree)
+            if (!frameId) throw new Error(`no frame at ${words}`)
+            const { executionContextId } = await ask('Page.createIsolatedWorld', { frameId }, at, where)
+            const r = await ask('Runtime.evaluate', { expression, contextId: executionContextId, awaitPromise: true, returnByValue: true }, at, where)
+            if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
+            return r.result.value
+          } finally { if (own && !hung) await ask('Target.detachFromTarget', { sessionId: at }).catch((e) => { if (e.hung) throw e }) }
+        }
+        // The new frame can take a moment to come. If it doesn't, the last error says so.
+        for (let since; ; await wait(50)) try { return await once() } catch (e) { if (e.replaced) since ??= Date.now(); if (e.hung || !since || Date.now() - since > 10_000) throw e }
       },
       // Only inspect failed local assets on demand. Leave query strings and unrelated requests out of the log.
       failedAssets: () => run(() => performance.getEntriesByType('resource').flatMap((entry) => {
