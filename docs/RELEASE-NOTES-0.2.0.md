@@ -6,8 +6,6 @@ You can now do more without leaving Savrion: read a PDF, Word file or web page b
 
 **Do you have 0.1.1 on a Mac or Linux?** Please download 0.2.0 again yourself, from the list below. In 0.1.1 the page was drawn far too large, so its update button may be out of reach. Your chats and settings stay.
 
-**Do you have a Mac with macOS 11 to 13.2?** Stay on 0.1.2 and don’t update. The Mac part below says what to turn off.
-
 Everyone else gets 0.2.0 through Savrion’s own update. It doesn’t restart by itself while an agent works. A `.deb` copy asks for your computer’s password first. Still on 0.1.0? [Read this before you upgrade](https://github.com/savrion-app/savrion/blob/main/docs/guide/what-changed.md#before-you-upgrade-from-010).
 
 ## What’s new
@@ -68,7 +66,7 @@ Windows may say that the publisher is unknown, because the installer isn’t sig
 
 ### Mac
 
-**This version needs macOS 13.3 or newer.** If your Mac has macOS 11 to 13.2, stay on 0.1.2 and don’t update. Turn off **Settings → General → Look for new versions** there, because 0.1.2 doesn’t look at your macOS before it updates.
+**This version needs macOS 13.3 or newer.**
 
 The app isn’t signed by Apple, so the first time takes a few more steps:
 

@@ -34,10 +34,6 @@ You have 0.1.1. [Download the newest version](https://github.com/savrion-app/sav
 
 The app isn’t signed by Apple. Double-click it once and choose **Done**. Then open **System Settings → Privacy & Security**, choose **Open Anyway** next to Savrion and enter your password. You do this once. [All steps](../../README.md#mac-preview).
 
-### Can I update on an older Mac?
-
-**This version needs macOS 13.3 or newer.** If your Mac has macOS 11 to 13.2, stay on 0.1.2 and don’t update. Turn off **Settings → General → Look for new versions** there, because 0.1.2 doesn’t look at your macOS before it updates.
-
 ### Why can’t I open a project?
 
 Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. Use **Get Git** if offered and then **Check again**. A chat without a folder works without Git.

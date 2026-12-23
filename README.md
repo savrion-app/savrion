@@ -83,7 +83,7 @@ The installer has no Windows publisher signature yet, so SmartScreen may say **W
 
 ### Mac (preview)
 
-**This version needs macOS 13.3 or newer.** If your Mac has macOS 11 to 13.2, stay on 0.1.2 and don’t update. Turn off **Settings → General → Look for new versions** there, because 0.1.2 doesn’t look at your macOS before it updates.
+**This version needs macOS 13.3 or newer.**
 
 Savrion for Mac has no Apple developer signature (it’s ad-hoc signed) and isn’t notarized, so macOS doesn’t open it with a plain double-click the first time. Pick one way:
 
