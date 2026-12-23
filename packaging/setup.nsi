@@ -333,6 +333,8 @@ Page custom StartPage
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowFolder
 !define MUI_DIRECTORYPAGE_TEXT_TOP "Savrion is installed here, only for you. The suggested folder is fine. If you choose another one, take one that only you can change. Your chats are kept in ${DATA}."
 !insertmacro MUI_PAGE_DIRECTORY
+; It counts only files of the section itself, and Unpack is a function: it said "Space required: 0.0 KB".
+SpaceTexts none
 Page custom WaitPage
 !insertmacro MUI_PAGE_INSTFILES
 Page custom DonePage DoneLeave
