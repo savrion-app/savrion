@@ -96,7 +96,8 @@ export async function terminal(w, name, command, log) {
   // Through Start-Process, for a console of its own: `detached` gives none, and then PowerShell ends at once.
   const p = spawn(power, ['-NoProfile', '-Command', `Start-Process -Wait -FilePath '${power}' -ArgumentList '-ExecutionPolicy','Bypass','-File','"${file}"'`], { stdio: 'ignore', windowsHide: true, env: person() }); let over = false; p.once('exit', () => { over = true })
   await sleep(6000); if (!over) w.screen(`${name}-terminal`)
-  await wait(() => over || (existsSync(log) && /transcript end/i.test(readFileSync(log, 'utf8'))), `${name} in the terminal`, 9 * 60_000).catch((e) => { p.kill(); throw e })
+  // Codex asks at the end if it may start. Nobody answers, and it's installed by then.
+  await wait(() => over || (existsSync(log) && /transcript end|installed successfully\.\s*$/i.test(readFileSync(log, 'utf8'))), `${name} in the terminal`, 9 * 60_000).catch((e) => { p.kill(); throw e })
   if (!over) w.screen(`${name}-terminal-done`); await sleep(4500)
   return readFileSync(log, 'utf8').split(/\r?\n/).filter((l) => l.trim() && !/^\*{5}|^(Windows PowerShell|Start time|End time|Username|RunAs|Configuration|Machine|Host App|Process ID|PS|Build|CLR|WSMan|Serial|Edition|PSCom|Transcript)/.test(l))
 }
@@ -129,6 +130,8 @@ export function cut(seconds) {
 const NODE = join(env('ProgramFiles'), 'nodejs'), addPath = (key, folder) => put(key, `${kept(key)};${folder}`), noAgents = () => {
   for (const f of [join(home, '.local/bin/claude.exe'), join(home, '.local/share/claude'), join(local, 'Programs/OpenAI/Codex')]) rmSync(f, { recursive: true, force: true })
 }
+// A new terminal: what the setup of nvm wrote, for this person or for everybody.
+const NEW = "foreach ($n in 'Machine','User') { foreach ($v in 'NVM_HOME','NVM_SYMLINK') { $x=[Environment]::GetEnvironmentVariable($v,$n); if ($x) { Set-Item env:$v $x } } }; $env:Path=(('Machine','User' | ForEach-Object { [Environment]::GetEnvironmentVariable('Path',$_) }) -join ';')"
 /// Other ways in which people have the agents. Each: what it's called, what is typed, and what takes it away again.
 export const places = () => {
   const was = kept(USER), all = kept(MACHINE), away = (typed) => ({ typed, undo: () => { put(USER, was); put(MACHINE, all) } })
@@ -137,8 +140,8 @@ export const places = () => {
     ['npm with its usual folder', () => addPath(MACHINE, NODE), 'npm install -g @anthropic-ai/claude-code @openai/codex; npm prefix -g', away('npm uninstall -g @anthropic-ai/claude-code @openai/codex')],
     ['npm with a folder of its own, with a space', () => { addPath(MACHINE, NODE); addPath(USER, join(home, 'my tools')) }, `npm config set prefix "${join(home, 'my tools')}"; npm install -g @anthropic-ai/claude-code @openai/codex; npm prefix -g`, away('npm uninstall -g @anthropic-ai/claude-code @openai/codex; npm config delete prefix')],
     ['npm with a folder of its own that is not in PATH', () => addPath(MACHINE, NODE), `npm config set prefix "${join(home, 'elsewhere')}"; npm install -g @anthropic-ai/claude-code @openai/codex; npm prefix -g`, away('npm uninstall -g @anthropic-ai/claude-code @openai/codex; npm config delete prefix')],
-    ['nvm for Windows', () => {}, `& "$env:ProgramData\\chocolatey\\bin\\choco.exe" install nvm -y --no-progress; $env:NVM_HOME=[Environment]::GetEnvironmentVariable('NVM_HOME','Machine'); $env:NVM_SYMLINK=[Environment]::GetEnvironmentVariable('NVM_SYMLINK','Machine'); $env:Path+=";$env:NVM_HOME;$env:NVM_SYMLINK"; nvm install 24.11.1; nvm use 24.11.1; npm install -g @anthropic-ai/claude-code @openai/codex; Get-Command claude,codex | Format-Table Source`, away('$env:Path+=";$env:NVM_SYMLINK"; npm uninstall -g @anthropic-ai/claude-code @openai/codex')],
-    ['winget', () => {}, `if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Install-PackageProvider NuGet -Force | Out-Null; Install-Module Microsoft.WinGet.Client -Force -Scope CurrentUser; Repair-WinGetPackageManager -Latest -Force }; winget install --id Anthropic.ClaudeCode -e --accept-source-agreements --accept-package-agreements --disable-interactivity; winget install --id OpenAI.Codex -e --accept-source-agreements --accept-package-agreements --disable-interactivity; Get-ChildItem "$env:LOCALAPPDATA\\Microsoft\\WinGet\\Links","$env:LOCALAPPDATA\\Microsoft\\WinGet\\Packages\\*" -ErrorAction SilentlyContinue | Format-Table FullName`, away('winget uninstall --id Anthropic.ClaudeCode -e --disable-interactivity; winget uninstall --id OpenAI.Codex -e --disable-interactivity')],
+    ['nvm for Windows', () => {}, `& "$env:ProgramData\\chocolatey\\bin\\choco.exe" install nvm -y --no-progress; ${NEW}; nvm install 24.11.1; nvm use 24.11.1; npm install -g @anthropic-ai/claude-code @openai/codex; Get-Command claude,codex | Format-Table Source`, away(NEW + '; npm uninstall -g @anthropic-ai/claude-code @openai/codex')],
+    ['winget', () => {}, `if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Install-PackageProvider NuGet -Force | Out-Null; Install-Module Microsoft.WinGet.Client -Force -Scope CurrentUser; Repair-WinGetPackageManager -Latest -Force -AllUsers }; winget install --id Anthropic.ClaudeCode -e --accept-source-agreements --accept-package-agreements --disable-interactivity; winget install --id OpenAI.Codex -e --accept-source-agreements --accept-package-agreements --disable-interactivity; Get-ChildItem "$env:LOCALAPPDATA\\Microsoft\\WinGet\\Links","$env:LOCALAPPDATA\\Microsoft\\WinGet\\Packages\\*" -ErrorAction SilentlyContinue | Format-Table FullName`, away('winget uninstall --id Anthropic.ClaudeCode -e --disable-interactivity; winget uninstall --id OpenAI.Codex -e --disable-interactivity')],
     ['a Claude Code and a Codex of last year', () => addPath(MACHINE, NODE), 'npm install -g @anthropic-ai/claude-code@1.0.100 @openai/codex@0.50.0; claude --version; codex --version', away('npm uninstall -g @anthropic-ai/claude-code @openai/codex')],
   ]
 }

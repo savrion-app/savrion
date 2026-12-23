@@ -103,7 +103,11 @@ export async function pickFolder(w, dir, first) {
 export function noDialog() { if (mac) run('osascript', ['-e', 'tell application "System Events" to key code 53'], { timeout: 15_000 }); else run('xdotool', ['key', 'Escape']) }
 /// Git as a person gets it here. Ubuntu: what the readme and the package of Savrion bring. Mac: Apple's tools, which `git` in a terminal offers.
 export async function getGit(w) {
-  if (mac) { show('/Library/Developer/CommandLineTools'); w.say(`Apple’s command line tools are there now: ${run('/Library/Developer/CommandLineTools/usr/bin/git', ['--version']).stdout.trim()}`); return }
+  // Their setup also makes them the chosen ones. The runner has chosen an Xcode, and with that one away its `git` says nothing.
+  if (mac) {
+    const was = run('xcode-select', ['-p']).stdout?.trim(); show('/Library/Developer/CommandLineTools'); must('sudo', 'xcode-select', '--switch', '/Library/Developer/CommandLineTools')
+    if (was) back.unshift(() => must('sudo', 'xcode-select', '--switch', was)); w.say(`Apple’s command line tools are there now: ${run('/usr/bin/git', ['--version']).stdout.trim()}`); return
+  }
   // The runner has a newer Git from elsewhere. This is the one of Ubuntu itself.
   const v = run('apt-cache', ['madison', 'git']).stdout.split('\n').map((l) => l.split('|').map((x) => x.trim())).find((l) => /archive|security|azure/.test(l[2] ?? '') && /ubuntu/i.test(l[2]) && !/ppa/.test(l[2]))?.[1]
   const r = run('sudo', ['apt-get', 'install', '--yes', '--reinstall', '--allow-downgrades', ...(v ? [`git=${v}`, `git-man=${v}`] : ['git'])], { timeout: 300_000 }); w.say(`\`sudo apt install git\` (${v ?? 'the version that apt chose'}) ended with ${r.status}: ${run('/usr/bin/git', ['--version']).stdout?.trim() || r.stderr.trim().slice(-300)}`)
