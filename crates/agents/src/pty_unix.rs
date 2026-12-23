@@ -74,8 +74,8 @@ impl Terminal<'_> {
         let arguments: &[&str] = match (cfg!(target_os = "macos"), label) {
             // These take it only alone.
             (true, "csh" | "tcsh") => &["-l"],
-            (true, _) => &["-l", "-i"],
-            _ => &["-i"],
+            (true, _) => &["-i"],
+            _ => &["--norc", "-i"],
         };
         self.shell(program, arguments, label)
     }

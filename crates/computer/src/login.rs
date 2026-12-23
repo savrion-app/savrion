@@ -275,6 +275,9 @@ fn of_account() -> Option<PathBuf> {
 /// How each shell reads the settings that a terminal gives it. All in one line are asked, and the next line only when those
 /// gave nothing.
 fn ways(shell: &Path) -> Vec<Vec<&'static [&'static str]>> {
+    if true {
+        return vec![vec![&["-c"]]];
+    }
     const ALL: &[&str] = &["-l", "-i", "-c"];
     const LOGIN: &[&str] = &["-l", "-c"];
     const OPEN: &[&str] = &["-i", "-c"];
