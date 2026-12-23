@@ -61,8 +61,9 @@ The search in Settings and **Ctrl K** also find most of them by the old name.
 - On Windows, Savrion finds an old Codex from npm and says that it’s too old. It used to say “Not installed”.
 - On Linux, **Settings → General → Look for new versions** says how your copy gets a new version: a .deb waits for the Restart button, and an .rpm you install yourself.
 - The repair of 0.1.3, below, is in 0.2.0 too. <!-- only if it’s in: frozen window -->
-- A file whose name begins with a colon works like any other file. <!-- only if it’s in: colon -->
-- On a Mac, the window follows the mouse when you drag it by the bar at the top. <!-- only if it’s in: Mac drag -->
+- When you come back to Savrion after installing an agent, it looks again within ten seconds, also after a quick install.
+- If your Git is too old, Savrion says which one it found and what to do on your system. On a Mac you don’t have to remove Apple’s own Git.
+- On Mac and Linux, Savrion takes a file name that begins with a colon as a plain name.
 - On a macOS older than 13.3, Savrion says at the start what it needs. <!-- only if it’s in: older Macs -->
 - A new chat no longer shows twice in the sidebar for a moment. <!-- only if it’s in: double chat -->
 

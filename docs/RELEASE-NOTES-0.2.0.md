@@ -47,8 +47,9 @@ It’s on by default. Turn it off in **Settings → Agents and models**.
 - **Windows:** Savrion finds an old Codex from npm and says that it’s too old. It used to say “Not installed”.
 - **Linux:** Settings says how your copy gets a new version. A `.deb` waits for the Restart button. An `.rpm` you install yourself.
 - **Frozen window:** the window no longer freezes when you scroll up while a message waits. This repair is also in 0.1.3. <!-- only if it’s in: frozen window -->
-- **File names:** a file whose name begins with a colon works like any other file. <!-- only if it’s in: colon -->
-- **Mac:** the window follows the mouse when you drag it by the bar at the top. <!-- only if it’s in: Mac drag -->
+- **A new agent:** when you come back to Savrion after installing one, it looks again within ten seconds, also after a quick install.
+- **An old Git:** Savrion says which Git it found and what to do on your system. On a Mac you don’t have to remove Apple’s own Git.
+- **Mac and Linux:** Savrion takes a file name that begins with a colon as a plain name.
 - **Mac:** on a macOS older than 13.3, Savrion says at the start what it needs. <!-- only if it’s in: older Macs -->
 - **Sidebar:** a new chat no longer shows twice for a moment. <!-- only if it’s in: double chat -->
 
