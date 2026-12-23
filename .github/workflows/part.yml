@@ -1,0 +1,87 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: soak-typed"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "linux / typed words, without the repair"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "typed words, without the repair"
+        run: |
+          sed -i "s/{ el.classList.add('leaving'); return el.remove() }/return el.remove()/" ui/src/motion.ts; git diff --quiet && exit 1; rm -rf ui/dist; MINUTES=15 CHATS=16 SLEEP=45000 RESTS=3 SCROLLS=1 TYPED=1 MOTION=1 bash bench/soak/soak.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "win22 / typed words, without the repair"
+    runs-on: windows-2022
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "typed words, without the repair"
+        run: |
+          sed -i "s/{ el.classList.add('leaving'); return el.remove() }/return el.remove()/" ui/src/motion.ts; git diff --quiet && exit 1; rm -rf ui/dist; MINUTES=15 CHATS=16 SLEEP=45000 RESTS=3 SCROLLS=1 TYPED=1 MOTION=1 bash bench/soak/soak.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "linux / the test on v0.1.2"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "the test on v0.1.2"
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; git fetch --depth 1 origin tag v0.1.2; git worktree add ../old v0.1.2; cp ui/test/waiting-scroll.mjs ../old/ui/test/; cd ../old/ui; npm ci --no-audit --no-fund; npm run demo; echo "== v0.1.2"; timeout 200 node test/waiting-scroll.mjs || true; sed -i "s/if (r.bottom < v.top || r.top > v.bottom) return el.remove()/if (r.bottom < v.top || r.top > v.bottom) { el.classList.add(\"leaving\"); return el.remove() }/" src/motion.ts; git diff --stat; npm run demo; echo "== v0.1.2 repaired"; for i in 1 2 3; do timeout 200 node test/waiting-scroll.mjs; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
