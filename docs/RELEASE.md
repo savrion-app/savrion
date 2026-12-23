@@ -215,6 +215,19 @@ For a GitHub-attested build, tag the exact verified commit, include the commit I
 
 After publishing, check [both Latest downloads](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) while signed out. Compare their hashes with the signed files. In an isolated installation of v0.1.0, use **Settings → General → Check now**. Verify the offered update, restart and confirm saved work survives. Check that 0.1.1 reports no further update. Only then switch the README and guide downloads to the verified release.
 
+### Check the built-in address and key
+
+The tests give Savrion another address and key, because the built-in address is the release itself. So this can only be checked on the published release. Do it right after publishing. For each line: install the **new** version fresh from the release page, start it and choose **Settings → General → Check now**. Good is **No newer version was found at the last check.** Savrion only says that after it found its list at the built-in address and the built-in key opened it. A copy that was just updated says "Updated since your last start" and proves nothing here.
+
+- **Windows**: the `-setup.exe`. Reads `windows-x64.2.txt`.
+- **Mac, Apple Silicon**: the `macos-arm64` download. Reads `macos-arm64.2.txt`.
+- **Mac, Intel**: the `macos-x64` download. Reads `macos-x64.2.txt`.
+- **Linux folder**: the `.tar.gz`, unpacked in your home folder. Reads `linux-x64.2.txt`.
+- **Linux AppImage**: the `.AppImage`, made executable. Reads `linux-x64-appimage.2.txt`.
+- **Linux .deb**: the `.deb`, installed with `sudo apt install ./<file>`. Reads `linux-x64-deb.2.txt`.
+
+"Savrion couldn’t check for updates right now" means that the list is missing at that address or has another name: attach it. "What came in wasn’t signed by the makers of Savrion" means that the list or the program has another key. Then withdraw the release at once: a copy with a wrong key can never update itself.
+
 ## If something goes wrong
 
 Withdraw a faulty release and verify what Latest serves. This does not undo installed updates. Provide a corrected build with a higher version for upgraded users. Keep the upgraded folder intact and reinstall a compatible version. Do not remove or lower `format.json` to force the first beta to open newer data. If a rollback test needs format 1, use a separate copy of the pre-upgrade backup, or follow [Go back to 0.1.0](guide/what-changed.md#go-back-to-010) with the automatic backup. Either lacks work created after the backup.
