@@ -314,44 +314,30 @@ async function byItself() {
   await end(); say(`The whole update from ${OLD} to ${VERSION} went well`)
 }
 
-/// The message of the system, and its buttons. `click`: the button to press. System Events reads them as a screen reader does.
-function message(click) {
-  const r = spawnSync('osascript', ['-', ...(click ? [click] : [])], { encoding: 'utf8', input: `on run argv
-  set out to ""
-  tell application "System Events"
-    if not (exists process "UserNotificationCenter") then return ""
-    tell process "UserNotificationCenter"
-      repeat with w in windows
-        repeat with e in (entire contents of w)
-          try
-            if role of e is "AXStaticText" then set out to out & "text " & (value of e) & linefeed
-            if role of e is "AXButton" then
-              set out to out & "button " & (name of e) & linefeed
-              if (count of argv) > 0 then
-                if (name of e) is (item 1 of argv) then
-                  click e
-                  return "clicked"
-                end if
-              end if
-            end if
-          end try
-        end repeat
-      end repeat
-    end tell
-  end tell
-  return out
-end run
-` })
-  if (r.status !== 0) throw new Error(`System Events: ${r.stderr.trim()}`)
-  return r.stdout.trim()
+/// The message of the system, read from the screen as a person does: another program than Savrion shows it, and nothing else tells
+/// about it. Gives its words and where its buttons are, as parts of the screen. Null: there is none.
+function message() {
+  const file = join(top, 'message.png'); screen(file)
+  const r = spawnSync('osascript', ['-l', 'JavaScript', '-', file], { encoding: 'utf8', input: `ObjC.import('Vision'); ObjC.import('AppKit')
+function run(argv) {
+  const image = $.VNImageRequestHandler.alloc.initWithURLOptions($.NSURL.fileURLWithPath(argv[0]), $({})), ask = $.VNRecognizeTextRequest.alloc.init, all = []
+  ask.usesLanguageCorrection = false; image.performRequestsError($([ask]), null)
+  for (let i = 0; i < ask.results.count; i++) { const o = ask.results.objectAtIndex(i), b = o.boundingBox; all.push([ObjC.unwrap(o.topCandidates(1).objectAtIndex(0).string), b.origin.x + b.size.width / 2, 1 - b.origin.y - b.size.height / 2]) }
+  return JSON.stringify(all)
+}` })
+  if (r.status !== 0) throw new Error(`The screen can’t be read: ${r.stderr.trim()}`)
+  const all = JSON.parse(r.stdout), of = (text) => all.find((w) => w[0].trim() === text)?.slice(1), words = all.map((w) => w[0]).join(' ')
+  return /needs macOS/.test(words) && of('Quit') && of('Open anyway') ? { words, 'Quit': of('Quit'), 'Open anyway': of('Open anyway') } : null
 }
+/// With the mouse of this computer.
+const press = (at) => run('osascript', '-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics'); const s = $.CGDisplayBounds($.CGMainDisplayID()).size; for (const what of [5, 1, 2]) { const e = $.CGEventCreateMouseEvent($(), what, { x: ${at[0]} * s.width, y: ${at[1]} * s.height }, 0); $.CGEventSetIntegerValueField(e, 1, 1); $.CGEventPost(0, e); delay(0.2) }`)
 /// Every file and folder of the data, with when it was last changed.
 function kept() {
   const all = {}
   for (const name of readdirSync(data, { recursive: true }).sort()) { const s = lstatSync(join(data, name)); all[name] = [s.mode, s.size, s.mtimeMs, s.isFile() ? sum(join(data, name)) : ''].join() }
   return all
 }
-const MESSAGE = ['Savrion needs macOS 13.3 or newer.', 'This Mac has 12.7. Some parts won\'t work.']
+const MESSAGE = [/needs macOS 13\.3 or newer/, /This Mac has 12\.7\. Some parts won.?t work/]
 
 /// From a released version to this one, on a Mac that says that it has macOS 12.7. Quit leaves everything as it was, also for the
 /// released version when somebody puts that back. Open anyway opens Savrion, and isn't asked again for this version.
@@ -367,12 +353,12 @@ async function olderMac() {
   }
   /// Savrion runs, the message is there with both buttons, and nothing else happened: no engine, and the data doesn't change.
   const asking = async () => {
-    const said = await until(() => { const m = message(); return m.includes(MESSAGE[0]) && m }, 'the message', 90_000), [pid, ...others] = ids('savrion'), had = kept(); assert.ok(pid && !others.length, 'one Savrion asks')
-    for (const text of [`text ${MESSAGE[0]}`, `text ${MESSAGE[1]}`, 'button Quit', 'button Open anyway']) assert.ok(said.split('\n').includes(text), `${text} isn’t in ${str(said)}`)
+    const said = await until(() => message(), 'the message', 90_000), [pid, ...others] = ids('savrion'), had = kept(); assert.ok(pid && !others.length, 'one Savrion asks')
+    for (const text of MESSAGE) assert.match(said.words, text)
     await sleep(6000); assert.deepEqual(ids('savrion-engine'), [], 'no engine starts'); assert.deepEqual(kept(), had, 'nothing in the data changed'); assert.ok(!existsSync(join(data, 'older-mac.txt')))
-    return { pid, had }
+    return { pid, had, said }
   }
-  const quit = async ({ pid }) => { assert.equal(message('Quit'), 'clicked'); await until(() => !ids('savrion').includes(pid), 'Savrion is gone', 20_000) }
+  const quit = async ({ pid, said }) => { press(said.Quit); await until(() => !ids('savrion').includes(pid), 'Savrion is gone', 20_000) }
   const same = async (t, what) => {
     await t.click(`.nav.task[data-key=${str(one)}]`, '', 30_000); await page.until(`[...document.querySelectorAll('.chat')].some((e) => e.innerText.includes('fix the total'))`, 'the chat', 30_000)
     await page.until(`${t.find('textarea')}?.value === 'An idea that I didn’t send yet'`, 'the draft', 20_000); await look(what)
@@ -404,12 +390,12 @@ async function olderMac() {
       await end(); await sleep(5000); assert.ok(!isNew(), 'the old version stays'); assert.deepEqual(ids('savrion'), [])
     })
     await step('Open anyway opens Savrion with everything in it', async () => {
-      t = await open(); await updates({ do: 'on', on: true }); const { pid } = await update(t); assert.ok(isNew()); assert.equal(message('Open anyway'), 'clicked')
+      t = await open(); await updates({ do: 'on', on: true }); const { pid, said } = await update(t); assert.ok(isNew()); press(said['Open anyway'])
       await until(() => ids('savrion-engine').length === 1 && JSON.parse(readFileSync(join(data, 'format.json'), 'utf8')).by === VERSION, 'its engine', 60_000); await until(() => { const s = saved(); return s.done?.version === VERSION && !s.tried }, 'it knows that it came', 60_000)
       await sleep(5000); assert.deepEqual(ids('savrion'), [pid], 'it stays open'); assert.equal(readFileSync(join(data, 'older-mac.txt'), 'utf8'), VERSION); await look('3 opened anyway')
     })
     await step('the next start doesn’t ask, has everything, leaves the program for speech alone and finds nothing newer', async () => {
-      await end(); t = await open(); assert.equal(message(), ''); assert.equal((await state()).version, VERSION); await same(t, '4 the next start')
+      await end(); t = await open(); assert.equal(message(), null); assert.equal((await state()).version, VERSION); await same(t, '4 the next start')
       assert.equal((await page.run(() => window.__TAURI_INTERNALS__.invoke('dictation', { what: { do: 'state' } }))).can, false)
       mode = 'good'; const s = await check(); assert.equal(s.ready, null); assert.equal(s.problem, null); assert.deepEqual(await page.wrong(), [], 'errors in the page')
     })
