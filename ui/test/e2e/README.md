@@ -24,6 +24,7 @@ Every flow has its own time limit (`limit`, else 5 minutes). A failed one leaves
 | | new task with a folder, streamed | A folder added as a project; the answer grows on screen while it streams; the edit is in the folder. |
 | | stop | Stop ends the turn and nothing more happens; Continue finishes it. |
 | | two agents at once | Two tasks, one with the test agent and one with the Claude stand-in, work at the same time, each in its own chat. |
+| `stays.mjs` | the box, its buttons and the sidebar stay | From Enter on a first message to the first word, without a folder and in a project, every frame has the message box, its buttons, the sidebar and the buttons of the window. Away for more than 100 ms is red, with a picture of that moment. |
 | `asks.mjs` | approval under Ask me | The command is allowed once and runs. Later changes are declined, and the file stays as it was. |
 | | ACP agent that refuses an asking mode | `pretend-acp --stubborn` refuses every mode switch. Under Ask me the task fails with that reason, the message stays queued and nothing runs; under Full access it answers. |
 | `recovery.mjs` | recovery after the engine is killed | Killed while the agent works: a new engine notes the stop and the card offers Continue. Killed while a message is on its way (the engine is suspended first): the card says it couldn't send because Savrion restarted, and Retry sends it exactly once. |
