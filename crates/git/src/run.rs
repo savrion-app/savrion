@@ -265,7 +265,20 @@ impl Programs {
 
     /// In the user's own repository, with the user's own settings. Programs for files that only the repository itself
     /// names aren't started.
+    ///
+    /// In a folder with a `.git` it stays there: the files are the ones in this folder, whatever the settings say, and also
+    /// when they change just before the call. Without the second line a `.git` that isn't one leads to a folder above.
     pub fn user(&self, cwd: &Path) -> Run<'static> {
+        let run = self.as_set(cwd);
+        match cwd.parent() {
+            _ if !crate::above::has(cwd) => run,
+            None => run.env("GIT_WORK_TREE", "."),
+            Some(up) => run.env("GIT_WORK_TREE", ".").env("GIT_CEILING_DIRECTORIES", up),
+        }
+    }
+
+    /// The same, but the settings say where the files are. Only to ask for that.
+    pub fn as_set(&self, cwd: &Path) -> Run<'static> {
         let run = Run::new(self.get().as_ref().map(|f| f.user.as_path()), cwd, &self.empty);
         Run { users: true, ..run }
     }
