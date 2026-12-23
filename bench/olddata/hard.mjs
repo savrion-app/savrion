@@ -19,6 +19,11 @@ export async function newThings(e, made, top) {
     await e.state(task.id, 'ready', 'answered', 'failed'); if (!e.tasks.get(task.id).from) throw new Error('it has no branch of its own')
     got.task = task.id; got.chat = JSON.stringify(await e.chat(task.chat)); got.chatId = task.chat; const m = JSON.parse(got.chat).find((v) => v.type === 'message.user'); got.file = m.data.files[0]; got.hash = sum(readFileSync(got.file))
   })
+  // In the user's own folder, and noted for Undo by this version. See `again` in use.mjs.
+  await step('a change in the folder itself', async () => {
+    const { task } = await e.ask('task.start', { project: made.projects.gitless, agent: 'fake', model: null, effort: null, setting: 'on_its_own', works: 'folder', files: [], account: '', text: 'say: Eerst' }), more = async (text) => { await e.ask('task.send', { task: task.id, text, files: [], when: 'when_done' }); await until(async () => (await e.chat(task.chat)).filter((v) => /^turn\.(done|failed|stopped)$/.test(v.type)).length > 1, 'the end of the change') }
+    await e.state(task.id, 'ready', 'answered', 'failed'); await more('append src/later.js'); if (!existsSync(join(task.folder ?? join(made.at, 'zonder git'), 'src/later.js'))) throw new Error('there is no such file'); made.tasks.later = task.id
+  })
   await step('a skill from a folder', async () => {
     const dir = join(top, 'a skill/nieuwe-skill'); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'SKILL.md'), '---\nname: nieuwe-skill\ndescription: Added in the new version\n---\n\nWords.\n')
     const { plan } = await e.ask('skills.look', { from: { is: 'folder', path: dir } }); await e.ask('skills.add', { stamp: plan.stamp, skills: ['nieuwe-skill'], agents: ['claude'], project: null }); got.skill = 'nieuwe-skill'

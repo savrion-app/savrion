@@ -2,7 +2,7 @@
 // Each piece says by itself whether it went well: a list of `{ what, ok, why }`.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { sum, until } from './lib.mjs'
+import { sleep, sum, until } from './lib.mjs'
 
 const ENDS = /^turn\.(done|failed|stopped)$/
 const check = (ok, why) => { if (!ok) throw new Error(why) }
@@ -27,7 +27,7 @@ export async function first(u) {
   const { e, made, piece, more, send, id, chat, cart } = u
   const sentWith = async (n, f, bare = false) => { const q = structuredClone(e.tasks.get(id(n)).queue[0]); check(q, 'nothing waits'); const files = q.files.map((f) => sum(readFileSync(f))); const got = await more(n, (task) => f(task, q)), m = got.find((v) => v.type === 'message.user' && v.data.id === q.id); check(m, 'the message didn\'t go'); check(m.data.text === q.text, 'other words'); check(JSON.stringify(m.data.files.map((f) => sum(readFileSync(f)))) === JSON.stringify(files) && (bare || files.length), 'other files') }
   // First, while nothing that it is bound to changed since the older version.
-  await piece('sends the planned first message', () => sentWith('planned', async (task, q) => { if (q.schedule?.review) await e.ask('queue.approve', { task, queued: q.id, revision: q.schedule.revision }); if (e.tasks.get(task).queue.length) await e.ask('queue.promote', { task, queued: q.id }).catch((x) => { if (e.tasks.get(task).queue.length) throw x }) }, true))
+  await piece('sends the planned first message', async () => { let no; await sentWith('planned', async (task, q) => { const yes = () => e.ask('queue.approve', { task, queued: q.id, revision: e.tasks.get(task).queue[0].schedule.revision }); if (q.schedule?.review) await yes().catch(async (x) => { no = x.message; await sleep(300); await yes() }); if (e.tasks.get(task).queue.length) await e.ask('queue.promote', { task, queued: q.id }).catch((x) => { if (e.tasks.get(task).queue.length) throw x }) }, true); check(!no, `only the second Send went. The first said: ${no}`) })
   for (const n of ['ready', 'folder', 'gitless', 'long', 'alone', 'moved', 'branch', 'subagents', 'small 0', 'small 1'].filter((n) => made.tasks[n])) await piece(`goes on with: ${n}`, async () => { const got = await more(n, send('And what more?')); check(got.some((v) => v.type === 'message.agent'), 'no answer'); check(!got.some((v) => v.type === 'turn.failed'), 'it failed: ' + JSON.stringify(got.find((v) => v.type === 'turn.failed')?.data)) })
   await piece('answers the question that was open, or sends it again', async () => { const t = e.tasks.get(id('asks')); await more('asks', async (task) => { if (!t.question) await (t.state === 'failed' || t.state === 'stopped' ? e.ask('task.continue', { task }) : send('Go on')(task)) }); return `it was ${t.state}` })
   await piece('goes on with a plan that waited', async () => { const t = e.tasks.get(id('plan')); await more('plan', async (task) => { if (!t.question) await (t.state === 'failed' || t.state === 'stopped' ? e.ask('task.continue', { task }) : send('Go on')(task)) }); return `it was ${t.state}` })
@@ -58,6 +58,10 @@ export async function again(u) {
   for (const n of ['folder', 'gitless', 'undone']) await piece(`takes a change back, and undoes that: ${n}`, async () => {
     const now = cart(n), s = (await chat(n)).find((v) => v.type === 'snapshot'); check(/item\.quantity;/.test(now), 'the change isn\'t there'); await e.ask('task.undo', { task: id(n), from: s.data.commit, files: null, look: false }); check(!/item\.quantity;/.test(cart(n)), 'the change is still there')
     const back = (await chat(n)).findLast((v) => v.type === 'files.undone'); await e.ask('task.undo', { task: id(n), from: back.data.commit, files: null, look: false }); check(cart(n) === now, 'the change didn\'t come back')
+  })
+  if (made.tasks.later) await piece('undoes a change that the newest version made, and undoes that', async () => {
+    const at = join(made.at, 'zonder git', 'src/later.js'), now = readFileSync(at, 'utf8'), s = (await chat('later')).find((v) => v.type === 'snapshot'); await e.ask('task.undo', { task: id('later'), from: s.data.commit, files: null, look: false }); check(!existsSync(at), 'the new file is still there')
+    const back = (await chat('later')).findLast((v) => v.type === 'files.undone'); await e.ask('task.undo', { task: id('later'), from: back.data.commit, files: null, look: false }); check(existsSync(at) && readFileSync(at, 'utf8') === now, 'the file didn\'t come back'); return `${now.length} letters`
   })
   await piece('an old rule still lets a command go', async () => { const got = await more('allowed', send('run: npm test')); check(got.some((v) => v.type === 'step.allowed'), 'it asked') })
   await piece('runs an automation', async () => { const a = made.autos.ran, had = (await e.ask('auto.runs', { id: a, before: null, limit: 50 })).runs.length; await e.ask('auto.run', { id: a }); await until(async () => { const { runs } = await e.ask('auto.runs', { id: a, before: null, limit: 50 }); return runs.length > had && runs[0].ended }, 'its run') })
