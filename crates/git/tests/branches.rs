@@ -657,3 +657,40 @@ fn a_branch_whose_files_arent_downloaded_waits_and_a_sparse_one_opens() {
     assert_eq!(read_text(&small.user, "src/a.ts"), lines(&[(5, "side")]));
     assert!(!small.user.join("far").exists());
 }
+
+/// Git says that such a branch is open, and the file is gone from the folder.
+#[test]
+fn a_branch_with_a_file_that_got_lost_doesnt_open() {
+    for borrows in [false, true] {
+        let w = World::new();
+        let from = w.dir.path().join("from");
+        if borrows {
+            sh(w.dir.path(), &["clone", "-q", &w.user.to_string_lossy(), "from"]);
+        }
+        let place = if borrows { &from } else { &w.user };
+        sh(place, &["switch", "-qc", "side"]);
+        write(place, "src/a.ts", lines(&[(5, "side")]));
+        write(place, "src/b.ts", lines(&[(5, "side")]));
+        commit_all(place, "side");
+        let id = sh(place, &["rev-parse", "side:src/a.ts"]);
+        if borrows {
+            let list = format!("{}\n", from.join(".git/objects").to_string_lossy().replace('\\', "/"));
+            write(&w.user, ".git/objects/info/alternates", list);
+            sh(&w.user, &["branch", "-q", "side", &sh(place, &["rev-parse", "side"])]);
+        } else {
+            sh(&w.user, &["switch", "-q", "main"]);
+        }
+        // Under another name first: Git makes it read-only, and Windows doesn't write over that.
+        fs::rename(place.join(".git/objects").join(&id[..2]).join(&id[2..]), w.dir.path().join("lost")).unwrap();
+
+        let before = all(&w);
+        let p = open(&w, &here("side")).unwrap_err();
+        assert!(p.text.contains("are missing from this repository") && !p.text.contains("downloaded"), "{p:?}");
+        assert_eq!(p.detail.as_deref(), Some("src/a.ts"));
+        assert_eq!(before, all(&w));
+
+        fs::rename(w.dir.path().join("lost"), place.join(".git/objects").join(&id[..2]).join(&id[2..])).unwrap();
+        assert!(open(&w, &here("side")).unwrap().stuck.is_empty());
+        assert_eq!(read_text(&w.user, "src/a.ts"), lines(&[(5, "side")]));
+    }
+}

@@ -353,7 +353,8 @@ impl Git {
     }
 
     /// A clone can leave files out until they are needed (`--filter=blob:none`), and Savrion doesn't download anything here.
-    /// Git would then open the branch, take the old files away and leave these out. Stops at the first one: with many it takes
+    /// Git would then open the branch, take the old files away and leave these out. It does the same in a damaged repository,
+    /// and in one that borrows files from a folder that lost them, so this looks everywhere. Stops at the first one: with many it takes
     /// long to look for all, and the chats in this folder wait.
     fn all_here(&self, top: &Path, branch: &str, files: &[Entry]) -> Result<(), Problem> {
         let git = || self.git.user(top);
@@ -363,9 +364,7 @@ impl Git {
         let set: Vec<(&str, &str)> =
             set.split_terminator('\0').map(|l| l.split_once('\n').unwrap_or((l, "true"))).collect();
         let off = |v: &str| matches!(v.to_ascii_lowercase().as_str(), "" | "false" | "no" | "off" | "0");
-        if !set.iter().any(|(k, v)| *k != "core.sparsecheckout" && !off(v)) {
-            return Ok(());
-        }
+        let partial = set.iter().any(|(k, v)| *k != "core.sparsecheckout" && !off(v));
         let mut comes: Vec<&Entry> = files.iter().filter(|e| e.state != 'D' && e.new_mode != "160000").collect();
         // Of a sparse checkout most files are never written. Those that are here now surely are.
         if set.iter().rfind(|(k, _)| *k == "core.sparsecheckout").is_some_and(|(_, v)| !off(v)) {
@@ -394,7 +393,7 @@ impl Git {
             }
         }
         let Some(e) = away else { return Ok(()) };
-        Err(problem(ProblemKind::Git, &not_downloaded(branch), Some(e.path.clone())))
+        Err(problem(ProblemKind::Git, &not_here(branch, partial), Some(e.path.clone())))
     }
 
     fn commit_of(&self, top: &Path, name: &str) -> Result<Option<String>, Problem> {
@@ -541,7 +540,12 @@ impl Git {
 }
 
 /// People copy the command, so it's only there for a name that means nothing else in a terminal.
-fn not_downloaded(branch: &str) -> String {
+fn not_here(branch: &str, partial: bool) -> String {
+    if !partial {
+        return format!(
+            "Files of {branch} are missing from this repository, so it can't open here. \"git fsck\" in a terminal says more. If the repository borrows from another folder, look if that one is still whole."
+        );
+    }
     let plain = |c: char| c.is_ascii_alphanumeric() || "._/-".contains(c);
     let how = match branch.chars().all(plain) && !branch.starts_with('-') {
         true => format!("Open it once in a terminal with internet, with \"git switch {branch}\"."),

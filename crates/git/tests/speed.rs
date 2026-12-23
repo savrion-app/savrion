@@ -134,3 +134,54 @@ fn ten_thousand_files() {
         |i| fs::remove_dir_all(at(&format!("plain{i}"))).unwrap(),
     );
 }
+
+/// 100,000 files. The two branches differ in 3 of them, or in 10,000.
+#[test]
+#[ignore = "measures"]
+fn opening_another_branch() {
+    let w = World::new();
+    let name = |i: usize| format!("packages/{}/src/{}/f{i}.ts", i % 100, i % 20);
+    for i in 0..100_000 {
+        write(&w.user, &name(i), format!("// file {i}\n"));
+    }
+    commit_all(&w.user, "many");
+    for (branch, n) in [("few", 3), ("lots", 10_000)] {
+        sh(&w.user, &["switch", "-qc", branch, "main"]);
+        for i in 0..n {
+            write(&w.user, &name(i), format!("// file {i} of {branch}\n"));
+        }
+        commit_all(&w.user, branch);
+        sh(&w.user, &["switch", "-q", "main"]);
+    }
+    let open = |name: &str| {
+        let b = protocol::BranchRef { name: name.into(), remote: None };
+        w.git.open_branch(&w.project, git::Open::There(&b), &["p".to_string()], || Ok(())).unwrap();
+    };
+    for (branch, runs) in [("few", 21), ("lots", 9)] {
+        let (mut a, mut b) = (vec![], vec![]);
+        // There and back, both ours and plain Git.
+        for i in 0..runs * 2 {
+            let to = if i % 2 == 0 { branch } else { "main" };
+            let t = Instant::now();
+            open(to);
+            a.push(t.elapsed().as_secs_f64() * 1000.0);
+            sh(&w.user, &["switch", "-q", if to == "main" { branch } else { "main" }]);
+            let t = Instant::now();
+            sh(&w.user, &["switch", "-q", to]);
+            b.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        a.sort_by(f64::total_cmp);
+        b.sort_by(f64::total_cmp);
+        let (half, last) = (a.len() / 2, a.len() - 1);
+        println!(
+            "{branch}: open {:.0} ms (best {:.0}, worst {:.0}), plain git {:.0} ms (best {:.0}, worst {:.0}), {} runs",
+            a[half],
+            a[0],
+            a[last],
+            b[half],
+            b[0],
+            b[last],
+            a.len()
+        );
+    }
+}
