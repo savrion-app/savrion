@@ -23,7 +23,7 @@ export function tell(name, was, is, fine = []) {
   const all = differ(was, is), kinds = new Map()
   for (const d of all) { const k = place(d.at), ok = fine.find(([r, why]) => r.test(k) && (typeof why === 'string' || why(d)))?.at(-1), key = ok ? k : k + ' ', has = kinds.get(key) ?? { n: 0, d, fine: ok }; has.n++; kinds.set(key, has) }
   const short = (x) => { const t = JSON.stringify(x) ?? 'nothing'; return t.length > 260 ? t.slice(0, 260) + `… (${t.length})` : t }
-  keep(`${part}-${old}-${name}.json`.replaceAll(' ', '-'), all)
+  keep(`${part}-${old}-${name}.json`.replace(/[^\w.-]+/g, '-'), all)
   const open = [...kinds].filter(([, k]) => !k.fine), known = [...kinds].filter(([, k]) => k.fine)
   say(`${old} ${name}: ${all.length} differences in ${kinds.size} kinds, ${known.length} of them known`)
   for (const [k, v] of known) console.log(`     known, ${v.n} x ${k}: ${v.fine}`)
@@ -58,7 +58,7 @@ const back = () => mirror(saved, top)
 const WAITS = 'a moment of this start'
 export const START = [[/^more \/ agents/, 'the pretend agents, with the version of the engine and a plan that begins now'], [/ \/ since$/, WAITS],
   // Before, only Windows could do this: see crates/engine/src/awake.rs.
-  [/^more \/ awake \/ awake \/ cannot$/, 'this version can keep a Mac and Linux awake too'],
+  [/^more \/ awake \/ awake \/ cannot$/, 'this version can keep a Mac and Linux awake too'], [/^more \/ awake \/ awake \/ now$/, 'whether something works at that moment'],
   [/ plugins \/ page \/ (ready|skills)$/, (d) => d.was === undefined || d.is === undefined, 'new in this version: the list of skills to add, and of those that were added'],
   [/^tasks \/ # \/ (behind|head|solve)$/, 'looked at again while it runs, and never kept']]
 

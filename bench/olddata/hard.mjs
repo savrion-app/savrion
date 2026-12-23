@@ -48,7 +48,7 @@ async function same(c, name, f, first = 'new', more = []) {
   c.took1 = null
   c.back(); await f(); let e
   try { e = await c.settled(await c.engine(first).open(90_000)) } catch (x) { c.fault(`${c.old} ${name}: it doesn't open anymore: ${x.message.slice(0, 600)}`); return false }
-  const open = c.tell(name, c.whole, await c.photo(e, c.cut), [...c.START, ...more])
+  const open = c.tell(name, c.whole, await c.photo(e, c.cut), [...c.START, c.twins, ...more])
   if (c.took1) { const t = e.tasks.get(c.made.tasks['small 0']); if (![...(await e.chat(t.chat)), ...t.queue].some((v) => (v.data?.text ?? v.text) === c.took1)) c.fault(`${c.old} ${name}: it took a message, and that is gone`) }
   await e.kill()
   if (open.length) c.fault(`${c.old} ${name}: ${open.length} kinds of differences`); return !open.length
@@ -56,7 +56,9 @@ async function same(c, name, f, first = 'new', more = []) {
 /// A start that couldn't write everything: nothing that was there may be another one, but it may say so, and what it did itself may be more or less.
 const SAYS = 'this start could not write, or got a message'
 const TRIED = [[/^tasks \/ # \/ state$/, (d) => d.is === 'failed' || d.is === 'answered', SAYS], [/^tasks \/ # \/ (problem|context|seq|now)/, SAYS], [/^tasks \/ # \/ queue/, (d) => d.was === undefined, SAYS], [/^chats /, (d) => d.was === undefined || d.was?.at === 'now', SAYS], [/^(more \/ usage|caps)/, SAYS], [/^outputs /, (d) => d.was === undefined, SAYS]]
-async function start(c, many = 3) { c.made = await c.make(many); c.cut = Date.now() - 1000; const e = await c.settled(await c.engine('new').open()); c.whole = await c.photo(e, c.cut); c.took = e.took; await e.kill() }
+async function start(c, many = 3) { c.made = await c.make(many); c.cut = Date.now() - 1000; const e = await c.settled(await c.engine('new').open()); c.whole = await c.photo(e, c.cut); c.took = e.took
+  // A chat and the branch of it have the same message. The search shows it once, and an index that was made again can choose the other.
+  const both = ['ready', 'branch'].map((n) => e.tasks.get(c.made.tasks[n])).flatMap((t) => [t?.id, t?.chat]); c.twins = [/^search \/ .* \/ said \/ n \/ (task|chat)$/, (d) => both.includes(d.was) && both.includes(d.is), 'the same message, in the chat or in the branch of it']; await e.kill() }
 
 async function kills(c) {
   await start(c); const last = Math.max(400, c.took * 1.6), moments = Array.from({ length: MANY }, (_, i) => Math.round(last * (i / (MANY - 1)) ** 1.5)); let good = 0
@@ -130,12 +132,17 @@ async function powercut(c) {
   /// The disk as it was at this moment, and nothing of what the system still had to write.
   const cut = async (e) => { process.kill(e.child.pid, 'SIGSTOP'); execFileSync('cp', ['--sparse=always', image, `${image}.cut`]); await e.kill(); for (let n = 0; ; n++) { await sleep(200); try { sudo('umount', at); break } catch (x) { if (n > 20) throw x } } execFileSync('cp', ['--sparse=always', `${image}.cut`, image]); sudo('mount', '-o', 'loop', image, at) }
   const last = Math.max(500, c.took * 1.6)
-  for (let i = 0; i < 16; i++) { const ms = Math.round(last * (i / 15) ** 1.5); n++; if (await same(c, `the power went after ${ms} ms`, async () => { execFileSync('sync'); const e = c.engine('new').run(); await sleep(ms); await cut(e) })) good++ }
+  // The first start was putting a cut-off turn right when the power went, and the second goes on with that. What is said about it is a bit other.
+  const AGAIN = [[/^tasks \/ # \/ problem$/, (d) => d.was === null && d.is?.kind === 'engine_restarted', 'says once more that the engine stopped'], [/^chats \/ # \/ n \/ data \/ ms$/, (d) => d.is > d.was, 'a turn that was cut off ends at the later start']]
+  for (let i = 0; i < 16; i++) { const ms = Math.round(last * (i / 15) ** 1.5); n++; if (await same(c, `the power went after ${ms} ms`, async () => { execFileSync('sync'); const e = c.engine('new').run(); await sleep(ms); await cut(e) }, 'new', AGAIN)) good++ }
   c.say(`${c.old} powercut: ${good} of ${n} times everything was the same after the power went between 0 and ${Math.round(last)} ms of the start`)
   c.back(); execFileSync('sync'); let kept = 0, turns = 0; const t = c.made.tasks['small 0']
   for (let i = 0; i < 12; i++) {
-    const e = await c.engine('new').open(), text = `say: antwoord ${i}`; await e.ask('task.send', { task: t, text, files: [], when: 'when_done' }); await until(async () => (await e.chat(e.tasks.get(t).chat)).some((v) => v.type === 'message.user' && v.data.text === text), 'it is in the chat'); if (i % 2) { await e.state(t, 'answered', 'ready', 'done'); turns++ } await cut(e)
-    const f = await c.engine('new').open(), all = await f.chat(f.tasks.get(t).chat); if (all.some((v) => v.data?.text === text) && (!(i % 2) || all.some((v) => v.type === 'message.agent' && v.data.text === `antwoord ${i}`))) kept++; else c.fault(`${c.old} powercut: what was said is gone: ${text}${i % 2 ? ' and its answer' : ''}`); await f.kill()
+    const e = await c.engine('new').open(), text = `say: antwoord ${i}`, all = () => e.chat(e.tasks.get(t).chat), at = (l) => l.findIndex((v) => v.type === 'message.user' && v.data.text === text), over = (l) => l.slice(at(l)).some((v) => /^turn\.(done|failed|stopped)$/.test(v.type))
+    await e.ask('task.send', { task: t, text, files: [], when: 'when_done' }); await until(async () => at(await all()) >= 0, 'it is in the chat'); if (i % 2) { await until(async () => over(await all()), 'its answer'); turns++ }
+    // With the answer: everything the window had shown. Without it: the message.
+    const shown = await all(), has = i % 2 ? shown : shown.slice(0, at(shown) + 1); await cut(e)
+    const f = await c.engine('new').open(), is = await f.chat(f.tasks.get(t).chat), gone = has.filter((v, n) => JSON.stringify(v) !== JSON.stringify(is[n])); if (!gone.length) kept++; else c.fault(`${c.old} powercut: ${gone.length} of ${has.length} lines of the chat are gone or other: ${text}${i % 2 ? ' and its answer' : ''}: ${gone.map((v) => v.type).join(', ').slice(0, 200)}`); await f.kill()
   }
   c.say(`${c.old} powercut: ${kept} of 12 messages (${turns} with their answer) were on the disk when the power went right after them`)
 }

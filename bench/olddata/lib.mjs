@@ -47,7 +47,8 @@ export class Engine {
   constructor(v, data, top, env = {}) { Object.assign(this, { v, data, top, env, exe: join(PROGRAMS, v, 'savrion-engine' + exe), n: 0, waits: new Map(), world: null, tasks: new Map(), projects: new Map(), autos: new Map(), changes: [], ended: null }) }
   /// Only starts the program. `code`: how it ended.
   run(...args) {
-    this.log = join(this.top, 'engine-says.txt'); const fd = openSync(this.log, 'a')
+    this.log = join(process.env.OLD_MOUNT || process.env.OLD_TOP ? OUT : this.top, `engine-says-${this.v}.txt`); // Not on the disk that is full.
+    const fd = openSync(this.log, 'a')
     this.ended = null
     this.child = spawn(this.exe, args.length ? args : ['--fake', '--idle', '600'], { cwd: this.top, windowsHide: true, stdio: ['ignore', fd, fd], env: { ...surroundings(this.top), SAVRION_DATA: this.data, ...this.env } }); closeSync(fd)
     this.over = new Promise((r) => { this.child.once('error', (e) => { this.ended = e.message; r(e.message) }); this.child.once('exit', (code, signal) => { this.ended = code ?? signal; r(this.ended) }) })
