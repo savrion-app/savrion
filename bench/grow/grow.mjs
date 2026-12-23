@@ -1,0 +1,60 @@
+// What the memory of the page is made of, and what makes it grow: node bench/grow/grow.mjs <programs> <out folder>. Only a try-out, never to merge.
+// The same work every time: chats of one kind are made, opened again and again, and closed. After each part it waits, measures, collects
+// the garbage and measures again. Windows: the browser's own count of each part. Linux: the maps of the program.
+//   PLAIN=1: without the glass and without motion.   ROUNDS=4: how often all chats are opened again.
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { helpers, shop, sleep, str, windows } from '../../ui/test/e2e/lib.mjs'
+import { withWindow } from '../../ui/test/window/kit.mjs'
+import { tag } from '../soak/words.mjs'
+import { line, MB, objects, parts } from './tools.mjs'
+
+const here = import.meta.dirname, out = process.argv[3], ROUNDS = +(process.env.ROUNDS ?? 4), soak = join(here, '../soak'); mkdirSync(out, { recursive: true })
+const began = Date.now(), log = (...a) => { const l = `[${((Date.now() - began) / 6e4).toFixed(1)}] ${a.join(' ')}`; console.log(l); appendFileSync(join(out, 'grow.txt'), l + '\n') }
+
+let N = 0
+await withWindow(() => '<!doctype html>', async (w) => {
+  const t = helpers(w), dir = shop(join(w.top, 'shop')), list = () => JSON.parse(execFileSync('python', ['-I', join(soak, 'watch.py'), w.top, '-'], { encoding: 'utf8', maxBuffer: 1e8 }))
+  let b = null, p = null, page = null
+  if (windows) {
+    const port = readFileSync(join(w.data, 'webview/EBWebView/DevToolsActivePort'), 'utf8').split('\n')[0], get = async (x) => (await fetch(`http://127.0.0.1:${port}/json${x}`)).json()
+    b = await line((await get('/version')).webSocketDebuggerUrl); p = await line((await get('')).find((x) => x.type === 'page').webSocketDebuggerUrl); await p.send('Performance.enable')
+    await t.main.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); if (await t.run('innerWidth') < 1200) await t.main.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 0, mobile: false })
+  } else page = list().find((x) => x[1] === 'web-page')[0]
+  if (process.env.PLAIN) await t.run(`(() => { const d = document.documentElement.dataset; delete d.glass; d.motion = 'off' })()`)
+  log('look: ' + str(await t.run(`({ ...document.documentElement.dataset, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, agent: navigator.userAgent, gc: typeof $vm !== 'undefined' && typeof $vm.gc })`).catch((e) => e.message)))
+  const own = (what) => Object.fromEntries(list().filter((x) => /^(web|engine|window)/.test(x[1])).map((x) => [x[1], MB(x[3])])), counts = async () => { const m = windows && Object.fromEntries((await p.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value])); return { elements: await t.run(`document.getElementsByTagName('*').length`), ...(m && { heap: MB(m.JSHeapUsedSize), heap_all: MB(m.JSHeapTotalSize), nodes: m.Nodes, documents: m.Documents, listeners: m.JSEventListeners }) } }
+  const measure = async (name) => {
+    await sleep(12_000); const x = { name, chats: made.length, own: own(), ...(await counts()) }; if (!windows) x.maps = JSON.parse(execFileSync('sudo', ['python3', '-I', join(here, 'maps.py'), String(page)], { encoding: 'utf8' }))
+    if (windows) for (let i = 0; i < 2; i++) await p.send('HeapProfiler.collectGarbage'); else await t.run(`typeof $vm !== 'undefined' && $vm.gc ? ($vm.gc(), 1) : 0`)
+    await sleep(6000); x.clean = { own: own(), ...(await counts()) }; if (windows) x.parts = await parts(b); else x.clean.maps = JSON.parse(execFileSync('sudo', ['python3', '-I', join(here, 'maps.py'), String(page)], { encoding: 'utf8' }))
+    appendFileSync(join(out, 'grow.jsonl'), str(x) + '\n'); log(name, str({ own: x.own, clean: x.clean.own, heap: x.clean.heap, elements: x.elements }))
+  }
+  const made = [], ends = new Set(), look = () => { for (const e of t.events()) if (['turn.done', 'turn.failed', 'turn.stopped'].includes(e.type)) ends.add(e.task) }
+  const fresh = async () => { await t.key('n', { ctrl: true }); await t.until(`(() => { const e = document.querySelector('.start textarea'); return !!e && e.checkVisibility() && !e.value })()`, 'an empty start screen'); await sleep(250) }
+  const label = () => t.run(`document.querySelector('[aria-label^="Model:"]')?.ariaLabel ?? ''`)
+  const model = async (agent, name) => { for (let i = 0; !(await label()).includes(name); i++) { if (i === 5) throw new Error('another model: ' + await label()); try { await t.model(agent, name) } catch (e) { if (i === 4) throw e; await t.key('Escape'); await sleep(700) } await sleep(200) } if (await t.run(`!!document.querySelector('.menu.models')`)) { await t.key('Escape'); await sleep(200) } }
+  const chat = async (words) => {
+    await fresh(); await model('Soak', 'Soak one'); if (!made.length) { await t.mode('Full access'); if (await t.run(`!!document.querySelector('.menu')`)) await t.key('Escape') }
+    const n = ++N; await t.say(`${tag(n)} soak ${words}`)
+    const task = await t.wait(() => t.events().find((e) => e.type === 'message.user' && e.data.text.startsWith(tag(n)))?.task, 'the message', 40_000); await t.wait(() => { look(); return ends.has(task) }, 'the answer', 180_000); await sleep(400); made.push({ task, n, words })
+  }
+  const again = async (l) => { for (const c of l) { const row = `.nav.task[data-key="${c.task}"]`; if (!(await t.run(`!!document.querySelector(${str(row)})`))) continue; await t.click(row); await t.until(`document.querySelector('.nav.task.on')?.dataset.key === ${str(c.task)} && !!document.querySelector('[data-chat]')`, 'the chat'); await sleep(350); await t.run(`(() => { const c = document.querySelector('[data-chat]'); if (c) c.scrollTop = 0 })()`); await sleep(350) } }
+  await t.engine('away.set', { waits: true }); await t.folder(dir, 'shop')
+  await measure('at the start'); await sleep(30_000); await measure('nothing done, half a minute later')
+  if (windows) await objects(p, join(out, 'objects-start.json'))
+  await chat('stream 5'); await fresh(); await measure('one small chat')
+  for (let i = 0; i < 10; i++) await chat('stream 40'); await fresh(); await measure('ten chats of 40 lines, closed')
+  await again(made); await fresh(); await measure('all opened once more, closed')
+  for (let i = 0; i < ROUNDS; i++) await again(made); await fresh(); await measure(`all opened ${ROUNDS} times more, closed`)
+  if (windows) await objects(p, join(out, 'objects-ten.json'))
+  for (let i = 0; i < 10; i++) await chat('long 300'); await fresh(); await measure('ten chats of 300 lines more, closed')
+  for (let i = 0; i < 6; i++) await chat('visual'); await fresh(); await measure('six chats with a chart or drawing more, closed')
+  for (let i = 0; i < ROUNDS; i++) await again(made); await fresh(); await measure(`all opened ${ROUNDS} times more, closed again`)
+  if (windows) { await objects(p, join(out, 'objects-end.json')); await b.send('Memory.simulatePressureNotification', { level: 'critical' }).catch(() => p.send('Memory.simulatePressureNotification', { level: 'critical' })).catch((e) => log('no pressure: ' + e.message)); await measure('after the browser was told that memory is short') }
+  await sleep(120_000); await measure('two minutes of rest')
+}, {}, ({ data, top }) => {
+  writeFileSync(join(data, 'agents.json')), str({ own: [{ id: 'soak', name: 'Soak', command: `"${process.execPath}" "${join(soak, 'agent.mjs')}" "${join(top, 'agent.txt')}" "${join(top, 'agent-chats')}"`, on: true }] })); writeFileSync(join(top, 'agent.txt'), '')
+  return { SAVRION_FAKE_SPEED: '4', SAVRION_FAKE_SLEEP: '30000' }
+}, { programs: process.argv[2], lost: (l) => { for (const [f, from] of Object.entries(l)) try { copyFileSync(from, join(out, f)) } catch { /* none */ } } })
