@@ -11,8 +11,10 @@ export function computerDemo({ on, world, send, wait, add }: { on: (k: string) =
   const gone = new Set<string>()
   if (on('nogit')) world.git = { kind: 'git_missing', text: 'Git isn’t installed on this computer. Savrion needs it for projects.', detail: null }
   // The words of the engine (crates/git/src/run.rs).
-  if (on('oldgit')) world.git = { kind: 'git_missing', text: 'Savrion needs Git 2.43 or newer. It found /usr/bin/git. Update that copy or put the newer Git first in PATH and restart Savrion.', detail: 'git version 2.34.1\n/usr/bin/git' }
-  if (on('gitupdate')) world.git = { kind: 'git_missing', text: 'Git in /usr/bin/git misses a security update from May 2024. Install the updates of your system, or Git 2.45.1 or newer.', detail: 'git version 2.43.0\n/usr/bin/git' }
+  // Where the first Git of a Mac is, and that of the others.
+  const itsGit = /Mac/.test(navigator.platform) ? '/Library/Developer/CommandLineTools/usr/bin/git' : '/usr/bin/git'
+  if (on('oldgit')) world.git = { kind: 'git_missing', text: 'Savrion needs Git 2.43 or newer. It found /usr/bin/git. Update that copy or put the newer Git first in PATH and restart Savrion.', detail: 'git version 2.34.1\n' + itsGit }
+  if (on('gitupdate')) world.git = { kind: 'git_missing', text: 'Git in /usr/bin/git misses a security update from May 2024. Install the updates of your system, or Git 2.45.1 or newer.', detail: 'git version 2.43.0\n' + itsGit }
   if (on('gituntried')) world.git = { kind: 'git_missing', text: 'Savrion couldn\'t try out Git in /usr/bin/git, because it can\'t write in its own folder. Is the disk full?', detail: '/home/x/.savrion/trash/offline-1-0: No space left on device' }
   if (on('slowgit')) world.waits = [{ id: 'w1', text: 'Git has been busy in “tidepool” for a while. Maybe its drive doesn’t answer.', at: new Date(Date.now() - 42_000).toISOString() }]
   if (on('slowagent')) Object.assign(world.agents.find((a) => a.kind === 'claude')!, { version: null, signed_in: null, models: [], found: true })

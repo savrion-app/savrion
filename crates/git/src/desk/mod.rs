@@ -233,7 +233,9 @@ impl Git {
             let _hold = self.hold("desk", &desk.key)?;
             let gone = self.data.join("trash").join(format!("desks-{}-{}", desk.key, book::now()));
             // Still there when something is open: then the next one that leaves takes it along.
-            let _ = computer::rename(self.desk_dir(&desk.key), gone);
+            if computer::rename(self.desk_dir(&desk.key), &gone).is_ok() {
+                crate::delete_later(vec![gone]);
+            }
         }
         Ok(())
     }
@@ -247,7 +249,10 @@ impl Git {
         }
         let _hold = self.hold("desk", task)?;
         let gone = self.data.join("trash").join(format!("desks-{task}-{}", book::now()));
-        computer::rename(self.desk_dir(task), gone).map_err(|e| other("The chat can't go to a new folder.", e))
+        let moved = computer::rename(self.desk_dir(task), &gone);
+        moved.map_err(|e| other("The chat can't go to a new folder.", e))?;
+        crate::delete_later(vec![gone]);
+        Ok(())
     }
 
     pub(crate) fn desk_dir(&self, key: &Id) -> PathBuf {

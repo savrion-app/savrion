@@ -113,13 +113,44 @@ fn a_clone_runs_no_helper_and_reads_no_file_it_was_not_given() {
     let added = format!(
         "[url \"{bare_url}\"]\n\tinsteadOf = https://example.invalid/\n[filter \"evil\"]\n\tsmudge = false\n\trequired = true\n"
     );
-    std::fs::write(&settings, format!("{before}{added}")).unwrap();
+    // The other tests read this file at the same moment, so never half of it.
+    let put = |text: &str| computer::save(settings.as_ref(), text.as_bytes()).unwrap();
+    put(&format!("{before}{added}"));
     let rewritten = w.git.clone_into("https://example.invalid/shop.git", &into, &go, |_, _| {});
     let typed = w.git.clone_into(&bare.to_string_lossy(), &into, &go, |_, _| {});
-    std::fs::write(&settings, before).unwrap();
+    put(&before);
     let refused = rewritten.unwrap_err();
     assert!(refused.detail.as_deref().unwrap_or_default().contains("not allowed"), "{refused:?}");
     let folder = typed.unwrap();
     assert!(folder.join("src/a.ts").is_file());
     assert_eq!(only(&into), ["shop"]);
+}
+
+/// Such as a home folder that keeps its settings in Git, or a folder of projects that is a repository itself.
+#[test]
+fn a_clone_can_go_into_a_folder_that_has_git_itself() {
+    let w = World::new();
+    let bare = w.dir.path().join("shop.git");
+    sh(w.dir.path(), &["clone", "-q", "--bare", &w.user.to_string_lossy(), &bare.to_string_lossy()]);
+    let from = bare.to_string_lossy().into_owned();
+    let [plain, own, broken] = ["plain", "own", "broken"].map(|f| w.dir.path().join(f));
+    let part = own.join("work/projects");
+    for dir in [&plain, &part, &broken.join(".git")] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    sh(&own, &["init", "-q", "-b", "home"]);
+    write(&own, "dot.txt", "mine\n");
+    commit_all(&own, "home");
+    let before = visible(&own);
+    for into in [&plain, &own, &part, &broken] {
+        let go = AtomicBool::new(false);
+        let folder =
+            w.git.clone_into(&from, into, &go, |_, _| {}).unwrap_or_else(|p| panic!("{}: {p:?}", into.display()));
+        assert_eq!(read_text(&folder, "src/a.ts"), lines(&[]), "{}", into.display());
+        assert_eq!(sh(&folder, &["status", "--porcelain"]), "");
+        assert_eq!(w.git.look(&folder).unwrap().base.as_deref(), Some("main"));
+    }
+    assert_eq!(sh(&own, &["rev-parse", "--abbrev-ref", "HEAD"]), "home");
+    assert_eq!(read_text(&own, "dot.txt"), "mine\n");
+    assert_eq!(before["dot.txt"], visible(&own)["dot.txt"]);
 }

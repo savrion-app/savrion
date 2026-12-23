@@ -41,9 +41,23 @@ pub fn look(git: &Programs, dir: &Path, top: &Path, excludes: Option<&str>) -> R
 
 /// Which of these names Git leaves out.
 pub fn ignored<S: AsRef<str>>(git: Run, names: &[S]) -> Result<Vec<String>, Problem> {
-    let out = git.args(["check-ignore", "-z", "--stdin"]).names(names).run()?;
+    check_ignore(git, &[], names)
+}
+
+/// `more`: options for `git check-ignore`.
+pub fn check_ignore<S: AsRef<str>>(git: Run, more: &[&str], names: &[S]) -> Result<Vec<String>, Problem> {
+    // To Git a `:` in front begins an order, such as `:(glob)`, and this command can't be told to take names as they are.
+    let asked = names.iter().map(|n| match n.as_ref() {
+        n if n.starts_with(':') => format!("./{n}"),
+        n => n.to_string(),
+    });
+    let out = git.args(["check-ignore", "-z", "--stdin"]).args(more).names(asked).run()?;
     // 1: none of them.
-    if out.code > 1 { Err(failed(" check-ignore", &out)) } else { Ok(split(&out.out)) }
+    if out.code > 1 {
+        return Err(failed(" check-ignore", &out));
+    }
+    let name = |n: String| if n.starts_with("./:") { n[2..].to_string() } else { n };
+    Ok(split(&out.out).into_iter().map(name).collect())
 }
 
 impl Tree<'_> {

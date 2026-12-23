@@ -231,13 +231,16 @@ impl Plugins {
             &kept.on,
             kept.projects.get(project),
             self.brought.stamp(project),
-            self.added.stamp(),
-            self.signs.load(Ordering::Relaxed),
         )
             .hash(&mut h);
         serde_json::to_string(&kept.added)
             .unwrap_or_default()
             .hash(&mut h);
+        // Only when there is something, so a message that was planned in Savrion 0.1 isn't one with other plugins now.
+        let new = (self.added.stamp(), self.signs.load(Ordering::Relaxed));
+        if new != Default::default() {
+            new.hash(&mut h);
+        }
         h.finish()
     }
 
