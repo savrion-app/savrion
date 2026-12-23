@@ -1,0 +1,207 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: ready-mac2"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "mac26 / photo"
+    runs-on: macos-26
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-macos-26-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-macos-26-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "photo"
+        run: |
+          set +e; bad=0; sw_vers | head -2
+          F=crates/documents/tests/files/lying.heic; [ -e "$F" ] || F=$(find crates/documents -name lying.heic | head -1); echo "photo $F"
+          echo "== Apple's own program"; sips -s format jpeg "$F" --out /tmp/a.jpg; echo "sips exit $?"; sips -Z 200 -s format jpeg "$F" --out /tmp/b.jpg; echo "sips smaller exit $?"
+          echo "== hand"; cargo test --locked -p documents --test hand -- --test-threads=1 --nocapture > h.txt 2>&1; c=$?; tail -25 h.txt; echo "HAND exit $c"; [ $c = 0 ] || bad=1
+          for i in 1 2 3 4 5; do cargo test --locked -p documents --test hand a_mac_makes -- --nocapture > h.txt 2>&1; echo "PHOTO $i exit $?"; done
+          sleep 8; for r in $(ls -t ~/Library/Logs/DiagnosticReports/hand-* 2>/dev/null | head -1); do echo "REPORT"; python3 - "$r" <<'P'
+          import json,sys
+          b=open(sys.argv[1]).read().split('\n',1)[1]; d=json.loads(b); print(d.get('exception'),d.get('termination'),d.get('asi'))
+          im=d['usedImages']; t=d['threads'][d['faultingThread']]
+          for f in t['frames'][:40]: print(im[f['imageIndex']].get('name'), f.get('symbol'), f.get('symbolLocation'))
+          P
+          done
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-mac26, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "mac / photo"
+    runs-on: macos-15
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-macos-26-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-macos-26-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "photo"
+        run: |
+          set +e; bad=0; sw_vers | head -2
+          F=crates/documents/tests/files/lying.heic; [ -e "$F" ] || F=$(find crates/documents -name lying.heic | head -1); echo "photo $F"
+          echo "== Apple's own program"; sips -s format jpeg "$F" --out /tmp/a.jpg; echo "sips exit $?"; sips -Z 200 -s format jpeg "$F" --out /tmp/b.jpg; echo "sips smaller exit $?"
+          echo "== hand"; cargo test --locked -p documents --test hand -- --test-threads=1 --nocapture > h.txt 2>&1; c=$?; tail -25 h.txt; echo "HAND exit $c"; [ $c = 0 ] || bad=1
+          for i in 1 2 3 4 5; do cargo test --locked -p documents --test hand a_mac_makes -- --nocapture > h.txt 2>&1; echo "PHOTO $i exit $?"; done
+          sleep 8; for r in $(ls -t ~/Library/Logs/DiagnosticReports/hand-* 2>/dev/null | head -1); do echo "REPORT"; python3 - "$r" <<'P'
+          import json,sys
+          b=open(sys.argv[1]).read().split('\n',1)[1]; d=json.loads(b); print(d.get('exception'),d.get('termination'),d.get('asi'))
+          im=d['usedImages']; t=d['threads'][d['faultingThread']]
+          for f in t['frames'][:40]: print(im[f['imageIndex']].get('name'), f.get('symbol'), f.get('symbolLocation'))
+          P
+          done
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-mac, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "mac26 / connect"
+    runs-on: macos-26
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-macos-26-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-macos-26-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "connect"
+        run: |
+          set +e; bad=0; cargo build --workspace --examples --locked 2>&1 | tail -1; cargo test --locked -p engine --test whole --no-run 2>&1 | tail -1
+          for i in 1 2 3; do perl -e 'alarm 420; exec @ARGV' cargo test --locked -p engine --test whole connect:: -- --nocapture > log.txt 2>&1; c=$?; echo "CONNECT $i exit $c"; grep -E "^test |test result|panicked|skipped|no answer|assert|left:|right:|^  +[a-z]" log.txt | cut -c1-300 | head -50; [ $c = 0 ] || bad=1; done
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-mac26, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "mac / connect"
+    runs-on: macos-15
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-macos-26-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-macos-26-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "connect"
+        run: |
+          set +e; bad=0; cargo build --workspace --examples --locked 2>&1 | tail -1; cargo test --locked -p engine --test whole --no-run 2>&1 | tail -1
+          for i in 1 2 3; do perl -e 'alarm 420; exec @ARGV' cargo test --locked -p engine --test whole connect:: -- --nocapture > log.txt 2>&1; c=$?; echo "CONNECT $i exit $c"; grep -E "^test |test result|panicked|skipped|no answer|assert|left:|right:|^  +[a-z]" log.txt | cut -c1-300 | head -50; [ $c = 0 ] || bad=1; done
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-mac, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p4:
+    name: "windows / lint-and-connect"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "lint-and-connect"
+        run: |
+          set +e; bad=0; cargo fmt --all --check || bad=1; cargo clippy --locked -p engine -p connect -p documents --all-targets -- -D warnings 2>&1 | tail -20; [ ${PIPESTATUS[0]} = 0 ] || bad=1
+          cargo build --workspace --examples --locked 2>&1 | tail -1; cargo test --locked -p engine --test whole connect:: 2>&1 | tail -20; [ ${PIPESTATUS[0]} = 0 ] || bad=1; exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-4-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p5:
+    name: "linux / lint-and-connect"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "lint-and-connect"
+        run: |
+          set +e; bad=0; cargo fmt --all --check || bad=1; cargo clippy --locked -p engine -p connect -p documents --all-targets -- -D warnings 2>&1 | tail -20; [ ${PIPESTATUS[0]} = 0 ] || bad=1
+          cargo build --workspace --examples --locked 2>&1 | tail -1; cargo test --locked -p engine --test whole connect:: 2>&1 | tail -20; [ ${PIPESTATUS[0]} = 0 ] || bad=1; exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-5-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
