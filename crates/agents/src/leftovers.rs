@@ -528,6 +528,9 @@ mod mac {
     }
 
     fn end(all: Vec<Agent>) {
+        if true {
+            return;
+        }
         let same = |a: &Agent| began(a.0) == Some(a.1);
         let send = |all: &[Agent], signal| {
             for a in all.iter().filter(|a| same(a)) {
