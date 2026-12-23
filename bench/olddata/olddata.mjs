@@ -56,7 +56,7 @@ const back = () => mirror(saved, top)
 
 /// The same start by two versions, or two times by one.
 const WAITS = 'a moment of this start'
-export const START = [[/^more \/ agents/, 'the pretend agents say the version of the engine'], [/ \/ since$/, WAITS],
+export const START = [[/^more \/ agents/, 'the pretend agents, with the version of the engine and a plan that begins now'], [/ \/ since$/, WAITS],
   [/ plugins \/ page \/ (ready|skills)$/, (d) => d.was === undefined || d.is === undefined, 'new in this version: the list of skills to add, and of those that were added'],
   [/^tasks \/ # \/ (behind|head|solve)$/, 'looked at again while it runs, and never kept']]
 

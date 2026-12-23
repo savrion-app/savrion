@@ -40,12 +40,12 @@ export async function stillThere(e, made, got) {
 
 /// How the data looks when nothing goes wrong, and then after `f` did its thing with the same data.
 async function same(c, name, f, first = 'new') {
-  c.back(); await f(); const from = Date.now(); let e
+  c.back(); await f(); let e
   try { e = await c.settled(await c.engine(first).open(90_000)) } catch (x) { c.fault(`${c.old} ${name}: it doesn't open anymore: ${x.message.slice(0, 600)}`); return false }
-  const open = c.tell(name, c.whole, await c.photo(e, from), [...c.START, ...(first === 'old' ? [] : [])]); await e.kill()
+  const open = c.tell(name, c.whole, await c.photo(e, c.cut), c.START); await e.kill()
   if (open.length) c.fault(`${c.old} ${name}: ${open.length} kinds of differences`); return !open.length
 }
-async function start(c, many = 3) { c.made = await c.make(many); const from = Date.now(), e = await c.settled(await c.engine('new').open()); c.whole = await c.photo(e, from); c.took = e.took; await e.kill() }
+async function start(c, many = 3) { c.made = await c.make(many); c.cut = Date.now() - 1000; const e = await c.settled(await c.engine('new').open()); c.whole = await c.photo(e, c.cut); c.took = e.took; await e.kill() }
 
 async function kills(c) {
   await start(c); const last = Math.max(400, c.took * 1.6), moments = Array.from({ length: MANY }, (_, i) => Math.round(last * (i / (MANY - 1)) ** 1.5)); let good = 0
