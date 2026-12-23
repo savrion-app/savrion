@@ -12,7 +12,8 @@ const [old, now, answers = '150', steps = '1200'] = process.argv.slice(2)
 if (!process.env.PART) {
   const at = mkdtempSync(join(tmpdir(), 'savrion-same-')), go = (page, part, file) => { const x = spawnSync(process.execPath, [import.meta.filename, old, now, answers, steps], { env: { ...process.env, SAVRION_DEMO: resolve(page), PART: part, FILE: file }, stdio: 'inherit', windowsHide: true, timeout: 1500_000 }); if (x.status) process.exitCode = 1; return !x.status }
   try {
-    go(now, 'fresh', '')
+    const code = process.exitCode; console.log('The old page against a full redraw:'); go(old, 'fresh old', ''); process.exitCode = code
+    console.log('The new page against a full redraw:'); go(now, 'fresh', '')
     // The old page twice: what isn't the same between those two says nothing about the new one.
     const read = (page, name) => (go(page, 'work', join(at, name)) ? JSON.parse(readFileSync(join(at, name), 'utf8')) : null), x = read(old, 'a'), y = x && read(now, 'b'), z = y && read(old, 'c')
     if (z) {
@@ -37,6 +38,7 @@ if (!process.env.PART) {
         console.error(`${what}: not the same after ${bad.length} of ${l.length} steps, ${kinds.size} kinds of difference: ${bad.slice(0, 60)}`)
         for (const k of [...kinds.values()].sort((a, b) => b.n - a.n).slice(0, 60)) console.error(`- ${k.n} steps, first ${k.at} ${k.did.slice(0, 90)}\n  behind ${k.around.slice(-300)}\n  1 ${k.one.slice(0, 400)}\n  2 ${k.two.slice(0, 400)}`)
       }
+      for (const [who, l] of [['Old', x], ['New', y]]) { const n = l.filter((s) => s.peeks).length; console.log(`${who}: a header in Review hides or shows wrongly after ${n} steps`); if (n && who === 'New') process.exitCode = 1 }
       show('Old and old', x, z); if (!show('Old and new', x, y)) process.exitCode = 1
     }
   } finally { rmSync(at, { recursive: true, force: true }) }
@@ -52,30 +54,34 @@ if (!process.env.PART) {
     await p.run(() => {
       const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
       // The order in which an element got its attributes, and an empty style, are nothing you can see.
-      window.html = () => { const c = document.body.cloneNode(true); for (const e of c.querySelectorAll('script,[data-new]')) e.tagName === 'SCRIPT' ? e.remove() : e.removeAttribute('data-new'); for (const e of c.querySelectorAll('*')) { const l = [...e.attributes].map((a) => [a.name, a.value]).sort((x, y) => (x[0] < y[0] ? -1 : 1)); for (const [k] of l) e.removeAttribute(k); for (const [k, v] of l) if (k !== 'style' || v) try { e.setAttribute(k, v) } catch { /* not a name */ } } return c.innerHTML + [...document.querySelectorAll('.scroll,.side-l')].map((e) => `\n${e.className} ${Math.round(e.scrollTop)} ${e.scrollHeight}`).join('') }
+      window.html = () => { const c = document.body.cloneNode(true); for (const e of c.querySelectorAll('script,[data-new]')) e.tagName === 'SCRIPT' ? e.remove() : e.removeAttribute('data-new'); for (const e of c.querySelectorAll('[data-peek]')) e.removeAttribute('data-peek'); for (const e of c.querySelectorAll('*')) { const l = [...e.attributes].map((a) => [a.name, a.value]).sort((x, y) => (x[0] < y[0] ? -1 : 1)); for (const [k] of l) e.removeAttribute(k); for (const [k, v] of l) if (k !== 'style' || v) try { e.setAttribute(k, v) } catch { /* not a name */ } } return c.innerHTML + [...document.querySelectorAll('.scroll,.side-l')].map((e) => `\n${e.className} ${Math.round(e.scrollTop)} ${e.scrollHeight}`).join('') }
+      // The header of a file in Review that hides because only a part of it is in view: asked of its real place, in how many it's wrong.
+      window.peeks = () => { const b = document.querySelector('.review-d'), end = b?.getBoundingClientRect().bottom; return b ? [...b.querySelectorAll('.sect > header')].filter((h) => { const r = h.getBoundingClientRect(); return (r.top < end && r.bottom > end) !== h.hasAttribute('data-peek') }).length : 0 }
       // Some parts come with a file of their own the first time: until nothing changes anymore.
       window.settled = async (look, n = 3) => { let was = look(), same = 0; for (let i = 0; i < 120 && same < n; i++) { await frame(); const x = look(); same = x === was ? same + 1 : 0; was = x } return was }
     })
-    if (process.env.PART === 'fresh') {
-      // Formulas, the button of a table and drawings come with files of their own. They are read before it counts.
-      await p.run(async () => {
-        const b = window.bench, t = b.world.tasks.find((x) => x.title === 'Agent 0'), text = '| a | b |\n|---|---|\n| 1 | $x^2$ |\n\n$$\nx\n$$\n\n```ts\nlet a = 1\n```\n\n![a](a.png)\n\nend'
-        b.me(t, 'First'); b.post({ is: 'delta', task: t.id, chat: t.chat, id: 'warm', kind: 'text', add: text })
-      })
-      await until(p, `document.querySelector('[data-chat] .table-c') && document.querySelector('[data-chat] math') && document.querySelector('[data-chat] .codebox:not(.cb-wait)')`, 'what an answer needs', 20000); await wait(500)
+    // Formulas, the button of a table and drawings come with files of their own. They are read before it counts.
+    await p.run(async () => {
+      const b = window.bench, t = b.world.tasks.find((x) => x.title === 'Agent 0'), text = '| a | b |\n|---|---|\n| 1 | $x^2$ |\n\n$$\nx\n$$\n\n```ts\nlet a = 1\n```\n\n![a](a.png)\n\nend'
+      b.me(t, 'First'); b.post({ is: 'delta', task: t.id, chat: t.chat, id: 'warm', kind: 'text', add: text })
+    })
+    await until(p, `document.querySelector('[data-chat] .table-c') && document.querySelector('[data-chat] math') && document.querySelector('[data-chat] .codebox:not(.cb-wait)')`, 'what an answer needs', 20000); await wait(500)
+    if (process.env.PART.startsWith('fresh')) {
       let n = 0, wrong = 0
       for (let seed = 1; seed <= +answers; seed++) {
         const bad = await p.run(async (all, seed) => {
           const b = window.bench, t = b.world.tasks.find((x) => x.title === 'Agent 0'), id = 'fresh' + seed, open = seed % 2 === 0, got = []
           b.me(t, 'Next'); let text = ''
+          // Which long code stands open depends on how it came in, so the full redraw gets the same ones open.
+          const folds = () => [...([...document.querySelectorAll('[data-chat] .say .md')].at(-1)?.querySelectorAll('.cb-more') ?? [])].map((x) => x.ariaExpanded === 'true')
           const look = () => [...document.querySelectorAll('[data-chat] .say .md')].at(-1)?.outerHTML ?? ''
           for (const add of all) {
             text += add; b.post({ is: 'delta', task: t.id, chat: t.chat, id, kind: 'text', add }); await window.settled(look, 1)
             if (open) { for (const x of [...document.querySelectorAll('[data-chat] .row:last-child .say .cb-more[aria-expanded=false]')]) x.click(); await window.settled(look, 1) }
-            got.push([text, look()])
+            got.push([text, look(), folds()])
           }
           await window.settled(look, 5)
-          const fresh = await b.fresh(), wrong = got.map(([t, h]) => [t, h, fresh(t, id, open)]).find(([, h, f]) => h !== f)
+          const fresh = await b.fresh(), wrong = got.map(([t, h, f]) => [t, h, fresh(t, id, f)]).find(([, h, f]) => h !== f)
           b.ev(t, { type: 'message.agent', data: { id, text } }); b.ev(t, { type: 'turn.done', data: { ms: 1, lines: { files: 0, added: 0, removed: 0 } } }); await window.settled(look, 1)
           return wrong ?? null
         }, pieces(answer(seed), seed), seed)
@@ -102,8 +108,10 @@ if (!process.env.PART) {
           else if (what === 'files') { const t = ts.find((t) => t.title === 'Agent 0'); b.set(t, { lines: { ...t.lines, added: t.lines.added + a } }) }
           else window.later(a)
           void one
+          // Review asks for its list and its files a moment later.
+          if (['open', 'review', 'files', 'state'].includes(what)) { await window.settled(window.html, 4); await new Promise((r) => setTimeout(r, 600)) }
           return window.settled(window.html, what === 'delta' ? 2 : 8)
-        }, did) })
+        }, did), peeks: await p.run('peeks()') })
       }
       writeFileSync(process.env.FILE, JSON.stringify(out))
     }

@@ -27,11 +27,11 @@ const handle = `
       fresh: async () => {
         const [{ createElement: h }, { createRoot }, { flushSync }, md, { WithPictures }, { chatOf }] = await Promise.all([import('react'), import('react-dom/client'), import('react-dom'), import('./md'), import('./answerpic'), import('./store')])
         const chat = chatOf(world.tasks.find((t) => t.title === 'Agent 0')!)
-        return (text: string, of: string, open: boolean) => {
+        return (text: string, of: string, open: boolean[]) => {
           for (let i = 0; i < 4; i++) md.readLive('\\u0000' + i)
           const box = document.createElement('div'), root = createRoot(box); document.body.append(box)
           flushSync(() => root.render(h(WithPictures as any, { chat, of, live: true }, h(md.Markdown, { text, live: true }))))
-          if (open) for (const b of box.querySelectorAll<HTMLElement>('.cb-more[aria-expanded=false]')) flushSync(() => b.click())
+          for (const [i, b] of [...box.querySelectorAll<HTMLElement>('.cb-more')].entries()) if ((b.ariaExpanded === 'true') !== open[i]) flushSync(() => b.click())
           const html = box.innerHTML; root.unmount(); box.remove(); return html
         }
       } } })
