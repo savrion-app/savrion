@@ -86,6 +86,8 @@ await withEdge(async (p) => {
 
   await part('narrow and empty', async () => {
     await open('donewhen', 'Upgrade to Vite', { w: 900 })
+    // It comes with the changed files, and those come a moment after the chat.
+    await until(p, `document.querySelector('.title .editor-b')`, 'Open in editor')
     assert.equal(await p.run(`document.querySelector('.title .editor-b')?.innerText.trim()`), '', 'only the icon')
     assert.equal(await p.run(`document.querySelector('.title .branch')?.checkVisibility() ?? false`), false, 'no room for the branch')
     await open('', 'Where do we round', {})

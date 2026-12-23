@@ -1,5 +1,5 @@
 //! In Full access nothing stands still for an answer. A question still shows, and after a while without the user the agent
-//! hears that it decides itself. A plan does wait: whoever chose Plan first wants to read it.
+//! hears that it decides itself. A plan does wait, also one that is missing: whoever chose Plan first wants to read it.
 
 use super::*;
 
@@ -23,14 +23,17 @@ pub struct Away {
 impl Worker {
     /// When the question that shows now is answered without the user. Goes on counting only as long as nothing changed.
     pub(super) fn away_at(&mut self) -> Option<Instant> {
-        let first = self.questions.first().map(|q| (q.id.clone(), q.kind));
-        let counts = |kind| {
-            kind == QuestionKind::Choice
-                && self.task.setting == Setting::OnItsOwn
-                && self.task.capped.is_none()
-        };
+        let first = self.questions.first();
+        let first = first.map(|q| {
+            (
+                q.id.clone(),
+                q.kind == QuestionKind::Choice && !crate::plan::unsure(q),
+            )
+        });
+        let counts =
+            |choice| choice && self.task.setting == Setting::OnItsOwn && self.task.capped.is_none();
         match first {
-            Some((id, kind)) if counts(kind) => {
+            Some((id, choice)) if counts(choice) => {
                 if self.away.question != id {
                     self.away = Away {
                         question: id.clone(),

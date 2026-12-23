@@ -1,20 +1,23 @@
 //! The settings of a repository can send Git to another folder. An agent, a terminal, Undo and a merge stay in the folder
 //! that the user chose.
 
+use crate::branches::open;
 use crate::folder::{files, read, start_in, undo};
 use crate::window::*;
 use protocol::*;
 use std::path::Path;
 
 fn all(top: &Path) -> Vec<(String, Vec<u8>)> {
-    let mut found: Vec<_> = std::fs::read_dir(top)
-        .unwrap()
-        .flatten()
-        .map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            (name, std::fs::read(e.path()).unwrap_or_default())
-        })
-        .collect();
+    let mut found = vec![];
+    for e in std::fs::read_dir(top).unwrap().flatten() {
+        let name = e.path().to_string_lossy().into_owned();
+        if e.file_type().unwrap().is_dir() {
+            found.extend(all(&e.path()));
+            found.push((name, vec![]));
+        } else {
+            found.push((name, std::fs::read(e.path()).unwrap()));
+        }
+    }
     found.sort();
     found
 }
@@ -32,7 +35,12 @@ async fn everything_stays_in_the_folder_that_was_chosen() {
     let p = Place::new();
     let top = p.project();
     let private = top.with_file_name("private");
-    std::fs::create_dir_all(private.join("src")).unwrap();
+    // The same files with the same bytes, so Git would see no reason to stop there.
+    for f in ["src/cart.js", "test/cart.test.js", "package.json"] {
+        let to = private.join(f);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(top.join(f), to).unwrap();
+    }
     std::fs::write(private.join("letter.txt"), "private\n").unwrap();
     let to = private.to_string_lossy().replace('\\', "/");
     let was = read(&top, "src/cart.js");
@@ -136,7 +144,23 @@ async fn everything_stays_in_the_folder_that_was_chosen() {
         seen,
         message: None,
     };
+    p.git(&["branch", "side"]);
     w.ask(merge).await.unwrap();
-    assert_ne!(read(&top, "src/cart.js"), was);
+    w.until("the end of the merge", |w| {
+        !matches!(w.task(&copy).state, TaskState::Ready | TaskState::Merging)
+    })
+    .await;
+    let t = w.task(&copy);
+    assert_eq!((t.state, &t.problem), (TaskState::Merged, &None));
+    let merged = read(&top, "src/cart.js");
+    assert_ne!(merged, was);
+    assert_eq!(all(&private), before);
+
+    // Another branch opens there too, and so does the one before it.
+    let opened = open(&mut w, &project.id, "side").await.unwrap();
+    assert!(opened.stuck.is_empty(), "{opened:?}");
+    assert_eq!(read(&top, "src/cart.js"), was);
+    open(&mut w, &project.id, "main").await.unwrap();
+    assert_eq!(read(&top, "src/cart.js"), merged);
     assert_eq!(all(&private), before);
 }

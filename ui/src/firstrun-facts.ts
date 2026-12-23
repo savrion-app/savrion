@@ -25,8 +25,8 @@ export const fullName = (k: AgentKind, fallback?: string) => (k === 'claude' ? '
 /// Where to get it. A page, or a command when there is no page for Windows.
 export const getIt: Partial<Record<AgentKind, { page?: string; command?: string; label: string }>> = {
   // Checked 20 December 2026: the older docs.claude.com and developers.openai.com addresses only send you on to these.
-  claude: { page: 'https://code.claude.com/docs/en/setup', label: 'Get Claude Code' },
-  codex: { page: 'https://learn.chatgpt.com/docs/codex/cli', label: 'Get Codex' },
+  claude: { page: 'https://code.claude.com/docs/en/setup#install-claude-code', label: 'Get Claude Code' },
+  codex: { page: 'https://learn.chatgpt.com/docs/codex/cli#getting-started', label: 'Get Codex' },
   opencode: { command: 'npm i -g opencode-ai@latest', label: 'Copy the install command' },
 }
 
@@ -55,8 +55,8 @@ export function paysOf(a: AgentInfo): string {
 export function lineOf(a: AgentInfo, s = standOf(a), platform?: string): string {
   switch (s) {
     case 'ready': return `${modelsOf(a)}, ${paysOf(a)}`
-    case 'signin': return a.kind === 'claude' ? 'Sign in with your Claude account. Your browser opens for it.' : a.kind === 'codex' ? 'Sign in with your ChatGPT account. Your browser opens for it.' : 'Sign in with its own program, then check again.'
-    case 'install': return a.kind === 'codex' ? `Use your ChatGPT account. In the guide, ${guidePart(platform)}.` : outdated(a) ? 'The one on this computer is too old. Install or update Claude Code with Anthropic’s guide.' : a.kind === 'claude' ? 'Install it with Anthropic’s guide.' : a.kind === 'opencode' ? 'Optional. For other AI companies, or models on this computer.' : 'Install it, then check again.'
+    case 'signin': return a.kind === 'claude' ? 'Sign in with your Claude account. Your browser opens for it. The free plan doesn’t include Claude Code.' : a.kind === 'codex' ? 'Sign in with your ChatGPT account. Your browser opens for it.' : 'Sign in with its own program, then check again.'
+    case 'install': return a.kind === 'codex' ? `Use your ChatGPT account. In the guide, ${guidePart(platform)}.` : outdated(a) ? 'The one on this computer is too old. Install or update Claude Code with Anthropic’s guide.' : a.kind === 'claude' ? 'Install it with Anthropic’s guide. You need a paid Claude plan or an API account.' : a.kind === 'opencode' ? 'Optional. For other AI companies, or models on this computer.' : 'Install it, then check again.'
     case 'silent': return 'It’s installed, but it didn’t answer. The first start can be slow.'
     case 'trouble': return a.acp?.trouble ?? 'It didn’t answer when Savrion asked.'
     case 'off': return 'Optional, for your own keys and models on this computer.'

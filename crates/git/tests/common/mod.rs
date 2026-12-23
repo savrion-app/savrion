@@ -198,7 +198,12 @@ pub type All = BTreeMap<String, (Vec<u8>, SystemTime)>;
 /// Every file in a folder, `.git` too, with its time.
 pub fn all(top: &Path) -> All {
     fn walk(dir: &Path, rel: &str, found: &mut All) {
-        for e in fs::read_dir(dir).unwrap() {
+        // A Git of an engine that was killed can still take its own files and folders away.
+        let list = match fs::read_dir(dir) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !rel.is_empty() => return,
+            list => list.unwrap(),
+        };
+        for e in list {
             let e = e.unwrap();
             let name = format!("{rel}{}", e.file_name().to_string_lossy());
             let kind = e.file_type().unwrap();
@@ -208,7 +213,6 @@ pub fn all(top: &Path) -> All {
                 found.insert(format!("{name}/"), (vec![], SystemTime::UNIX_EPOCH));
                 walk(&e.path(), &format!("{name}/"), found);
             } else {
-                // A Git of an engine that was killed can still take its own files away.
                 let time = match e.metadata() {
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
                     about => about.unwrap().modified().unwrap(),

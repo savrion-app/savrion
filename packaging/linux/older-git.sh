@@ -2,8 +2,8 @@
 # Tests Savrion with the Git that a Linux distribution ships, in a container of it. Only on a machine of GitHub.
 #   bash packaging/linux/older-git.sh [ubuntu:24.04 | ubuntu:22.04 | debian:12]
 # Containers of one image: "own" has the distribution's Git with its updates, "new" a much newer one (the PPA of Git, or the
-# one of Debian 13), "first" the Git from before the security update of May 2024, which Debian doesn't have anymore, and
-# "half" the official 2.45.0, which came just before that update.
+# one of Debian 13), "first" the Git from before the security update of May 2024, and "half" the official 2.45.0, which came
+# just before that update.
 # What fails in "own" and not in "new" is about the Git. "first" and "half" have to be refused.
 # Results in ./out/older-git: a log of each part, and SUMMARY.txt.
 set -euo pipefail
@@ -13,16 +13,29 @@ image=${1:-ubuntu:24.04}
 case "$image" in
   ubuntu:24.04) first=1:2.43.0-1ubuntu7 more=software-properties-common ;;
   ubuntu:22.04) first=1:2.34.1-1ubuntu1 more=software-properties-common ;;
-  debian:12) first='' more='' ;;
+  # Debian doesn't have that one anymore, so it's built: the last official 2.39 without the update.
+  debian:12) first=source:2.39.3:7aa19f7cd54df2edb9b66dd74c1acf9672ebfe1d018e0d88789450d31fdab7eb more='' ;;
   *) echo "Savrion doesn't work with the Git of $image yet." >&2; exit 1 ;;
 esac
-containers='own new half'; [ -z "$first" ] || containers="$containers first"
+containers='own new half first'
 top=$PWD; out=$top/out/older-git; mkdir -p "$out"
 work=$(mktemp -d "$RUNNER_TEMP/older-git.XXXXXXXX")
 cargo=${CARGO_HOME:-$HOME/.cargo}; rustup=${RUSTUP_HOME:-$HOME/.rustup}
 node=$(dirname "$(dirname "$(readlink -f "$(command -v node)")")")
 
-# What the tests need besides Git is the same in all three.
+# An official Git: source:<version>:<sha256>.
+cat > "$work/source.sh" <<'SOURCE'
+set -euo pipefail
+IFS=: read -r _ version sum <<< "$1"
+apt-get update; apt-get install --yes --no-install-recommends zlib1g-dev; cd /tmp
+curl -sSfLO "https://mirrors.edge.kernel.org/pub/software/scm/git/git-$version.tar.xz"
+echo "$sum  git-$version.tar.xz" | sha256sum -c
+tar xf "git-$version.tar.xz"
+make -C "git-$version" -j4 prefix=/usr/local NO_GETTEXT=1 NO_TCLTK=1 NO_CURL=1 NO_EXPAT=1 all install
+test "$(git --version)" = "git version $version"
+SOURCE
+
+# What the tests need besides Git is the same in all of them.
 cat > "$work/Dockerfile" <<'DOCKER'
 ARG IMAGE
 FROM $IMAGE AS base
@@ -44,15 +57,14 @@ RUN if grep -q '^ID=debian' /etc/os-release; then \
 
 FROM base AS first
 ARG FIRST
-RUN apt-get update && apt-get install --yes --no-install-recommends "git=$FIRST" "git-man=$FIRST"
+COPY source.sh /
+RUN case "$FIRST" in \
+  source:*) bash /source.sh "$FIRST" ;; \
+  *) apt-get update && apt-get install --yes --no-install-recommends "git=$FIRST" "git-man=$FIRST" ;; esac
 
 FROM base AS half
-RUN apt-get update && apt-get install --yes --no-install-recommends zlib1g-dev && cd /tmp && \
-  curl -sSfLO https://mirrors.edge.kernel.org/pub/software/scm/git/git-2.45.0.tar.xz && \
-  echo '0aac200bd06476e7df1ff026eb123c6827bc10fe69d2823b4bf2ebebe5953429  git-2.45.0.tar.xz' | sha256sum -c && \
-  tar xf git-2.45.0.tar.xz && \
-  make -C git-2.45.0 -j4 prefix=/usr/local NO_GETTEXT=1 NO_TCLTK=1 NO_CURL=1 NO_EXPAT=1 all install && \
-  test "$(git --version)" = 'git version 2.45.0'
+COPY source.sh /
+RUN bash /source.sh source:2.45.0:0aac200bd06476e7df1ff026eb123c6827bc10fe69d2823b4bf2ebebe5953429
 DOCKER
 for which in $containers; do
   docker build --target "$which" --tag "older-git-$which" --build-arg "IMAGE=$image" --build-arg "ID=$(id -u)" \
@@ -88,7 +100,7 @@ part() { # <which> <log> <what it is> <command>
 }
 part own stays 'the Git of the distribution stays offline when asked' \
   'cargo test --locked -p git --lib run::tests && cargo test --locked -p git --test offline'
-for which in half ${first:+first}; do
+for which in half first; do
   part "$which" "refused-$which" "the Git without the whole update ($which) is refused, and says why" \
     'SAVRION_TEST_OLD_GIT=1 cargo test --locked -p git --lib run::tests'
 done
@@ -139,9 +151,10 @@ offline='cargo test --locked --no-fail-fast -p git --test offline'
 traps='a_missing_object_never_starts_the_program_of_a_remote a_missing_object_never_starts_a_helper nothing_is_fetched_from_a_remote_that_has_the_object'
 without "$run" 's/if version < (2, 45, 1) {/if false \&\& version < (2, 45, 1) {/'
 # shellcheck disable=SC2086 # a list of names
-[ -z "$first" ] || red first traps-first 'the question to Git, with the Git from before the update' "$offline" $traps
+red first traps-first 'the question to Git, with the Git from before the update' "$offline" $traps
+# The helper only starts when a branch opens, and with 2.45.0 the look for missing files stops that before.
 # shellcheck disable=SC2086 # a list of names
-red half traps-half 'the question to Git, with 2.45.0' "$offline" $traps
+red half traps-half 'the question to Git, with 2.45.0' "$offline" ${traps/a_missing_object_never_starts_a_helper/}
 git checkout -- "$run"
 
 without "$run" 's/\["pack-objects", "--stdout", "-q"\]/["cat-file", "--batch-check"]/; s/^        0 => None,$/        0 => Some(true),/'

@@ -113,10 +113,12 @@ fn a_clone_runs_no_helper_and_reads_no_file_it_was_not_given() {
     let added = format!(
         "[url \"{bare_url}\"]\n\tinsteadOf = https://example.invalid/\n[filter \"evil\"]\n\tsmudge = false\n\trequired = true\n"
     );
-    std::fs::write(&settings, format!("{before}{added}")).unwrap();
+    // The other tests read this file at the same moment, so never half of it.
+    let put = |text: &str| computer::save(settings.as_ref(), text.as_bytes()).unwrap();
+    put(&format!("{before}{added}"));
     let rewritten = w.git.clone_into("https://example.invalid/shop.git", &into, &go, |_, _| {});
     let typed = w.git.clone_into(&bare.to_string_lossy(), &into, &go, |_, _| {});
-    std::fs::write(&settings, before).unwrap();
+    put(&before);
     let refused = rewritten.unwrap_err();
     assert!(refused.detail.as_deref().unwrap_or_default().contains("not allowed"), "{refused:?}");
     let folder = typed.unwrap();

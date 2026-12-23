@@ -24,6 +24,7 @@ await withEdge(async p => {
   const stale = []
   for (const action of ['send after folder', 'send after personal', 'return elsewhere', 'return personal', 'return here', 'change folder', 'sign out work', 'remove work', 'sign out usual']) {
     const remount = action.startsWith('return'), delayed = action.startsWith('send after'), moving = action === 'change folder' || remount || delayed
+    if (process.env.LATE) console.log(action)
     await p.open(moving ? '?full&still&accounts&copies' : '?empty&still&accounts')
     await until(p, () => document.querySelector('.start .box [aria-label^="Model:"]')?.innerText.includes('Opus 5.5'), 'default Claude')
     if (moving) await until(p, () => document.querySelector('[aria-label="Folder: tidepool"]'), 'original project')
@@ -55,7 +56,7 @@ await withEdge(async p => {
       await p.run(() => document.querySelector('.nav.task[title^="Where do we"]').click())
       await until(p, () => document.querySelector('.title-l h1')?.innerText.startsWith('Where do we'), 'different chat')
       await p.run(() => document.querySelector('.side > .nav').click())
-      await until(p, () => document.querySelector('.start textarea')?.value === 'Review the attached note', 'same draft after returning')
+      await until(p, () => document.querySelector('.start textarea')?.value === 'Review the attached note', `same draft after returning (${action})`)
       if (action === 'return here') {
         await focus()
         await p.key('Enter')
@@ -113,7 +114,8 @@ await withEdge(async p => {
       assert.match(await p.run(() => document.querySelector('[data-recovered-start] .rc-to').innerText), /tidepool.*Claude.*Work/)
       assert.equal(await p.run(() => window.starts.length), 0)
       assert.equal(await p.run(() => document.querySelector('.start textarea').value), expected)
-      assert.equal(await p.run(() => document.querySelector('.start .box .chip')), null)
+      // "Adding a file" goes a moment after the file itself. A file that stayed in the box would never go.
+      await until(p, () => !document.querySelector('.start .box .chip'), `no file left in the box (${action})`)
       assert.equal(await p.run(() => JSON.parse(localStorage['draft:starting']).some(d => d.files.some(f => f.endsWith('pending.txt')))), true)
       await focus()
       await p.key('Enter')

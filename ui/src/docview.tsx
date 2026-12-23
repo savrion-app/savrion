@@ -67,7 +67,9 @@ function One({ b, visit }: { b: Block; visit: Visit }) {
 
 const letters = (n: number) => { let s = ''; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s }
 function Sheets({ all, csv }: { all: Sheet[]; csv: boolean }) {
-  const [at, setAt] = useState(() => Math.max(0, all.findIndex((s) => !s.hidden && s.cells.length))), tabs = useRef<HTMLDivElement>(null)
+  const [chosen, setAt] = useState(() => Math.max(0, all.findIndex((s) => !s.hidden && s.cells.length))), tabs = useRef<HTMLDivElement>(null)
+  // The agent can write it again with fewer sheets while you look at the last one.
+  const at = Math.min(chosen, all.length - 1)
   const go = (e: Key, i: number) => { const n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1; if (!all[n]) return; e.preventDefault(); setAt(n); tabs.current!.querySelectorAll('button')[n].focus() }
   return <><Grid key={at} s={all[at]} csv={csv} />
     {all.length > 1 && <div ref={tabs} className="do-n scroll" role="tablist" aria-label="Sheets">{all.map((s, i) => <button key={i} type="button" role="tab" aria-selected={i === at} tabIndex={i === at ? 0 : -1} title={s.hidden ? `${s.name}, hidden in Excel` : s.name} className={s.hidden ? 'dim' : undefined} onClick={() => setAt(i)} onKeyDown={(e) => go(e, i)}>{s.name}</button>)}</div>}</>

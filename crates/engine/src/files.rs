@@ -422,6 +422,15 @@ pub fn belongs(data: &Path, task: &Id, files: &[String]) {
     }
 }
 
+/// The same for what the user sends. A task that an older Savrion doesn't know keeps its files there too, also when the
+/// computer stops before this one can end.
+pub fn belongs_to(data: &Path, task: &protocol::Task, files: &[String]) {
+    belongs(data, &task.id, files);
+    if store::placed(task) && !files.is_empty() {
+        hold(data, std::slice::from_ref(&task.id));
+    }
+}
+
 /// What others wrote on GitHub, as our words quote it. It's marked in a place that no window and no agent can write, so it
 /// never passes for a file of the user.
 pub fn keep_github(data: &Path, name: &str, text: &str) -> Result<PathBuf, Problem> {

@@ -91,7 +91,7 @@ function Ask({ t, q, keys, dots }: Inside & { q: Question }) {
     <AskedBy t={t} />
     {steps.length > 0 && <Wants steps={steps} who={who} seen={seen} />}
     <MoreLines seen={seen} />
-    {plan ? <p>{p.title}. Nothing has changed yet.</p> : p.line ? <p className="ask-p">{p.line}</p> : !q.step && !list && <p>{who} waits for your answer.</p>}
+    {plan ? <p>{/[.?!]$/.test(p.title) ? '' : `${p.title}. `}Nothing has changed yet.</p> : p.line ? <p className="ask-p">{p.line}</p> : !q.step && !list && <p>{who} waits for your answer.</p>}
     {list && !write && <div className="answers" role="group" aria-label={p.title}>{p.answers.map((a, i) => {
       const on = many.includes(a.id)
       return <button key={a.id} type="button" className="answer" role={p.many && !alone(a.id) ? 'checkbox' : undefined} aria-checked={p.many && !alone(a.id) ? on : undefined} onClick={take[i]}>

@@ -32,6 +32,8 @@ Claude Code and Codex, on until the user turns it off in Settings > Agents (`age
 
 A click on Update has the way back too when the installer is known. Tests: `crates/engine/tests/whole/self_update.rs` (`SAVRION_FAKE_NEWEST` says the newest version, `SAVRION_FAKE_INSTALL` makes the installer unknown), `before.rs`, `outside.rs` and `ui/test/agents-new.mjs`.
 
+With real agents, only on a clean machine of GitHub and never in the normal checks: `packaging/test-agent-updates.mjs <engine> [npm|own|all]`. It installs older versions with the official commands and lets the engine update them with a short clock (`SAVRION_AGENTS_EVERY`, in ms, only in a debug build of the engine): busy, updated, a broken new version, a download cut halfway, and the computer going off. It refuses to start anywhere else.
+
 ## What a new task starts with
 
 A new task takes the agent from your last pick (`choice` in local storage), or else the first ready one. Its model is the one picked in the box; without that, the one set in Settings > Agents and models (`agent-models`), or else the agent's own default. Its effort comes the same way: the box, then Settings > Agents and models (`agent-efforts`, through `startEffort` in `ui/src/store.ts`), then High when the model has it. A project's own start (`project-starts`) comes before all of these. Settings > Agents and models shows the result on the row of each agent (`ui/src/set-start.tsx`, with helpers in `ui/src/start-of.ts`), kept out of the first script.
@@ -260,6 +262,7 @@ What the engine can count on:
 - `Out::Gone` while a turn is open means that the turn ended there. No `turn.failed` comes before it.
 - `When::Now` ends the running step and its programs, and goes on in the same turn.
 - Plan first refuses every step that isn't reading or web by itself. Those never arrive as `Out::Step`.
+- A plan of Claude comes from its answer. Claude Code only takes a plan from a file of its own: it drops one in the input of `ExitPlanMode`, or refuses it (from 2.1.352). So our note asks for the plan as an answer, with `ExitPlanMode` right after it. Later Claude Code puts its plan file in the question by itself, of any age, also over a newer plan in the input, and then it says nothing of that plan. So `Chat::plan_now` takes the newest: a plan that the model streamed as input of that same step (`plan_raw`), a file that Claude just wrote, or everything Claude said since its last step that anybody sees (`said_since`). A whole text that is newer than the file goes back to Claude once, so that the file gets the new plan. If it doesn't, both show. A few words after an older plan show together with it, and so does a plan in the input next to another one in the file that Claude just wrote. What shows is what Start approves: when it isn't what the file says, it goes along as `plan` in the answer, and Claude Code saves it in its file. Savrion never reads that file. A few words alone show with Ask for the plan again beside Start. With nothing at all there is no Start.
 - `Step::title` of a command is exactly the command. `Step::why` is only what the agent says. `Step::more` is ours: every other input, in plain words where we can ("Goes on in the background."), otherwise as `name: value`, also inputs we don't know.
 - An edit of a notebook shows each cell as `# [kind] id` with its text, before and after, also for deleting a cell.
 - Files in `In::Send` are sent by us, named: text up to 256 KB and pictures up to 5 MB whole, of anything else only the name. Claude itself attaches nothing, also not for `@path`.
@@ -843,6 +846,11 @@ How it's built:
 - **Who did it**: an edit names its files (`desk_before` first keeps what the user had in them). What changes while a command runs is of
   that task, by the time of the file, with `maybe` unless the command names it. Nothing ran: the user did it. Files outside the folder that
   an edit names are in the same table under their whole path.
+- **When a time can't be trusted**: what an edit did is known by how the step left the file (`names::stamp`), without a clock. For a
+  command only times say it. `clock.rs` knows if the disk has a clock of its own (a network drive, the folders of Linux inside Windows) and
+  learns from each edit if that is the same as ours; the word stays in `clock` in the folder of the desk. When our own clock goes back,
+  `steps` gets a line that says so, and which steps ran since a look follows from the order of the lines. In all those cases a change that
+  can be of a command is `maybe`, so an Undo of everything leaves it and says so. An older Savrion skips the new lines and that file.
 - `undo.rs` there is the only file that writes in the folder, and only where the bytes are still what the task left, or where a merge of
   three versions fits. The log records the plan before any write so the engine can attempt recovery after a crash.
 - In the engine `Ground` (`ground.rs`) is either the copy or the desk. New code asks `self.ground()` and never `e.git.files` itself.
@@ -1126,7 +1134,7 @@ What a feature without a yes needs in the guide stands in a comment, so nobody s
 
 ### Small everyday things of a chat
 - **A whole chat as a file** (`chatfile.ts` makes the words, `savechat.ts` reads the chat and saves or copies it): it reads all parts from the engine itself, and says so when one can't be read, so a file never misses a piece quietly. `safe` in `chatfile.ts` takes out keys, tokens and passwords by how they look or what they're called (the engine already hides the values of `.env` files), writes the home folder as `~`, and leaves only the place in the project of a path in the task's folder or copy. The thinking of an agent and what commands printed don't go along. `save_text` in `apps/desktop/src/main.rs` opens the window of the system and writes only where the user picked. The recording has `savedTexts` for it, and `?nosave` for a user who cancels.
-- **Edit and send again** (`editme.tsx`): `task.back` and then `task.send`. The files go back too unless you take the check mark away. When the second one is refused, the words are in the box. What you type stands in `editing` (`goopen-chat.tsx`), because a row that scrolls out of view isn't drawn.
+- **Edit and send again** (`editme.tsx`): `task.back` and then `task.send`. The files go back too unless you take the check mark away. When the second one is refused, the words are in the box. When it gets no answer because the engine restarted, they stand in the chat as "Not confirmed as sent", so they can't go twice. What you type stands in `editing` (`editkept.ts`), one for each message, because a row that scrolls out of view isn't drawn. What you changed is kept under `draft:<chat>:edit` until you send or cancel it. That name makes it go along to a window of its own, and makes a quiet update wait while its field stands in the chat (`inView`).
 - **Ctrl Shift T** (`reopenKey` in `windows.tsx`) goes through `shut` in local storage: chats that were archived, put away, or closed beside another or in their own window. Deleting has Undo, so it isn't in it.
 - **Ctrl 1 to 9**: `chosen.order` gives the chats as the sidebar has them, also when it's hidden. In `theme.ts` it's one shortcut with a range (`holds`), so all nine change together.
 - **Enter while an agent works**: `enter` in the settings, read by `lined` in `composer.tsx`. Alt Enter does the other one. An answer to a question doesn't look at it.

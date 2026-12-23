@@ -27,6 +27,8 @@ export const howToSetUp = (a: AgentInfo) => (a.acp?.trouble ? a.acp.trouble : a.
 /// The short form of the same.
 export const notThere = (a: AgentInfo) => (a.acp && !a.acp.on ? 'Off' : a.acp?.trouble ? 'Doesn’t work yet' : a.version !== null ? 'Not signed in' : a.found ? 'Doesn’t answer yet' : a.old ? 'Needs an update' : 'Not installed')
 export const isReady = (a: AgentInfo) => a.version !== null && a.signed_in !== false
+/// Missing from the list while the engine still looks for these two, so nothing says that it's gone. Missing afterwards: it's gone.
+export const looking = (k: AgentKind, all: AgentInfo[]) => world.looking && (k === 'claude' || k === 'codex') && !all.some((a) => a.kind === k)
 
 /// A second agent or model that gets the same message, in a task of its own. Only on the New task page.
 export type Also = Pick<Choice, 'agent' | 'model' | 'effort'>
