@@ -5,6 +5,7 @@ use crate::engine::Engine;
 use protocol::{AgentInfo, Limit};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::time::timeout;
 
 /// `new` as a check found it, with what a question that failed didn't tell from `old`.
 pub fn settle(new: &mut AgentInfo, old: &AgentInfo) {
@@ -96,6 +97,13 @@ pub fn reconcile_limits(checked: &mut AgentInfo, before: &[AgentInfo], live: &[A
     }
 }
 
+/// `unsure`: the shell of the user hasn't said yet where programs are. Then an agent that isn't found is left out for now,
+/// so the window looks on instead of saying that it isn't installed.
+pub fn sure(mut checked: Vec<AgentInfo>, unsure: bool) -> Vec<AgentInfo> {
+    checked.retain(|a| a.found || !unsure);
+    checked
+}
+
 /// It's there, but something it should have said is missing.
 fn silent(a: &AgentInfo) -> bool {
     // One that speaks ACP says itself what is wrong, and its start can be slow. The user asks it again.
@@ -105,19 +113,31 @@ fn silent(a: &AgentInfo) -> bool {
             || a.signed_in == Some(true) && a.models.iter().all(|m| crate::connect::through(&m.id)))
 }
 
+const SOON: Duration = Duration::from_millis(200);
 const FIRST: Duration = Duration::from_secs(5);
 const MOST: Duration = Duration::from_secs(300);
 
 pub async fn run(e: Arc<Engine>) {
     let mut turn = computer::turn();
     e.check_agents().await;
+    let mut left = e.left_out.subscribe();
     let mut pause = FIRST;
     loop {
-        tokio::time::sleep(pause).await;
-        // The shell of the user said only now where programs are, or its settings changed.
-        if turn != computer::turn() {
+        // An agent was left out of the last check, also of one that somebody asked for. What the shell says at last counts
+        // at once, also when that is nothing.
+        if *left.borrow() {
+            tokio::time::sleep(SOON).await;
+        } else {
+            let _ = timeout(pause, left.wait_for(|l| *l)).await;
+        }
+        let left_out = *left.borrow();
+        // The shell of the user said only now where programs are, or was given up, or its settings changed.
+        if turn != computer::turn() || left_out && !computer::unsure() {
             turn = computer::turn();
             e.check_agents().await;
+            continue;
+        }
+        if left_out {
             continue;
         }
         // Nobody looks: then it can wait until somebody does.
@@ -183,6 +203,17 @@ mod tests {
             used,
             resets: None,
         }]
+    }
+
+    #[test]
+    fn nobody_hears_that_an_agent_is_missing_before_the_shell_answered() {
+        let there = info(Some("1"), Some(true), &["one"]);
+        let mut missing = info(None, None, &[]);
+        (missing.kind, missing.found) = (AgentKind::Claude, false);
+        let all = vec![missing.clone(), there.clone()];
+        assert_eq!(sure(all.clone(), true), vec![there]);
+        assert_eq!(sure(vec![missing], true), vec![]);
+        assert_eq!(sure(all.clone(), false), all);
     }
 
     #[test]

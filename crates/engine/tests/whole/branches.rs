@@ -323,3 +323,50 @@ async fn a_task_for_later_begins_at_its_branch() {
     let copy = p.data().join("copies").join(&task.id);
     assert_eq!(read(&copy, "RELEASE.md"), "release\n");
 }
+
+/// Savrion 0.1.2 doesn't show such a task and removes the files of tasks that it doesn't know, unless their list has an
+/// empty line. That is there at once: after a power cut nothing can write it anymore.
+#[tokio::test]
+async fn an_older_savrion_keeps_what_was_sent_to_a_task_of_another_branch() {
+    let p = Place::new();
+    release(&p);
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let mut kept = vec![];
+    for name in ["first.txt", "later.txt"] {
+        let (name, data) = (name.into(), "aGk=".into());
+        let Ok(Reply::Text { text }) = w.ask(Call::FileKeep { name, data }).await else {
+            panic!()
+        };
+        kept.push(text);
+    }
+    let mut call = at(
+        start_call(&project, "fix the total", Setting::OnItsOwn),
+        here("release"),
+    );
+    if let Call::TaskStart { files, .. } = &mut call {
+        *files = vec![kept[0].clone()];
+    }
+    let Ok(Reply::Task { task }) = w.ask(call).await else {
+        panic!()
+    };
+    let list = |file: &str| {
+        let dir = std::path::Path::new(file).parent().unwrap();
+        std::fs::read_to_string(dir.with_extension("task")).unwrap()
+    };
+    assert_eq!(list(&kept[0]), format!("{}\n\n", task.id));
+    w.until("the task", |w| w.tasks.contains_key(&task.id))
+        .await;
+    w.state(&task.id, TaskState::Ready).await;
+    let more = Call::TaskSend {
+        task: task.id.clone(),
+        text: "and this".into(),
+        files: vec![kept[1].clone()],
+        when: When::WhenDone,
+        until: None,
+        limit: None,
+    };
+    w.ask(more).await.unwrap();
+    assert_eq!(list(&kept[1]), format!("{}\n\n", task.id));
+}

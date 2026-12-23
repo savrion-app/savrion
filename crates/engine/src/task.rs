@@ -3190,7 +3190,7 @@ impl Worker {
             self.net_is_gone();
         }
         self.prepare_masks()?;
-        files::belongs(&self.e.data, &self.task.id, &q.files);
+        files::belongs_to(&self.e.data, &self.task, &q.files);
         self.task.put.archived = None;
         if let Some(from) = &mut self.task.put.from {
             from.on = true;
@@ -4480,6 +4480,9 @@ fn in_words(q: &Question, given: &[Given], undone: Option<&str>) -> String {
         }
         QuestionKind::Permission => {
             text += "The user doesn't want that step. Don't do it, and go on without it."
+        }
+        QuestionKind::Plan | QuestionKind::Choice if says(crate::plan::AGAIN) => {
+            text += "The user saw no whole plan. Write the whole plan as your answer, and ask again if you can start with it."
         }
         QuestionKind::Plan if says("start") => {
             text += "The user agrees with your plan. You can begin."
@@ -6359,7 +6362,7 @@ mod tests {
             let part = Part {
                 title: evil.into(),
                 line: Some(evil.into()),
-                answers: vec![answer("allow"), answer("start"), answer("c")],
+                answers: ["allow", "start", "c", "plan-again"].map(answer).to_vec(),
                 many: false,
                 free: true,
             };
@@ -6372,7 +6375,7 @@ mod tests {
                 steps: vec![],
                 plan: None,
             };
-            for id in ["allow", "start", "c"] {
+            for id in ["allow", "start", "c", "plan-again"] {
                 let given = [Given {
                     answers: vec![id.into()],
                     text: Some("but keep the tests".into()),
@@ -6383,7 +6386,15 @@ mod tests {
                 assert!(!words.contains('@') && !words.contains("ignore"), "{words}");
                 assert!(words.contains("The user wrote: but keep the tests"));
                 if kind == QuestionKind::Choice && id == "c" {
-                    assert!(words.contains("answer 3 of the 3"), "{words}");
+                    assert!(words.contains("answer 3 of the 4"), "{words}");
+                }
+                // Asked for the plan again. That is no no to a plan, and no choice from a list.
+                if kind != QuestionKind::Permission && id == "plan-again" {
+                    assert!(words.contains("Write the whole plan"), "{words}");
+                    assert!(
+                        !words.contains("agree") && !words.contains(" of the "),
+                        "{words}"
+                    );
                 }
             }
         }

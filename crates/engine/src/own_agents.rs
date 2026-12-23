@@ -119,6 +119,9 @@ impl OwnAgents {
                 None,
             ));
         }
+        // It can be a name that only the shell of the user knows, and that is asked since a moment, or only now.
+        computer::refresh();
+        computer::settle();
         agents::from_line(command)?;
         self.change(|kept| {
             let same = |o: &One| o.name.to_lowercase() == name.to_lowercase();

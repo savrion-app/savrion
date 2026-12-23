@@ -53,7 +53,7 @@ pub fn write(
             Body::Todo { items } => todo = Some(items),
             Body::Asked { question } => {
                 questions.insert(question.id.as_str(), question);
-                if question.kind == protocol::QuestionKind::Plan {
+                if question.kind == protocol::QuestionKind::Plan && !crate::plan::unsure(question) {
                     proposals.extend(question.parts.iter().filter_map(|p| p.line.as_deref()));
                 }
             }
@@ -284,6 +284,48 @@ mod tests {
         for name in ["fix", "question", "plan", "fail", "crash", "more"] {
             assert!(!ours.to_lowercase().contains(name), "{name}: {ours}");
         }
+    }
+
+    /// "The plan is ready." is no plan, so the next agent doesn't get it as one.
+    #[test]
+    fn only_a_whole_plan_is_what_it_proposed() {
+        let ask = |line: &str, answers: &[&str]| {
+            let answer = |id: &&str| Answer {
+                id: (*id).into(),
+                label: "x".into(),
+                line: None,
+                main: false,
+                preview: None,
+                picture: None,
+            };
+            let part = Part {
+                title: "Start?".into(),
+                line: Some(line.into()),
+                answers: answers.iter().map(answer).collect(),
+                many: false,
+                free: true,
+            };
+            event(Body::Asked {
+                question: Question {
+                    id: line.into(),
+                    kind: QuestionKind::Plan,
+                    asked: "2026-12-15T10:00:00.000Z".into(),
+                    parts: vec![part],
+                    step: None,
+                    steps: vec![],
+                    plan: None,
+                },
+            })
+        };
+        let events = [
+            ask("1. Sand it", &["start"]),
+            ask("It is ready.", &["start", "plan-again"]),
+        ];
+        let (_, notes) = write(&events, &[], Lines::default(), AgentKind::Claude, false);
+        assert!(
+            notes.contains("1. Sand it") && !notes.contains("It is ready."),
+            "{notes}"
+        );
     }
 
     /// Review 5: the old agent's text can't make a heading, end a quote or pass for a tag of the agent's program.

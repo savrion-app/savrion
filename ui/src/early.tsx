@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { accountOf, asAccount } from './accounts'
 import { tell, unanswered } from './ask'
-import { giveBack, isReady } from './composer'
+import { giveBack, isReady, looking } from './composer'
 import { Chips } from './files'
 import { AgentsAtStart, Removed } from './firstrun'
 import { ToastSlot } from './frame'
@@ -179,7 +179,7 @@ export function Early({ id }: { id: Id }) {
     write: (t) => { w.follow = t; save() }, begin: () => { if (g) g.writing ??= new Promise((yes) => { g.end = yes }) }, end: () => { g?.end?.(); if (g) g.writing = g.end = undefined },
   }} />
   // Only once the engine has looked: right after it starts its list is empty.
-  const a = world.all.find((x) => x.kind === w.agent), noAccount = !!a && !!w.account && !a.accounts?.some((x) => x.id === w.account), gone = world.ready && !!world.all.length && (!a || noAccount)
+  const a = world.all.find((x) => x.kind === w.agent), noAccount = !!a && !!w.account && !a.accounts?.some((x) => x.id === w.account), gone = world.ready && !!world.all.length && !looking(w.agent, world.all) && (!a || noAccount)
   const use = (agent: AgentKind, account = accountOf(agent, w.project)) => { change(w, { agent, account, model: null, effort: null, helper: undefined, problem: undefined }); check() }
   return <div className="chat" data-part="chat">
     <div className="chat-mid loading"><div className="scroll fr-w">{w.edit ? <Edit key={id} w={w} files={w.edit} /> : <>
