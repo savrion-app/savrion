@@ -32,6 +32,8 @@ Claude Code and Codex, on until the user turns it off in Settings > Agents (`age
 
 A click on Update has the way back too when the installer is known. Tests: `crates/engine/tests/whole/self_update.rs` (`SAVRION_FAKE_NEWEST` says the newest version, `SAVRION_FAKE_INSTALL` makes the installer unknown), `before.rs`, `outside.rs` and `ui/test/agents-new.mjs`.
 
+With real agents, only on a clean machine of GitHub and never in the normal checks: `packaging/test-agent-updates.mjs <engine> [npm|own|all]`. It installs older versions with the official commands and lets the engine update them with a short clock (`SAVRION_AGENTS_EVERY`, in ms, only in a debug build of the engine): busy, updated, a broken new version, a download cut halfway, and the computer going off. It refuses to start anywhere else.
+
 ## What a new task starts with
 
 A new task takes the agent from your last pick (`choice` in local storage), or else the first ready one. Its model is the one picked in the box; without that, the one set in Settings > Agents and models (`agent-models`), or else the agent's own default. Its effort comes the same way: the box, then Settings > Agents and models (`agent-efforts`, through `startEffort` in `ui/src/store.ts`), then High when the model has it. A project's own start (`project-starts`) comes before all of these. Settings > Agents and models shows the result on the row of each agent (`ui/src/set-start.tsx`, with helpers in `ui/src/start-of.ts`), kept out of the first script.
@@ -847,7 +849,7 @@ How it's built:
   command only times say it. `clock.rs` knows if the disk has a clock of its own (a network drive, the folders of Linux inside Windows) and
   learns from each edit if that is the same as ours; the word stays in `clock` in the folder of the desk. When our own clock goes back,
   `steps` gets a line that says so, and which steps ran since a look follows from the order of the lines. In all those cases a change that
-  can be of a command is `maybe`, so an Undo of everything leaves it and says so.
+  can be of a command is `maybe`, so an Undo of everything leaves it and says so. An older Savrion skips the new lines and that file.
 - **An old time that is put back**: the table also has when anything of a file changed last, which programs can't choose. When only that is
   new, a look reads the bytes. It's behind everything else in `table`, and an older Savrion skips it.
 - **A damaged copy** in `store.git` keeps only its own file from an Undo, with the reason. `Room::check` reads the copies before an Undo
