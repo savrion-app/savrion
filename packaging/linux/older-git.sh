@@ -96,7 +96,8 @@ inside own build "cargo build --locked $crates --examples --bins && cargo test -
 
 # The small ones first: without these the rest says nothing.
 part() { # <which> <log> <what it is> <command>
-  if inside "$1" "$2" "$4"; then say "good  $3"; else say "BAD   $3 ($2.log)"; bad=1; tail -40 "$out/$2.log"; fi
+  if inside "$1" "$2" "$4" && grep -q '^test result: ok\. [1-9]' "$out/$2.log"; then say "good  $3"
+  else say "BAD   $3 ($2.log)"; bad=1; tail -40 "$out/$2.log"; fi
 }
 part own stays 'the Git of the distribution stays offline when asked' \
   'cargo test --locked -p git --lib run::tests && cargo test --locked -p git --test offline'
@@ -110,7 +111,7 @@ part new between-new 'copying between two folders reads only the folder that was
 for which in own new; do
   part "$which" "same-$which" "copies, merges, solving, branches and Undo ($which)" 'cargo test --locked -p git --test same'
 done
-if diff "$out/same-own.txt" "$out/same-new.txt" > "$out/same.diff"; then
+if [ -s "$out/same-own.txt" ] && diff "$out/same-own.txt" "$out/same-new.txt" > "$out/same.diff"; then
   say "good  both Gits made the same bytes ($(wc -l < "$out/same-own.txt") lines compared)"
 else
   say 'BAD   the Gits made other bytes (same.diff)'; bad=1; head -40 "$out/same.diff"
@@ -121,8 +122,15 @@ for which in own new; do
   inside "$which" "all-$which" "cargo test --locked --no-fail-fast $crates" || true
   sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$out/all-$which.log" | sort -u > "$out/failed-$which.txt"
   say "$which: $(awk '/^test result:/ { good += $4; bad += $6 } END { print good + 0, "tests passed,", bad + 0, "failed" }' "$out/all-$which.log")"
-  # A test program that stops halfway has no list of its failures.
-  awk '/^test result:/ { n++ } END { exit n < 3 }' "$out/all-$which.log" || { say "BAD   the tests with $which didn't run"; bad=1; }
+  # A test program that stops halfway has no result, and no list of its failures.
+  began=$(grep -cE '^ +(Running|Doc-tests) ' "$out/all-$which.log" || true)
+  ended=$(grep -c '^test result:' "$out/all-$which.log" || true)
+  if [ "$began" -le 3 ] || [ "$began" != "$ended" ]; then
+    say "BAD   with $which $began test programs began and $ended ended"; bad=1
+  fi
+  failed=$(awk '/^test result:/ { n += $6 } END { print n + 0 }' "$out/all-$which.log")
+  named=$(grep -c '^test .* \.\.\. FAILED$' "$out/all-$which.log" || true)
+  [ "$failed" = "$named" ] || { say "BAD   $failed failed with $which, and $named of those have a name"; bad=1; }
 done
 comm -23 "$out/failed-own.txt" "$out/failed-new.txt" > "$out/only-own.txt"
 if [ -s "$out/only-own.txt" ]; then
@@ -130,12 +138,15 @@ if [ -s "$out/only-own.txt" ]; then
 else
   say 'good  no test fails only with the Git of the distribution'
 fi
-say "these fail with both, so that isn't about Git: $(comm -12 "$out/failed-own.txt" "$out/failed-new.txt" | tr '\n' ' ')"
+both=$(comm -12 "$out/failed-own.txt" "$out/failed-new.txt" | tr '\n' ' ')
+[ -z "$both" ] || { say "BAD   these fail with both: $both"; bad=1; }
 
 # The other way around: each repair taken out, and then its tests have to fail. Those that fail are counted by name.
+why= # what the log then has to say
 red() { # <which> <log> <what it is> <command> <test>...
   local which=$1 log=$2 what=$3 command=$4 name; shift 4
   inside "$which" "$log" "$command" || true
+  grep -q "$why" "$out/$log.log" || { say "BAD   red for another reason: $what ($log.log)"; bad=1; }
   for name in "$@"; do
     if grep -qx "$name" "$out/failed-own.txt"; then say "BAD   it fails with the repair too, so this says nothing: $name"; bad=1
     elif grep -q "^test $name \.\.\. FAILED$" "$out/$log.log"; then say "good  red without it: $what: $name"
@@ -150,11 +161,13 @@ run=crates/git/src/run.rs lib=crates/git/src/lib.rs
 offline='cargo test --locked --no-fail-fast -p git --test offline'
 traps='a_missing_object_never_starts_the_program_of_a_remote a_missing_object_never_starts_a_helper nothing_is_fetched_from_a_remote_that_has_the_object'
 without "$run" 's/if version < (2, 45, 1) {/if false \&\& version < (2, 45, 1) {/'
+why='the program ran'
 # shellcheck disable=SC2086 # a list of names
 red first traps-first 'the question to Git, with the Git from before the update' "$offline" $traps
 # The helper only starts when a branch opens, and with 2.45.0 the look for missing files stops that before.
 # shellcheck disable=SC2086 # a list of names
 red half traps-half 'the question to Git, with 2.45.0' "$offline" ${traps/a_missing_object_never_starts_a_helper/}
+why=
 git checkout -- "$run"
 
 without "$run" 's/\["pack-objects", "--stdout", "-q"\]/["cat-file", "--batch-check"]/; s/^        0 => None,$/        0 => Some(true),/'

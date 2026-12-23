@@ -67,7 +67,8 @@ pub fn sh_out(dir: &Path, args: &[&str]) -> std::process::Output {
     let out = run();
     // On Windows another program, such as a virus scanner, can hold our file with settings for a moment. Then Git stops
     // before it has done anything.
-    if !out.status.success()
+    if cfg!(windows)
+        && !out.status.success()
         && String::from_utf8_lossy(&out.stderr).contains("unknown error occurred while reading the configuration files")
     {
         std::thread::sleep(std::time::Duration::from_millis(500));

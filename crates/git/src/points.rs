@@ -26,6 +26,18 @@ fn says(folder: &Path) -> bool {
     })
 }
 
+/// Without `..`, for a path that isn't there. Only to show it.
+fn whole(path: &Path) -> PathBuf {
+    let mut all = PathBuf::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::ParentDir => drop(all.pop()),
+            part => all.push(part),
+        }
+    }
+    all
+}
+
 /// Git's answer without its line end. Other white space can be a part of the name.
 pub(crate) fn line(out: &[u8]) -> Result<&str, Problem> {
     let text = std::str::from_utf8(out).map_err(|e| other("Git returned an unreadable folder name.", e))?;
@@ -46,13 +58,19 @@ impl Git {
             return Ok(None);
         }
         // Not as it's set: for a folder that isn't there, Git then can't even read its settings.
-        let set = self.git.user(folder).args(["config", "--show-origin", "--get", "core.worktree"]).run()?;
+        // And not from an included file: Git doesn't take this one from there.
+        let ask = ["config", "--no-includes", "--show-origin", "--get", "core.worktree"];
+        let set = self.git.user(folder).args(ask).run()?;
         let set = line(&set.out)?.to_string();
         // It can also be a folder that Git can't go to.
         let to = match there.code {
             0 => line(&there.out)?.to_string(),
             _ => match set.split_once('\t') {
-                Some((_, to)) => to.to_string(),
+                Some((_, to)) => {
+                    // It counts from the folder of the repository, and nobody can see that.
+                    let git = self.git.user(folder).args(["rev-parse", "--absolute-git-dir"]).text()?;
+                    whole(&Path::new(&git).join(to)).display().to_string()
+                }
                 None => return Ok(None),
             },
         };
