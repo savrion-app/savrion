@@ -114,7 +114,7 @@ await withEdge(async (p) => {
     // Without a graphics card (as on GitHub) every browser draws a moving blur slowly, so that one is held against a plain page, below.
     const moves = name === 'busy'; if (!moves) assert.ok(ms < calm + 1500, `${name}: the app answers after ${ms} ms while the frame alone draws it (${calm} ms without)`)
     // Elsewhere in this test nothing moves. What moves by itself has to be measured as somebody sees it.
-    if (moves) await p.run(() => { document.documentElement.dataset.motion = 'full' })
+    if (moves) { await p.media({ 'prefers-reduced-motion': 'no-preference' }); await p.run(() => { document.documentElement.dataset.motion = 'full' }) } // a Windows server has motion off
     await p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Heavy ${name}\n\n\`\`\`visual 200\n${html}\n\`\`\``)
     const last = `[...document.querySelectorAll('[data-chat] .say')].at(-1)`; await until(p, `${last}?.innerText.startsWith('Heavy ${name}') && ${last}.querySelector('.drawn iframe, .vz-no .codebox')`, name)
     if (moves) assert.ok(await p.run(`(() => { const f = ${last}.querySelector('iframe'); f.scrollIntoView({ block: 'center' }); return !/animation:none/.test(f.srcdoc) })()`), 'it moves in the answer')

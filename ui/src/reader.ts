@@ -35,6 +35,8 @@ function begun(all: Token[]): Token[] {
 }
 const streaming: { text: string; all: Token[] }[] = []
 export function readOn(text: string): Token[] {
+  // The reader makes these line ends of Windows plain ones, so the places in the text only fit when that is done before.
+  if (text.includes('\r')) text = text.replace(/\r\n?/g, '\n')
   const i = streaming.findIndex((x) => text.startsWith(x.text)), was = i >= 0 ? streaming.splice(i, 1)[0] : null
   let cut = was ? was.all.length : 0
   for (let n = 0; n < 2 && cut > 0;) if (was!.all[--cut].type !== 'space') n++

@@ -32,6 +32,8 @@ Claude Code and Codex, on until the user turns it off in Settings > Agents (`age
 
 A click on Update has the way back too when the installer is known. Tests: `crates/engine/tests/whole/self_update.rs` (`SAVRION_FAKE_NEWEST` says the newest version, `SAVRION_FAKE_INSTALL` makes the installer unknown), `before.rs`, `outside.rs` and `ui/test/agents-new.mjs`.
 
+With real agents, only on a clean machine of GitHub and never in the normal checks: `packaging/test-agent-updates.mjs <engine> [npm|own|all]`. It installs older versions with the official commands and lets the engine update them with a short clock (`SAVRION_AGENTS_EVERY`, in ms, only in a debug build of the engine): busy, updated, a broken new version, a download cut halfway, and the computer going off. It refuses to start anywhere else.
+
 ## What a new task starts with
 
 A new task takes the agent from your last pick (`choice` in local storage), or else the first ready one. Its model is the one picked in the box; without that, the one set in Settings > Agents and models (`agent-models`), or else the agent's own default. Its effort comes the same way: the box, then Settings > Agents and models (`agent-efforts`, through `startEffort` in `ui/src/store.ts`), then High when the model has it. A project's own start (`project-starts`) comes before all of these. Settings > Agents and models shows the result on the row of each agent (`ui/src/set-start.tsx`, with helpers in `ui/src/start-of.ts`), kept out of the first script.
@@ -843,6 +845,11 @@ How it's built:
 - **Who did it**: an edit names its files (`desk_before` first keeps what the user had in them). What changes while a command runs is of
   that task, by the time of the file, with `maybe` unless the command names it. Nothing ran: the user did it. Files outside the folder that
   an edit names are in the same table under their whole path.
+- **When a time can't be trusted**: what an edit did is known by how the step left the file (`names::stamp`), without a clock. For a
+  command only times say it. `clock.rs` knows if the disk has a clock of its own (a network drive, the folders of Linux inside Windows) and
+  learns from each edit if that is the same as ours; the word stays in `clock` in the folder of the desk. When our own clock goes back,
+  `steps` gets a line that says so, and which steps ran since a look follows from the order of the lines. In all those cases a change that
+  can be of a command is `maybe`, so an Undo of everything leaves it and says so. An older Savrion skips the new lines and that file.
 - `undo.rs` there is the only file that writes in the folder, and only where the bytes are still what the task left, or where a merge of
   three versions fits. The log records the plan before any write so the engine can attempt recovery after a crash.
 - In the engine `Ground` (`ground.rs`) is either the copy or the desk. New code asks `self.ground()` and never `e.git.files` itself.
