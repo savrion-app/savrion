@@ -472,7 +472,7 @@ await withEdge(async (p) => {
     assert.ok(b.some((x) => /^Move (at \d|to Claude)/.test(x)), b.join()); assert.ok(b.some((x) => /^Wait until \d/.test(x)), b.join())
     await p.run(() => [...document.querySelectorAll('.ov-hold .b')].find((x) => x.innerText.startsWith('Wait until')).click()); await until(p, has('2 messages wait'), 'said')
     await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `document.querySelector('.q.held')?.innerText`, 'held in the chat')
-    assert.match(await p.run(() => document.querySelector('.q.held .q-when').title), /Goes at .*when the 5 hours limit starts again/); assert.match(await p.run(() => document.querySelector('.q.held').innerText), /Goes at \d/)
+    assert.match(await p.run(() => document.querySelector('.q.held .q-when').title), /Goes at .*when the 5-hour limit starts again/); assert.match(await p.run(() => document.querySelector('.q.held').innerText), /Goes at \d/)
     assert.equal(await p.run(() => document.querySelectorAll('.q.held').length), 2)
     await p.run(() => [...document.querySelectorAll('.q.held .b')].find((x) => x.getAttribute('aria-label') === 'Send now').click()); await until(p, `document.querySelectorAll('.q.held').length === 1`, 'it goes, the other still waits')
     // A time of your own from the menu.

@@ -34,7 +34,7 @@ import type { AgentKind, Id, Limit, Problem, Project, Question, Task, WorksIn } 
 import { FolderPick, WorksPick } from './where'
 import { away, CHATS, direct, groupOf, placeName } from './works'
 import { accountName, accountOf, eachAccount, rateKey } from './accounts'
-import { fullest, limitNow, pace, useUsageNow, validHoldTime } from './usage'
+import { fullest, limitNow, limitWord, pace, useUsageNow, validHoldTime } from './usage'
 import { act, calm, go, isLight, layerOpen, looked, move, narrow, navigationRequest, openTask, say, useUi, view, waitingTasks } from './ui'
 import { RecoveredStarts } from './start-recovery'
 
@@ -278,11 +278,11 @@ function LimitActs({ a, l, acc }: { a: AgentKind; l: Limit; acc: Id }) {
   return <span className="ov-hold">
     {set.length > 0 ? <B k="gho" h={26} off={working} title={`${count(set.length, 'task')} ${set.length === 1 ? 'moves' : 'move'} to ${agentName(set[0].moving!.agent)} ${set[0].moving!.at ? `at ${clock(set[0].moving!.at)}${set[0].moving!.limit ? `, or sooner when ${agentName(a)} is used up` : ''}` : `when ${agentName(a)} is used up`}`} onClick={unmove}>Don’t move</B>
       : other && going.length > 0 && <B k="gho" h={26} off={working} title={`${count(going.length, 'task')} of ${agentName(a)} go on with ${agentName(other.kind)}, with notes of what was done${out ? `, when ${agentName(a)} is used up` : ''}`} onClick={move}>{out ? `Move at ${clock(new Date(out).toISOString())}` : `Move to ${agentName(other.kind)}`}</B>}
-    {free.length > 0 && back && <B k="gho" h={26} off={working} title={`${count(free.length, 'message')} to ${agentName(a)} wait until the ${l.name.toLowerCase()} limit starts again`} onClick={() => put(null, l.name)}>Wait until {clock(back)}</B>}
+    {free.length > 0 && back && <B k="gho" h={26} off={working} title={`${count(free.length, 'message')} to ${agentName(a)} wait until the ${limitWord(l.name)} starts again`} onClick={() => put(null, l.name)}>Wait until {clock(back)}</B>}
     {!free.length && held.length > 0 && <B k="gho" h={26} off={working} title={`${count(held.length, 'message')} held`} onClick={() => put(null, null, held)}>Send {held.length === 1 ? 'it' : 'them'} now</B>}
-    {free.length > 0 && <span className="drop down"><B k="gho" h={26} icon="ellipsis" lab={back ? 'Wait until another time' : 'Wait until'} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(), w = Math.min(320, innerWidth - 16); setMenu(menu ? null : { x: Math.max(8, Math.min(r.right - w, innerWidth - w - 8)), y: r.bottom + 6, h: innerHeight - r.bottom - 14 }) }}>{back ? undefined : 'Wait until'}</B>
+    {free.length > 0 && <span className="drop down"><B k="gho" h={26} icon="ellipsis" lab={back ? 'Wait until another time' : 'Wait until'} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(), w = Math.min(360, innerWidth - 16); setMenu(menu ? null : { x: Math.max(8, Math.min(r.right - w, innerWidth - w - 8)), y: r.bottom + 6, h: innerHeight - r.bottom - 14 }) }}>{back ? undefined : 'Wait until'}</B>
       {menu && <Menu className="ov-hold-m at" style={{ left: menu.x, top: menu.y, maxHeight: menu.h }} label="Wait until" close={shut} items={[
-        ...(back ? [{ t: `When the ${l.name.toLowerCase()} limit starts again`, r: clock(back), icon: 'refresh-cw' as const, do: () => put(null, l.name) }] : []),
+        ...(back ? [{ t: `When the ${limitWord(l.name)} starts again`, r: clock(back), icon: 'refresh-cw' as const, do: () => put(null, l.name) }] : []),
         { t: 'In an hour', r: clock(new Date(Date.now() + 3.6e6).toISOString()), icon: 'clock' as const, do: () => put(new Date(Date.now() + 3.6e6).toISOString(), null) },
         { t: 'Tomorrow morning', r: clock(nextAt('09:00')), icon: 'sun' as const, do: () => put(nextAt('09:00'), null) },
       ]} foot={<form className="ov-hold-at" onSubmit={(e) => { e.preventDefault(); if (at) put(nextAt(at), null) }}><label>At<TimeInput value={at} set={setAt} /></label><B k="gho" h={26} off={!at} onClick={() => put(nextAt(at), null)}>Wait</B></form>} />}</span>}
