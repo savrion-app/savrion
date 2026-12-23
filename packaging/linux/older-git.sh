@@ -143,7 +143,7 @@ without "$run" 's/if version < (2, 45, 1) {/if false \&\& version < (2, 45, 1) {
 red half traps-half 'the question to Git, with 2.45.0' "$offline" $traps
 git checkout -- "$run"
 
-without "$run" 's/\["pack-objects", "--stdout", "-q"\]/["cat-file", "--batch-check"]/; s/said.code != 0 \&\& said.err.lines().any(.*$/!said.err.contains("not allowed"))/'
+without "$run" 's/\["pack-objects", "--stdout", "-q"\]/["cat-file", "--batch-check"]/; s/^        0 => None,$/        0 => Some(true),/'
 red half easy 'the question through a command that goes around the first form' \
   'SAVRION_TEST_OLD_GIT=1 cargo test --locked -p git --lib run::tests' run::tests::git_itself_is_asked_if_it_stays_offline
 git checkout -- "$run"
@@ -152,7 +152,8 @@ between='cargo test --locked --no-fail-fast -p git --test between'
 without "$run" 's/^    "fetch.bundleURI=",$/    "fetch.all=false",/'
 red new bundle 'no list of bundles' "$between" a_list_of_bundles_isnt_read
 git checkout -- "$run"
-without "$lib" 's/let git = git.env("GIT_CONFIG_KEY_0", rule)/let git = git.env("GIT_CONFIG_KEY_0", "x.y")/; s/\.args(\["--upload-pack", "git-upload-pack"\])//'
-red own address 'the path as it is' "$between" another_address_for_the_path_doesnt_count another_program_for_the_path_doesnt_start
+without "$lib" 's/let git = git.env("GIT_CONFIG_KEY_0", rule)/let git = git.env("GIT_CONFIG_KEY_0", "x.y")/; s/\.args(\["--upload-pack", "git-upload-pack"\])//; s/\.args(\[name.as_str(), what\])/.arg(from).args([what])/'
+red own address 'the path under a name of its own' "$between" another_address_for_the_path_doesnt_count \
+  a_rule_or_a_remote_for_exactly_this_path_doesnt_count another_program_for_the_path_doesnt_start
 git checkout -- "$lib"
 exit "$bad"

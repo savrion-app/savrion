@@ -49,6 +49,7 @@ mod locks;
 mod oldmerge;
 mod others;
 mod planted;
+mod points;
 mod push;
 mod ready;
 mod run;
@@ -212,14 +213,18 @@ impl Git {
         self.git.ready()
     }
 
-    /// Only looks. Changes nothing in the folder.
+    /// Only looks. Changes nothing in the folder. It's always the folder that was chosen: see `points.rs`.
     pub fn look(&self, folder: &Path) -> Result<Found, Problem> {
         let folder = plain_path(folder)?;
         if !folder.is_dir() {
             return Err(other("This folder doesn't exist.", folder.display()));
         }
         let plain = Found { folder: folder.clone(), base: None, git: false };
-        let out = self.git.user(&folder).args(["rev-parse", "--show-toplevel"]).run()?;
+        if let Some(p) = self.points(&folder)? {
+            return Err(points::elsewhere(p));
+        }
+        let ask = ["rev-parse", "--show-toplevel"];
+        let out = self.git.as_set(&folder).args(ask).run()?;
         if out.code != 0 {
             if out.err.contains("not a git repository") {
                 return Ok(plain);
@@ -230,17 +235,21 @@ impl Git {
             }
             return Err(run::failed(" rev-parse", &out));
         }
-        // Remove Git's line ending only. Whitespace can distinguish two Unix repositories.
-        let top = std::str::from_utf8(&out.out).map_err(|e| other("Git returned an unreadable folder name.", e))?;
-        let top = top.strip_suffix('\n').unwrap_or(top);
-        #[cfg(windows)]
-        let top = top.strip_suffix('\r').unwrap_or(top);
-        let top = plain_path(Path::new(top))?;
         // A part of a repository, such as a folder with letters in a home folder that is itself a repository. Nobody asked
         // for all of that, so the project is the folder that was chosen. It has no branch of its own: a copy has only this
         // folder, and a merge puts the files back in it. `above.rs` has the rest.
         if above::around(&folder).is_some() {
             return Ok(plain);
+        }
+        let mut top = points::top(&out.out)?;
+        // Mostly the same folder in other words, such as other capitals. But next to a `.git` that isn't one, Git goes on to
+        // a folder above it.
+        if top != folder {
+            let own = self.git.user(&folder).args(ask).run()?;
+            if own.code != 0 {
+                return Ok(plain);
+            }
+            top = points::top(&own.out)?;
         }
         let has_commit = |b: &str| {
             let name = format!("refs/heads/{b}^{{commit}}");
@@ -883,15 +892,16 @@ const FETCH: [&str; 6] =
     ["fetch", "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--no-auto-maintenance"];
 
 /// Gets objects from another Git folder on this computer. It reads exactly that folder, with the program that Git has for it,
-/// also when settings have another address or program for this path. As variables: a path can have an `=` in it.
+/// also when settings have another address or program for this path. Git gets a name that is new for each call, and only our
+/// own rule says which path it stands for. As variables: a path can have an `=` in it.
 fn between<'a>(git: Run<'a>, from: &Path, more: &[&str], what: &str) -> Run<'a> {
-    // As long as the path, so no shorter rule counts.
+    let name = format!("savrion-{:016x}", std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0));
     let mut rule = std::ffi::OsString::from("url.");
     rule.push(from);
     rule.push(".insteadOf");
     let git = git.env("GIT_ALLOW_PROTOCOL", "file").env("GIT_CONFIG_COUNT", "1");
-    let git = git.env("GIT_CONFIG_KEY_0", rule).env("GIT_CONFIG_VALUE_0", from);
-    git.args(FETCH).args(["--upload-pack", "git-upload-pack"]).args(more).arg(from).args([what])
+    let git = git.env("GIT_CONFIG_KEY_0", rule).env("GIT_CONFIG_VALUE_0", &name);
+    git.args(FETCH).args(["--upload-pack", "git-upload-pack"]).args(more).args([name.as_str(), what])
 }
 
 /// Windows only lets administrators make links, so there they are small files with the target in it.
