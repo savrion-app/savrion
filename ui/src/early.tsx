@@ -74,8 +74,6 @@ export async function wait(n: New) {
 function check() {
   if (!world.ready) return
   for (const w of [...list]) {
-    const t = [...world.tasks.values()].find((x) => x.send === w.send && !isEarly(x.id))
-    if (t) { void become(w, t); continue }
     // It may have kept the task just before it restarted. Only its next full list tells, and until then sending again could make a second one.
     const g = going.get(w.id)
     if (coming.has(w.id) || (g && !(g.lost && lists > g.lists)) || w.deleted || w.edit || w.problem) continue
@@ -121,7 +119,7 @@ async function become(w: Wait, t: Task) {
     await going.get(w.id)?.writing
   }
   const real = coming.get(w.id)!, follow = w.follow
-  coming.delete(w.id); going.delete(w.id); now.set(w.id, real.id); early.was.add(real.id)
+  coming.delete(w.id); going.delete(w.id); now.set(w.id, real.id); early.was.add(w.id).add(real.id)
   list = list.filter((x) => x !== w); save(); keep.set(draftKey(w), null)
   world.tasks.delete(w.id); world.tasks.set(real.id, w.name ? { ...real, title: w.name } : real)
   if (follow?.trim()) giveBack(real.id, follow, [])
@@ -154,7 +152,12 @@ early.f = (c: Call): Promise<Reply> | undefined => {
   }
 }
 /// The engine gave everything anew: these stay in the list.
-const back = () => { for (const w of list) if (!coming.has(w.id)) world.tasks.set(w.id, taskOf(w)) }
+const back = () => {
+  if (world.ready) for (const t of [...world.tasks.values()]) early.takes!(t)
+  for (const w of list) world.tasks.set(w.id, taskOf(w))
+}
+/// The engine has a task of one that waits. At once, before anything draws the list: the change can come well before the answer.
+early.takes = (t) => { const w = !isEarly(t.id) && t.send ? list.find((x) => x.send === t.send) : undefined; if (w) void become(w, t); return !!w }
 hears.add((c) => { if (!c) { lists++; back() } })
 sWorld.sub(check)
 back()
