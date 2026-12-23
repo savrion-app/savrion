@@ -30,10 +30,12 @@ await withEdge(async (p) => {
   for (const theme of ['dark', 'light']) await test(`a picture stands in the answer, ${theme}`, async () => {
     await p.media({ 'prefers-color-scheme': theme, 'prefers-reduced-motion': 'reduce' }); await open('?full&still&made', REPORT)
     await until(p, `[...document.querySelectorAll('.say-p img')].filter((i) => i.naturalWidth > 0).length === 2`, 'both pictures')
+    // The one that is gone is still a picture until the disk has answered.
+    await until(p, `document.querySelector('.say .pic-no')?.innerText.includes('last year')`, 'the one that is gone')
     assert.deepEqual(await p.run(() => [...document.querySelectorAll('.say-p')].map((b) => b.getAttribute('aria-label'))), ['Open High water in each month', 'Open From the sensor to the report'])
     // From the internet: a link, and nothing was asked of that site. Gone or outside: words, never an address.
     assert.equal(await p.run(() => document.querySelector('.say a[href]').href), 'https://example.com/tides.png'); assert.ok(await p.run(() => performance.getEntriesByType('resource').every((e) => !e.name.includes('example.com'))))
-    assert.ok(await p.run(() => [...document.images].every((i) => !/private|server|share/.test(i.src)))); await until(p, `document.querySelector('.say .pic-no')?.innerText.includes('last year')`, 'the one that is gone')
+    assert.ok(await p.run(() => [...document.images].every((i) => !/private|server|share/.test(i.src))))
     // It never gets wider than the text, and black lines on nothing get a light ground in the dark only.
     assert.ok(await p.run(() => [...document.querySelectorAll('.say-p')].every((b) => b.offsetWidth <= b.closest('.md').offsetWidth)))
     await until(p, `document.querySelectorAll('.say-p')[1].classList.contains('ink-dark')`, 'the ground'); assert.equal(await p.run(() => getComputedStyle(document.querySelectorAll('.say-p')[1]).backgroundColor), theme === 'dark' ? 'rgb(244, 244, 245)' : 'rgba(0, 0, 0, 0)')
