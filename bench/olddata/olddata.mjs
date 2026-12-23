@@ -4,7 +4,7 @@
 // The programs are in out-programs/<version> and out-programs/new. Only on a machine of GitHub, or with SAVRION folders of its own.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { differ, Engine, files, keep, mac, mirror, OUT, photo, say, sleep, windows } from './lib.mjs'
 import { cutOff, rich, WORDS } from './rich.mjs'
 import { again, first, user } from './use.mjs'
@@ -39,7 +39,7 @@ function disk(name, was, is, before) {
     if (/^(engine\.(log|lock|address|sock)|lock|index\.db.*|words\.db.*|format.*|aside\/.*|trash.*|ready.*|list\.jsonl|empty\.gitconfig)$/.test(f)) continue
     if (!(f in is)) { console.log(`     ${name}: gone from the disk: ${f}`); if (/^(chats|files|snaps|desks|copies|auto|accounts|[^/]+\.json$)/.test(f)) fault(`${old} ${name}: gone from the disk: ${f.slice(0, 160)}`) }
     else if (/^chats\/.*events\.jsonl$/.test(f) && was[f] !== is[f]) { const a = readFileSync(join(before, 'data', f)), b = readFileSync(join(data, f)); if (!b.subarray(0, a.length).equals(a)) { const cut = a.lastIndexOf(10) + 1; if (!b.subarray(0, cut).equals(a.subarray(0, cut))) fault(`${old} ${name}: a chat file changed instead of getting longer: ${f}`); else console.log(`     ${name}: an unfinished last line went: ${f}`) } }
-    else if (was[f] !== is[f] && !/\/\.git\/|\.git\//.test(f)) console.log(`     ${name}: changed on the disk: ${f}`)
+    else if (was[f] !== is[f] && !/\/\.git\/|\.git\//.test(f)) { console.log(`     ${name}: changed on the disk: ${f}`); if (/^[^/]+\.json$/.test(f)) try { for (const d of differ(...[before + '/data', data].map((at) => JSON.parse(readFileSync(join(at, f), 'utf8')))).slice(0, 6)) console.log(`        ${d.at}: was ${JSON.stringify(d.was)?.slice(0, 160)}, is ${JSON.stringify(d.is)?.slice(0, 160)}`) } catch (x) { console.log(`        not to compare: ${x.message}`) } }
   }
 }
 const report = (name, all) => { for (const p of all) { console.log(`     ${p.ok ? 'ok' : 'FAIL'} ${p.what}${p.why ? `: ${p.why}` : ''} (${p.ms} ms)`); if (!p.ok) fault(`${old} ${name}, ${p.what}: ${p.why}`) } say(`${old} ${name}: ${all.filter((p) => p.ok).length} of ${all.length} went well`) }
@@ -71,14 +71,17 @@ const parts = {
     let u = user(e, made); report('used in this version', await first(u))
     const more = await hard.newThings(e, made, top); for (const t of more.told) say(`${old}, new things: ${t}`)
     from = Date.now(); const left = await photo(e, WORDS); let there = files(data); mirror(top, `${top}-new`, true)
+    // The older version doesn't show these, on purpose. They have to be there again after the next update: see `stillThere`.
+    const mine = (d) => [more.task, more.chatId, more.file && basename(dirname(more.file)), more.skill && `skill:${more.skill}`].some((id) => id && d.at.includes(id))
+    const HIDDEN = [...START, [/./, mine, 'only this version shows it, and it is there again after the next update'], [/^caps \/ # \/ used$/, 'counts the chat that only this version shows']]
     if (await quits(e)) say(`${old}: this version ended by Quit`)
     // Back to the released one.
     e = await settled(await engine('old').open()); const returned = await photo(e, WORDS)
-    const lost = tell('back in the released version', calm(left, from), calm(returned, from), START); if (lost.length) fault(`${old}: ${lost.length} kinds of differences after going back`)
+    const lost = tell('back in the released version', calm(left, from), calm(returned, from), HIDDEN); if (lost.length) fault(`${old}: ${lost.length} kinds of differences after going back`)
     disk('after going back', there, files(data), `${top}-new`); u = user(e, made); report('used again in the released version', await again(u))
     from = Date.now(); const last = await photo(e, WORDS); there = files(data); mirror(top, `${top}-new`, true); await quits(e)
     e = await settled(await engine('new').open()); const forward = await photo(e, WORDS)
-    const gone = tell('once more in this version', calm(last, from), calm(forward, from), START); if (gone.length) fault(`${old}: ${gone.length} kinds of differences after the second update`)
+    const gone = tell('once more in this version', calm(last, from), calm(forward, from), HIDDEN); if (gone.length) fault(`${old}: ${gone.length} kinds of differences after the second update`)
     disk('after the second update', there, files(data), `${top}-new`); for (const t of await hard.stillThere(e, made, more)) fault(`${old}: ${t}`)
     report('used once more in this version', await again(user(e, made))); await quits(e)
   },
