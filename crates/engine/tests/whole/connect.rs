@@ -551,6 +551,8 @@ async fn quit_says_that_a_picture_is_still_being_made() {
         id: id.clone(),
     };
     w.ask(again).await.unwrap();
+    // Until this is there, the newest thing it knows is the first stop, and that would pass for the second one below.
+    w.until("its place again", |w| newest(w).1.is_none()).await;
     while world.calls("images") == sent {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -567,6 +569,6 @@ async fn quit_says_that_a_picture_is_still_being_made() {
     // Stopped by the user, nothing holds Savrion anymore.
     making(&mut w, Call::ConnectStop { id }).await;
     w.until("it stopped", |w| newest(w).1.is_some()).await;
-    assert!(calm(&mut w).await.is_empty());
+    assert_eq!(calm(&mut w).await, Vec::<String>::new());
     w.ask(Call::EngineStop {}).await.unwrap();
 }
