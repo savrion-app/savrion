@@ -367,6 +367,12 @@ function plan() {
   if (document.hidden) setTimeout(flush, 300); else requestAnimationFrame(flush)
 }
 
+/// Everything in memory of a chat that is gone. What you read of it and which messages came back stays written down: a project that
+/// you took out and add again brings the same chats back.
+function forget(t: Task) {
+  chats.delete(t.chat); writing.delete(t.chat); returns.delete(t.id); suggested.delete(t.id); pushed.delete(t.id)
+  for (const k of subChats.keys()) if (k.startsWith(t.chat + ' ')) subChats.delete(k)
+}
 function change(c: Change) {
   switch (c.is) {
     case 'project': world.projects.set(c.project.id, c.project); touched.add(sWorld); break
@@ -378,10 +384,12 @@ function change(c: Change) {
       if (was && was.chat !== c.task.chat) { chats.delete(was.chat); returns.delete(c.task.id); seen.all[c.task.id] = c.task.seq; keep.set('seen', seen.all); keep.set('unsent:' + c.task.id, c.task.seq) }
       if (!was || was.project !== c.task.project || was.works !== c.task.works || (was.state === 'merged') !== (c.task.state === 'merged') || was.deleted !== c.task.deleted || shelved(was) !== shelved(c.task) || was.put?.pinned !== c.task.put?.pinned) touched.add(sWorld)
       if (was && was.state !== 'ready' && c.task.state === 'ready') onMoment.ready?.()
+      // Its files are asked again when you bring it back.
+      if (c.task.deleted) pushed.delete(c.task.id)
       touched.add(sTask(c.task.id)); touched.add(sAny)
       break
     }
-    case 'task_gone': { const t = world.tasks.get(c.id); if (t) chats.delete(t.chat); world.tasks.delete(c.id); touched.add(sWorld); touched.add(sAny); touched.add(sTask(c.id)); break }
+    case 'task_gone': { const t = world.tasks.get(c.id); if (t) forget(t); world.tasks.delete(c.id); touched.add(sWorld); touched.add(sAny); touched.add(sTask(c.id)); break }
     case 'suggested': suggested.set(c.task, c.text); keep.set('suggested', true); touched.add(sTask(c.task)); break
     case 'event': if (['message.user', 'turn.started', 'chat.back'].includes(c.event.type) && suggested.delete(c.event.task)) touched.add(sTask(c.event.task))
       // What was used is no news. A question on the side adds it to a chat where nothing else changed.
@@ -410,7 +418,7 @@ function change(c: Change) {
     case 'tree': case 'file_at': case 'search': case 'term_output': case 'github': case 'github_signin': case 'agent_signin': case 'plug_signin': case 'subagent': case 'old_left': case 'aside': case 'agents_new': for (const f of hears) f(c); break
     case 'cloning': cloning.set(c.id, { phase: c.phase, percent: c.percent }); touched.add(sCloning); break
     // Undo of an answer can put a file back without changing the lines or the state of the task.
-    case 'task_files': pushed.set(c.task, { files: c.files, state: c.state, n: (pushed.get(c.task)?.n ?? 0) + 1 }); touched.add(sFiles); break
+    case 'task_files': if (world.tasks.get(c.task)?.deleted) break; pushed.set(c.task, { files: c.files, state: c.state, n: (pushed.get(c.task)?.n ?? 0) + 1 }); touched.add(sFiles); break
   }
 }
 function fill(w: World) {
