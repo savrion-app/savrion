@@ -19,7 +19,8 @@ impl World for Pretend {
         }
     }
     fn env(&self, name: &str) -> Option<String> {
-        (name == "TEMP").then(|| "C:\\Temp".into())
+        let temp = if cfg!(windows) { "C:\\Temp" } else { "C:/Temp" };
+        (name == "TEMP").then(|| temp.into())
     }
     fn top(&self, path: &str) -> Option<String> {
         assert!(
@@ -86,6 +87,11 @@ fn check(rows: &[(Shell, &str, &str)]) {
 
 #[test]
 fn what_a_command_clearly_deletes() {
+    let written = if cfg!(windows) {
+        "C:/films/a.mov"
+    } else {
+        "C:\\films\\a.mov"
+    };
     let film = if cfg!(windows) {
         "c:/films/a.mov"
     } else {
@@ -100,7 +106,7 @@ fn what_a_command_clearly_deletes() {
         // A quoted star can be a literal filename on Unix, so it needs a question.
         (B, "rm \"*.mov\"", if cfg!(windows) { "" } else { "?" }),
         (B, "rm /c/films/a.mov", film),
-        (B, "rm C:\\\\films\\\\a.mov", "C:/films/a.mov"),
+        (B, "rm C:\\\\films\\\\a.mov", written),
         (B, "/usr/bin/rm a", "a"),
         (B, "rmdir empty", ""),
         (B, "echo rm a.txt", ""),
@@ -187,8 +193,23 @@ fn what_a_command_clearly_deletes() {
         (P, "[IO.File]::Delete('a.txt')", "a.txt"),
         (P, "[IO.Directory]::Delete('old', $true)", "old -r"),
     ]);
-    let one = gone("rm a.txt", B, "web\\src", &Pretend);
+    let one = gone("rm a.txt", P, "web\\src", &Pretend);
     assert_eq!(one.paths[0].path, "web/src/a.txt");
+}
+
+/// In a Unix shell on Mac and Linux a `\` is a letter in a name. Windows and PowerShell take it for a `/`.
+#[test]
+fn a_backslash_in_a_name() {
+    let bash = if cfg!(windows) {
+        "web/a.txt"
+    } else {
+        "web\\a.txt"
+    };
+    check(&[
+        (B, "rm 'web\\a.txt'", bash),
+        (B, "rm web\\\\a.txt", bash),
+        (P, "Remove-Item web\\a.txt", "web/a.txt"),
+    ]);
 }
 
 /// Each part is judged by itself, so what is around a delete doesn't hide it.

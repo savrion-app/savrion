@@ -267,3 +267,37 @@ async fn nothing_is_refused_when_every_file_has_a_copy() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// On Mac and Linux a `\` is a letter in a name, so these are two files.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_file_with_a_backslash_in_its_name_is_kept() {
+    for command in [
+        r"rm 'raw/old\c.mov'",
+        r"rm raw/old\\c.mov",
+        r#"rm "raw/old\c.mov""#,
+        r"rm raw/old\\*.mov",
+        r"find raw -maxdepth 1 -name 'old\\c.mov' -delete",
+    ] {
+        let p = Place::new();
+        let _engine = p.start("50");
+        let mut w = p.window().await;
+        let task = begin(&p, &mut w, true).await;
+        let (real, other) = (
+            p.project().join(r"raw/old\c.mov"),
+            p.project().join("raw/old/c.mov"),
+        );
+        large(&real);
+        let (no, went) = run(&mut w, &task, command).await;
+        println!("{command}: {no:?} {went:?}");
+        assert!(other.exists(), "{command} moved the other file: {went:?}");
+        assert!(
+            !real.exists() && no.is_empty(),
+            "{command} did not keep the file: {no:?} {went:?}"
+        );
+        assert!(
+            went.len() == 1 && went[0].ends_with(r"raw/old\c.mov"),
+            "{command}: {went:?}"
+        );
+    }
+}
