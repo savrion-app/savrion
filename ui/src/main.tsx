@@ -1,6 +1,6 @@
 import './idle'
 import './latin'
-import { afterStart, firstPicture } from './after-start'
+import { afterStart, sayDrawn } from './after-start'
 import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HaltCard, NextStep, PlanRow, QuestionCard } from './ask'
@@ -138,4 +138,4 @@ const first = view().at === 'chat' ? Promise.all([screens.wait?.(view()), Histor
 // md.tsx needs its reader the moment it is there, so that an answer isn't shown as plain paragraphs first.
 void import('./reader').catch(() => {})
 if (first) void Promise.race([first, new Promise((r) => setTimeout(r, 500))]).then(draw, draw); else draw()
-void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); firstPicture(() => void ask({ cmd: 'window.drawn', args: {} }).catch(() => {})); hearPages(); followClock(l); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone', { bad: true }) }) })
+void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); sayDrawn(ask); hearPages(); followClock(l); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone', { bad: true }) }) })

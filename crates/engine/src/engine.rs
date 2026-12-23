@@ -1375,7 +1375,10 @@ impl Engine {
             if self.fake {
                 Vec::new()
             } else {
-                agents::check().await
+                // It waits for the shell of the user, but not without end.
+                agents::ready().await;
+                let unsure = computer::unsure();
+                crate::known::sure(agents::check().await, unsure)
             }
         };
         let (mut agents, own) = tokio::join!(built_in, self.own.check(self.fake));

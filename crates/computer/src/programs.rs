@@ -219,6 +219,14 @@ pub fn settle() {
     crate::login::settle();
 }
 
+/// The shell of the user hasn't said yet where programs are, so one that isn't found can still be there. Never on Windows.
+pub fn unsure() -> bool {
+    #[cfg(unix)]
+    return crate::login::unsure();
+    #[cfg(not(unix))]
+    false
+}
+
 /// Goes up when the shell said something new. Then it's worth looking for programs again.
 pub fn turn() -> u32 {
     #[cfg(unix)]

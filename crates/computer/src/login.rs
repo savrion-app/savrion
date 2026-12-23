@@ -109,6 +109,12 @@ pub fn settle() {
     }
 }
 
+/// The shell is asked now and never answered before, so a program that isn't found can still be there.
+pub fn unsure() -> bool {
+    let l = login();
+    l.busy.is_some() && l.folders.is_none()
+}
+
 /// Goes up with each new answer.
 pub fn turn() -> u32 {
     login().turn

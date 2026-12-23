@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { afterStart, firstPicture } from '../src/after-start.ts'
+import { afterStart, sayDrawn } from '../src/after-start.ts'
 
 // The UI starts without a root child. WebView can be idle before the engine answers.
 function timeline(t) {
@@ -91,22 +91,28 @@ for (const screen of ['.start .box textarea', '.hello-in button']) {
   })
 }
 
-test('the engine hears once of the first picture, also of one from before, and nothing where the browser cannot say it', t => {
-  let tell = null, stopped = 0, told = 0
+test('the engine hears once of the first picture, also an older one that refuses it, and nothing where the browser cannot say it', async t => {
+  let tell = null, stopped = 0
+  const told = [], loose = []
+  // What an engine of 0.1.2 answers to a request that it doesn't know. Nobody may see it.
+  const ask = call => { told.push(call); return Promise.reject({ kind: 'other', text: "The engine doesn't know this request." }) }
+  const late = e => loose.push(e)
+  process.on('unhandledRejection', late)
   globalThis.PerformanceObserver = class {
     constructor(f) { tell = (...names) => f({ getEntriesByName: (n) => names.filter((x) => x === n) }, this) }
     observe(o) { assert.deepEqual(o, { type: 'paint', buffered: true }) }
     disconnect() { stopped++ }
   }
-  t.after(() => { delete globalThis.PerformanceObserver })
-  firstPicture(() => { told++ })
+  t.after(() => { delete globalThis.PerformanceObserver; process.off('unhandledRejection', late) })
+  sayDrawn(ask)
   tell('first-paint')
-  assert.equal(told, 0)
+  assert.deepEqual(told, [])
   tell('first-paint', 'first-contentful-paint')
-  assert.deepEqual([told, stopped], [1, 1])
+  assert.deepEqual([told, stopped], [[{ cmd: 'window.drawn', args: {} }], 1])
   globalThis.PerformanceObserver = class { observe() { throw new TypeError('paint') } }
-  firstPicture(() => { told++ })
-  assert.equal(told, 1)
+  sayDrawn(ask)
+  await new Promise(r => setTimeout(r, 20))
+  assert.deepEqual([told.length, loose], [1, []])
 })
 
 test('restored main chat refreshes its icon on idle, detached chat leaves it alone', t => {

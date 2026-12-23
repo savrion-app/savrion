@@ -1,3 +1,5 @@
+import type { Call } from './protocol'
+
 // On a new task the window can be idle while waiting for the engine or the list of old chats.
 // Leave the first frame for the composer or the import choice. Screens can still load on demand.
 export function afterStart(root: HTMLElement, newTask: () => boolean, read: () => void, icon?: () => void, soon?: () => void) {
@@ -19,9 +21,11 @@ export function afterStart(root: HTMLElement, newTask: () => boolean, read: () =
   observer.observe(root, { childList: true, subtree: true })
   check()
 }
-/// Once the first picture is there, also when that was before this was asked. Where the browser doesn't say it, never.
-export function firstPicture(then: () => void) {
+/// Tells the engine once that the first picture is there, also when that was before this. Where the browser doesn't say it, the
+/// engine doesn't wait long. After an update an older engine can still be at work: it doesn't know this, and nobody has to hear that.
+export function sayDrawn(ask: (call: Call) => Promise<unknown>) {
+  const say = () => void ask({ cmd: 'window.drawn', args: {} }).catch(() => {})
   try {
-    new PerformanceObserver((l, o) => { if (l.getEntriesByName('first-contentful-paint').length) { o.disconnect(); then() } }).observe({ type: 'paint', buffered: true })
-  } catch { /* The engine doesn't wait long for it. */ }
+    new PerformanceObserver((l, o) => { if (l.getEntriesByName('first-contentful-paint').length) { o.disconnect(); say() } }).observe({ type: 'paint', buffered: true })
+  } catch { /* As above. */ }
 }

@@ -96,6 +96,13 @@ pub fn reconcile_limits(checked: &mut AgentInfo, before: &[AgentInfo], live: &[A
     }
 }
 
+/// `unsure`: the shell of the user hasn't said yet where programs are. Then an agent that isn't found is left out for now,
+/// so the window looks on instead of saying that it isn't installed.
+pub fn sure(mut checked: Vec<AgentInfo>, unsure: bool) -> Vec<AgentInfo> {
+    checked.retain(|a| a.found || !unsure);
+    checked
+}
+
 /// It's there, but something it should have said is missing.
 fn silent(a: &AgentInfo) -> bool {
     // One that speaks ACP says itself what is wrong, and its start can be slow. The user asks it again.
@@ -115,6 +122,14 @@ pub async fn run(e: Arc<Engine>) {
         e.first_picture().await;
     }
     e.check_agents().await;
+    // Its settings take longer than the check waited. What it says at last counts at once, also when that is nothing.
+    if computer::unsure() {
+        while computer::unsure() {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        turn = computer::turn();
+        e.check_agents().await;
+    }
     let mut pause = FIRST;
     loop {
         tokio::time::sleep(pause).await;
@@ -187,6 +202,17 @@ mod tests {
             used,
             resets: None,
         }]
+    }
+
+    #[test]
+    fn nobody_hears_that_an_agent_is_missing_before_the_shell_answered() {
+        let there = info(Some("1"), Some(true), &["one"]);
+        let mut missing = info(None, None, &[]);
+        (missing.kind, missing.found) = (AgentKind::Claude, false);
+        let all = vec![missing.clone(), there.clone()];
+        assert_eq!(sure(all.clone(), true), vec![there]);
+        assert_eq!(sure(vec![missing], true), vec![]);
+        assert_eq!(sure(all.clone(), false), all);
     }
 
     #[test]

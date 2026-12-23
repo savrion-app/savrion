@@ -43,6 +43,7 @@ pub enum Spot {
 
 /// Must be called inside a Tokio runtime, like `start`.
 pub async fn start_at(kind: AgentKind, how: Start, spot: Spot) -> Result<Session, Problem> {
+    crate::ready().await;
     match (kind, spot) {
         (AgentKind::Claude, Spot::There(there)) => crate::claude::there::start(how, &there).await,
         (AgentKind::Codex, spot) => crate::codex_exec::start(how, spot),
