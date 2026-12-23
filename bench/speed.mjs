@@ -139,6 +139,8 @@ async function open(v, data, meter, front = 0) {
   const lines = join(top, `lines-${++n}`), page = join(top, `page-${n}.js`), said = openSync(join(out, 'windows', 'said.txt'), 'a'), engine = engineOf(v), before = new Set([...every().values()].filter(webkit).map((p) => p.pid))
   writeFileSync(page, `const METER = ${str(meter)}, STILL = ${meter.still ? STILL : null};\n${readFileSync(join(here, 'meter-page.js'), 'utf8')}`); writeFileSync(lines, '')
   const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(v.endsWith('-nomic') && { SAVRION_METER_NO_MIC: '1' }), ...(v.endsWith('-bare') && { HOME: bare }), ...((what === 'mic' || (what === 'start' && process.env.METER_VERSIONS)) && !win && !mac && { SAVRION_METER_LATE: '1' }), ...(win && { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), ...(!win && { [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }) }
+  // The number of the port that the window before it had, in the same folder, leads nowhere.
+  if (win) { const f = join(data, 'webview/EBWebView/DevToolsActivePort'); for (let i = 0; ; i++) { try { rmSync(f, { force: true }); break } catch (e) { if (i > 40) throw e; await sleep(250) } } }
   const from = Date.now(), child = spawn(program(v), ['--fake'], { stdio: ['ignore', said, said], env }); closeSync(said); let ended = null; child.once('exit', (c, s) => { ended = c ?? s }); child.once('error', (e) => { ended = e.message })
   const all = () => Object.assign({}, ...text(lines).split('\n').filter((l) => l.endsWith('}')).map((l) => JSON.parse(l)))
   // No library on Windows: WebView2 has a port, for all windows of the zero line alike. Nobody is connected while it is measured.
@@ -152,9 +154,15 @@ async function open(v, data, meter, front = 0) {
   let line = null; const typedOnWindows = async (key) => {
     if (!line) {
       const f = join(data, 'webview/EBWebView/DevToolsActivePort'); for (const s = Date.now(); !text(f); await sleep(5)) { if (ended !== null) throw new Error(`the window ended with ${ended}`); if (Date.now() - s > 40_000) throw new Error('WebView2 gave no port') }
-      line = await cdp(+text(f).split('\n')[0], (t) => !/^about:/.test(t.url)); await line.run(`window.METER_SAID ??= []; ((webkit) => { ${readFileSync(page, 'utf8')} })({ messageHandlers: { savrionMeter: { postMessage: (m) => METER_SAID.push(JSON.parse(m)) } } }); 1`)
+      line = await cdp(+text(f).split('\n')[0], (t) => !/^about:/.test(t.url))
     }
-    await line.until(`window.METER_SAID?.some((o) => ${str(key)} in o)`, `the page says ${key}`, 60_000); return line.run('Object.assign({}, ...METER_SAID)')
+    // The port already names the page while the empty one before it is still there. What was put in that one is gone, so this looks each time.
+    const put = `if (!window.METER_SAID && location.protocol !== 'about:') { window.METER_SAID = []; ((webkit) => { ${readFileSync(page, 'utf8')} })({ messageHandlers: { savrionMeter: { postMessage: (m) => METER_SAID.push(JSON.parse(m)) } } }) }`
+    for (const s = Date.now(); ; await sleep(5)) {
+      const said = await line.run(`${put}; window.METER_SAID && Object.assign({}, ...METER_SAID)`).catch((e) => { if (/context|navigat/i.test(e.message)) return null; throw e }); if (said && key in said) return said
+      if (ended !== null) throw new Error(`the window ended with ${ended}`)
+      if (Date.now() - s > 60_000) throw new Error(`the page never said ${key}: ${str({ said, page: await line.run(`({ at: location.href, seen: document.visibilityState, focus: document.hasFocus(), active: document.activeElement?.nodeName, state: document.readyState })`) })}`)
+    }
   }
   const until = async (key, ms = 60_000) => {
     if (win && meter.type) return typedOnWindows(key)
