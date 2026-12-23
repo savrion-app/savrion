@@ -3,6 +3,7 @@
 // their names, so this needs none of their headers.
 //   SAVRION_METER=<file for the lines>  SAVRION_METER_PAGE=<script for the page>
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <stdio.h>
@@ -31,6 +32,44 @@ static void once(const char *what, int *had) {
   fprintf(out, "{\"%s\":%.1f}\n", what, now());
   fflush(out);
 }
+// How long each part of Savrion ran until now, and how long it was ready to run but had to wait for a processor. In ms, all threads together.
+static void used(void) {
+  static const char *names[] = {"savrion", "savrion-engine", "WebKitWebProces", "WebKitNetworkPr"}, *said[] = {"window", "engine", "page", "network"};
+  double ran[4] = {0}, waited[4] = {0};
+  DIR *all = opendir("/proc");
+  for (struct dirent *one; all != NULL && (one = readdir(all)) != NULL;) {
+    char path[600], name[64] = "";
+    if (one->d_name[0] < '0' || one->d_name[0] > '9') continue;
+    snprintf(path, sizeof path, "/proc/%.20s/comm", one->d_name);
+    FILE *f = fopen(path, "r");
+    if (f == NULL) continue;
+    if (fgets(name, sizeof name, f) == NULL) name[0] = 0;
+    fclose(f);
+    name[strcspn(name, "\n")] = 0;
+    int which = 0;
+    while (which < 4 && strcmp(name, names[which]) != 0) which++;
+    if (which == 4 && strncmp(name, "savrion-engine", 14) == 0) which = 1;
+    if (which == 4) continue;
+    snprintf(path, sizeof path, "/proc/%.20s/task", one->d_name);
+    DIR *threads = opendir(path);
+    for (struct dirent *t; threads != NULL && (t = readdir(threads)) != NULL;) {
+      double a = 0, b = 0;
+      if (t->d_name[0] == '.') continue;
+      snprintf(path, sizeof path, "/proc/%.20s/task/%.20s/schedstat", one->d_name, t->d_name);
+      f = fopen(path, "r");
+      if (f == NULL) continue;
+      if (fscanf(f, "%lf %lf", &a, &b) == 2) ran[which] += a / 1e6, waited[which] += b / 1e6;
+      fclose(f);
+    }
+    if (threads != NULL) closedir(threads);
+  }
+  if (all != NULL) closedir(all);
+  if (out == NULL) return;
+  fprintf(out, "{\"used\":{");
+  for (int i = 0; i < 4; i++) fprintf(out, "%s\"%s\":[%.2f,%.2f]", i ? "," : "", said[i], ran[i], waited[i]);
+  fprintf(out, "}}\n");
+  fflush(out);
+}
 // The window asks for the page, and gives it.
 void webkit_web_view_load_uri(void *view, const char *uri) {
   static int had = 0;
@@ -41,6 +80,7 @@ void webkit_web_view_load_uri(void *view, const char *uri) {
 void webkit_uri_scheme_request_finish_with_response(void *request, void *response) {
   static int had = 0;
   void (*own)(void *, void *) = dlsym(RTLD_NEXT, "webkit_uri_scheme_request_finish_with_response");
+  if (!had && getenv("SAVRION_METER_LATE") != NULL) used();
   once("given", &had);
   if (own != NULL) own(request, response);
 }

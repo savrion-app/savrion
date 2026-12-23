@@ -56,6 +56,11 @@ for v in old new ${METER_BUILT:-}; do
     codesign --force --deep --sign - "$to/Savrion.app"
   fi
 done
+# An engine that begins half a second later (`mic`): the window starts this script in its place.
+if [ "$(uname -s)" = Linux ]; then for v in old new; do
+  [ -f "$WORK/programs/$v/savrion-engine" ] || continue; to="$WORK/programs/$v-late"; cp -R "$WORK/programs/$v" "$to"; mv "$to/savrion-engine" "$to/savrion-engine-late"
+  printf '#!/bin/sh\nsleep 0.5\nexec "$(dirname "$0")/savrion-engine-late" "$@"\n' > "$to/savrion-engine"; chmod +x "$to/savrion-engine"
+done; fi
 # ---------- What measures
 if mac; then
   METER_SYSTEM="macOS $(sw_vers -productVersion) on $(uname -m)"

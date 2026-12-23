@@ -18,6 +18,7 @@
 //          and on the screen. In turns with the movements of the page and without them. Also on Windows. -flat as above
 //   one, five   that many agents write: processor, memory and typing meanwhile
 //   five-flat   the same without the layers of WebKitGTK (Linux): how much of it is drawing by the processor for want of a graphics card
+//          -late there: with an engine that begins half a second later, to see whether it's in the way of the page
 //   looks  pictures of the same screens with the layers of WebKitGTK and without, and how many frames the movements get (Linux)
 //   many   memory after 5, 20 and 35 chats
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
@@ -127,8 +128,8 @@ function kinds_of(mine) {
 // ---------- A window that only the small library knows: opening and rest
 
 /// `new-flat` is the program of `new`, with one setting of WebKitGTK.
-const plain = (v) => /^(empty|box)/.test(v), place = (v) => join(programs, plain(v) ? 'empty' : v.split('-')[0]), program = (v) => (mac && !plain(v) ? join(place(v), 'Savrion.app/Contents/MacOS/savrion') : join(place(v), 'savrion' + exe))
-const engineOf = (v) => program(v).replace(/(\.exe)?$/, `-engine${exe}`)
+const plain = (v) => /^(empty|box)/.test(v), place = (v) => join(programs, plain(v) ? 'empty' : v.endsWith('-late') ? v : v.split('-')[0]), program = (v) => (mac && !plain(v) ? join(place(v), 'Savrion.app/Contents/MacOS/savrion') : join(place(v), 'savrion' + exe))
+const engineOf = (v) => program(v).replace(/(\.exe)?$/, `-engine${v.endsWith('-late') ? '-late' : ''}${exe}`)
 const running = (path) => [...every().values()].filter((p) => same(p.path, path)).map((p) => p.pid), stop = (pid) => { try { process.kill(pid, 'SIGKILL') } catch { /* gone */ } }
 let n = 0
 async function open(v, data, meter, front = 0) {
@@ -182,7 +183,7 @@ async function starts(v, cold) {
   try {
     await w.until('typed'); w.keep(); const split = what === 'mic' || (what === 'start' && !!process.env.METER_VERSIONS && !win && !mac); if (split) await w.until('late'); const a = sized(await w.until('done')), at = (k) => (k in a ? r(a[k] - w.from) : NaN), read = [...family(every(), w.pid, w.engine, w.before).values()].reduce((s, p) => s + (mac ? p.read : held(p.pid).read), 0) / 1e6
     if (a.had) console.log(`     The box had "${a.had}" already`); if (a.facts.wrong.length) console.log(`     Errors in the page: ${a.facts.wrong.join('; ').slice(0, 400)}`)
-    return { values: { first_picture_ms: r((win ? a.paint : Math.max(a.paint ?? NaN, a.shown)) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), ...(split && { to_page_asked_ms: at('asked'), to_mic_ms: at('mic'), to_page_given_ms: at('given'), window_busy_until_page_ms: busy(a, 0, a.page), window_busy_page_to_box_ms: busy(a, a.page, a.box) }), read_mb: r(read) }, facts: { ...a.facts, late: a.late?.map(([t, ms]) => [r(t - w.from), ms]) } }
+    return { values: { first_picture_ms: r((win ? a.paint : Math.max(a.paint ?? NaN, a.shown)) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), ...(split && { to_page_asked_ms: at('asked'), to_mic_ms: at('mic'), to_page_given_ms: at('given'), window_busy_until_page_ms: busy(a, 0, a.page), window_busy_page_to_box_ms: busy(a, a.page, a.box), ...Object.fromEntries(Object.entries(a.used ?? {}).map(([k, [ran, waited]]) => [k, [ran, waited]]).flatMap(([k, [ran, waited]]) => [[`until_page_${k}_ran_ms`, r(ran)], [`until_page_${k}_waited_ms`, r(waited)]])) }), read_mb: r(read) }, facts: { ...a.facts, late: a.late?.map(([t, ms]) => [r(t - w.from), ms]) } }
   } finally { left = await w.end(); if (left) console.log('     The engine didn’t stop by itself'); await sleep(1500) }
 }
 /// The processor time of every thread of the page's process so far, by name, in ms. The threads of a kind are added up.
@@ -297,22 +298,23 @@ async function use(v, name) {
     const facts = {}, times = short ? 3 : 8, count = short ? 10 : 40; await sleep(2500)
     await go(t, 'frames', `(async () => { const a = performance.now(); for (let i = 0; i < 60; i++) await B.drawn(); return 60000 / (performance.now() - a) })()`); const frames = await got(t, 'frames')
     await inShop(t); await pick(t); const empty = await typing(t, count, facts)
-    const small = await t.until(`[...document.querySelectorAll('.nav.task')].map((e) => e.dataset.key).find((k) => k !== ${str(longChat)})`, 'a short chat')
+    // The sidebar shows only the newest chats of a folder, so the short one is looked for again after new ones came.
+    const one = () => t.until(`[...document.querySelectorAll('.nav.task')].map((e) => e.dataset.key).find((k) => k !== ${str(longChat)})`, 'a short chat'); let small = await one()
     const press = async (key, f) => {
       const at = await t.run(`(() => { const r = document.querySelector('.nav.task[data-key=' + JSON.stringify(${str(key)}) + ']').getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2] })()`)
       await go(t, 'open', `B.when(() => ${f})`); await sleep(30); await t.main.mouse(...at); const took = await got(t, 'open') - await t.run('B.m'); await sleep(900); return took
     }
-    const inSmall = `document.querySelector('.nav.task.on')?.dataset.key === ${str(small)} && !!document.querySelector('[data-chat] .md')`
+    const inSmall = () => `document.querySelector('.nav.task.on')?.dataset.key === ${str(small)} && !!document.querySelector('[data-chat] .md')`
     const newChat = [], word = [], agent = [], shown = [], begun = []
     for (let i = 0; i < times; i++) {
-      await press(small, inSmall); await go(t, 'fresh', `B.when(() => ${FRESH})`); await sleep(30); await t.key('n', { ctrl: true }); newChat.push(await got(t, 'fresh') - await t.run('B.k')); await sleep(700); await inShop(t); await pick(t); await sleep(300)
+      small = await one(); await press(small, inSmall()); await go(t, 'fresh', `B.when(() => ${FRESH})`); await sleep(30); await t.key('n', { ctrl: true }); newChat.push(await got(t, 'fresh') - await t.run('B.k')); await sleep(700); await inShop(t); await pick(t); await sleep(300)
       await t.say('bench hi', { send: false }); await sleep(400); const was = text(log).length, had = done(t)
       await go(t, 'seen', `B.seen('LEDGERMARK')`); await sleep(50); await t.key('Enter'); const at = await got(t, 'seen'), k = await t.run('B.k'), origin = await t.run('performance.timeOrigin')
       const lines = text(log).slice(was).trim().split('\n').map((l) => l.split(' ')), had_it = +lines.find((l) => l[2] === 'prompt')[0], s = lines.find((l) => l[2] === 'start')
       word.push(at - k); agent.push(had_it - origin - k); shown.push(at + origin - had_it); if (s) begun.push(+s[0] - origin - k); await t.wait(() => done(t) > had, 'the turn ends'); await sleep(400)
     }
     const end = `[...document.querySelectorAll('.md')].some((e) => { if (!e.textContent.includes('LONGTHREAD-END')) return false; const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && e.checkVisibility() })`
-    const long = [], back = []; for (let i = 0; i < (short ? 2 : 6); i++) { back.push(await press(small, `!(${end}) && ${inSmall}`)); long.push(await press(longChat, end)) }
+    small = await one(); const long = [], back = []; for (let i = 0; i < (short ? 2 : 6); i++) { back.push(await press(small, `!(${end}) && ${inSmall()}`)); long.push(await press(longChat, end)) }
     const inLong = await typing(t, count, facts); facts.elements = await t.run(`document.querySelectorAll('[data-chat] *').length`)
     await go(t, 'gaps', `(async () => { const c = document.querySelector('[data-chat]'), g = []; let last = await B.drawn(); for (let i = 0; i < 40; i++) { c.scrollTop -= 240; const now = await B.drawn(); g.push(now - last); last = now } return g })()`); const gaps = await got(t, 'gaps')
     const box = await t.run('[innerWidth, innerHeight]')
@@ -334,9 +336,9 @@ const WATCH = `(() => { const w = window.W ??= { on: false }; w.all = []; w.fram
     const c = new MessageChannel(); c.port1.onmessage = () => { mark('drawn'); if (seen > .5) mark('readable') }; c.port2.postMessage(0) }
   requestAnimationFrame(frame); return 1 })()`
 const word = (v, name) => driven(v, async (t) => {
-  await sleep(2500); await inShop(t); await pick(t); const ways = { full: [], off: [] }, raw = [], values = {}, small = await t.until(`[...document.querySelectorAll('.nav.task')].map((e) => e.dataset.key).find((k) => k !== ${str(longChat)})`, 'a short chat')
+  await sleep(2500); await inShop(t); await pick(t); const ways = { full: [], off: [] }, raw = [], values = {}
   for (let i = 0; i < (short ? 4 : 14); i++) {
-    const way = i % 2 ? 'off' : 'full'; await t.run(`(document.documentElement.dataset.motion = ${str(way)}, document.querySelector('.nav.task[data-key=' + JSON.stringify(${str(small)}) + ']').click(), 1)`); await sleep(900)
+    const way = i % 2 ? 'off' : 'full'; await t.run(`(document.documentElement.dataset.motion = ${str(way)}, [...document.querySelectorAll('.nav.task')].find((e) => e.dataset.key !== ${str(longChat)}).click(), 1)`); await sleep(900)
     await newTask(t); await sleep(300); await t.say('bench hi', { send: false }); await sleep(500); const was = text(log).length, had = done(t); await t.run(WATCH); await t.key('Enter')
     await t.until('W.at.readable > 0', 'the first word', 30_000); await t.wait(() => done(t) > had && /said hi/.test(text(log).slice(was)), 'the turn ends'); await sleep(400)
     const x = await t.run('(W.on = false, { at: W.at, all: W.all, frames: W.frames, origin: performance.timeOrigin })'), e = x.at.enter, lines = text(log).slice(was).trim().split('\n').map((l) => l.split(' ')), of = (k) => +(lines.find((l) => l[2] === k)?.[0] ?? NaN) - x.origin - e
@@ -399,7 +401,7 @@ const ASKS = { box: {}, 'box-blur': { blur: true }, new: {}, 'new-blur': { blur:
 const BOX = '.start textarea { will-change: transform }', BEHIND = '.start > .sky, .behind, .horizon { will-change: transform !important }'
 const LAYERS = { new: {}, 'new-box': { css: BOX }, 'new-behind': { css: BEHIND }, 'new-both': { css: BOX + BEHIND } }, ALL_ASKS = { ...ASKS, ...LAYERS }
 /// Opening again as in `start`, with the microphone switched off from outside too. Linux only.
-const MIC = ['old', 'new', 'new-nomic']
+const MIC = ['old', 'new', 'new-nomic', 'old-late', 'new-late']
 const OURS = ['new', ...Object.keys(OFF)]
 const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), asks, layers: asks, mic: (v) => starts(v, false), use, word, 'word-flat': word, looks, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
 const ZERO = ['empty', 'box', 'old', 'new', ...(mac || win ? [] : ['empty-flat', 'new-flat'])]
@@ -423,7 +425,7 @@ const between = (k, x, y) => {
   const d = [...Array(2000)].map(() => med(draw(b)) - med(draw(a))).sort((p, q) => p - q); return `${r(med(b) - med(a), 2)} (${r(d[50], 2)} to ${r(d[1949], 2)})`
 }
 // The size of the windows is a must for the zero line.
-const cols = SETS[what] ? SETS[what] : what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = MORE ? MORE.slice(1).map((v) => [MORE[0], v]) : what === 'asks' ? [['new', 'new-blur'], ['box', 'new'], ['box', 'box-blur'], ['new', 'new-nosky'], ['new', 'new-noglass']] : what === 'layers' ? [['new', 'new-box'], ['new', 'new-behind'], ['new', 'new-both']] : what === 'mic' ? [['old', 'new'], ['new', 'new-nomic']] : what === 'looks' ? [['new', 'new-flat']] : what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
+const cols = SETS[what] ? SETS[what] : what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = MORE ? MORE.slice(1).map((v) => [MORE[0], v]) : what === 'asks' ? [['new', 'new-blur'], ['box', 'new'], ['box', 'box-blur'], ['new', 'new-nosky'], ['new', 'new-noglass']] : what === 'layers' ? [['new', 'new-box'], ['new', 'new-behind'], ['new', 'new-both']] : what === 'mic' ? [['old', 'new'], ['new', 'new-nomic'], ['old-late', 'new-late']] : what === 'looks' ? [['new', 'new-flat']] : what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
 if (what === 'zero') console.log('sizes: ' + [...new Set(rows.filter((x) => x.facts?.wide).map((x) => `${x.v} ${x.facts.wide}x${x.facts.high} focus ${x.facts.focus}`))].join(', '))
 const lines = kinds.map((k) => `| ${[k, ...cols.map((v) => say(of(v, k))), ...pairs.map((p) => between(k, ...p))].join(' | ')} |`)
 const table = [`## ${process.env.METER_SYSTEM}: ${what}${short ? ', short trial' : ''}`, '', process.env.METER_PAIR, '', 'Median of the windows (lowest to highest, how many). Last: the difference, and where it lies in 95 of 100 draws.', '', `| ${['', ...cols, ...pairs.map(([a, b]) => `${b} minus ${a}`)].join(' | ')} |`, `|${' --- |'.repeat(1 + cols.length + pairs.length)}`, ...lines, '', failed ? `**${failed} turns failed.**` : 'No turn failed.', ''].join('\n')
