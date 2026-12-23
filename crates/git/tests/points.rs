@@ -165,6 +165,56 @@ fn a_submodule_and_a_linked_worktree_are_fine() {
     is(&w.git.look(&linked).unwrap().folder, &linked);
 }
 
+/// Without a `.git`, but with what is in one.
+#[test]
+fn a_folder_that_is_the_inside_of_a_repository_leads_nowhere_either() {
+    let h = home();
+    let up = h.w.dir.path().join("home");
+    let odd = up.join("odd");
+    sh(&up, &["init", "-q", "--bare", "odd"]);
+    write(&odd, "readme.txt", "hello\n");
+    fs::create_dir(odd.join("src")).unwrap();
+    // The folder above can be a repository of its own.
+    for own in [false, true] {
+        if own {
+            sh(&up, &["init", "-q", "-b", "main"]);
+        }
+        for to in [&h.private, &up] {
+            let set = format!("[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = {}\n", slashes(to));
+            fs::write(odd.join("config"), set).unwrap();
+            for from in [odd.clone(), odd.join("src")] {
+                match h.w.git.look(&from) {
+                    // With a repository around it, it's only a folder in that one.
+                    Ok(found) => {
+                        assert!(own, "{} led to {}", from.display(), found.folder.display());
+                        is(&found.folder, &from);
+                    }
+                    Err(p) => assert!(p.text.starts_with("This folder's Git settings point to another"), "{p:?}"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_first_commit_of_a_project_counts_with_such_a_setting_too() {
+    let mut w = World::empty();
+    sh(&w.user, &["init", "-q", "-b", "main"]);
+    w.project.base = w.git.look(&w.user).unwrap().base;
+    assert_eq!(w.project.base, None);
+    let other = w.dir.path().join("other");
+    fs::create_dir(&other).unwrap();
+    let point_away = || point(&w.user, &slashes(&other));
+    point_away();
+    assert_eq!(w.git.base_now(&w.user).unwrap(), None);
+    assert!(w.git.points_note(&w.project).unwrap().contains("point to another folder"));
+    sh(&w.user, &["config", "--unset", "core.worktree"]);
+    write(&w.user, "a.txt", "a\n");
+    commit_all(&w.user, "first");
+    point_away();
+    assert_eq!(w.git.base_now(&w.user).unwrap().as_deref(), Some("main"));
+}
+
 #[test]
 fn a_folder_deeper_in_a_repository_stays_the_project() {
     let h = home();
@@ -219,6 +269,11 @@ fn a_link_to_the_folder_is_fine() {
     let game = &h.w.user;
     let link = h.w.dir.path().join("link");
     std::os::unix::fs::symlink(game, &link).unwrap();
+    // To a part of a repository it gives the whole one.
+    fs::create_dir(game.join("part")).unwrap();
+    let part = h.w.dir.path().join("link to a part");
+    std::os::unix::fs::symlink(game.join("part"), &part).unwrap();
+    is(&h.w.git.look(&part).unwrap().folder, game);
     for to in ["..", &slashes(&link), &slashes(game)] {
         point(game, to);
         is(&h.w.git.look(&link).unwrap().folder, game);

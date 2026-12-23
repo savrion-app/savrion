@@ -214,14 +214,24 @@ impl Git {
 
     /// Only looks. Changes nothing in the folder. It's always the folder that was chosen: see `points.rs`.
     pub fn look(&self, folder: &Path) -> Result<Found, Problem> {
+        match self.points(&plain_path(folder)?)? {
+            Some(p) => Err(points::elsewhere(p)),
+            None => self.look_here(folder),
+        }
+    }
+
+    /// The branch to merge in, for a project that had no commit yet. Here a setting that names another folder is no reason
+    /// to stop: [`Git::points_note`] tells it.
+    pub fn base_now(&self, folder: &Path) -> Result<Option<String>, Problem> {
+        Ok(self.look_here(folder)?.base)
+    }
+
+    fn look_here(&self, folder: &Path) -> Result<Found, Problem> {
         let folder = plain_path(folder)?;
         if !folder.is_dir() {
             return Err(other("This folder doesn't exist.", folder.display()));
         }
         let plain = Found { folder: folder.clone(), base: None, git: false };
-        if let Some(p) = self.points(&folder)? {
-            return Err(points::elsewhere(p));
-        }
         let ask = ["rev-parse", "--show-toplevel"];
         let out = self.git.as_set(&folder).args(ask).run()?;
         if out.code != 0 {
@@ -242,13 +252,17 @@ impl Git {
         }
         let mut top = points::top(&out.out)?;
         // Mostly the same folder in other words, such as other capitals. But next to a `.git` that isn't one, Git goes on to
-        // a folder above it.
+        // a folder above it. And a folder can be the inside of a repository itself, which then names any folder.
         if top != folder {
             let own = self.git.user(&folder).args(ask).run()?;
             if own.code != 0 {
                 return Ok(plain);
             }
             top = points::top(&own.out)?;
+            if !above::has(&folder) && !self.is_above(&top, &folder) {
+                let to = top.display().to_string();
+                return Err(points::elsewhere(points::Points { to, set: "core.worktree".into() }));
+            }
         }
         let has_commit = |b: &str| {
             let name = format!("refs/heads/{b}^{{commit}}");

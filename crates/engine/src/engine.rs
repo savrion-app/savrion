@@ -1812,7 +1812,7 @@ impl Engine {
     ) -> Result<Project, Problem> {
         let found = if project.base.is_none() {
             // Maybe it got its first commit since it was added.
-            self.git.look(Path::new(&project.folder))?.base
+            self.git.base_now(Path::new(&project.folder))?
         } else {
             None
         };
