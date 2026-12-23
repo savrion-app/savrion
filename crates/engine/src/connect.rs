@@ -343,6 +343,12 @@ impl Connect {
         }
     }
 
+    /// The task that a picture or a sound is being made for now. Somebody pays for it, and it can take minutes, also after the
+    /// agent is done.
+    pub fn is_making(&self) -> Option<Id> {
+        lock(&self.going).values().next().map(|g| g.task.clone())
+    }
+
     fn making(&self, id: &Id) -> Reply {
         let going = lock(&self.going);
         let draft = going.get(id).and_then(|g| g.draft.as_ref());
@@ -526,6 +532,7 @@ pub struct Made {
 /// A request on its way, for the window: see `connect.making`.
 #[derive(Default)]
 struct Going {
+    task: Id,
     draft: Option<PathBuf>,
     stop: Arc<tokio::sync::Notify>,
 }
@@ -802,6 +809,7 @@ async fn make(
     };
     let stop = Arc::new(tokio::sync::Notify::new());
     let going = Going {
+        task: task.clone(),
         draft: None,
         stop: stop.clone(),
     };

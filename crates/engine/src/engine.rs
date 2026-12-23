@@ -1204,6 +1204,12 @@ impl Engine {
                 agents::name(agent)
             ));
         }
+        if let Some(task) = self.connect.is_making() {
+            let title = self.hub.task(&task).map(|t| t.title).unwrap_or_default();
+            return Some(format!(
+                "A picture or a sound for “{title}” is still being made. Stop it first, or wait until it's there."
+            ));
+        }
         let (task, agent) = self.terms.working()?;
         let task = self.hub.task(&task)?;
         if agent {
