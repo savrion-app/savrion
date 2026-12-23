@@ -490,7 +490,11 @@ impl Git {
     pub fn files(&self, task: &Id, from: &str) -> Result<(Vec<FileChange>, String), Problem> {
         let t = self.task(task)?;
         let now = self.now(&t)?;
-        Ok((self.tree(&t).changes(&now.state_of(from)?.clean, &now.state.clean)?, now.state.clean))
+        let began = std::time::Instant::now();
+        let files = self.tree(&t).changes(&now.state_of(from)?.clean, &now.state.clean)?;
+        let key = sheet::Key { of: format!("task {task}"), from: from.into(), to: now.state.clean.clone() };
+        self.sheets.know(key, &files, began.elapsed());
+        Ok((files, now.state.clean))
     }
 
     /// The change of one file as `git diff` shows it. Empty when there is none.
@@ -509,26 +513,31 @@ impl Git {
         }
         if !self.sheets.off.load(std::sync::atomic::Ordering::Relaxed) && !sheet::no_name(file) {
             let key = sheet::Key { of: format!("task {task}"), from: from.into(), to: state.into() };
-            let (sheet, began) = match self.sheets.find(&key) {
+            let (alone, quick) = self.sheets.plan(&key, file);
+            let there = self.sheets.find(&key);
+            let text = match there {
+                _ if alone => None,
                 Some(sheet) => {
                     file_name(task)?;
                     self.info(task)?.ok_or_else(|| other("This task has no copy of the project.", task))?;
-                    (sheet, false)
+                    sheet.wait(file, quick)?
                 }
                 None => {
                     let t = self.task(task)?;
                     // Someone else can have asked while we waited for our turn.
-                    match self.sheets.find(&key) {
-                        Some(sheet) => (sheet, false),
+                    let (sheet, patient) = match self.sheets.find(&key) {
+                        Some(sheet) => (sheet, quick),
                         None => {
                             let from = self.clean_of(&t, from)?;
-                            let git = self.tree(&t).look();
-                            (self.sheets.begin(key, git, &from, file, t), true)
+                            // Not in the copy, or on Windows nobody can delete that folder now.
+                            let git = self.tree(&t).look().cwd(&t.snaps.join("raw.git"));
+                            (self.sheets.begin(key, git, &from, file), true)
                         }
-                    }
+                    };
+                    drop(t);
+                    sheet.wait(file, patient)?
                 }
             };
-            let text = sheet.wait(file, began)?;
             self.sheets.count(text.is_some());
             if let Some(text) = text {
                 return Ok(text);

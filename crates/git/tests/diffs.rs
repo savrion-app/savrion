@@ -58,6 +58,11 @@ fn names(files: &[protocol::FileChange]) -> Vec<String> {
     all
 }
 
+/// On a slow computer nobody waits for the one Git, and the count would say so.
+fn settle() {
+    std::thread::sleep(std::time::Duration::from_millis(300));
+}
+
 fn desk(w: &World) -> Desk {
     let desk = Desk { key: "p".into(), top: w.user.clone() };
     w.git.sit(&desk, &TASK.to_string()).unwrap();
@@ -252,7 +257,10 @@ fn nearly_every_name_comes_from_the_one_git() {
     assert_eq!(files.len(), odd.len());
     w.git.all_at_once(true);
     let before = w.git.came();
-    files.iter().for_each(|f| assert!(!w.git.diff_in(&t, &c.start, &state, &f.path).unwrap().is_empty()));
+    for f in &files {
+        assert!(!w.git.diff_in(&t, &c.start, &state, &f.path).unwrap().is_empty());
+        settle();
+    }
     let after = w.git.came();
     assert_eq!((after.0 - before.0, after.1 - before.1), (odd.len(), 0));
 }
@@ -451,9 +459,11 @@ fn no_program_of_the_project_runs() {
     let before = w.git.came();
     for f in &files {
         assert!(!w.git.diff_in(&t, &c.start, &state, &f.path).unwrap().is_empty());
+        settle();
     }
     for f in &did.files {
         assert!(!w.git.desk_diff(&desk, &did.state, &f.path).unwrap().is_empty());
+        settle();
     }
     let came = w.git.came();
     assert_eq!((came.0 - before.0, came.1 - before.1), (files.len() + did.files.len(), 0));
@@ -461,4 +471,35 @@ fn no_program_of_the_project_runs() {
     // Git itself, in the same folder.
     sh_out(&w.user, &["diff"]);
     assert!(!ran().is_empty(), "the trap doesn't work");
+}
+
+/// While Git still reads many changes, the chat isn't locked, and it can be removed.
+#[test]
+fn nobody_waits_for_a_git_that_still_reads() {
+    let w = World::new();
+    let large =
+        |n: usize| (0..150_000).map(|i| format!("{n} is a line with the number {i} in it\n")).collect::<String>();
+    let change = |top: &Path| {
+        write(top, "a first.txt", "first\n");
+        (0..2).for_each(|n| write(top, &format!("large/{n}.txt"), large(n)));
+    };
+    let (t, c) = (TASK.to_string(), w.copy(TASK));
+    change(&c.folder);
+    let (_, state) = w.git.files(&t, &c.start).unwrap();
+    let desk = desk(&w);
+    let did = command(&w, &desk, change);
+    for _ in 0..3 {
+        w.git.all_at_once(true);
+        assert!(w.git.desk_diff(&desk, &did.state, "a first.txt").unwrap().contains("+first"));
+        w.git.desk_before(&desk, &["src/a.ts".to_string()]).unwrap();
+        assert!(w.git.diff_in(&t, &c.start, &state, "a first.txt").unwrap().contains("+first"));
+    }
+    w.git.all_at_once(true);
+    assert!(w.git.diff_in(&t, &c.start, &state, "a first.txt").unwrap().contains("+first"));
+    assert!(w.git.desk_diff(&desk, &did.state, "a first.txt").unwrap().contains("+first"));
+    // Right away: both Gits are still busy.
+    w.git.remove(&t).unwrap();
+    let data = w.dir.path().join("data");
+    assert!(!data.join("snaps").join(TASK).exists());
+    assert!(!data.join("desks").join("p").exists(), "the folder of the last task goes with it");
 }

@@ -3,14 +3,18 @@
 //!
 //! The first question starts that Git, and the file it asks for comes out first. The others wait for theirs, or find it
 //! already here. Each answer has the same bytes as Git gives for that file alone. Where that isn't sure, there is no answer
-//! here and Git is asked for the one file, as before:
+//! here and Git is asked for the one file, as before. The list of changed files was made just before, and says so at once,
+//! so such a file doesn't wait for the others:
 //! - a name that isn't valid text,
 //! - a file in the place of a folder, or the other way around: Git then also gives what was in that folder,
 //! - what comes after the first [`MOST`] bytes.
+//!
+//! It reads two fixed trees, so nothing that happens in the folder can change the answer, and nobody has to wait for it. Only
+//! who takes the Git folder itself away ends it first: see [`Sheets::forget`].
 
 use crate::run::Run;
-use crate::wait;
-use protocol::Problem;
+use crate::wait::{self, Work};
+use protocol::{FileChange, Problem};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::{self, BufRead, BufReader, Read};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -19,6 +23,12 @@ use std::time::Duration;
 
 /// So many bytes of changes are kept, for all chats together.
 const MOST: usize = 20 * 1000 * 1000;
+/// Of so many lines, or when the list took so long, nobody waits for a file that isn't there yet: Git for that file alone can
+/// be sooner.
+const LINES: u64 = 50_000;
+const LONG: Duration = Duration::from_millis(400);
+/// The lists that are remembered. Each is only a few names.
+const LISTS: usize = 200;
 const HEAD: &[u8] = b"diff --git ";
 
 /// Whose changes: a task or a folder, from where, and to where. For the same three the answer never changes.
@@ -33,6 +43,9 @@ pub struct Key {
 #[derive(Default)]
 pub struct Sheets {
     list: Mutex<Vec<(Key, Arc<Sheet>)>>,
+    /// Those with a Git that still runs, and whose they are.
+    busy: Mutex<Vec<(String, Arc<Sheet>)>>,
+    known: Mutex<Vec<(Key, Arc<Known>)>>,
     /// Only for tests: asks per file, as before.
     pub off: AtomicBool,
     /// Only for tests: how many files came from here, and how many from a Git of their own.
@@ -40,10 +53,22 @@ pub struct Sheets {
     alone: AtomicUsize,
 }
 
+/// What the list of changed files says before any change was read.
+#[derive(Default)]
+pub struct Known {
+    /// These are asked for alone.
+    alone: HashSet<String>,
+    /// All changes together come sooner than one file alone.
+    quick: bool,
+}
+
 #[derive(Default)]
 pub struct Sheet {
     inner: Mutex<Inner>,
     news: Condvar,
+    /// Its Git.
+    work: Arc<Work>,
+    stopped: AtomicBool,
 }
 
 #[derive(Default)]
@@ -53,8 +78,6 @@ struct Inner {
     /// The files that will come. None: not known yet.
     comes: Option<HashSet<String>>,
     over: bool,
-    /// Git couldn't be started, or someone ended it.
-    failed: Option<Problem>,
 }
 
 fn lock<T>(it: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -66,9 +89,34 @@ impl Sheets {
         lock(&self.list).iter().find(|(k, _)| k == key).map(|(_, s)| s.clone())
     }
 
-    /// The task or the folder starts again, or is gone.
+    /// The files that changed, as Git gave them, and how long that took.
+    pub fn know(&self, key: Key, files: &[FileChange], took: Duration) {
+        let lines: u64 = files.iter().map(|f| f.added as u64 + f.removed as u64).sum();
+        let names: Vec<Names> =
+            files.iter().map(|f| (f.path.as_bytes(), f.from.as_deref().map(str::as_bytes))).collect();
+        let alone = files.iter().zip(sure(&names)).filter(|(_, sure)| !sure).map(|(f, _)| f.path.clone()).collect();
+        let known = Arc::new(Known { alone, quick: lines <= LINES && took <= LONG });
+        let mut all = lock(&self.known);
+        all.retain(|(k, _)| k.of != key.of || k.from != key.from);
+        all.push((key, known));
+        if all.len() > LISTS {
+            all.remove(0);
+        }
+    }
+
+    /// If this file is asked for alone, and if it's worth to wait for the others.
+    pub fn plan(&self, key: &Key, file: &str) -> (bool, bool) {
+        let known = lock(&self.known).iter().find(|(k, _)| k == key).map(|(_, k)| k.clone());
+        known.map_or((false, false), |k| (k.alone.contains(file), k.quick))
+    }
+
+    /// The task or the folder starts again, or is gone. Ends a Git that still reads there: on Windows its Git folder can't be
+    /// moved before that. Call it with the hold, so that no other one starts.
     pub fn forget(&self, of: &str) {
         lock(&self.list).retain(|(k, _)| k.of != of);
+        lock(&self.known).retain(|(k, _)| k.of != of);
+        let busy: Vec<_> = lock(&self.busy).iter().filter(|(o, _)| o == of).map(|(_, s)| s.clone()).collect();
+        busy.iter().for_each(|s| s.stop());
     }
 
     /// Only for tests.
@@ -92,15 +140,8 @@ impl Sheets {
     }
 
     /// Starts Git behind the scenes. `git`: with the settings for this folder and without arguments. `first`: this file
-    /// comes before the others. `hold`: nobody else may work there until Git is done.
-    pub fn begin(
-        self: &Arc<Self>,
-        key: Key,
-        git: Run<'static>,
-        from: &str,
-        first: &str,
-        hold: impl Send + 'static,
-    ) -> Arc<Sheet> {
+    /// comes before the others. Call it with the hold; it isn't needed any longer after that.
+    pub fn begin(self: &Arc<Self>, key: Key, git: Run<'static>, from: &str, first: &str) -> Arc<Sheet> {
         let sheet = Arc::new(Sheet::default());
         {
             let mut list = lock(&self.list);
@@ -108,28 +149,30 @@ impl Sheets {
             list.retain(|(k, _)| k.of != key.of || k.from != key.from);
             list.push((key.clone(), sheet.clone()));
         }
+        lock(&self.busy).push((key.of.clone(), sheet.clone()));
         let args = ["diff-tree", "-r", "-z", "-M", "--raw", "-p", "--no-color", "--no-ext-diff", "--no-textconv"];
         let first = format!("--rotate-to={first}");
         let git = git.set("core.quotePath", "false").args(args).args([first.as_str(), from, key.to.as_str(), "--"]);
-        let (all, one, here) = (self.clone(), sheet.clone(), wait::now());
+        let (all, one) = (self.clone(), sheet.clone());
         std::thread::spawn(move || {
             // Whatever happens, nobody waits for it any longer.
-            let _over = Over(&one);
-            let _hold = hold;
-            let mut enough = false;
-            let mut last = None;
-            let said = wait::during(here, || git.stream(|out| read(out, &one, &mut enough, &mut last)));
+            let _over = Over(&all, &one);
+            if one.stopped.load(Ordering::Relaxed) {
+                return;
+            }
+            let (mut enough, mut last) = (false, None);
+            let work = Some(one.work.clone());
+            let said = wait::during(work, || git.stream(|out| read(out, &one, &mut enough, &mut last)));
             let nothing = lock(&one.inner).comes.is_none();
             match said {
+                _ if one.stopped.load(Ordering::Relaxed) => all.drop_one(&one),
                 _ if enough => {}
                 Ok((0, _)) => last.into_iter().for_each(|(name, text)| one.put(name, text)),
                 // Such as a file that isn't in these changes. The next question is about another one.
                 Ok(_) if nothing => all.drop_one(&one),
                 Ok(_) => {}
-                Err(p) => {
-                    lock(&one.inner).failed = Some(p);
-                    all.drop_one(&one);
-                }
+                // The Git for one file says what is wrong.
+                Err(_) => all.drop_one(&one),
             }
             all.keep_few();
         });
@@ -146,12 +189,13 @@ impl Sheets {
     }
 }
 
-struct Over<'a>(&'a Sheet);
+struct Over<'a>(&'a Sheets, &'a Arc<Sheet>);
 
 impl Drop for Over<'_> {
     fn drop(&mut self) {
-        lock(&self.0.inner).over = true;
-        self.0.news.notify_all();
+        lock(&self.0.busy).retain(|(_, s)| !Arc::ptr_eq(s, self.1));
+        lock(&self.1.inner).over = true;
+        self.1.news.notify_all();
     }
 }
 
@@ -163,25 +207,37 @@ impl Sheet {
         self.news.notify_all();
     }
 
-    /// The change of this file, once it's there. None: ask for it alone. `began`: this one started the Git, so what it waits
-    /// for is already on the list of the work.
-    pub fn wait(&self, file: &str, began: bool) -> Result<Option<String>, Problem> {
+    /// The change of this file, once it's there. None: ask for it alone. `patient`: else only what is there already.
+    pub fn wait(&self, file: &str, patient: bool) -> Result<Option<String>, Problem> {
         let mut it = lock(&self.inner);
         let mut going = None;
         loop {
             if let Some(text) = it.texts.get(file) {
                 return Ok(Some(text.clone()));
             }
-            if it.over {
-                return it.failed.clone().map_or(Ok(None), Err);
-            }
-            if it.comes.as_ref().is_some_and(|c| !c.contains(file)) {
+            if it.over || !patient || it.comes.as_ref().is_some_and(|c| !c.contains(file)) {
                 return Ok(None);
             }
-            if !began {
-                going.get_or_insert_with(wait::turn).check()?;
+            if let Err(p) = going.get_or_insert_with(wait::reads).check() {
+                drop(it);
+                self.stop();
+                return Err(p);
             }
             it = self.news.wait_timeout(it, Duration::from_millis(50)).unwrap_or_else(PoisonError::into_inner).0;
+        }
+    }
+
+    /// Ends its Git, and waits for that. Whoever waits for a file asks for it alone.
+    fn stop(&self) {
+        self.stopped.store(true, Ordering::Relaxed);
+        // Most of the time it ends by itself, because nobody reads what it says. Not when it hangs.
+        for _ in 0..20 {
+            let it = lock(&self.inner);
+            let wait = self.news.wait_timeout_while(it, Duration::from_millis(50), |i| !i.over);
+            if wait.unwrap_or_else(PoisonError::into_inner).0.over {
+                return;
+            }
+            self.work.stop();
         }
     }
 }
@@ -230,6 +286,9 @@ fn read(out: &mut dyn Read, sheet: &Sheet, enough: &mut bool, last: &mut Option<
                 return Ok(());
             }
             loop {
+                if sheet.stopped.load(Ordering::Relaxed) {
+                    return Ok(());
+                }
                 text.append(&mut line);
                 // Every line of a file has a sign in front of it, so this is always the next change.
                 if out.read_until(b'\n', &mut line)? == 0 || line.starts_with(HEAD) {
@@ -285,24 +344,31 @@ fn list(out: &mut impl BufRead) -> io::Result<Vec<Entry>> {
         let both = !was.starts_with("000000") && !now.starts_with("000000");
         found.push((name, old, if both && kind(was) != kind(now) { 2 } else { 1 }));
     }
-    let all: BTreeSet<&[u8]> =
-        found.iter().flat_map(|(n, o, _)| [Some(n), o.as_ref()]).flatten().map(|n| &n[..]).collect();
-    let sure = |name: &[u8], old: Option<&[u8]>| {
-        [Some(name), old].into_iter().flatten().all(|n| {
-            let mut folder = n.to_vec();
-            folder.push(b'/');
-            let mut under = all.range::<&[u8], _>(&folder[..]..).take_while(|p| p.starts_with(&folder));
-            // The one in the list can be the lossy form of another name.
-            std::str::from_utf8(n).is_ok_and(|n| !n.contains('\u{fffd}'))
-                && under.all(|p| *p == name || Some(*p) == old)
-        })
-    };
-    let entry = |(name, old, parts): &(Vec<u8>, Option<Vec<u8>>, usize)| Entry {
-        name: sure(name, old.as_deref()).then(|| String::from_utf8_lossy(name).into_owned()),
+    let names: Vec<Names> = found.iter().map(|(name, old, _)| (&name[..], old.as_deref())).collect();
+    let entry = |((name, old, parts), sure): (&(Vec<u8>, Option<Vec<u8>>, usize), bool)| Entry {
+        name: sure.then(|| String::from_utf8_lossy(name).into_owned()),
         head: head(old.as_deref().unwrap_or(name), name),
         parts: *parts,
     };
-    Ok(found.iter().map(entry).collect())
+    Ok(found.iter().zip(sure(&names)).map(entry).collect())
+}
+
+/// The name of a changed file, and its old one.
+type Names<'a> = (&'a [u8], Option<&'a [u8]>);
+
+/// Of each file, if Git gives the same for it alone as together with the others.
+fn sure(names: &[Names]) -> Vec<bool> {
+    let all: BTreeSet<&[u8]> = names.iter().flat_map(|(name, old)| [Some(*name), *old]).flatten().collect();
+    let one = |(name, old): &Names| {
+        [Some(*name), *old].into_iter().flatten().all(|n| {
+            let folder = [n, b"/"].concat();
+            let mut under = all.range::<&[u8], _>(&folder[..]..).take_while(|p| p.starts_with(&folder));
+            // The one in the list can be the lossy form of another name.
+            std::str::from_utf8(n).is_ok_and(|n| !n.contains('\u{fffd}'))
+                && under.all(|p| *p == *name || Some(*p) == *old)
+        })
+    };
+    names.iter().map(one).collect()
 }
 
 /// The first line of a change, as Git writes it with `core.quotePath=false`.

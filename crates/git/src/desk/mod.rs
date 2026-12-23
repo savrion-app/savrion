@@ -64,8 +64,7 @@ struct Room<'a> {
     git: &'a Git,
     top: PathBuf,
     dir: PathBuf,
-    /// Shared with a Git that still reads the changes.
-    hold: std::sync::Arc<Hold>,
+    hold: Hold,
     book: Book,
     excludes: Option<String>,
     /// What differs now is what we did ourselves.
@@ -193,21 +192,25 @@ impl Git {
             file_name(&desk.key)?;
             let top = plain_path(&desk.top)?;
             let there = std::fs::symlink_metadata(&top).is_ok_and(|m| m.is_dir());
-            let (sheet, began) = match self.sheets.find(&key).filter(|_| there) {
-                Some(sheet) => (sheet, false),
+            let (alone, quick) = self.sheets.plan(&key, &name);
+            let text = match self.sheets.find(&key).filter(|_| there) {
+                _ if alone => None,
+                Some(sheet) => sheet.wait(&name, quick)?,
                 None => {
                     let room = self.room(desk)?;
                     // Someone else can have asked while we waited for our turn.
-                    match self.sheets.find(&key) {
-                        Some(sheet) => (sheet, false),
+                    let (sheet, patient) = match self.sheets.find(&key) {
+                        Some(sheet) => (sheet, quick),
                         None => {
-                            let git = room.tree().look();
-                            (self.sheets.begin(key, git, was, &name, room.hold.clone()), true)
+                            // Not in the folder itself, or on Windows nobody can delete that now.
+                            let git = room.tree().look().cwd(&room.dir.join("store.git"));
+                            (self.sheets.begin(key, git, was, &name), true)
                         }
-                    }
+                    };
+                    drop(room);
+                    sheet.wait(&name, patient)?
                 }
             };
-            let text = sheet.wait(&name, began)?;
             self.sheets.count(text.is_some());
             if let Some(text) = text {
                 return Ok(plain(&text));
@@ -291,7 +294,7 @@ impl Git {
 
     fn room(&self, desk: &Desk) -> Result<Room<'_>, Problem> {
         file_name(&desk.key)?;
-        let hold = std::sync::Arc::new(self.hold("desk", &desk.key)?);
+        let hold = self.hold("desk", &desk.key)?;
         let (dir, top) = (self.desk_dir(&desk.key), plain_path(&desk.top)?);
         // A folder that became a link leads to files that aren't the user's project.
         if !std::fs::symlink_metadata(&top).is_ok_and(|m| m.is_dir()) {
@@ -399,7 +402,11 @@ impl Room<'_> {
         }
         let (was, now) = (self.tree_of(&was)?, self.tree_of(&now)?);
         if was != now {
+            let began = std::time::Instant::now();
             did.files = self.tree().changes(&was, &now)?;
+            let of = format!("desk {}", self.dir.file_name().unwrap_or_default().to_string_lossy());
+            let key = crate::sheet::Key { of, from: was.clone(), to: now.clone() };
+            self.git.sheets.know(key, &did.files, began.elapsed());
         }
         for f in &mut did.files {
             let there = |p: &mut String| *p = from_tree(p);

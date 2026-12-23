@@ -18,6 +18,7 @@ const TASK: &str = "0192f0c1-7b1e-7cc3-98c4-0f6a5d3b2a10";
 const ALL: usize = 2000;
 /// How many files are asked for at the same time when someone scrolls fast.
 const AT_ONCE: usize = 8;
+const ODD: usize = 17;
 
 fn name(i: usize) -> String {
     format!("packages/area-{:02}/src/part-{}/component-{i:06}.ts", i % 25, i / 25 % 8)
@@ -43,6 +44,11 @@ fn edited(i: usize) -> String {
 fn change(top: &Path, files: usize) {
     for i in 0..files {
         match i % 20 {
+            // A folder in the place of a file. This file is still asked for alone.
+            17 if i == ODD => {
+                fs::remove_file(top.join(name(i))).unwrap();
+                write(top, &format!("{}/in.ts", name(i)), text(1_000_000 + i).join("\n") + "\n");
+            }
             16 | 17 => write(top, &format!("packages/new/file-{i:06}.ts"), text(1_000_000 + i).join("\n") + "\n"),
             18 => fs::remove_file(top.join(name(i))).unwrap(),
             19 => {
@@ -58,6 +64,8 @@ fn change(top: &Path, files: usize) {
 struct Chat<'a> {
     kind: &'static str,
     files: Vec<String>,
+    /// The file that became a folder.
+    odd: Option<String>,
     ask: Box<dyn Fn(&str) -> String + Sync + 'a>,
     /// Our Git folder and the two states, for Git itself.
     store: PathBuf,
@@ -118,7 +126,7 @@ fn plain(git: &Path, chat: &Chat, bytes: &mut usize) -> (f64, f64) {
         }
     }
     assert!(child.wait().unwrap().success());
-    assert_eq!(heads, chat.files.len());
+    assert_eq!(heads, chat.files.len() + chat.odd.iter().len());
     (first.unwrap(), ms(began))
 }
 
@@ -136,6 +144,11 @@ fn measure(files: usize, how: How) {
     w.project.base = w.git.look(&w.user).unwrap().base;
     let task = TASK.to_string();
 
+    let odd = (files > ODD).then(|| name(ODD));
+    let usual = |list: Vec<protocol::FileChange>| -> Vec<String> {
+        list.into_iter().map(|f| f.path).filter(|p| Some(p) != odd.as_ref()).collect()
+    };
+
     // A chat with a copy.
     let copy = w.copy(TASK);
     change(&copy.folder, files);
@@ -146,7 +159,8 @@ fn measure(files: usize, how: How) {
     let (g, from, id, s) = (&w.git, copy.start.clone(), task.clone(), state.clone());
     let copies = Chat {
         kind: "copy",
-        files: list.into_iter().map(|f| f.path).collect(),
+        files: usual(list),
+        odd: odd.clone(),
         ask: Box::new(move |f| g.diff_in(&id, &from, &s, f).unwrap()),
         store: raw,
         was,
@@ -170,7 +184,8 @@ fn measure(files: usize, how: How) {
     let (state, d) = (did.state.clone(), desk.clone());
     let own = Chat {
         kind: "folder",
-        files: did.files.into_iter().map(|f| f.path).collect(),
+        files: usual(did.files),
+        odd: odd.clone(),
         ask: Box::new(move |f| g.desk_diff(&d, &state, f).unwrap()),
         store,
         was,
@@ -273,8 +288,10 @@ fn old_and_new(w: &World, desk: &Desk, chats: [&Chat; 2], _: &Path, files: usize
         "first of 8 at once",
         "all files, 8 at once",
         "an edit right after the first file",
+        "a file as before, asked first",
+        "a file as before, right after the first",
     ];
-    let mut all: [[[Vec<f64>; 6]; 2]; 2] = Default::default();
+    let mut all: [[[Vec<f64>; 8]; 2]; 2] = Default::default();
     let turn = |round: usize| if round % 2 == 0 { [0, 1] } else { [1, 0] };
     let set = |new: usize| w.git.all_at_once(new == 1);
     // The new way goes on behind the scenes. That may not count for what comes next.
@@ -290,6 +307,17 @@ fn old_and_new(w: &World, desk: &Desk, chats: [&Chat; 2], _: &Path, files: usize
                     set(new);
                     let t = Instant::now();
                     (c.ask)(f);
+                    all[k][new][what].push(ms(t));
+                    rest(c, new);
+                }
+                for (what, before) in [(6, false), (7, true)] {
+                    let Some(odd) = &c.odd else { continue };
+                    set(new);
+                    if before {
+                        (c.ask)(&c.files[0]);
+                    }
+                    let t = Instant::now();
+                    (c.ask)(odd);
                     all[k][new][what].push(ms(t));
                     rest(c, new);
                 }
