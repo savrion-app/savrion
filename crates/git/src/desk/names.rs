@@ -160,7 +160,7 @@ pub struct Stamp {
     /// 0: this disk has none.
     pub id: u64,
     pub time: u64,
-    /// When anything of it changed last, also its name or its time. Programs can't choose this one. 0: not known.
+    /// When anything of it changed last, also its name or its time. Ordinary programs don't set this one. 0: not known.
     pub change: u64,
 }
 

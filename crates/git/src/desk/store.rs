@@ -1,13 +1,15 @@
 //! The bytes of files, in and out of our store. Files are read here and not by Git, so one that is locked by another program
 //! is only that one file, and one that is only online stays there.
 
-use super::Room;
-use super::book::{Why, nanos};
+use super::book::{Has, Why, nanos};
+use super::sum;
 use super::worth::Spare;
-use crate::merge::blobs;
+use super::{DAMAGED, HELD, Room};
+use crate::merge::{blobs, patient};
+use crate::shift::without_returns;
 use crate::{other, run};
 use protocol::Problem;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -18,7 +20,7 @@ pub const BIG: u64 = 100 * 1000 * 1000;
 /// How long a look reads files that nobody touched: the first one, and the ones after that. A message waits for this, so
 /// the rest comes next to it, and `ready.rs` waits for all of it before a command can change any file.
 const FIRST: Duration = Duration::from_secs(1);
-const NEXT: Duration = Duration::from_millis(500);
+pub const NEXT: Duration = Duration::from_millis(500);
 /// Files until this size are read several at a time.
 pub const SMALL: u64 = 1 << 20;
 
@@ -188,22 +190,25 @@ impl Room<'_> {
         Ok(got)
     }
 
-    /// Which of these Git can't give anymore, such as after a fault of the disk. One of them ends Git, so then it starts again
-    /// for the ones that come after it.
-    pub fn damaged<'i>(&self, ids: impl Iterator<Item = &'i str>) -> Result<HashSet<String>, Problem> {
+    /// Which of these our store can't give, and why. Git ends at one that is damaged, so then it starts again for the ones
+    /// that come after it.
+    pub fn damaged<'i>(&self, ids: impl Iterator<Item = &'i str>) -> Result<HashMap<String, &'static str>, Problem> {
         let mut ids: Vec<&str> = ids.collect();
         ids.sort_unstable();
         ids.dedup();
-        let (mut bad, mut from) = (HashSet::new(), 0);
+        let (mut odd, mut from) = (vec![], 0);
         while from < ids.len() {
             let mut at = 0;
             let done = blobs(self.tree().look(), ids[from..].iter().copied(), |i, blob| {
                 at = i;
-                let Some(blob) = blob else {
-                    bad.insert(ids[from + i].to_string());
-                    return Ok(());
-                };
-                io::copy(blob, &mut io::sink())?;
+                let (there, mut bytes) = (blob.is_some(), vec![]);
+                if let Some(blob) = blob {
+                    blob.read_to_end(&mut bytes)?;
+                }
+                // Git gives everything that it can unpack, also when it's something else by now.
+                if !there || sum::of(&bytes) != ids[from + i] {
+                    odd.push(ids[from + i]);
+                }
                 Ok(())
             });
             if done.is_ok() {
@@ -211,13 +216,48 @@ impl Room<'_> {
             }
             // When Git can't use the store at all, that says nothing about one of them.
             self.tree().look().args(["rev-parse", "--git-dir"]).ok()?;
-            let one = ids[from + at];
-            if self.tree().look().args(["cat-file", "blob", one]).run()?.code != 0 {
-                bad.insert(one.to_string());
-            }
+            odd.push(ids[from + at]);
             from += at + 1;
         }
+        odd.dedup();
+        let mut bad = HashMap::new();
+        let mut packs = None;
+        for id in odd {
+            // For Git a copy that another program holds is the same as none. That one isn't lost.
+            let (folder, name) = id.split_at_checked(2).unwrap_or((id, ""));
+            let held = match self.is_held(&self.objects().join(folder).join(name)) {
+                None => *packs.get_or_insert_with(|| self.packs().iter().any(|p| self.is_held(p) == Some(true))),
+                Some(held) => held,
+            };
+            if held {
+                bad.insert(id.to_string(), HELD);
+                continue;
+            }
+            let now = self.tree().look().args(["cat-file", "blob", id]).run()?;
+            if now.code != 0 || sum::of(&now.out) != id {
+                bad.insert(id.to_string(), DAMAGED);
+            }
+        }
         Ok(bad)
+    }
+
+    fn objects(&self) -> PathBuf {
+        self.dir.join("store.git").join("objects")
+    }
+
+    /// The files in which Git has many copies together.
+    fn packs(&self) -> Vec<PathBuf> {
+        let all = fs::read_dir(self.objects().join("pack")).into_iter().flatten().flatten();
+        all.map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "pack" || e == "idx")).collect()
+    }
+
+    /// If this file can't be opened, also not after a moment. None: there is no such file.
+    fn is_held(&self, file: &Path) -> Option<bool> {
+        match patient(|| File::open(file)) {
+            Ok(_) => Some(false),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(_) => Some(true),
+        }
     }
 
     /// The bytes of these objects of our store.
@@ -249,6 +289,18 @@ pub fn with_returns(bytes: &[u8]) -> Vec<u8> {
         out.push(*b);
     }
     out
+}
+
+/// If these bytes are what the table says. The user's own Git can have them with other line ends.
+pub fn is_same(bytes: &[u8], has: &Has) -> bool {
+    match has {
+        Has::Own(id) => sum::of(bytes) == *id,
+        Has::Theirs(id) => {
+            let bare = without_returns(bytes);
+            sum::of(bytes) == *id || with_returns(&bare) == bytes && sum::of(&bare) == *id
+        }
+        Has::Not(_) => false,
+    }
 }
 
 fn blob(out: &mut impl Write, i: usize, bytes: &[u8]) -> io::Result<()> {

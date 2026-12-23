@@ -184,7 +184,8 @@ pub use here::{after_others, end_all, end_tree, free, is_held, lock, on_another_
 /// `all`: the list of drives that Linux gives.
 #[cfg(not(windows))]
 fn drive_of_another(all: &str, folder: &Path) -> bool {
-    const KINDS: &str = "nfs nfs4 cifs smb3 smbfs 9p ceph afs virtiofs vboxsf fuse.sshfs fuse.rclone";
+    const KINDS: &str = "nfs nfs4 cifs smb3 smbfs 9p ceph afs virtiofs vboxsf vmhgfs prl_fs davfs \
+                         fuse.sshfs fuse.rclone fuse.vmhgfs-fuse fuse.davfs fuse.prl_fsd";
     // `36 35 98:0 / /mnt/my\040drive rw shared:1 - nfs4 server:/ rw`
     let drives = all.lines().filter_map(|l| {
         let (place, about) = l.split_once(" - ")?;

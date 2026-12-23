@@ -8,8 +8,9 @@ use super::book::{Has, Known, Line, One, Side, Why, nanos, now};
 use super::homes::{KEPT, Pairs, TAKEN};
 use super::look::outside;
 use super::store::{From, with_returns};
+use super::sum;
 use super::worth::database;
-use super::{DAMAGED, Net, Room};
+use super::{CUT, HELD, Net, Room};
 use crate::merge::{Back, patient, put_back, remove_empty};
 use crate::scan::is_env;
 use crate::shift::without_returns;
@@ -180,12 +181,8 @@ impl Git {
                 left.push(LeftAlone { path, why: "The project leaves it out (.gitignore), so it stays there.".into() });
                 continue;
             }
-            if let Some(why) = net.lost() {
-                left.push(LeftAlone { path, why: why.words().into() });
-                continue;
-            }
-            if room.has_damage(&net) {
-                left.push(LeftAlone { path, why: DAMAGED.into() });
+            if let Some(why) = net.why().or_else(|| room.wrong_in(&net)) {
+                left.push(LeftAlone { path, why: why.into() });
                 continue;
             }
             let (before, after) = room.ends(&net)?;
@@ -213,8 +210,8 @@ impl Room<'_> {
         self.check(is.iter().flat_map(|(p, now)| nets[*p].sides().chain([now])))?;
         for (path, before) in is {
             let (path, net) = (path.clone(), &nets[path]);
-            if let Some(why) = net.lost() {
-                left(&path, why.words());
+            if let Some(why) = net.why() {
+                left(&path, why);
                 continue;
             }
             let done = net.parts.iter().all(|p| p.0 == before);
@@ -231,18 +228,18 @@ impl Room<'_> {
             match self.back(&net.parts, &before)? {
                 Err(why) => left(&path, why),
                 Ok((after, _)) if after == before => {}
-                Ok((after, _)) if self.is_damaged(&before) || self.is_damaged(&after) => left(&path, DAMAGED),
-                Ok((after, part)) => match self.stuck(&path) {
-                    Some(why) => left(&path, why),
-                    None => {
-                        if net.ran {
-                            undo.maybe.push(path.clone());
-                        }
-                        let tasks = vec![task.clone()];
-                        let (out, program) = (net.out, net.program);
-                        plan.push((One { path, before, after, tasks, out, program, ..One::default() }, part));
+                Ok((after, part)) => {
+                    let wrong = self.wrong(&before).or_else(|| self.wrong(&after));
+                    if let Some(why) = wrong.or_else(|| self.stuck(&path)) {
+                        left(&path, why);
+                        continue;
                     }
-                },
+                    if net.ran {
+                        undo.maybe.push(path.clone());
+                    }
+                    let (tasks, out, program) = (vec![task.clone()], net.out, net.program);
+                    plan.push((One { path, before, after, tasks, out, program, ..One::default() }, part));
+                }
             }
         }
         let (stays, pairs) = if plan.is_empty() { (vec![], vec![]) } else { self.settle(task, &nets, &mut plan)? };
@@ -266,6 +263,11 @@ impl Net {
     /// Every version of the file in it.
     pub fn sides(&self) -> impl Iterator<Item = &Side> {
         self.parts.iter().flat_map(|(a, b)| [a, b])
+    }
+
+    /// Why this file has no Undo.
+    pub fn why(&self) -> Option<&'static str> {
+        self.lost().map(|why| if self.cut { CUT } else { why.words() })
     }
 
     pub fn lost(&self) -> Option<Why> {
@@ -324,8 +326,8 @@ impl Room<'_> {
                         _ => CHANGED,
                     }));
                 };
-                if [&at, after, before].iter().any(|s| self.is_damaged(s)) {
-                    return Ok(Err(DAMAGED));
+                if let Some(why) = [&at, after, before].into_iter().find_map(|s| self.wrong(s)) {
+                    return Ok(Err(why));
                 }
                 match self.mix(now, ours, was)? {
                     Some(id) => (at, part) = (Side::Blob(id), true),
@@ -483,35 +485,49 @@ impl Room<'_> {
             _ => None,
         });
         let Some(Some(files)) = open else { return Ok(()) };
-        self.check(files.iter().flat_map(|o| [&o.before, &o.after]))?;
+        let sides = || files.iter().flat_map(|o| [&o.before, &o.after]);
+        self.check(sides())?;
+        if sides().any(|s| self.wrong(s) == Some(HELD)) {
+            let text = "Another program has Savrion's own copies of this folder open, and an Undo isn't finished.";
+            return Err(crate::problem(protocol::ProblemKind::FolderBusy, text, None));
+        }
+        // When one of our copies is no good, a text in the folder can be the only one that is left. So look at all of them
+        // before anything changes. In doubt a file stays, even when there is one too many then.
+        let mut there: BTreeMap<&str, Side> = BTreeMap::new();
+        if sides().any(|s| self.wrong(s).is_some()) {
+            for one in files.iter().filter(|o| self.is_real(&o.path)) {
+                there.insert(&one.path, self.in_file(&one.path).map_err(|e| unfinished(&one.path, e))?);
+            }
+        }
         let (mut dids, mut odd) = (vec![], vec![]);
         // The other way around, for the same reason.
         for one in files.iter().rev() {
             if !self.is_real(&one.path) {
                 continue;
             }
-            let full = self.top.join(&one.path);
-            let mut new = None;
-            if self.is_damaged(&one.before) || self.is_damaged(&one.after) {
-                let (is, bytes) = self.in_file(&full).map_err(|e| unfinished(&one.path, e))?;
-                match () {
-                    // Its turn didn't come.
-                    () if is == one.before => continue,
-                    // It was written, and how it was just before can't be read anymore. So for this file the Undo counts.
-                    () if is == one.after && self.is_damaged(&one.before) => {
-                        dids.push(one.clone());
-                        continue;
-                    }
-                    () if is == one.after => new = bytes,
-                    // Written halfway, or by the user. Nobody can say which, so it stays.
-                    () => {
-                        odd.push(one.path.as_str());
-                        continue;
-                    }
+            if let Some(is) = there.get(one.path.as_str()) {
+                let (no_before, no_after) = (self.wrong(&one.before).is_some(), self.wrong(&one.after).is_some());
+                // Its turn didn't come.
+                if *is == one.before {
+                    continue;
+                }
+                let written = *is == one.after;
+                // What went away then, and is nowhere anymore.
+                let lost = written && no_before && *is == Side::Gone && !there.values().any(|s| *s == one.before);
+                if lost || !written && (no_before || no_after) {
+                    // Nobody can say if it's half of something or of the user. It's in the log, so it can be read later too.
+                    odd.push(one.path.as_str());
+                    dids.push(One { after: Side::Not(Why::Lost), cut: true, ..one.clone() });
+                    continue;
+                }
+                // So for this file the Undo counts.
+                if written && (no_before || no_after || one.before == Side::Gone) {
+                    dids.push(one.clone());
+                    continue;
                 }
             }
-            let old = self.read(&one.before)?;
-            let new = if new.is_some() { new } else { self.read(&one.after)? };
+            let (old, new) = (self.read(&one.before)?, self.read(&one.after)?);
+            let full = self.top.join(&one.path);
             let back = match (&old, &new) {
                 (Some(old), Some(new)) if is_mix(&full, old, new) => self.unmix(one, old),
                 _ => put_back(&full, old.as_deref(), new.as_deref(), None, one.program, |bytes| {
@@ -528,27 +544,24 @@ impl Room<'_> {
         if odd.is_empty() {
             return Ok(());
         }
-        // Said once, because waiting doesn't make it better, and the next step can go on.
+        // Said once, because waiting doesn't make it better, and the next step can go on. The list of changes keeps saying it.
         let text = format!(
-            "An Undo was cut off, and Savrion's own copy of {} is damaged. Look if it's still right: it can be written halfway.",
+            "An Undo was cut off, and Savrion's own copy of {} is damaged. Look if it's still right: it can be written halfway or gone.",
             odd.join(", ")
         );
         Err(crate::problem(protocol::ProblemKind::Other, &text, None))
     }
 
-    /// What is in a file at this moment, and what our store calls that. Something else than a file is no version of it.
-    fn in_file(&self, full: &Path) -> io::Result<(Side, Option<Vec<u8>>)> {
-        match fs::symlink_metadata(full) {
-            Ok(m) if m.is_file() => {}
-            Ok(_) => return Ok((Side::Not(Why::Lost), None)),
-            Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
-                return Ok((Side::Gone, None));
-            }
-            Err(e) => return Err(e),
+    /// What is in a file at this moment, by the number that our store gives it. It isn't kept. Something else than a file is
+    /// no version of it.
+    fn in_file(&self, path: &str) -> io::Result<Side> {
+        let full = self.top.join(path);
+        match fs::symlink_metadata(&full) {
+            Ok(m) if m.is_file() => Ok(Side::Blob(sum::of(&patient(|| fs::read(&full))?))),
+            Ok(_) => Ok(Side::Not(Why::Lost)),
+            Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(Side::Gone),
+            Err(e) => Err(e),
         }
-        let bytes = patient(|| fs::read(full))?;
-        let kept = self.keep(vec![From::Bytes(bytes.clone())]).map_err(|p| io::Error::other(p.text))?.pop();
-        Ok((kept.map_or(Side::Not(Why::Lost), |k| k.has.map_or_else(Side::Not, Side::Blob)), Some(bytes)))
     }
 
     /// Writes the old version over a file that has parts of both. What it was like goes in our store first, for if it was
