@@ -38,8 +38,8 @@ await withEdge(async (p) => {
   const part = async (name, f) => { if (only && !name.includes(only)) return; await f(); assert.deepEqual(p.errors.splice(0), [], name) }
 
   await part('project', async () => {
-    // While an agent works the sun glows without end. Another project under New task leaves that alone, and once broke off halfway there.
-    await open('?full'); await p.key('n', { ctrl: true }); await there('.start .box textarea'); await until(p, `document.documentElement.hasAttribute('data-alive') && document.querySelector('.sky')?.getAnimations({ subtree: true }).length`, 'the sun glows')
+    // While an agent works (in this demo it never gets done) the sun glows without end. Another project under New task leaves that alone, and once broke off halfway there.
+    await open(); await p.key('n', { ctrl: true }); await there('.start .box textarea'); await until(p, `document.documentElement.hasAttribute('data-alive') && document.querySelector('.sky')?.getAnimations({ subtree: true }).length`, 'the sun glows')
     const plus = '.side-l h2 button[aria-label^="New task in"]', n = await p.run((q) => document.querySelectorAll(q).length, plus); assert.ok(n > 1, 'more than one project')
     for (let i = 0; i < n; i++) { await wait(300); await p.run((q, i) => document.querySelectorAll(q)[i].click(), plus, i); await p.settled() }
     assert.ok(await p.run(() => document.querySelector('.sky').getAnimations({ subtree: true }).some((a) => a.playState === 'running')), 'it still glows'); console.log('ok  another project while an agent works')
