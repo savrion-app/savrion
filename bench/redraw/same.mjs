@@ -16,11 +16,26 @@ if (!process.env.PART) {
     // The old page twice: what isn't the same between those two says nothing about the new one.
     const read = (page, name) => (go(page, 'work', join(at, name)) ? JSON.parse(readFileSync(join(at, name), 'utf8')) : null), x = read(old, 'a'), y = x && read(now, 'b'), z = y && read(old, 'c')
     if (z) {
+      // Every kind of difference once, with in how many steps it was and the first example. Numbers don't make another kind.
       const show = (what, l, m) => {
-        const off = l.flatMap((s, i) => (s.html !== m[i]?.html ? [i] : [])), bad = off[0]
-        if (!off.length) return console.log(`${what}: the whole page is the same after each of ${l.length} steps (${new Set(l.map((s) => s.html)).size} different pages)`), true
-        const p = l[bad].html, q = m[bad].html; let i = 0; while (p[i] === q[i]) i++
-        console.error(`${what}: not the same after ${off.length} of ${l.length} steps (${off.slice(0, 30)}), first after ${l[bad].did}:\n1 ${p.slice(Math.max(0, i - 200), i + 300)}\n\n2 ${q.slice(Math.max(0, i - 200), i + 300)}`)
+        const kinds = new Map(), bad = []
+        l.forEach((s, at) => {
+          if (s.html === m[at]?.html) return
+          bad.push(at)
+          const p = s.html.split(/(?=<)|\n/), q = (m[at]?.html ?? '').split(/(?=<)|\n/), here = new Set(); let i = 0, j = 0
+          while (i < p.length || j < q.length) {
+            if (p[i] === q[j]) { i++; j++; continue }
+            // On from the nearest place where three pieces are the same again.
+            let x = 1, y = 1
+            find: for (let d = 1; d < 400; d++) for (let k = 0; k <= d; k++) if ([0, 1, 2].every((n) => p[i + k + n] === q[j + d - k + n])) { x = k; y = d - k; break find }
+            const one = p.slice(i, i + x).join(''), two = q.slice(j, j + y).join(''), kind = `${one} => ${two}`.replace(/\d+/g, '#').slice(0, 300)
+            if (!here.has(kind)) { here.add(kind); const k = kinds.get(kind) ?? { n: 0, at, did: s.did, one, two, around: p.slice(Math.max(0, i - 4), i).join('') }; k.n++; kinds.set(kind, k) }
+            i += x; j += y
+          }
+        })
+        if (!bad.length) return console.log(`${what}: the whole page is the same after each of ${l.length} steps (${new Set(l.map((s) => s.html)).size} different pages)`), true
+        console.error(`${what}: not the same after ${bad.length} of ${l.length} steps, ${kinds.size} kinds of difference: ${bad.slice(0, 60)}`)
+        for (const k of [...kinds.values()].sort((a, b) => b.n - a.n).slice(0, 60)) console.error(`- ${k.n} steps, first ${k.at} ${k.did.slice(0, 90)}\n  behind ${k.around.slice(-300)}\n  1 ${k.one.slice(0, 400)}\n  2 ${k.two.slice(0, 400)}`)
       }
       show('Old and old', x, z); if (!show('Old and new', x, y)) process.exitCode = 1
     }
@@ -48,7 +63,7 @@ if (!process.env.PART) {
         b.me(t, 'First'); b.post({ is: 'delta', task: t.id, chat: t.chat, id: 'warm', kind: 'text', add: text })
       })
       await until(p, `document.querySelector('[data-chat] .table-c') && document.querySelector('[data-chat] math') && document.querySelector('[data-chat] .codebox:not(.cb-wait)')`, 'what an answer needs', 20000); await wait(500)
-      let n = 0
+      let n = 0, wrong = 0
       for (let seed = 1; seed <= +answers; seed++) {
         const bad = await p.run(async (all, seed) => {
           const b = window.bench, t = b.world.tasks.find((x) => x.title === 'Agent 0'), id = 'fresh' + seed, open = seed % 2 === 0, got = []
@@ -65,7 +80,7 @@ if (!process.env.PART) {
           return wrong ?? null
         }, pieces(answer(seed), seed), seed)
         n += pieces(answer(seed), seed).length
-        if (bad) { let i = 0; while (bad[1][i] === bad[2][i]) i++; console.error(`Answer ${seed} is another after ${JSON.stringify(bad[0].slice(-120))}:\npage ${bad[1].slice(Math.max(0, i - 150), i + 250)}\n\nfull ${bad[2].slice(Math.max(0, i - 150), i + 250)}`); process.exitCode = 1; break }
+        if (bad) { let i = 0; while (bad[1][i] === bad[2][i]) i++; console.error(`Answer ${seed} is another after ${JSON.stringify(bad[0].slice(-120))}:\npage ${bad[1].slice(Math.max(0, i - 150), i + 250)}\n\nfull ${bad[2].slice(Math.max(0, i - 150), i + 250)}`); process.exitCode = 1; if (++wrong > 9) break }
       }
       if (!process.exitCode) console.log(`${answers} answers in ${n} pieces: after each piece exactly a full redraw`)
     } else {
