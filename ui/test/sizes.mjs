@@ -256,8 +256,10 @@ function measure({ roomy, low }) {
   }
   for (const e of controls) {
     const { r, b } = clip(e)
-    // Not for links and file names inside a sentence, and line numbers, which also have the key C.
-    if ((r.width < 23.5 || r.height < 23.5) && !e.matches('.md a, .md .path, .num, .md .todo input')) out.add(`smaller than 24 x 24 (${Math.round(r.width)} x ${Math.round(r.height)}): ${name(e)}`)
+    // Not for links and file names inside a sentence, and line numbers, which also have the key C. An address in the middle of an error
+    // or of what a command said is such a link too (linked.tsx): it has other words around it, and its line keeps its height.
+    const amid = e.tagName === 'A' && getComputedStyle(e).display === 'inline' && [...e.parentElement.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())
+    if ((r.width < 23.5 || r.height < 23.5) && !amid && !e.matches('.md a, .md .path, .num, .md .todo input')) out.add(`smaller than 24 x 24 (${Math.round(r.width)} x ${Math.round(r.height)}): ${name(e)}`)
     if (b.r - b.l < 8 || b.b - b.t < 8) continue
     // A link that wraps is one box per line. What lies between those boxes isn't under it.
     const parts = [...e.getClientRects()].map((q) => ({ l: Math.max(q.left, b.l), t: Math.max(q.top, b.t), r: Math.min(q.right, b.r), b: Math.min(q.bottom, b.b) })).filter((q) => q.r - q.l >= 8 && q.b - q.t >= 8)
