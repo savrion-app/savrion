@@ -1,6 +1,6 @@
 /* The apps with a key of your own, on the Plugins screen. Rows, pages and windows are those of plugins.css. */
 /* What is left and what was used matter more than one line of height, so these words may take two. */
-.sv .pl-n > small { white-space: normal; overflow-wrap: anywhere } .sv .pl-n b { overflow-wrap: anywhere }
+.sv .pl-n > small { white-space: normal; overflow-wrap: anywhere } /* Why it doesn't work, and what to do about it, is there to the last word. */ .pl-card.sv .pl-n > small { display: block } .sv .pl-n b { overflow-wrap: anywhere }
 .pl.sv { grid-template-columns: minmax(0, 1fr) auto } .pl.sv > .b { margin-left: var(--sp-2) } .pl.sv .pl-open { grid-template-columns: 32rem minmax(0, 1fr) auto 14rem } .pl.sv .pl-open:not(:has(> .pl-go)) { grid-template-columns: 32rem minmax(0, 1fr) }
 .cn-k .cn-e { color: var(--red) } .cn-k .a { display: inline }
 .pl-ln.ctl { flex-wrap: wrap } .pl-ln.ctl > .pl-lt { flex: 1 1 200rem } .pl-ln.ctl > :not(.pl-lt) { margin-left: auto }
