@@ -1,0 +1,111 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: macspeed-half1"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "linux / halves, Mac and Linux work"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: out-0-linux, path: from, run-id: '51208188158', github-token: '${{ github.token }}' }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "halves, Mac and Linux work"
+        run: |
+          git fetch --unshallow origin || true
+          mkdir -p out
+          bash bench/halves.sh '40b0ca533d4ccd1e65244ac4d65b5a719e3a8c7c 4e4fdf87d3ade2effa0881c94aab19151f4eda3c' start:10
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / halves, up to 0.1.2"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: out-0-linux, path: from, run-id: '51208188158', github-token: '${{ github.token }}' }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "halves, up to 0.1.2"
+        run: |
+          git fetch --unshallow origin || true
+          mkdir -p out
+          bash bench/halves.sh '2ce177a27ed189e32ad440e25b084af2a4e35dbf 722311589a11be1005e910c72bf4a0f4b2c377b5' start:10
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "linux / halves, early features"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: out-0-linux, path: from, run-id: '51208188158', github-token: '${{ github.token }}' }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "halves, early features"
+        run: |
+          git fetch --unshallow origin || true
+          mkdir -p out
+          bash bench/halves.sh '93400205cb866c31b9e72547a6710dc096f0e20b 701fa75fa5d0d34270f63df05eb404748f3ea64e' start:10
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
