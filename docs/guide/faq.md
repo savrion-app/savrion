@@ -36,7 +36,7 @@ The app isn’t signed by Apple. Double-click it once and choose **Done**. Then 
 
 ### Why can’t I open a project?
 
-Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. <!-- only if it’s in: older Git --> Use **Get Git** if offered and then **Check again**. A chat without a folder works without Git.
+Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. Use **Get Git** if offered and then **Check again**. A chat without a folder works without Git.
 
 The Git that comes with Ubuntu 22.04 and Debian 12 is too old. To get a newer one:
 

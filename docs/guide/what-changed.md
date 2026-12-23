@@ -48,7 +48,7 @@ The search in Settings and **Ctrl K** also find most of them by the old name.
 
 - Codex can search the web with **Full access** and **Automatic**. With **Ask me** and **Plan first** it can’t. We haven’t tried a real search with an account yet.
 - The Mac app needs macOS 13.3 or newer.
-- Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. <!-- only if it’s in: older Git -->
+- Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed.
 - The Linux downloads work from Ubuntu 22.04 and Debian 12 on.
 
 ### Repaired
@@ -62,7 +62,7 @@ The search in Settings and **Ctrl K** also find most of them by the old name.
 - On Linux, **Settings → General → Look for new versions** says how your copy gets a new version: a .deb waits for the Restart button, and an .rpm you install yourself.
 - The repair of 0.1.3, below, is in 0.2.0 too. <!-- only if it’s in: frozen window -->
 - When you come back to Savrion after installing an agent, it looks again within ten seconds, also after a quick install.
-- If your Git is too old, Savrion says which one it found and what to do on your system. On a Mac you don’t have to remove Apple’s own Git.
+- If your Git is too old, Savrion says which one it found and what to do on your system. Apple’s own Git on a Mac can be too old, such as 2.39.5. Savrion then gives the command to install a newer one with Homebrew.
 - On Mac and Linux, Savrion takes a file name that begins with a colon as a plain name.
 - On a macOS older than 13.3, Savrion says at the start what it needs. <!-- only if it’s in: older Macs -->
 - A new chat no longer shows twice in the sidebar for a moment. <!-- only if it’s in: double chat -->

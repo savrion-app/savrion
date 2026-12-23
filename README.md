@@ -71,7 +71,7 @@ Mac and Linux builds were tested in a real window on GitHub’s Macs (Apple Sili
 
 **Have 0.1.1 on a Mac or Linux?** Download the newest version again yourself. In 0.1.1 the page was drawn far too large, so its update button may be out of reach. Your chats and settings stay.
 
-Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. <!-- only if it’s in: older Git --> A first chat needs no folder or Git.
+Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. A first chat needs no folder or Git.
 
 ### Windows
 

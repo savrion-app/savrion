@@ -48,7 +48,7 @@ It’s on by default. Turn it off in **Settings → Agents and models**.
 - **Linux:** Settings says how your copy gets a new version. A `.deb` waits for the Restart button. An `.rpm` you install yourself.
 - **Frozen window:** the window no longer freezes when you scroll up while a message waits. This repair is also in 0.1.3. <!-- only if it’s in: frozen window -->
 - **A new agent:** when you come back to Savrion after installing one, it looks again within ten seconds, also after a quick install.
-- **An old Git:** Savrion says which Git it found and what to do on your system. On a Mac you don’t have to remove Apple’s own Git.
+- **An old Git:** Savrion says which Git it found and what to do on your system. Apple’s own Git on a Mac can be too old, such as 2.39.5. Savrion then gives the command to install a newer one with Homebrew.
 - **Mac and Linux:** Savrion takes a file name that begins with a colon as a plain name.
 - **Mac:** on a macOS older than 13.3, Savrion says at the start what it needs. <!-- only if it’s in: older Macs -->
 - **Sidebar:** a new chat no longer shows twice for a moment. <!-- only if it’s in: double chat -->
@@ -82,7 +82,7 @@ The app isn’t signed by Apple, so the first time takes a few more steps:
 
 ### Git
 
-Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. <!-- only if it’s in: older Git --> A chat without a folder works without Git.
+Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. A chat without a folder works without Git.
 
 The Git that comes with Ubuntu 22.04 and Debian 12 is too old. To get a newer one:
 
