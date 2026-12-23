@@ -156,6 +156,19 @@ pub fn can_save(name: &str) -> bool {
     !(device || short_git || name.ends_with(['.', ' ']) || name.contains(['\\', ':']))
 }
 
+/// If this name, from the top of a folder and with `/`, stays in that folder as long as no link is on the way. What came from
+/// a project of another system can have any name. On Windows a `:` names a drive or a hidden part of a file, and a `\` is
+/// a `/`. On Mac and Linux both are letters: Finder saves "10/30" as `10:30`.
+pub fn stays_in(path: &str) -> bool {
+    let odd = |p: &str| ["", ".", ".."].contains(&p) || p.eq_ignore_ascii_case(".git");
+    !path.split('/').any(odd) && !(cfg!(windows) && path.contains(['\\', ':']))
+}
+
+/// A path of this system with `/` between its parts.
+pub fn slashes(path: &str) -> String {
+    if cfg!(windows) { path.replace('\\', "/") } else { path.into() }
+}
+
 /// All `.env` files of a folder, without the ones that belong to packages.
 pub fn env_files(dir: &Path, rel: &str, found: &mut Vec<String>) {
     let Ok(entries) = fs::read_dir(dir) else {

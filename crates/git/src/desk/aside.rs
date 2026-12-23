@@ -371,11 +371,8 @@ impl Room<'_> {
                 continue;
             }
             let full = self.top.join(&path);
-            let stuck = if Path::new(&path).is_absolute() || self.is_real(&path) {
-                merge(&to, &full, look)
-            } else {
-                vec![to.clone()]
-            };
+            let why = if Path::new(&path).is_absolute() { None } else { self.why_not(&path) };
+            let stuck = if why.is_none() { merge(&to, &full, look) } else { vec![to.clone()] };
             if stuck.is_empty() {
                 if !look {
                     let id = to.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy().into_owned();
@@ -384,7 +381,8 @@ impl Room<'_> {
                 }
                 back.push(path);
             } else {
-                left.push(LeftAlone { path, why: format!("{TAKEN}{}", to.display()) });
+                let why = why.map_or(TAKEN.into(), |w| format!("{w} The old one is in "));
+                left.push(LeftAlone { path, why: format!("{why}{}", to.display()) });
             }
         }
         if !look && !back.is_empty() {
