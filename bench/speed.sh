@@ -9,11 +9,16 @@ set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Only on a machine of GitHub.' >&2; exit 1; }
 TOP=$PWD; OUT="$TOP/out"; mkdir -p "$OUT"; TAG=${TAG:-v0.1.2}
 mac() { [ "$(uname -s)" = Darwin ]; }
+win() { [ "${RUNNER_OS:-}" = Windows ]; }
+EXE=; if win; then EXE=.exe; TOP=$(cygpath -m "$TOP"); OUT=$TOP/out; fi
 
 if [ "$1" = build ]; then
-  if mac; then export MACOSX_DEPLOYMENT_TARGET=13.3; else sudo apt-get install --yes --no-install-recommends libssl-dev libxdo-dev libayatana-appindicator3-dev; fi
+  # Only here for the build: the empty window of the zero line, by the same Tauri.
+  if win; then mkdir -p apps/desktop/src/bin; cp bench/zero-line.rs apps/desktop/src/bin/
+  elif mac; then export MACOSX_DEPLOYMENT_TARGET=13.3; else sudo apt-get install --yes --no-install-recommends libssl-dev libxdo-dev libayatana-appindicator3-dev; fi
   cargo build --release --locked -j 4 -p engine -p savrion --bins
-  mkdir -p "$OUT/programs"; cp target/release/savrion target/release/savrion-engine "$OUT/programs/"
+  mkdir -p "$OUT/programs"; cp "target/release/savrion$EXE" "target/release/savrion-engine$EXE" "$OUT/programs/"
+  if win; then cp target/release/zero-line.exe "$OUT/programs/"; rm -r apps/desktop/src/bin; fi
   git log -1 --format='%H %s' > "$OUT/programs/commit.txt"; ls -l "$OUT/programs"; exit
 fi
 export TRIAL=0; if [ "$1" = trial ]; then TRIAL=1; shift; fi
@@ -24,21 +29,24 @@ if mac; then
   # Short, because a socket has a name of at most 104 letters there.
   TMPDIR=$(mktemp -d /private/tmp/sm.XXXXXX); export TMPDIR
   FILE="Savrion-macos-$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64).tar.gz"
-else FILE=Savrion-linux-x64.tar.gz; fi
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/w.XXXXXX"); mkdir "$WORK/released" "$WORK/programs" "$WORK/programs/old" "$WORK/programs/new"
+elif win; then FILE="Savrion-${TAG#v}-setup.exe"; else FILE=Savrion-linux-x64.tar.gz; fi
+if win; then WORK=$(cygpath -m "$(mktemp -d "$(cygpath -u "$RUNNER_TEMP")/w.XXXXXX")"); else WORK=$(mktemp -d "${TMPDIR:-/tmp}/w.XXXXXX"); fi; mkdir "$WORK/released" "$WORK/programs" "$WORK/programs/old" "$WORK/programs/new"
 for name in "$FILE" SHA256SUMS.txt; do
   curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$WORK/released/$name" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
 done
 (cd "$WORK/released" && grep -E " [ *]?$FILE\$" SHA256SUMS.txt | shasum -a 256 --check)
-tar -xzf "$WORK/released/$FILE" -C "$WORK/released"
+# The setup program is only unpacked, never run.
+if win; then 7z e -y -r "-o$WORK/released/Savrion" "$WORK/released/$FILE" savrion.exe savrion-engine.exe > "$OUT/unpacked.txt"; else tar -xzf "$WORK/released/$FILE" -C "$WORK/released"; fi
+# Built in this job, or by another run.
+NEW=from/programs; [ -d "$NEW" ] || NEW="$OUT/programs"
 if [ "$TRIAL" = 1 ]; then METER_PAIR="old and new are both $TAG as released: every difference is noise."
-else METER_PAIR="old: $TAG as released. new: $(cat from/programs/commit.txt)."; chmod +x from/programs/savrion from/programs/savrion-engine; fi
+else METER_PAIR="old: $TAG as released. new: $(cat "$NEW/commit.txt")."; chmod +x "$NEW/savrion$EXE" "$NEW/savrion-engine$EXE"; fi
 export METER_PAIR
 for v in old new; do
   if mac; then
     to="$WORK/programs/$v"; cp -R "$WORK/released/Savrion.app" "$to/"; at="$to/Savrion.app/Contents/MacOS"
   else to="$WORK/programs/$v"; cp -R "$WORK/released/Savrion/." "$to/"; at="$to"; fi
-  if [ "$v" = new ] && [ "$TRIAL" = 0 ]; then cp from/programs/savrion from/programs/savrion-engine "$at/"; fi
+  if [ "$v" = new ] && [ "$TRIAL" = 0 ]; then cp "$NEW/savrion$EXE" "$NEW/savrion-engine$EXE" "$at/"; fi
   if mac; then
     # The same signature for both. A copy out of its app needs one of its own.
     mkdir "$to/bare"; cp "$at/savrion" "$at/savrion-engine" "$to/bare/"; codesign --force --sign - "$to/bare/savrion" "$to/bare/savrion-engine"
@@ -53,6 +61,10 @@ if mac; then
   clang -O1 -Wall -Wextra -o "$WORK/procs" bench/procs.c
   mkdir "$WORK/programs/empty"; clang -O1 -Wall -Wextra -fobjc-arc -framework WebKit -framework AppKit -o "$WORK/programs/empty/savrion" bench/empty.m
   export METER_LIBRARY="$WORK/meter.dylib" SAVRION_DRIVE_LIBRARY="$WORK/drive.dylib" METER_PROCS="$WORK/procs"
+elif win; then
+  METER_SYSTEM="Windows $(powershell -NoProfile -Command '(Get-CimInstance Win32_OperatingSystem).Version' | tr -d '\r')"
+  python -m pip install --quiet --disable-pip-version-check psutil==7.0.0 Pillow
+  mkdir "$WORK/programs/empty"; cp "$NEW/zero-line.exe" "$WORK/programs/empty/savrion.exe"
 else
   METER_SYSTEM="$(. /etc/os-release && echo "$PRETTY_NAME") on $(uname -m)"
   sudo apt-get update -qq
@@ -67,6 +79,7 @@ export METER_SYSTEM
 {
   echo "$METER_SYSTEM"; echo "$METER_PAIR"; node --version
   if mac; then sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize kern.hv_vmm_present; system_profiler SPDisplaysDataType; uptime
+  elif win; then powershell -NoProfile -Command '(Get-CimInstance Win32_Processor).Name; [Environment]::ProcessorCount; (Get-CimInstance Win32_VideoController).Name; (Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}").pv'
   else lscpu | grep -E 'Model name|^CPU\(s\)|Hypervisor'; free -m; dpkg-query --show libwebkit2gtk-4.1-0 libgl1-mesa-dri; fi
   (cd "$WORK/programs" && find . -name 'savrion*' -type f -exec shasum -a 256 {} + && find . -name 'savrion*' -type f -exec ls -l {} +)
 } 2>&1 | tee "$OUT/machine.txt"
@@ -74,7 +87,7 @@ export METER_SYSTEM
 # ---------- The parts, one after the other
 cat > "$WORK/parts.sh" <<'PARTS'
 end=0
-if [ "$(uname -s)" != Darwin ]; then openbox & sleep 1; fi
+if [ "$(uname -s)" = Linux ]; then openbox & sleep 1; fi
 for one in ${1//,/ }; do
   rounds=1; case $one in *:*) rounds=${one#*:}; one=${one%%:*};; esac
   echo "=== $one, $rounds rounds, $(date)"
@@ -84,6 +97,7 @@ done
 exit $end
 PARTS
 if mac; then AWAKE='caffeinate -dims' bash "$WORK/parts.sh" "$PARTS" "$WORK/programs" "$OUT"
+elif win; then AWAKE='' bash "$WORK/parts.sh" "$PARTS" "$WORK/programs" "$OUT"
 else
   XDG_RUNTIME_DIR=$(mktemp -d); export XDG_RUNTIME_DIR
   AWAKE='' xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' dbus-run-session -- bash "$WORK/parts.sh" "$PARTS" "$WORK/programs" "$OUT"

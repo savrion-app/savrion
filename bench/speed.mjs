@@ -7,6 +7,7 @@
 //   rest   a window with five finished chats that nobody touches: processor over 60 s after the first minute, then memory
 //   zero   what of the memory at rest is Savrion's: beside windows without anything of it (empty.c, empty.m), with an empty page (empty) and with
 //          a plain page with a text box (box). -flat: WebKitGTK without its layers, so without a graphics card made of processor and memory
+//          Also on Windows (zero-line.rs), so that per system it shows what Savrion itself adds
 //   use    new chat, first word, typing in an empty box and in a long chat, opening chats, moving through one
 //   one, five   that many agents write: processor, memory and typing meanwhile
 //   many   memory after 5, 20 and 35 chats
@@ -14,10 +15,10 @@ import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import { appendFileSync, chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { cpus, loadavg, tmpdir } from 'node:os'
 import { join } from 'node:path'
-const [, , what, rounds, programs, out] = process.argv, here = import.meta.dirname, mac = process.platform === 'darwin', short = process.env.TRIAL === '1'
+const [, , what, rounds, programs, out] = process.argv, here = import.meta.dirname, mac = process.platform === 'darwin', win = process.platform === 'win32', exe = win ? '.exe' : '', short = process.env.TRIAL === '1'
 process.env.E2E_OUT = join(out, 'windows')
-const { helpers, shop, sleep, str } = await import('../ui/test/e2e/lib.mjs'), { hosted, withWindow } = await import('../ui/test/window/kit.mjs')
-if (!hosted || !(mac || process.platform === 'linux')) throw new Error('Only on a Mac or a Linux machine of GitHub')
+const { helpers, shop, sleep, str } = await import('../ui/test/e2e/lib.mjs'), { cdp, hosted, withWindow } = await import('../ui/test/window/kit.mjs')
+if (!hosted || (win && what !== 'zero')) throw new Error('Only on a machine of GitHub, and on Windows only the zero line')
 const top = mkdtempSync(join(tmpdir(), 's-')), saved = join(top, 'saved'), log = join(top, 'agent.txt'), folder = shop(join(top, 'shop')), text = (f) => { try { return readFileSync(f, 'utf8') } catch { return '' } }
 writeFileSync(log, ''); writeFileSync(join(folder, 'notes.md'), 'a small file'); mkdirSync(out, { recursive: true }); mkdirSync(process.env.E2E_OUT, { recursive: true })
 const med = (l) => { const s = [...l].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }, p95 = (l) => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * .95))], r = (x, n = 1) => +(+x).toFixed(n)
@@ -25,9 +26,12 @@ const own = { own: [{ id: 'bench', name: 'Bench', command: `"${process.execPath}
 
 // ---------- Processes
 
+const python = (...ids) => execFileSync('python', ['-I', join(here, 'procs.py'), ...ids], { encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true })
+const same = win ? (a, b) => a.toLowerCase() === b.toLowerCase() : (a, b) => a === b
 /// Every process: id, parent, program, processor time in ms, bytes read from the disk. On a Mac also its footprint and who asked for it.
 function every() {
   const all = new Map()
+  if (win) { for (const p of JSON.parse(python())) all.set(p.pid, p); return all }
   if (mac) {
     for (const l of execFileSync('sudo', ['-n', process.env.METER_PROCS], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\n')) {
       const [pid, parent, asked, foot, cpu, read, wakes, path] = l.split('\t'); if (path) all.set(+pid, { pid: +pid, parent: +parent, asked: +asked, foot: +foot, cpu: +cpu / 1e6, read: +read, wakes: +wakes, path })
@@ -48,20 +52,22 @@ function held(pid) {
   const t = text(`/proc/${pid}/smaps_rollup`), kb = (n) => +(new RegExp(`^${n}:\\s+(\\d+)`, 'm').exec(t)?.[1] ?? 0) * 1024
   return { pss: kb('Pss'), rss: kb('Rss'), anon: kb('Pss_Anon'), file: kb('Pss_File'), shmem: kb('Pss_Shmem'), uss: kb('Private_Clean') + kb('Private_Dirty'), read: +(/read_bytes: (\d+)/.exec(text(`/proc/${pid}/io`))?.[1] ?? 0) }
 }
-const webkit = (p) => /WebKit/.test(p.path) && !/WebKitWebDriver/.test(p.path)
+const webkit = (p) => (win ? !!p.does : /WebKit/.test(p.path) && !/WebKitWebDriver/.test(p.path))
+const does = (p) => (win ? (/^gpu/.test(p.does) ? 'drawing' : /^renderer/.test(p.does) ? 'page' : /NetworkService/.test(p.does) ? 'network' : /^browser/.test(p.does) ? 'browser' : 'other')
+  : /GPU/i.test(p.path) ? 'drawing' : /Network/.test(p.path) ? 'network' : /WebContent|WebProcess/.test(p.path) ? 'page' : 'other')
 /// The processes of one window by what they do. On Linux the parts of WebKit are its children. On a Mac the system starts them (parent 1):
 /// they are those of WebKit that weren't there before the window. `found` says what the other two ways give: who asked for them, by a function
 /// that Apple doesn't document, and what WebKit itself says (rest only, meter.m).
 function family(all, pid, engine, before) {
   const kids = new Map(); for (const p of all.values()) kids.set(p.parent, [...(kids.get(p.parent) ?? []), p])
   const mine = new Map(), add = (p, role) => { if (!p || mine.has(p.pid) || /WebKitWebDriver/.test(p.path)) return; mine.set(p.pid, { ...p, role }); for (const k of kids.get(p.pid) ?? []) add(k, role === 'engine' || role === 'agents' ? 'agents' : 'other') }
-  const engines = [...all.values()].filter((p) => p.path === engine); for (const p of engines) add(p, 'engine')
+  const engines = [...all.values()].filter((p) => same(p.path, engine)); for (const p of engines) add(p, 'engine')
   add(all.get(pid), 'window')
-  for (const p of all.values()) if (webkit(p) && (mine.has(p.pid) || !before.has(p.pid))) mine.set(p.pid, { ...p, role: /GPU/i.test(p.path) ? 'drawing' : /Network/.test(p.path) ? 'network' : /WebContent|WebProcess/.test(p.path) ? 'page' : 'other' })
+  for (const p of all.values()) if (webkit(p) && (mine.has(p.pid) || !before.has(p.pid))) mine.set(p.pid, { ...p, role: does(p) })
   return mine
 }
-const names = (m) => [...m.values()].map((p) => `${p.role} ${p.path.split('/').at(-1)}`).sort().join(', ')
-const screenOf = (all) => [...all.values()].filter((p) => /\/WindowServer$|Xvfb$/.test(p.path)).reduce((n, p) => n + p.cpu, 0)
+const names = (m) => [...m.values()].map((p) => `${p.role} ${p.path.split(/[\\/]/).at(-1)}`).sort().join(', ')
+const screenOf = (all) => [...all.values()].filter((p) => /\/WindowServer$|Xvfb$|\\dwm\.exe$/i.test(p.path)).reduce((n, p) => n + p.cpu, 0)
 const whole = () => { let busy = 0, all = 0; for (const c of cpus()) { const t = Object.values(c.times).reduce((a, b) => a + b, 0); all += t; busy += t - c.times.idle } return [busy, all] }
 /// Percent of one core over so many seconds, by part, without the pretend agents. `screen`: the program of the system that puts all windows together.
 async function processor(w, secs) {
@@ -70,16 +76,20 @@ async function processor(w, secs) {
   const app = Object.entries(parts).filter(([k]) => k !== 'agents').reduce((n, [, v]) => n + v, 0)
   return { cpu: r(app, 2), ...Object.fromEntries(Object.entries(parts).map(([k, v]) => [`cpu_${k}`, r(v, 2)])), cpu_screen: r(100 * (screenOf(b) - screenOf(a)) / ms, 2), machine_busy: r(100 * (y[0] - x[0]) / (y[1] - x[1])), ...(mac && { wakes: r(wakes) }) }
 }
-/// Memory in MB (of a million bytes) by part, the middle one of five looks. On a Mac the footprint, as Activity Monitor shows it.
+/// Memory in MB (of a million bytes) by part, the middle one of five looks. On a Mac the footprint, as Activity Monitor shows it. On Windows
+/// what no other process shares, which is `own_mb` on Linux.
 async function memory(w) {
   const looks = []
   for (let i = 0; i < 5; i++) {
     if (i) await sleep(1200)
-    const o = { mb: 0, own_mb: 0, agents: 0, mb_agents: 0 }, mine = family(every(), w.pid, w.engine, w.before)
+    const o = { mb: 0, own_mb: 0, agents: 0, mb_agents: 0 }, mine = family(every(), w.pid, w.engine, w.before), all = win && new Map(JSON.parse(python([...mine.keys()].join())).map((m) => [m.pid, { ...m, pss: m.uss }]))
     for (const p of mine.values()) {
-      const h = mac ? { pss: p.foot } : held(p.pid), mb = h.pss / 1e6
+      const h = mac ? { pss: p.foot } : win ? all.get(p.pid) : held(p.pid)
+      if (!h) continue
+      const mb = h.pss / 1e6
       if (p.role === 'agents') { o.mb_agents += mb; o.agents++; continue }
-      o.mb += mb; if (!mac) for (const [k, v] of [['own_mb', h.uss], ['counted_double_mb', h.rss - h.pss], ['data_mb', h.anon], ['files_mb', h.file], ['shared_mb', h.shmem]]) o[k] = (o[k] ?? 0) + v / 1e6; o[`mb_${p.role}`] = (o[`mb_${p.role}`] ?? 0) + mb
+      o.mb += mb; if (win) for (const [k, v] of [['own_mb', h.uss], ['asked_for_mb', h.private], ['in_memory_mb', h.rss]]) o[k] = (o[k] ?? 0) + v / 1e6
+      else if (!mac) for (const [k, v] of [['own_mb', h.uss], ['counted_double_mb', h.rss - h.pss], ['data_mb', h.anon], ['files_mb', h.file], ['shared_mb', h.shmem]]) o[k] = (o[k] ?? 0) + v / 1e6; o[`mb_${p.role}`] = (o[`mb_${p.role}`] ?? 0) + mb
     }
     if (mac) delete o.own_mb
     looks.push({ o, mine })
@@ -90,6 +100,7 @@ async function memory(w) {
 
 /// What the memory of each part consists of, to look for causes: the largest kinds, in MB. It is read after everything was measured.
 function kinds_of(mine) {
+  if (win) return Object.fromEntries(JSON.parse(python([...mine.keys()].join())).map((m) => [`${mine.get(m.pid).role} ${m.pid} ${mine.get(m.pid).does}`, { own: r(m.uss / 1e6), asked_for: r(m.private / 1e6), in_memory: r(m.rss / 1e6) }]))
   const all = {}
   for (const p of mine.values()) {
     if (p.role === 'agents') continue
@@ -107,16 +118,25 @@ function kinds_of(mine) {
 // ---------- A window that only the small library knows: opening and rest
 
 /// `new-flat` is the program of `new`, with one setting of WebKitGTK.
-const plain = (v) => /^(empty|box)/.test(v), place = (v) => join(programs, plain(v) ? 'empty' : v.split('-')[0]), program = (v) => plain(v) ? join(place(v), 'savrion') : (mac ? join(place(v), 'Savrion.app/Contents/MacOS/savrion') : join(place(v), 'savrion'))
-const running = (path) => [...every().values()].filter((p) => p.path === path).map((p) => p.pid), stop = (pid) => { try { process.kill(pid, 'SIGKILL') } catch { /* gone */ } }
+const plain = (v) => /^(empty|box)/.test(v), place = (v) => join(programs, plain(v) ? 'empty' : v.split('-')[0]), program = (v) => (mac && !plain(v) ? join(place(v), 'Savrion.app/Contents/MacOS/savrion') : join(place(v), 'savrion' + exe))
+const engineOf = (v) => program(v).replace(/(\.exe)?$/, `-engine${exe}`)
+const running = (path) => [...every().values()].filter((p) => same(p.path, path)).map((p) => p.pid), stop = (pid) => { try { process.kill(pid, 'SIGKILL') } catch { /* gone */ } }
 let n = 0
 async function open(v, data, meter, front = 0) {
-  const lines = join(top, `lines-${++n}`), page = join(top, `page-${n}.js`), said = openSync(join(out, 'windows', 'said.txt'), 'a'), engine = program(v) + '-engine', before = new Set([...every().values()].filter(webkit).map((p) => p.pid))
+  const lines = join(top, `lines-${++n}`), page = join(top, `page-${n}.js`), said = openSync(join(out, 'windows', 'said.txt'), 'a'), engine = engineOf(v), before = new Set([...every().values()].filter(webkit).map((p) => p.pid))
   writeFileSync(page, `const METER = ${str(meter)};\n${readFileSync(join(here, 'meter-page.js'), 'utf8')}`); writeFileSync(lines, '')
-  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }
+  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(win && { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), ...(!win && { [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }) }
   const from = Date.now(), child = spawn(program(v), ['--fake'], { stdio: ['ignore', said, said], env }); closeSync(said); let ended = null; child.once('exit', (c, s) => { ended = c ?? s }); child.once('error', (e) => { ended = e.message })
   const all = () => Object.assign({}, ...text(lines).split('\n').filter((l) => l.endsWith('}')).map((l) => JSON.parse(l)))
-  const until = async (key, ms = 60_000) => { for (const s = Date.now(); ; await sleep(25)) { const a = all(); if (key in a) return a; if (ended !== null) throw new Error(`the window ended with ${ended}`); if (Date.now() - s > ms) throw new Error(`the page never said ${key}: ${str(a)}`) } }
+  // No library on Windows: WebView2 has a port, for all windows of the zero line alike. Nobody is connected while it is measured.
+  let known = null; const asks = async () => {
+    const f = join(data, 'webview/EBWebView/DevToolsActivePort'); for (const s = Date.now(); !text(f); await sleep(50)) { if (ended !== null) throw new Error(`the window ended with ${ended}`); if (Date.now() - s > 40_000) throw new Error('WebView2 gave no port') }
+    const page = await cdp(+text(f).split('\n')[0]); try { await page.until(plain(v) ? `document.readyState === 'complete'` : `!!document.querySelector('.start textarea')`, 'the page', 40_000)
+      return { facts: await page.run(`({ wide: innerWidth, high: innerHeight, scale: devicePixelRatio, focus: document.hasFocus(), seen: document.visibilityState, rem: parseFloat(getComputedStyle(document.documentElement).fontSize), wrong: [] })`) } } finally { page.close() }
+  }
+  const until = async (key, ms = 60_000) => {
+    if (win) return (known ??= await asks())
+     for (const s = Date.now(); ; await sleep(25)) { const a = all(); if (key in a) return a; if (ended !== null) throw new Error(`the window ended with ${ended}`); if (Date.now() - s > ms) throw new Error(`the page never said ${key}: ${str(a)}`) } }
   const end = async () => {
     // The window starts a new engine when its own one is gone, so only the one that was asked to stop counts. Its id was kept before that.
     const lives = () => running(engine).some((p) => had.includes(p)); for (const s = Date.now(); meter.stop && Date.now() - s < 3000 && lives(); await sleep(10)); const left = meter.stop && lives()
@@ -152,7 +172,7 @@ async function rest(v, name, secs = short ? 15 : 60) {
   } finally { await w.end() }
 }
 /// The window of Savrion gets the focus, as when a user opened it. A test asks for one that leaves it alone.
-function focus(pid) { if (!mac) { const f = spawnSync('xdotool', ['search', '--all', '--onlyvisible', '--pid', String(pid), '--name', '(^| - )Savrion$', 'windowactivate'], { encoding: 'utf8', timeout: 5000 }); if (f.status !== 0) console.log('     The window didn’t get the focus: ' + (f.stderr || f.error?.message || 'xdotool found no window')) } }
+function focus(pid) { if (!mac && !win) { const f = spawnSync('xdotool', ['search', '--all', '--onlyvisible', '--pid', String(pid), '--name', '(^| - )Savrion$', 'windowactivate'], { encoding: 'utf8', timeout: 5000 }); if (f.status !== 0) console.log('     The window didn’t get the focus: ' + (f.stderr || f.error?.message || 'xdotool found no window')) } }
 
 // ---------- A window that is driven, as the end-to-end tests do
 
@@ -172,7 +192,7 @@ const done = (t) => t.events().filter((e) => e.type === 'turn.done').length
 async function driven(v, body, name) {
   const before = new Set([...every().values()].filter(webkit).map((p) => p.pid)); let gives
   await withWindow(() => '', async (w) => {
-    const t = helpers(w); t.at = { pid: w.pid, engine: join(w.bin, 'savrion-engine'), before }
+    const t = helpers(w); t.at = { pid: w.pid, engine: join(w.bin, 'savrion-engine' + exe), before }
     try { await t.sized(); await t.run(TOOLS); await sleep(1500); gives = await body(t); gives.facts = { ...gives.facts, odd_times: await t.run('B.odd'), wrong: await t.main.wrong() } }
     catch (e) { for (const f of [() => w.shot(join(process.env.E2E_OUT, `${name}.png`)), async () => writeFileSync(join(process.env.E2E_OUT, `${name}.txt`), await t.text())]) try { await f() } catch { /* the words stay */ } throw e }
   }, { SAVRION_FAKE_SPEED: '1' }, ({ data }) => { if (existsSync(saved)) cpSync(saved, data, { recursive: true }); writeFileSync(join(data, 'agents.json'), str(own)) }, { programs: mac ? join(place(v), 'bare') : place(v), lost: (logs) => { for (const [f, from] of Object.entries(logs)) try { cpSync(from, join(process.env.E2E_OUT, `${name}.${f}`)) } catch { /* nothing */ } } })
@@ -255,11 +275,11 @@ async function make() {
   console.log('--- the chats that every window begins with'); await driven('old', async (t) => {
     await t.folder(folder, 'shop'); await pick(t); await (await ask(t, `bench long ${short ? 300 : 1000}`))(); await sleep(1000); longChat = await t.task(); size = (await t.run('[innerWidth, innerHeight]')).join('x')
     for (let i = 0; i < 5; i++) await chat(t, i); await sleep(1500)
-    cpSync(t.data, saved, { recursive: true, filter: (f) => { const s = lstatSync(f); return (s.isDirectory() || s.isFile()) && !/\/data\/(webview|browser)(\/|$)|engine\.address|\.lock$/.test(f) } }); return { facts: {} }
+    cpSync(t.data, saved, { recursive: true, filter: (f) => { const s = lstatSync(f); return (s.isDirectory() || s.isFile()) && !/\/data\/(webview|browser)(\/|$)|engine\.address|\.lock$/.test(f.replaceAll('\\', '/')) } }); return { facts: {} }
   }, 'make')
 }
 const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), use, one: writes(1), five: writes(5), many }
-const ZERO = ['empty', 'box', 'old', 'new', ...(mac ? [] : ['empty-flat', 'new-flat'])]
+const ZERO = ['empty', 'box', 'old', 'new', ...(mac || win ? [] : ['empty-flat', 'new-flat'])]
 const order = (i) => what === 'zero' ? (short ? ZERO : i % 2 ? [...ZERO].reverse() : ZERO) : (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
 let failed = 0; console.log(`load at the start: ${loadavg().map((x) => r(x, 2))}`)
 await make()
@@ -277,7 +297,7 @@ const between = (k, x, y) => {
   const d = [...Array(2000)].map(() => med(draw(b)) - med(draw(a))).sort((p, q) => p - q); return `${r(med(b) - med(a), 2)} (${r(d[50], 2)} to ${r(d[1949], 2)})`
 }
 // The size of the windows is a must for the zero line.
-const cols = what === 'zero' ? ZERO : ['old', 'new'], pairs = what === 'zero' ? [['empty', 'new'], ['box', 'new'], ...(mac ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
+const cols = what === 'zero' ? ZERO : ['old', 'new'], pairs = what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
 if (what === 'zero') console.log('sizes: ' + [...new Set(rows.filter((x) => x.facts?.wide).map((x) => `${x.v} ${x.facts.wide}x${x.facts.high} focus ${x.facts.focus}`))].join(', '))
 const lines = kinds.map((k) => `| ${[k, ...cols.map((v) => say(of(v, k))), ...pairs.map((p) => between(k, ...p))].join(' | ')} |`)
 const table = [`## ${process.env.METER_SYSTEM}: ${what}${short ? ', short trial' : ''}`, '', process.env.METER_PAIR, '', 'Median of the windows (lowest to highest, how many). Last: the difference, and where it lies in 95 of 100 draws.', '', `| ${['', ...cols, ...pairs.map(([a, b]) => `${b} minus ${a}`)].join(' | ')} |`, `|${' --- |'.repeat(1 + cols.length + pairs.length)}`, ...lines, '', failed ? `**${failed} turns failed.**` : 'No turn failed.', ''].join('\n')
