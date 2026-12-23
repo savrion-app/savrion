@@ -2,7 +2,7 @@
 # Only for a test branch, never to merge. A long run in the real window with pretend agents, on a machine of GitHub.
 # From the top of the repository: MINUTES=15 CHATS=16 SLEEP=45000 RESTS=3 bash bench/soak/soak.sh        a round that shows that it works
 #                                 MINUTES=235 bash bench/soak/soak.sh                                     the long one
-# Results: out/. What the run finds is in out/report.txt, and it ends with 1 when something is wrong.
+# Results: out/, with the tables in out/report.txt. It only fails when the run itself broke: faults of Savrion are in the report.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Only on a machine of GitHub.' >&2; exit 1; }
 TOP="$PWD"; OUT="$TOP/out"; mkdir -p "$OUT"; export CARGO_INCREMENTAL=0 GIT_CONFIG_NOSYSTEM=1

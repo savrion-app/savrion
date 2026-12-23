@@ -6,7 +6,7 @@
 // One loop has the mouse and the keyboard, as one person has. watch.py measures from outside. Each line in out/ is written at once, so a
 // run that is cut off can be read too. report.mjs makes the tables. Nothing of it is ever a real agent.
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { helpers, hosted, shop, sleep, str, windows } from '../../ui/test/e2e/lib.mjs'
@@ -33,7 +33,7 @@ function follower(dir) {
   const line = (l, file) => {
     let e; try { e = JSON.parse(l) } catch { return fault('a line that is no JSON', `${file}: ${l.slice(0, 200)}`) }
     const t = taskOf(e.task), d = e.data ?? {}; t.last = Date.now(); t.kinds[e.type] = (t.kinds[e.type] ?? 0) + 1; t.file = file
-    if (e.type === 'message.user') { const n = +(/m(\d{4})q/.exec(d.text)?.[1] ?? 0), m = sent.get(n); if (m) { m.times++; m.task = e.task; m.read ??= Date.now(); t.now = m; if (d.text !== m.text) fault('a message that is not what was typed', `${tag(n)}: ${str(d.text).slice(0, 300)}`) } else if (n) { t.now = null; (early.get(n) ?? early.set(n, []).get(n)).push(e.task) } else t.now = null }
+    if (e.type === 'message.user') { if (t.now && !t.now.end) t.now.end = 'turn.done' /* a waiting message goes on in the same turn */; const n = +(/m(\d{4})q/.exec(d.text)?.[1] ?? 0), m = sent.get(n); if (m) { m.times++; m.task = e.task; m.read ??= Date.now(); t.now = m; if (d.text !== m.text) fault('a message that is not what was typed', `${tag(n)}: ${str(d.text).slice(0, 300)}`) } else if (n) { t.now = null; (early.get(n) ?? early.set(n, []).get(n)).push(e.task) } else t.now = null }
     else if (e.type === 'message.agent' && !e.helper) { const m = t.now; if (m) { m.said.push(d.text) } }
     else if (e.type === 'turn.started') t.busy = true
     else if (['turn.done', 'turn.stopped', 'turn.failed'].includes(e.type)) { t.busy = false; t.ends++; t.q = null; if (t.now && !t.now.end) { t.now.end = e.type; t.now.ended = Date.now(); if (e.type === 'turn.failed') t.now.why = d.problem?.text } }
@@ -57,12 +57,12 @@ function follower(dir) {
 // ---------- how long something takes, measured inside the page
 
 /// `arm` waits for the next event of this kind and then for the first drawing in which `ready` holds. The page itself takes the times.
-const TOOLS = `window.S ??= (() => {
+const TOOLS = `(window.S ??= (() => {
   const s = { got: {}, wrong: [], drawn: (f) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => f(performance.now()); c.port2.postMessage(0) }) }
   s.arm = (name, kind, ready, wait = 30000) => { s.got[name] = null; let t0 = null; const on = (e) => { t0 = e.timeStamp }; addEventListener(kind, on, { capture: true, once: true }); const from = performance.now()
     const look = () => { if (t0 !== null && ready()) return s.drawn((at) => { s.got[name] = at - t0 }); if (performance.now() - from > wait) { removeEventListener(kind, on, { capture: true }); s.got[name] = -1; return } requestAnimationFrame(look) }; requestAnimationFrame(look) }
   const e = console.error; console.error = (...a) => { if (s.wrong.length < 200) s.wrong.push(a.map((x) => String(x?.stack ?? x)).join(' ').slice(0, 600)); e(...a) }
-  return s })(); 1`
+  return s })(), 1)`
 const chatHas = (words) => `[...document.querySelectorAll('[data-chat]')].some((c) => c.innerText.includes(${str(words)}))`
 
 // ---------- the run
@@ -153,10 +153,10 @@ await withWindow(web, async (w) => {
     if (s.waitsFirst) { const v = await t.run(`S.got.first`); if (v !== null && v !== undefined) { if (v > 0) { times.first.push(v); if (s.woke) times.wake.push(v) } s.waitsFirst = s.woke = false } }
     if (s.does === 'stop' && k.busy && Date.now() > s.stopAt) { s.does = 'stopped'; await act('stop an answer', async () => { await open(s.task); if (!tasks.get(s.task).busy) return; await t.click('button.send.stop[aria-label="Stop"]'); s.m.stopped = true; await t.wait(() => { ev.look(); return !k.busy }, 'the turn stops', 20_000) }); return true }
     if (s.does === 'queue' && k.busy && Date.now() > s.stopAt) { s.does = 'queued'; await act('a message while it works', async () => { await open(s.task); s.queued = await say('stream', 6); s.queued.measured = false }); return true }
-    if (k.q && Date.now() > s.late) { const q = k.q.id; await act('answer a question late', async () => { await open(s.task); await sleep(900); for (let i = 0; i < 12 && k.q?.id === q; i++) { if (await t.run(`!!${t.find('section.card .acts button', 'Allow once')}`)) await t.click('section.card .acts button', 'Allow once'); else { await t.run(`document.activeElement?.blur?.()`); await t.key('Enter') } await sleep(900); ev.look() } if (k.q?.id === q) throw new Error('the question is still there: ' + (await t.run(`document.querySelector('section.card')?.innerText`))) }); s.late = Date.now() + 15_000; return true }
+    if (k.q && Date.now() > s.late) { const q = k.q.id; await act('answer a question late', async () => { await open(s.task); await sleep(900); let chosen = false; for (let i = 0; i < 12 && k.q?.id === q; i++) { if (await t.run(`!!${t.find('section.card .acts button', 'Allow once')}`)) await t.click('section.card .acts button', 'Allow once'); else { await t.run(`${t.find('textarea')}?.focus()`); if (!chosen && /\b2 of 2\b/.test(await t.text())) { chosen = true; await t.key('1', { alt: true }) } await t.key('Enter') } await sleep(900); ev.look() } if (k.q?.id === q) throw new Error('the question is still there: ' + (await t.run(`document.querySelector('section.card')?.innerText`))) }); s.late = Date.now() + 15_000; return true }
     if (k.busy || k.q || !s.m.end || (s.queued && !s.queued.end)) { if (Date.now() - s.m.at > 15 * 60_000 && !s.told) { s.told = true; fault('a turn that never ends', `${tag(s.m.n)} ${s.m.kind}: ${str({ busy: k.busy, q: k.q, end: s.m.end, queued: s.queued?.end })}`); s.over = true } return false }
     if (s.i >= s.plan.length) { s.over = true; return false }
-    if (!s.next) { s.next = Date.now() + 3000 + rand() * (short ? 5000 : 45_000); return false }
+    if (!s.next) { s.next = Date.now() + 3000 + rand() * (short ? 5000 : 30_000); return false }
     if (Date.now() < s.next) return false
     s.next = 0; const r = await act('go on in a chat', async () => { await open(s.task); await turn(s); await arrives(s.m) }); if (!r) { if (s.m && !s.m.read) s.m.lost = true; s.over = true } return true
   }
@@ -166,7 +166,8 @@ await withWindow(web, async (w) => {
   const looks = {
     panel: () => act('the side panel, a PDF and the changes', async () => {
       const s = slots.find((s) => s.own); if (!s) return; await open(s.task); const name = `Tides${1 + Math.floor(rand() * 3)}.pdf`
-      if (!await t.run(`!!document.querySelector('[data-part=panel]')`)) { await t.key('b', { ctrl: true, alt: true }); await t.until(`!!document.querySelector('[data-part=panel]')`, 'the panel') }
+      // In a chat that changed nothing the first press after closing it shows nothing yet.
+      for (let i = 0; !await t.run(`!!document.querySelector('[data-part=panel]')`); i++) { if (i === 3) throw new Error('the panel does not open'); await t.key('b', { ctrl: true, alt: true }); await sleep(700) }
       await t.click('[data-tab=files]'); await t.click('.ft-f input'); await t.run(`document.querySelector('.ft-f input').select()`); await t.main.type(name); await t.until(`document.querySelector('.tr .tr-n')?.innerText.startsWith(${str(name)})`, name + ' in the list'); await t.click('.tr .tr-n', name)
       await t.until(`document.querySelector('.fp')?.dataset.path === ${str(name)} && document.querySelector('.fp .see-f') && document.querySelector('.fp .see-f').style.visibility !== 'hidden'`, 'the PDF', 30_000); for (let i = 0; i < 3; i++) { await t.click('.fp [aria-label="Next page"]'); await sleep(250) }
       await t.click('[data-tab=changes]'); await sleep(800); await t.key('b', { ctrl: true, alt: true }); await t.until(`!document.querySelector('[data-part=panel]')`, 'the panel closes')
@@ -181,6 +182,7 @@ await withWindow(web, async (w) => {
       await t.run(`void window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'main' })`); hidden = true; await sleep(30_000); ev.look()
       try { const r = spawn(join(w.bin, windows ? 'savrion.exe' : 'savrion'), ['--fake'], { stdio: 'ignore', windowsHide: true, env: { ...process.env, SAVRION_DATA: w.data, SAVRION_POS: windows ? '-6000,60' : '20,20' } }); const code = await Promise.race([new Promise((y) => r.on('exit', y)), sleep(20_000).then(() => 'none')]); if (code === 'none') { r.kill(); throw new Error('a second start did not end') } } finally { hidden = false }
       await t.until(`document.visibilityState === 'visible'`, 'the window is there again', 20_000)
+      if (process.platform === 'linux') spawnSync('xdotool', ['search', '--all', '--onlyvisible', '--pid', String(w.pid), '--name', '^Savrion$', 'windowactivate'], { timeout: 5000 }) // Somebody who opens it looks at it. A test leaves the focus alone.
     }),
   }
   const shown = async () => { // Once a minute: a click, five keys, and what the page itself has.
@@ -217,12 +219,12 @@ await withWindow(web, async (w) => {
   await rest('0')
   const auto = { name: 'Look at the shop', project, text: 'say: The automation looked at the shop. | It found nothing.', agent: 'fake', model: null, effort: null, setting: 'on_its_own', starts: { on: 'time', every: { is: 'minutes', minutes: every.auto, weekdays: false } }, first: windows ? 'echo go' : 'echo go', catch_up: false, limit: { minutes: null, percent: null }, pause_after: null }
   await t.engine('auto.set', { id: null, plan: auto, on: true }); await sleep(1500); if (!existsSync(join(w.data, 'auto/list.json')) || !/Look at the shop/.test(readFileSync(join(w.data, 'auto/list.json'), 'utf8'))) fault('the automation', 'it was not kept')
-  const from = Date.now(), end = from + MINUTES * 60_000, gap = (MINUTES * 60_000) / CHATS; const due = Object.fromEntries(Object.entries(every).map(([k, v]) => [k, from + v * 60_000 * (0.4 + rand() * 0.6)])); let nextMinute = Date.now() + 60_000, nextRest = 1, nextChat = Date.now(), pausedFor = 0
+  const from = Date.now(), end = from + MINUTES * 60_000, gap = (MINUTES * 60_000) / CHATS; const due = Object.fromEntries(Object.entries(every).map(([k, v]) => [k, from + v * 60_000 * (0.4 + rand() * 0.6)])); let nextMinute = Date.now() + 60_000, nextRest = 1, nextChat = Date.now()
   while (Date.now() < end) {
     try { ev.look() } catch (e) { fault('reading the chats', e.message) }
     if (meterGone !== null) { fault('the meter', `ended with ${meterGone}`); meterGone = null }
     for (const s of [...slots]) if (s.over) { slots.splice(slots.indexOf(s), 1); old.push(s) }
-    if (nextRest < RESTS - 1 && Date.now() > from + (nextRest * (end - from)) / (RESTS - 1)) { const a = Date.now(); await rest(String(nextRest++)); pausedFor += Date.now() - a; nextMinute = Date.now() + 60_000; continue }
+    if (nextRest < RESTS - 1 && Date.now() > from + (nextRest * (end - from)) / (RESTS - 1)) { await rest(String(nextRest++)); nextMinute = Date.now() + 60_000; continue }
     if (Date.now() > nextMinute) {
       nextMinute += 60_000; const r = await shown(), all = {}; for (const k of Object.keys(times)) { all[k] = { ms: median(times[k]), most: times[k].length ? Math.round(Math.max(...times[k])) : null, n: times[k].length }; times[k] = [] }
       put('minutes.jsonl', { times: all, page: r.page, chats: tasks.size, messages: sent.size, busy: [...tasks.values()].filter((x) => x.busy).length, asks: [...tasks.values()].filter((x) => x.q).length, ui: ui.done })
@@ -270,7 +272,7 @@ await withWindow(web, async (w) => {
   if (process.env.SOAK_QUIT) {
     // One chat with an agent that is awake and a program that it left running, because that is what Quit has to end.
     await act('a last chat', async () => { await open(probes[0].task); const m = await say('stays'); await t.wait(() => { ev.look(); return m.end }, 'its answer', 60_000) }); await sleep(3000)
-    verdict.before_quit = left(); w.main.close(); await sleep(500); const s0 = Date.now(); writeFileSync(join(w.data, 'quit-now'), '')
+    verdict.before_quit = left(); const s0 = Date.now(); writeFileSync(join(w.data, 'quit-now'), '')
     let now; for (; Date.now() - s0 < 40_000; await sleep(1000)) { now = left(); if (!now.length) break }
     verdict.quit_ms = Date.now() - s0; verdict.after_quit = now; if (now.length) fault('something runs after Quit', str(now)); log(`Quit: ${now.length} programs left after ${Math.round(verdict.quit_ms / 1000)} s`)
     // The same data in a new window: what is gone now was held by the programs, and what is still there belongs to that many chats.
