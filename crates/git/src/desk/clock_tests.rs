@@ -3,7 +3,8 @@
 //! back when it isn't, and it never touches what the user did.
 
 use super::Desk;
-use super::book;
+use super::book::{self, Book};
+use super::steps::{self, Step};
 use crate::{Git, sys};
 use protocol::Undo;
 use std::fs::{self, File};
@@ -127,4 +128,41 @@ fn what_a_command_did_there_is_never_missed_without_a_word() {
     // The user knows which one it was.
     let undo = p.undo(&[name(2)]);
     assert_eq!((undo.back, p.text(2).as_str(), p.text(3).as_str()), (vec![name(2)], "file 2\n", "by the user\n"));
+}
+
+/// The clock of the computer goes a minute back while a command runs, such as when Windows sets it right after waking up.
+#[test]
+fn a_command_during_which_the_clock_went_back_is_not_missed_without_a_word() {
+    let p = new();
+    let dir = p.git.desk_dir(&p.desk.key);
+    let last = Book::open(&dir).unwrap().last_look();
+    let (task, id) = (A.to_string(), "c".to_string());
+    let begin = Step::Begin { at: last + 1, task: task.clone(), id: id.clone(), only: vec![], names: vec![] };
+    steps::add(&dir, &begin).unwrap();
+    fs::write(p.top.join(name(2)), "by the command\n").unwrap();
+    steps::add(&dir, &Step::End { at: last - 60 * SECOND, task, id, guess: false }).unwrap();
+    // What the user did at the same time can't be told from it.
+    let undo = p.undo(&[]);
+    assert_eq!((left(&undo), undo.back.len()), (vec![name(2).as_str()], 0), "{undo:?}");
+    assert_eq!(p.text(2), "by the command\n");
+    let undo = p.undo(&[name(2)]);
+    assert_eq!((undo.back, p.text(2).as_str()), (vec![name(2)], "file 2\n"));
+}
+
+/// The clock was a minute ahead when a command ran, and right again at the next look. A file that the user puts there after
+/// that, with an old time, is of the user.
+#[test]
+fn what_ran_before_a_look_never_gets_what_came_after_it() {
+    let p = new();
+    let dir = p.git.desk_dir(&p.desk.key);
+    let (task, id, at) = (A.to_string(), "c".to_string(), book::now() + 60 * SECOND);
+    let begin = Step::Begin { at, task: task.clone(), id: id.clone(), only: vec![], names: vec![] };
+    steps::add(&dir, &begin).unwrap();
+    steps::add(&dir, &Step::End { at: at + SECOND, task, id, guess: false }).unwrap();
+    p.git.desk_look(&p.desk, None).unwrap();
+    fs::write(p.top.join(name(2)), "an older version of the user\n").unwrap();
+    set_time(&p.top.join(name(2)), book::now() - 3600 * SECOND);
+    let undo = p.undo(&[]);
+    assert!(undo.back.is_empty() && undo.left.is_empty(), "{undo:?}");
+    assert_eq!(p.text(2), "an older version of the user\n");
 }
