@@ -541,7 +541,7 @@ async function answer(r: Request): Promise<Reply> {
   if (on('refuse') && (r.cmd === 'task.send' || r.cmd === 'queue.promote' || r.cmd === 'task.set' || r.cmd === 'task.start' || r.cmd === 'task.schedule' || r.cmd === 'queue.approve')) { await wait(600); no('other', 'The disk is full, so this couldn’t be saved') }
   const auto = await connectOf.answer(r) ?? await computerOf(r) ?? await spotsOf.answer(r) ?? await accountsOf.answer(r, t) ?? await autosOf.answer(r) ?? subsOf.answer(r, t) ?? setupOf.answer(r, t) ?? clashOf.answer(r, t) ?? standsOf.answer(r, t) ?? await branchesOf.answer(r) ?? runsOf.answer(r, t) ?? await asideOf.answer(r) ?? await backOf.answer(r, t) ?? await githubOf.answer(r, t) ?? await chatsOf.answer(r, t) ?? await plugsOf(r); if (auto) return auto
   switch (r.cmd) {
-    case 'hello': case 'engine.stop': return done
+    case 'hello': case 'window.drawn': case 'engine.stop': return done
     case 'agents.check': return { is: 'agents', agents }
     // `?agentnew`: Claude Code was updated by itself. `?agentstays`: that didn't work.
     case 'agents.new.read': return { is: 'agents_new', new: agentsNew }

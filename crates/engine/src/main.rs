@@ -227,7 +227,7 @@ fn run(data: &Path) -> Result<(), String> {
         eprintln!("The engine is already running.");
         return Ok(());
     }
-    // Takes a while on a Mac and Linux, so it goes on beside the rest.
+    // Only from when somebody needs a program. See `known::run` for the first one.
     computer::begin();
     // An agent of an engine that crashed can still write in a project. Only with the lock: then that engine is gone.
     if let Some(said) = agents::leftovers::start(data) {

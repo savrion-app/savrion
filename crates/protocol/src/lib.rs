@@ -602,6 +602,8 @@ pub struct Request { #[ts(type = "number")] pub id: u64, #[serde(flatten)] #[ts(
 pub enum Call {
     /// The first message. Anything else before it closes the connection. After the reply comes one `Push::Snapshot`.
     #[serde(rename = "hello")] Hello { v: u32, secret: String },
+    /// The page of this window has its first picture. What can wait for that begins now (`Engine::first_picture`).
+    #[serde(rename = "window.drawn")] WindowDrawn {},
 
     #[serde(rename = "project.add")] ProjectAdd { folder: String },
     #[serde(rename = "project.trust")] ProjectTrust { folder: String, stamp: String, trust: bool },

@@ -145,8 +145,15 @@ impl Place {
         Engine(self.command(speed, &["--fake"]).spawn().unwrap())
     }
 
-    /// A window that knows the secret. Waits until the engine is there.
+    /// A window that knows the secret, and shows its page. Waits until the engine is there.
     pub async fn window(&self) -> Window {
+        let mut w = self.window_without_picture().await;
+        assert!(matches!(w.ask(Call::WindowDrawn {}).await, Ok(Reply::Done)));
+        w
+    }
+
+    /// The same, before its page has its first picture.
+    pub async fn window_without_picture(&self) -> Window {
         let began = Instant::now();
         loop {
             if let Ok(text) = std::fs::read_to_string(place::address(&self.data()))

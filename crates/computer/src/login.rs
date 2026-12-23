@@ -33,6 +33,8 @@ const TO: &[u8] = b">PATH-SAVRION";
 struct Login {
     /// Nothing is asked before [`begin`].
     begun: bool,
+    /// Begun, but nobody needed a program yet. See [`begin`].
+    waits: bool,
     /// Since when a shell is busy.
     busy: Option<Instant>,
     /// When it was asked last, and how its settings were then.
@@ -41,23 +43,31 @@ struct Login {
     turn: u32,
 }
 
-static LOGIN: Mutex<Login> = Mutex::new(Login { begun: false, busy: None, asked: None, folders: None, turn: 0 });
+static LOGIN: Mutex<Login> =
+    Mutex::new(Login { begun: false, waits: false, busy: None, asked: None, folders: None, turn: 0 });
 static SAID: Condvar = Condvar::new();
 
 fn login() -> MutexGuard<'static, Login> {
     LOGIN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// From now on the shell of the user is asked. Doesn't wait. Once, by a program that goes on for a while.
+/// From now on the shell of the user can be asked. Once, by a program that goes on for a while. It isn't asked yet: its
+/// settings can keep a processor busy just while the window opens. The first one that needs a program asks it ([`now`]).
 pub fn begin() {
-    login().begun = true;
+    let mut l = login();
+    (l.begun, l.waits) = (true, true);
+}
+
+/// Somebody needs a program, so it's asked at once if it wasn't yet. After that the same as [`again`]. Doesn't wait.
+pub fn now() {
+    login().waits = false;
     again();
 }
 
 /// Asks once more when the settings of a shell changed, as an installer does. Doesn't wait.
 pub fn again() {
     let mut l = login();
-    if !l.begun || l.busy.is_some() {
+    if !l.begun || l.waits || l.busy.is_some() {
         return;
     }
     let Some(home) = home() else { return };
@@ -90,6 +100,9 @@ pub fn again() {
 
 /// Waits until the shell that is asked now has answered, for [`PATIENCE`] at most. Never call it where a window waits.
 pub fn settle() {
+    if login().waits {
+        now();
+    }
     let mut l = login();
     while let Some(left) = l.busy.and_then(|since| PATIENCE.checked_sub(since.elapsed())) {
         l = SAID.wait_timeout(l, left.max(Duration::from_millis(1))).unwrap_or_else(PoisonError::into_inner).0;
@@ -576,8 +589,14 @@ mod tests {
     fn asking_never_keeps_anybody_long() {
         let began = Instant::now();
         begin();
+        again();
+        // Looking for Git while the window opens starts no shell. Whoever needs a program does, and gets the same answer.
+        let l = login();
+        assert!(l.waits && l.busy.is_none() && l.asked.is_none());
+        drop(l);
         assert!(began.elapsed() < Duration::from_secs(1));
         settle();
+        assert!(login().asked.is_some());
         assert!(began.elapsed() < PATIENCE + Duration::from_secs(2));
         let ours: Vec<PathBuf> =
             std::env::split_paths(&std::env::var_os("PATH").unwrap()).filter(|f| f.is_absolute()).collect();

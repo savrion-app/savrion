@@ -19,3 +19,9 @@ export function afterStart(root: HTMLElement, newTask: () => boolean, read: () =
   observer.observe(root, { childList: true, subtree: true })
   check()
 }
+/// Once the first picture is there, also when that was before this was asked. Where the browser doesn't say it, never.
+export function firstPicture(then: () => void) {
+  try {
+    new PerformanceObserver((l, o) => { if (l.getEntriesByName('first-contentful-paint').length) { o.disconnect(); then() } }).observe({ type: 'paint', buffered: true })
+  } catch { /* The engine doesn't wait long for it. */ }
+}

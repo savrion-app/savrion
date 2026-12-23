@@ -110,6 +110,10 @@ const MOST: Duration = Duration::from_secs(300);
 
 pub async fn run(e: Arc<Engine>) {
     let mut turn = computer::turn();
+    // On a Mac and Linux the shell of the user says first where programs are, and its settings can be heavy.
+    if cfg!(unix) {
+        e.first_picture().await;
+    }
     e.check_agents().await;
     let mut pause = FIRST;
     loop {

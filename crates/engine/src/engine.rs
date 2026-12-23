@@ -17,6 +17,7 @@ use std::time::{Duration, SystemTime};
 use store::{Extra, Store};
 use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::time::timeout;
 
 pub struct Engine {
     pub hub: Hub,
@@ -25,6 +26,8 @@ pub struct Engine {
     pub data: PathBuf,
     pub fake: bool,
     pub hold_clock: tokio::sync::watch::Sender<()>,
+    /// A window has its first picture. See [`Engine::first_picture`].
+    drawn: tokio::sync::watch::Sender<bool>,
     /// Someone asked the engine to end, and nothing worked at that moment.
     pub quit: Notify,
     /// What windows don't see of a task. Written together with the task itself.
@@ -287,6 +290,7 @@ impl Engine {
             data: data.to_owned(),
             fake,
             hold_clock: tokio::sync::watch::Sender::new(()),
+            drawn: tokio::sync::watch::Sender::new(false),
             quit: Notify::new(),
             extras: Mutex::default(),
             workers: Mutex::default(),
@@ -485,6 +489,10 @@ impl Engine {
         }
         match call {
             Hello { .. } => to.reply(Err(problem("This window is already connected.", None))),
+            WindowDrawn {} => {
+                self.drawn.send_replace(true);
+                to.reply(Ok(Reply::Done));
+            }
             ProjectAdd { folder } => self.later(to, move |e| e.add_project(&folder)),
             ProjectTrust {
                 folder,
@@ -1348,6 +1356,13 @@ impl Engine {
         } else {
             Err(problem("This chat is gone.", None))
         }
+    }
+
+    /// The page opens at the same time as this engine, so what keeps a processor busy lets it go first. Not for long: Savrion
+    /// can begin in the tray, and then there is no picture.
+    pub async fn first_picture(&self) {
+        let mut drawn = self.drawn.subscribe();
+        let _ = timeout(Duration::from_secs(2), drawn.wait_for(|d| *d)).await;
     }
 
     pub async fn check_agents(&self) -> Vec<AgentInfo> {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { afterStart } from '../src/after-start.ts'
+import { afterStart, firstPicture } from '../src/after-start.ts'
 
 // The UI starts without a root child. WebView can be idle before the engine answers.
 function timeline(t) {
@@ -90,6 +90,24 @@ for (const screen of ['.start .box textarea', '.hello-in button']) {
     assert.deepEqual(sim.icons, [screen])
   })
 }
+
+test('the engine hears once of the first picture, also of one from before, and nothing where the browser cannot say it', t => {
+  let tell = null, stopped = 0, told = 0
+  globalThis.PerformanceObserver = class {
+    constructor(f) { tell = (...names) => f({ getEntriesByName: (n) => names.filter((x) => x === n) }, this) }
+    observe(o) { assert.deepEqual(o, { type: 'paint', buffered: true }) }
+    disconnect() { stopped++ }
+  }
+  t.after(() => { delete globalThis.PerformanceObserver })
+  firstPicture(() => { told++ })
+  tell('first-paint')
+  assert.equal(told, 0)
+  tell('first-paint', 'first-contentful-paint')
+  assert.deepEqual([told, stopped], [1, 1])
+  globalThis.PerformanceObserver = class { observe() { throw new TypeError('paint') } }
+  firstPicture(() => { told++ })
+  assert.equal(told, 1)
+})
 
 test('restored main chat refreshes its icon on idle, detached chat leaves it alone', t => {
   const sim = timeline(t)

@@ -1,6 +1,6 @@
 import './idle'
 import './latin'
-import { afterStart } from './after-start'
+import { afterStart, firstPicture } from './after-start'
 import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HaltCard, NextStep, PlanRow, QuestionCard } from './ask'
@@ -30,7 +30,7 @@ import { GoHost } from './going'
 import { FolderHost, inPlace } from './where'
 import { Safe } from './safe'
 import { ProjectFilter, projectMenu, Sidebar } from './side'
-import { chatOf, keep, mine, recall, Signal, sTrouble, sWorld, trouble, use, useSignal, world } from './store'
+import { ask, chatOf, keep, mine, recall, Signal, sTrouble, sWorld, trouble, use, useSignal, world } from './store'
 import type { BackingUp } from './backing-up'
 import { begin, toldHours, useSettings } from './theme'
 import { cols, go, leave, narrow, reopen, row, say, screens, ui, useUi, useView, view } from './ui'
@@ -138,4 +138,4 @@ const first = view().at === 'chat' ? Promise.all([screens.wait?.(view()), Histor
 // md.tsx needs its reader the moment it is there, so that an answer isn't shown as plain paragraphs first.
 void import('./reader').catch(() => {})
 if (first) void Promise.race([first, new Promise((r) => setTimeout(r, 500))]).then(draw, draw); else draw()
-void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); followClock(l); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone', { bad: true }) }) })
+void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); firstPicture(() => void ask({ cmd: 'window.drawn', args: {} }).catch(() => {})); hearPages(); followClock(l); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone', { bad: true }) }) })

@@ -206,7 +206,8 @@ pub fn equip(c: &mut std::process::Command) {
     let _ = c;
 }
 
-/// Asks the shell of the user where programs are, from now on. Doesn't wait for it. Windows needs none of this.
+/// From now on the shell of the user is asked where programs are, as soon as somebody needs one: see [`refresh`] and
+/// [`settle`]. Windows needs none of this.
 pub fn begin() {
     #[cfg(unix)]
     crate::login::begin();
@@ -248,7 +249,8 @@ pub fn shell() -> Option<PathBuf> {
 /// locations because an app started from Finder can have a very short PATH.
 #[cfg(target_os = "macos")]
 pub fn git() -> Option<PathBuf> {
-    refresh();
+    // Git is looked for while the window opens, so that alone doesn't ask the shell for the first time.
+    crate::login::again();
     git_now().or_else(|| {
         settle();
         git_now()
@@ -294,6 +296,10 @@ fn mac_git(folders: impl IntoIterator<Item = PathBuf>, shim: &Path) -> Option<Pa
 #[cfg(not(target_os = "macos"))]
 /// Git, also when it was installed for one user, with Scoop, or while we ran.
 pub fn git() -> Option<PathBuf> {
+    // It's looked for while the window opens, so that alone doesn't ask the shell for the first time.
+    #[cfg(unix)]
+    crate::login::again();
+    #[cfg(not(unix))]
     refresh();
     let name = if cfg!(windows) { "git.exe" } else { "git" };
     let at = |base: &str, rest: &str| var(base).map(|b| b.join(rest));
@@ -308,7 +314,13 @@ pub fn git() -> Option<PathBuf> {
         ["/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"].map(|f| Some(f.into())).into()
     };
     more.extend(registry::git().map(|f| Some(f.join("cmd"))));
-    find(name, more.into_iter().flatten())
+    let found = find(name, more.into_iter().flatten());
+    // Only the shell can still know one. Its answer counts the next time.
+    #[cfg(unix)]
+    if found.is_none() {
+        crate::login::now();
+    }
+    found
 }
 
 /// A variable of the user, also one that an installer set after we started. Only a whole path.
@@ -319,10 +331,10 @@ pub fn var(name: &str) -> Option<PathBuf> {
 
 /// Adds the folders that installers put in PATH since we started to our own PATH, and so to that of every program we start
 /// from now on. What we had stays, in the same order. Cheap enough to do before every start. On a Mac and Linux it only
-/// begins to ask, when the settings of the shell changed: see [`settle`].
+/// begins to ask, the first time and when the settings of the shell changed: see [`settle`].
 pub fn refresh() {
     #[cfg(unix)]
-    crate::login::again();
+    crate::login::now();
     #[cfg(windows)]
     {
         static ONE: Mutex<()> = Mutex::new(());

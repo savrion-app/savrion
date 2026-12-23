@@ -636,3 +636,56 @@ async fn pictures_of_an_agent_stay_as_long_as_a_chat_that_shows_them() {
     assert_eq!(pictures(&w.chat(&branch.id).await), files);
     assert!(!std::path::Path::new(&own[0]).exists());
 }
+
+/// The shell of the user is only asked when somebody needs a program, so a message can be sent before it answered. That
+/// message waits for it, also when its settings are slow. Bash reads each file only in its own way of starting.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_message_sent_at_once_waits_for_the_shell_of_the_user() {
+    for file in [".bashrc", ".bash_profile"] {
+        let p = Place::new();
+        let home = p.data().with_file_name("home");
+        std::fs::create_dir_all(home.join("mine")).unwrap();
+        std::fs::copy(pretend().trim_matches('"'), home.join("mine/my-agent")).unwrap();
+        let slow = "sleep 1\nexport PATH=\"$HOME/mine:$PATH\"\n";
+        std::fs::write(home.join(file), slow).unwrap();
+        let start_it = || {
+            let mut c = p.command("50", &["--fake"]);
+            c.env("HOME", &home).env("SHELL", "/bin/bash");
+            Engine(c.spawn().unwrap())
+        };
+        let engine = start_it();
+        let mut w = p.window_without_picture().await;
+        let project = w.add_project(&p.project()).await;
+        let add = Call::AgentAdd {
+            name: "Mine".into(),
+            command: "my-agent".into(),
+        };
+        let all = agents(&mut w, add).await;
+        let mine = all.iter().find(|a| matches!(a.kind, AgentKind::Acp(_)));
+        let kind = mine.filter(|a| a.found).expect(file).kind;
+        drop((w, engine));
+
+        // Now it's known, and the message is the first thing that this engine hears.
+        let _engine = start_it();
+        let mut w = p.window_without_picture().await;
+        let first = call(&project, kind, "hi", Setting::AskMe, WorksIn::Folder);
+        let task = start(&mut w, first).await;
+        w.until("the answer", |w| {
+            let state = w.tasks.get(&task).map(|t| t.state);
+            matches!(state, Some(TaskState::Answered | TaskState::Failed))
+        })
+        .await;
+        assert_eq!(w.task(&task).problem, None, "{file}");
+        assert_eq!(w.task(&task).state, TaskState::Answered, "{file}");
+    }
+}
+
+/// Savrion can begin in the tray, or its page can never come. The agents are looked for then too.
+#[tokio::test]
+async fn agents_are_there_without_a_picture_too() {
+    let p = Place::new();
+    let _engine = p.start("50");
+    let mut w = p.window_without_picture().await;
+    w.until("the agents", |w| !w.agents.is_empty()).await;
+}
