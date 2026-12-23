@@ -51,7 +51,7 @@ fn settings(plugs: &Plugs) -> String {
         "WebSearch",
     ];
     let env: serde_json::Map<String, Value> =
-        ENV.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+        fixed().into_iter().map(|(k, v)| (k, json!(v))).collect();
     // `idleCompaction`: by itself Claude sums up a long chat when nobody uses it for a while. That forgets things and costs
     // tokens, so it only happens when the user asks for it or when the chat is full. Older versions don't know the name.
     let mut all = json!({ "disableAllHooks": true, "permissions": { "ask": ask }, "env": env, "idleCompaction": false });
@@ -70,6 +70,36 @@ const ENV: [(&str, &str); 3] = [
     // Each command starts at the top of the project, so that the user can judge it without knowing the one before.
     ("CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR", "1"),
 ];
+
+fn fixed() -> Vec<(String, String)> {
+    #[cfg(test)]
+    if let Some(trial) = trial::NOW.lock().unwrap().clone() {
+        return trial.env;
+    }
+    ENV.iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
+}
+
+/// Only in tests: other settings than ours, to compare what the model gets with each.
+#[cfg(test)]
+pub(crate) mod trial {
+    use std::sync::Mutex;
+
+    #[derive(Clone)]
+    pub struct Trial {
+        /// In the place of `ENV`.
+        pub env: Vec<(String, String)>,
+        /// Our note after a message with an at sign.
+        pub at: bool,
+        /// Our notes about skills and Plan first.
+        pub notes: bool,
+    }
+
+    pub static NOW: Mutex<Option<Trial>> = Mutex::new(None);
+    /// What Claude Code wrote to us, as it came.
+    pub static LINES: Mutex<Vec<String>> = Mutex::new(vec![]);
+}
 
 /// How long the first turn waits for tool servers that are still starting. With `--mcp-config` Claude Code waits for every
 /// server of the user, up to 30 seconds. This is what it does itself without that: 2 seconds, so quick servers still have
@@ -189,7 +219,7 @@ pub async fn launch(mut how: Start) -> Result<(Session, u32), Problem> {
     };
     c.arg("--append-system-prompt")
         .arg(format!("{alone}{}", crate::DRAWS));
-    c.envs(ENV);
+    c.envs(fixed());
     c.envs(servers_wait(|name| std::env::var_os(name).is_some()));
     c.envs(crate::job::git_guard(&how.cwd, how.real).await);
     if let Some(model) = &how.model {
@@ -288,7 +318,11 @@ async fn run(
             },
             _ = tokio::time::sleep(Duration::from_millis(50)), if chat.is_stopping() => {}
             line = lines.next_line() => match line {
-                Ok(Some(line)) => chat.line(&line),
+                Ok(Some(line)) => {
+                    #[cfg(test)]
+                    trial::LINES.lock().unwrap().push(line.clone());
+                    chat.line(&line)
+                }
                 // It ended by itself.
                 Ok(None) => break,
                 // Not text. Then we can't follow what it does.

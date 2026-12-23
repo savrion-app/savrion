@@ -25,6 +25,8 @@ mod makes;
 mod page;
 #[path = "real_plugs.rs"]
 mod plugs;
+#[path = "real_search.rs"]
+mod search;
 
 // ---------- the pretend API
 
@@ -64,6 +66,8 @@ struct Api {
     scripts: HashMap<&'static str, Vec<Says>>,
     /// All questions that came in, with their whole conversation.
     asked: Mutex<Vec<Value>>,
+    /// Also the ones without tools, each with the head it came with.
+    every: Mutex<Vec<(String, Value)>>,
 }
 
 impl Api {
@@ -75,6 +79,7 @@ impl Api {
             port,
             scripts: scripts.into_iter().collect(),
             asked: Mutex::default(),
+            every: Mutex::default(),
         });
         let me = api.clone();
         tokio::spawn(async move {
@@ -124,6 +129,8 @@ impl Api {
         }
         let question: Value = serde_json::from_slice(&all[body_at..]).unwrap();
         let says = self.next(&question);
+        let both = (head.clone(), question.clone());
+        self.every.lock().unwrap().push(both);
         if question["tools"].as_array().is_some_and(|t| !t.is_empty()) {
             self.asked.lock().unwrap().push(question);
         }

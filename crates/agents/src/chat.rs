@@ -503,6 +503,10 @@ impl Chat {
         if at {
             notes.push(AT_NOTE.into());
         }
+        #[cfg(test)]
+        if let Some(trial) = crate::claude::trial::NOW.lock().unwrap().as_ref() {
+            notes.retain(|n| if n == AT_NOTE { trial.at } else { trial.notes });
+        }
         let notes = notes.into_iter().map(|n| {
             json!({ "type": "text", "text": format!("<system-reminder>\n{n}\n</system-reminder>") })
         });
