@@ -614,6 +614,7 @@ If setup falls back to an older version, that version still uses its own startup
 - A saved chat has no pictures, only their names, and not what commands printed.
 - Edit and send again was only tried on the recording, not with a real agent.
 - On a French keyboard Ctrl 6 makes everything smaller, so the sixth chat has no key there until you change one of the two.
+- A chat was once seen twice in the sidebar for a moment, on a busy computer. It never happened in 9 runs on GitHub, also not with the page six times slower. The cause isn't known.
 
 ## Chats in their own window, and side by side
 - Layout presets are unavailable. Use “Back to the main window” or “Put beside the main chat” to return a chat.
