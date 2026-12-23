@@ -89,10 +89,17 @@ await withEdge(async (p) => {
   await part('update', async () => {
     // A quiet restart for an update waits for it, and says that it isn't saved when the disk is full.
     let n = 0; const probe = async () => { n++; await p.run((n) => window.askTyped(n), n); await until(p, `window.updatesAsked.some((w) => w.probe === ${n})`, 'an answer'); return p.run((n) => window.updatesAsked.find((w) => w.probe === n), n) }
-    await open('&newversion'); await chat(T); await until(p, () => { if (typeof window.askTyped !== 'function') return false; window.askTyped(0); return window.updatesAsked.some((w) => w.probe === 0) }, 'the update check')
+    const start = async () => { await open('&newversion'); await chat(T); await until(p, () => { if (typeof window.askTyped !== 'function') return false; window.askTyped(0); return window.updatesAsked.some((w) => w.probe === 0) }, 'the update check') }
+    await start()
     assert.equal((await probe()).any, false); await pencil(1); await ready(); assert.equal((await probe()).any, false, 'an open field without a change'); await add(' UNSENT'); assert.equal((await probe()).any, true); assert.equal(!!(await probe()).saving, false)
     await full(); await add(' MORE'); assert.equal((await probe()).saving, true); assert.match(await field(), / UNSENT MORE$/); await p.run(() => window.freeSpace()); assert.equal(!!(await probe()).saving, false); assert.match((await stored())[0][1], /UNSENT MORE/)
     await p.run(() => document.querySelector('.me-ed textarea').focus()); await p.key('Escape'); await gone('.me-ed'); assert.equal((await probe()).any, false)
+    // What nobody can see doesn't hold it up, and is still there: behind the pencil of another message, and in a part you went back from.
+    await pencil(0); await ready(); await add(' FIRST'); await pencil(0); await until(p, `!document.querySelector('.me-ed textarea')?.value.endsWith('FIRST')`, 'the second message'); assert.equal((await probe()).any, false); await p.run(() => document.querySelector('.me-ed textarea').focus()); await p.key('Escape'); await gone('.me-ed'); assert.match((await stored())[0][1], / FIRST/)
+    await start(); await pencil(1); await ready(); await add(' LATER'); await until(p, `localStorage.length && Object.values(localStorage).some((v) => v.includes(' LATER'))`, 'kept'); assert.equal((await probe()).any, true)
+    await p.run(() => document.querySelector('[data-chat] [aria-label^="Go back to this message"]').click()); await there('.goback .go-c'); await press('Go back', '.goback .acts'); await gone('.goback'); await sees('Bring the newer part back'); await until(p, `document.querySelector('.chat .box textarea').value`, 'its words in the box'); assert.doesNotMatch(await box(), /LATER/)
+    await p.run(() => { const e = document.querySelector('.chat .box textarea'); e.focus(); e.select() }); await p.key('Backspace'); await until(p, `!document.querySelector('.chat .box textarea').value`, 'an empty box'); await wait(400); assert.equal((await probe()).any, false, 'it left the chat'); assert.match((await stored())[0][1], / LATER/)
+    await press('Bring the newer part back', '[data-chat]'); await until(p, `document.querySelector('.me-ed textarea')?.value.endsWith(' LATER')`, 'the field is back'); await wait(200); assert.equal((await probe()).any, true)
   })
 
   await part('window', async () => {

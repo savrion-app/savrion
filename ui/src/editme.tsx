@@ -21,6 +21,7 @@ export function EditMe({ id, openAt }: { id: string; openAt: Opens }) { const t 
 function Edit({ task, it, openAt }: { task: Task; it: Editing; openAt: Opens }) {
   const put = (c: Partial<typeof it>) => editing.set(task.id, { ...it, ...c })
   const [look, setLook] = useState<BackLook | null>(null), [wrong, setWrong] = useState<Problem | null>(null), [newer, setNewer] = useState(false), [on, once] = useOnce(), el = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => editing.away(task.id, false), [])
   useEffect(() => { if (it.seen) return; it.seen = true; const e = el.current!; e.focus({ preventScroll: true }); e.setSelectionRange(e.value.length, e.value.length) }, [])
   // It's taller than the message was, and once more when it says what would change. All of it comes into view then. A frame later than
   // the first one, because the list measures it after that, and may go to its end once more.

@@ -1,5 +1,5 @@
 import { savingDraft } from './composer'
-import { editing } from './editkept'
+import { editing, inView } from './editkept'
 import type { Calm } from './protocol'
 import { recentInput } from './link'
 import { mine, Signal, useSignal, withShell } from './store'
@@ -24,7 +24,8 @@ const s = new Signal(), hear = (u: Updates) => { now = u; s.fire() }
 /// Text that isn't sent yet, in any chat. All windows keep it in the same place.
 export const unsentText = (of: Pick<Storage, 'length' | 'key' | 'getItem'> = localStorage) => Array.from({ length: of.length }, (_, i) => of.key(i) ?? '').some((k) => {
   if (!k.startsWith('draft:') || /:(texts|born)$/.test(k)) return false
-  const v = of.getItem(k); return !!v && v !== 'null' && v !== '[]' && v.replace(/\\[nt]|["\s]/g, '') !== ''
+  const v = of.getItem(k); if (k.endsWith(':edit')) return inView(v)
+  return !!v && v !== 'null' && v !== '[]' && v.replace(/\\[nt]|["\s]/g, '') !== ''
 })
 export const update = (what: UpdateDo) => new Promise<void>((y) => withShell((l) => void (l.updates?.(what) ?? Promise.reject()).then(hear).catch(() => {}).then(() => y())))
 export function begin() {
