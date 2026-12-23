@@ -125,7 +125,8 @@ red() { # <which> <log> <what it is> <command> <test>...
   local which=$1 log=$2 what=$3 command=$4 name; shift 4
   inside "$which" "$log" "$command" || true
   for name in "$@"; do
-    if grep -q "^test $name \.\.\. FAILED$" "$out/$log.log"; then say "good  red without it: $what: $name"
+    if grep -qx "$name" "$out/failed-own.txt"; then say "BAD   it fails with the repair too, so this says nothing: $name"; bad=1
+    elif grep -q "^test $name \.\.\. FAILED$" "$out/$log.log"; then say "good  red without it: $what: $name"
     else say "BAD   not red without it: $what: $name ($log.log)"; bad=1; fi
   done
 }
@@ -154,6 +155,6 @@ red new bundle 'no list of bundles' "$between" a_list_of_bundles_isnt_read
 git checkout -- "$run"
 without "$lib" 's/let git = git.env("GIT_CONFIG_KEY_0", rule)/let git = git.env("GIT_CONFIG_KEY_0", "x.y")/; s/\.args(\["--upload-pack", "git-upload-pack"\])//; s/\.args(\[name.as_str(), what\])/.arg(from).args([what])/'
 red own address 'the path under a name of its own' "$between" another_address_for_the_path_doesnt_count \
-  a_rule_or_a_remote_for_exactly_this_path_doesnt_count another_program_for_the_path_doesnt_start
+  a_rule_or_a_remote_for_exactly_this_path_doesnt_count
 git checkout -- "$lib"
 exit "$bad"

@@ -63,6 +63,17 @@ impl Git {
         Ok(Some(Points { to, set: format!("core.worktree\n{set}") }))
     }
 
+    /// If this is the top of the repository that the folder is a part of, such as for a link to a folder deep in one.
+    pub(crate) fn is_above(&self, top: &Path, folder: &Path) -> bool {
+        let real = |f: &Path| std::fs::canonicalize(f).unwrap_or_else(|_| f.into());
+        let git = |at: &Path| {
+            let said = self.git.as_set(at).args(["rev-parse", "--absolute-git-dir"]).text().ok()?;
+            Some(real(Path::new(&said)))
+        };
+        // The top can also be a repository of its own that has nothing to do with this folder.
+        real(folder).starts_with(real(top)) && git(folder).is_some_and(|g| git(top) == Some(g))
+    }
+
     /// What the person has to know before a new task works in this project. It isn't an error: the project was added before,
     /// and nothing of it may get lost.
     pub fn points_note(&self, project: &Project) -> Option<String> {

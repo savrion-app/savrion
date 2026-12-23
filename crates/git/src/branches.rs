@@ -246,7 +246,10 @@ impl Git {
         let ask = ["diff-tree", "-r", "-z", "--no-renames", "--raw", &at, &to];
         let files = self.git.user(&top).args(ask).list()?;
         let files: Vec<Entry> = files.chunks_exact(2).filter_map(|c| Entry::new(&c[0], &c[1])).collect();
-        self.nothing_lost(&top, &branch.name, &files, &changed)?;
+        run::both(
+            || self.nothing_lost(&top, &branch.name, &files, &changed),
+            || self.all_here(&top, &branch.name, &files),
+        )?;
         // A file that isn't there has nobody that holds it: with a sparse checkout Git leaves many out.
         let there: Vec<Entry> = files.iter().filter(|e| is_there(&top, &e.path)).cloned().collect();
         not_open(&top, &there)?;
@@ -347,6 +350,37 @@ impl Git {
     fn nothing_lost(&self, top: &Path, to: &str, files: &[Entry], changed: &HashSet<String>) -> Result<(), Problem> {
         let mine = files.iter().filter(|e| changed.contains(&lower(&e.path))).map(|e| e.path.clone()).collect();
         would_lose(to, mine, taken(top, files).into_iter().collect()).map_or(Ok(()), Err)
+    }
+
+    /// A clone can leave files out until they are needed (`--filter=blob:none`), and Savrion doesn't download anything here.
+    /// Git would then open the branch, take the old files away and leave these out.
+    fn all_here(&self, top: &Path, branch: &str, files: &[Entry]) -> Result<(), Problem> {
+        let comes = |e: &&Entry| e.state != 'D' && e.new_mode != "160000";
+        let comes: Vec<&Entry> = files.iter().filter(comes).collect();
+        if comes.is_empty() {
+            return Ok(());
+        }
+        let ids: String = comes.iter().map(|e| format!("{}\n", e.new)).collect();
+        let git = || self.git.user(top);
+        let said = git().args(["cat-file", "--batch-check=%(objectname)"]).input(ids).text()?;
+        let lines = said.lines().zip(comes);
+        let mut away: Vec<&Entry> = lines.filter(|(l, _)| l.ends_with(" missing")).map(|(_, e)| e).collect();
+        if away.is_empty() {
+            return Ok(());
+        }
+        // Of a sparse checkout most files are never written. Those that are here now surely are.
+        let sparse = git().args(["config", "--type=bool", "--get", "core.sparseCheckout"]).run()?;
+        if sparse.out.starts_with(b"true") {
+            away.retain(|e| is_there(top, &e.path));
+        }
+        if away.is_empty() {
+            return Ok(());
+        }
+        let text = format!(
+            "Git hasn't downloaded all files of {branch} yet. Open it once in a terminal with internet, with \"git switch {branch}\". After that Savrion can open it too."
+        );
+        let names: Vec<&str> = away.iter().map(|e| e.path.as_str()).collect();
+        Err(problem(ProblemKind::Git, &text, Some(names.join("\n"))))
     }
 
     fn commit_of(&self, top: &Path, name: &str) -> Result<Option<String>, Problem> {

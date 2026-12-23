@@ -129,7 +129,9 @@ fn a_missing_object(way: &str) {
         let side = BranchRef { name: "side".into(), remote: None };
         let opened = w.git.open_branch(&w.project, Open::There(&side), &[], || Ok(()));
         trap.untouched(&format!("{way}, another branch"));
-        assert!(opened.is_err());
+        // Git itself opens it, and then the file is gone.
+        let p = opened.unwrap_err();
+        assert!(p.text.contains("hasn't downloaded") && p.detail.as_deref() == Some("src/a.ts"), "{p:?}");
         assert_eq!(read_text(&w.user, "src/a.ts"), lines(&[(5, "user")]));
     }
 }
