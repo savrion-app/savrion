@@ -47,10 +47,6 @@ const PAGE: &str = r#"(() => {
     e.preventDefault(); e.stopImmediatePropagation()
     tell('title_taken', { x: e.clientX / innerWidth, y: e.clientY / innerWidth })
   })
-  addEventListener('savrion:behind', (e) => {
-    const [x, y] = e.detail
-    if (free(document.elementFromPoint(x * innerWidth, y * innerWidth))) tell('title_taken', { x, y })
-  })
   addEventListener('DOMContentLoaded', () => {
     new MutationObserver(soon).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
     const first = new MutationObserver(() => { if (document.querySelector('.lights')) { first.disconnect(); soon() } })
@@ -100,9 +96,9 @@ pub fn begin(window: &WebviewWindow) {
     with(window, |w| {
         BARS.with_borrow_mut(|b| b.insert(address(w), BAR));
         listen();
+        crate::mac_drag::listen();
         arrange(w);
     });
-    crate::mac_drag::begin(window);
 }
 
 /// AppKit puts the buttons back in their own place after these. One set of listeners for all windows, for as long as Savrion runs.

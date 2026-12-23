@@ -8,27 +8,20 @@
 //! The answer says where the press was. One that comes after a second press somewhere else, or long after the button was let go, does
 //! nothing.
 //!
-//! **A window behind another one:** AppKit asks a view whether it wants the first press (`acceptsFirstMouse:`). The answer stays no, so
-//! that press never reaches the page and no button is pressed. But then the page is asked what is at that place, so a window behind
-//! can be dragged by the same places as one in front.
+//! A window behind another one isn't done here. macOS itself drags it by our bar, and the page never hears that press.
 
 use crate::mac_window::{address, bar, with};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
-use objc2::{MainThreadMarker, Message, msg_send, sel};
+use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventType, NSScreen, NSWindow, NSWindowStyleMask};
-use objc2_foundation::{NSPoint, NSRect, NSString};
+use objc2_foundation::{NSPoint, NSRect};
 use std::cell::RefCell;
 use std::ptr::NonNull;
-use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tauri::WebviewWindow;
 
 /// Nobody expects a window to move anymore this long after letting it go.
 const LATE: Duration = Duration::from_secs(1);
-
-/// So close to the edge AppKit makes a window larger instead. Apple doesn't say how close; in front the page never hears those.
-const EDGE: f64 = 5.0;
 
 /// The last press of the left button in one of our windows, until it's used, the window closes or there is another one.
 struct Press {
@@ -36,7 +29,6 @@ struct Press {
     window: usize,
     /// Only while the button is down. After that nothing of AppKit is kept.
     event: Option<Retained<NSEvent>>,
-    when: f64,
     /// Not the second one of a double click.
     first: bool,
     /// From the top left corner of the window, as the page counts.
@@ -81,19 +73,8 @@ thread_local! {
     static PRESS: RefCell<Option<Press>> = const { RefCell::new(None) };
 }
 
-/// `window` is about to be shown for the first time. On the main thread.
-pub fn begin(window: &WebviewWindow) {
-    listen();
-    let _ = window.with_webview(|v| {
-        if let Some(page) = NonNull::new(v.inner().cast::<AnyObject>()) {
-            // SAFETY: Tauri gives its own view, which lives during this call.
-            first_press(unsafe { page.as_ref() }.class());
-        }
-    });
-}
-
-/// Every press and release before AppKit gives it to a window. AppKit still gets all of them.
-fn listen() {
+/// Every press and release before AppKit gives it to a window. AppKit still gets all of them. On the main thread.
+pub fn listen() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         let block = block2::RcBlock::new(|e: NonNull<NSEvent>| -> *mut NSEvent {
@@ -120,7 +101,6 @@ fn heard(event: &NSEvent) {
         let press = bar(&window).map(|_| Press {
             window: address(&window),
             event: Some(event.retain()),
-            when: event.timestamp(),
             first: event.clickCount() == 1,
             spot: NSPoint::new(place.x, frame.size.height - place.y),
             at,
@@ -211,68 +191,6 @@ fn place(frame: NSRect, from: NSPoint, to: NSPoint, top: Option<f64>) -> NSPoint
 #[tauri::command]
 pub fn title_taken(window: WebviewWindow, x: f64, y: f64) {
     with(&window, move |w| take(w, x, y));
-}
-
-type First = unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut NSEvent) -> Bool;
-static FIRST: OnceLock<First> = OnceLock::new();
-
-/// Listens in on what AppKit asks the page about the first press in a window behind another one. The answer stays the same.
-fn first_press(page: &AnyClass) {
-    if FIRST.get().is_some() {
-        return;
-    }
-    let name = sel!(acceptsFirstMouse:);
-    let Some(method) = page.instance_method(name) else {
-        return;
-    };
-    let ours: First = asked;
-    // SAFETY: both have the type of this method, one object to a BOOL, as AppKit has it. The view of Tauri has one of its own, and if a
-    // later version doesn't, the page's class gets one and that of WebKit stays as it is.
-    unsafe {
-        let _ = FIRST.set(std::mem::transmute::<Imp, First>(method.implementation()));
-        let ours = std::mem::transmute::<First, Imp>(ours);
-        let types = objc2::ffi::method_getTypeEncoding(method);
-        let class = std::ptr::from_ref(page).cast_mut();
-        if !objc2::ffi::class_addMethod(class, name, ours, types).as_bool() {
-            method.set_implementation(ours);
-        }
-    }
-}
-
-unsafe extern "C-unwind" fn asked(page: &AnyObject, name: Sel, event: *mut NSEvent) -> Bool {
-    // SAFETY: AppKit gives an event that lives during this call, or none.
-    if let Some(event) = unsafe { event.as_ref() } {
-        ask(page, event);
-    }
-    match FIRST.get() {
-        // SAFETY: the method from before, with what AppKit gave.
-        Some(was) => unsafe { was(page, name, event) },
-        None => Bool::NO,
-    }
-}
-
-/// The page looks what is at the place of this press, and says so with `title_taken`. It doesn't hear a press.
-fn ask(page: &AnyObject, event: &NSEvent) {
-    let Some(window) = MainThreadMarker::new().and_then(|m| event.window(m)) else {
-        return;
-    };
-    let spot = PRESS.with_borrow(|p| {
-        let p = p.as_ref()?;
-        let ours = p.window == address(&window) && p.when == event.timestamp();
-        ours.then_some(p.spot)
-    });
-    let Some(spot) = spot else { return };
-    let wide = window.frame().size.width;
-    if spot.y < EDGE || spot.x < EDGE || spot.x > wide - EDGE {
-        return;
-    }
-    let (x, y) = (spot.x / wide, spot.y / wide);
-    let code = NSString::from_str(&format!(
-        "dispatchEvent(new CustomEvent('savrion:behind', {{ detail: [{x}, {y}] }}))"
-    ));
-    let nobody: Option<&block2::DynBlock<dyn Fn(*mut AnyObject, *mut AnyObject)>> = None;
-    // SAFETY: `page` is the WKWebView of Tauri, on the main thread, and this method takes a string and a block that may be missing.
-    let () = unsafe { msg_send![page, evaluateJavaScript: &*code, completionHandler: nobody] };
 }
 
 #[cfg(test)]
