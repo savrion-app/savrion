@@ -576,7 +576,17 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
     t.says(words(&two));
     let (_, q) = t.leaves_plan("a", json!({ "plan": "See above." }), json!({}));
     assert_eq!(plan_of(&q), whole(&format!("{two}\n\nSee above.")));
-    // The same plan in both stands there once.
+    // The same plan in both stands there once, also a very short one, and that one is still called short.
+    let mut t = Test::new(Setting::PlanFirst);
+    t.says(words("Rename x.\n\nRun the tests."));
+    let same = json!({ "plan": "Rename x.\n\nRun the tests." });
+    let (_, q) = t.leaves_plan("a", same, json!({}));
+    let short = (
+        QuestionKind::Plan,
+        Some("Rename x.\n\nRun the tests."),
+        vec!["start", AGAIN],
+    );
+    assert_eq!(plan_of(&q), short);
     let mut t = asked_once();
     t.writes_plan("w", &two);
     let (_, q) = t.leaves_plan("b", json!({ "plan": two }), in_file(&two));

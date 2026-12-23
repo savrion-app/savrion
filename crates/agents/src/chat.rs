@@ -1750,8 +1750,10 @@ impl Chat {
                 return Some((now, false));
             }
         }
-        // A few words in there are like words in its answer.
-        self.said_since.extend(given.map(|p| p.trim().to_string()));
+        // A few words in there are like words in its answer, unless they are the same ones.
+        let given = given.map(|p| p.trim().to_string());
+        let new = given.filter(|p| !self.said_since.contains(p));
+        self.said_since.extend(new);
         let mut said = std::mem::take(&mut self.said_since).join("\n\n");
         // What went back still counts, unless it said a whole text again.
         let kept = self.plan_kept.take().filter(|_| filled(&said) < 3);
