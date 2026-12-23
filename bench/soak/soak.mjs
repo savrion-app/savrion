@@ -62,6 +62,15 @@ const TOOLS = `(window.S ??= (() => {
   s.arm = (name, kind, ready, wait = 30000) => { s.got[name] = null; let t0 = null; const on = (e) => { t0 = e.timeStamp }; addEventListener(kind, on, { capture: true, once: true }); const from = performance.now()
     const look = () => { if (t0 !== null && ready()) return s.drawn((at) => { s.got[name] = at - t0 }); if (performance.now() - from > wait) { removeEventListener(kind, on, { capture: true }); s.got[name] = -1; return } requestAnimationFrame(look) }; requestAnimationFrame(look) }
   const e = console.error; console.error = (...a) => { if (s.wrong.length < 200) s.wrong.push(a.map((x) => String(x?.stack ?? x)).join(' ').slice(0, 600)); e(...a) }
+  // Only to look for what holds the page (TRACE=1): which piece of work began and never came to its end.
+  if (${!!process.env.TRACE}) { s.cut = []; s.now = s.last = null; let beat = performance.now()
+    // A script that was ended doesn't come to its last lines either, so the next one finds that the one before is still open.
+    const open = () => { if (s.now) { s.cut.push({ ...s.now, ended: false }); s.now = null } }
+    const n = (what, f, at) => function (...a) { open(); const x = s.now = s.last = { what, at, from: Math.round(performance.now()) }, r = f.apply(this, a), ms = performance.now() - x.from; s.now = null; if (ms > 2000) s.cut.push({ ...x, ms: Math.round(ms) }); return r }
+    const at = () => String(new Error().stack).split('\\n').slice(2, 9).join(' < '), raf = requestAnimationFrame, st = setTimeout
+    setInterval(() => { open(); const t = performance.now(); if (t - beat > 3000) s.cut.push({ what: 'nothing ran', ms: Math.round(t - beat), last: s.last }); beat = t }, 500)
+    window.requestAnimationFrame = (f) => raf(n('frame', f, at())); window.setTimeout = (f, ms, ...a) => st(typeof f === 'function' ? n('timer', f, at()) : f, ms, ...a); const qm = queueMicrotask; window.queueMicrotask = (f) => qm(n('micro', f, at()))
+    for (const O of ['ResizeObserver', 'MutationObserver', 'IntersectionObserver']) { const Was = window[O]; window[O] = class extends Was { constructor(f, ...a) { super(n(O, f, at()), ...a) } } } }
   return s })(), 1)`
 const chatHas = (words) => `[...document.querySelectorAll('[data-chat]')].some((c) => c.innerText.includes(${str(words)}))`
 
@@ -82,12 +91,26 @@ await withWindow(web, async (w) => {
   const copyLogs = () => { for (const [f, from] of Object.entries(w.logs)) try { copyFileSync(from, join(out, f)) } catch { /* it wrote nothing */ } try { copyFileSync(join(w.top, 'agent.txt'), join(out, 'agent.txt')) } catch { /* none */ } }
   /// One thing that the person does. When it doesn't work that is written down with a picture, and the day goes on.
   const act = async (name, f) => {
+    put('acts.jsonl', { name, chat: slots.map((s) => s.task ?? null), n: N })
     try { const r = await f(); ui.done[name] = (ui.done[name] ?? 0) + 1; return r ?? true } catch (e) {
       ui.failed[name] = (ui.failed[name] ?? 0) + 1; fault(`could not: ${name}`, e.message.split('\n')[0].slice(0, 400))
+      if (/abort|timeout|No answer/i.test(e.message)) await stuck()
       if (shots++ < 40) try { await w.shot(join(out, `fault-${shots}-${name.replace(/\W+/g, '-')}.png`)); writeFileSync(join(out, `fault-${shots}-${name.replace(/\W+/g, '-')}.txt`), await t.text()) } catch { /* then only the words */ }
       for (let i = 0; i < 3; i++) try { if (await t.run(`!!document.querySelector('.menu, .find, .dialog')`)) await t.key('Escape'); await sleep(200) } catch { /* the page is away */ }
       return null
     }
+  }
+  /// The page gives no answer. When it still doesn't, this looks inside its program and ends the day: nobody can work with it.
+  const stuck = async () => {
+    try { await t.run('1'); return } catch { /* it really stands still */ }
+    fault('the page stands still', `the last things: ${readFileSync(join(out, 'acts.jsonl'), 'utf8').trim().split('\n').slice(-6).map((l) => JSON.parse(l)).map((a) => `${a.min} ${a.name}`).join('; ')}`); copyLogs()
+    try { w.screen(join(out, 'stands-still.png')) } catch { /* no picture */ }
+    if (process.platform === 'linux') {
+      const pid = JSON.parse(execFileSync('python', ['-I', join(here, 'watch.py'), w.top, '-'], { encoding: 'utf8' })).find((p) => p[1] === 'web-page')?.[0]
+      // Three looks: what stands in all of them is where it turns round. The names come from Ubuntu's own server.
+      for (const [i, more] of [[], [], ['-iex', 'set debuginfod enabled on']].entries()) { const g = spawnSync('sudo', ['-E', 'timeout', '900', 'gdb', ...more, '-p', String(pid), '-batch', '-ex', 'set pagination off', '-ex', 'bt 80', ...(i ? [] : ['-ex', 'thread apply all bt 12'])], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, DEBUGINFOD_URLS: 'https://debuginfod.ubuntu.com' } }); writeFileSync(join(out, `stack-${i + 1}.txt`), `${g.stdout}\n${g.stderr}`) }
+    }
+    copyLogs(); throw Object.assign(new Error('the page stands still'), { still: true })
   }
   const got = async (name, ms = 30_000) => { for (const s = Date.now(); Date.now() - s < ms; await sleep(60)) { const v = await t.run(`S.got[${str(name)}]`); if (v !== null && v !== undefined) return v < 0 ? null : v } return null }
   const tools = () => t.run(TOOLS)
@@ -197,6 +220,7 @@ await withWindow(web, async (w) => {
     r.page = await page(); return r
   }
   const page = async () => { try { const x = await t.run(`({ elements: document.getElementsByTagName('*').length, frames: document.querySelectorAll('iframe').length, tasks: document.querySelectorAll('.nav.task').length, kept: Object.keys(localStorage).reduce((a, k) => a + k.length + localStorage[k].length, 0), wrong: S.wrong.splice(0) })`); for (const e of [...x.wrong, ...(await t.main.wrong()).slice(heardWrong)]) fault('an error in the page', e.slice(0, 500)); heardWrong = (await t.main.wrong()).length; delete x.wrong
+    if (process.env.TRACE) for (const c of await t.run('S.cut.splice(0)')) fault('work that took too long or was cut off', str(c).slice(0, 1500))
     if (windows) { const m = Object.fromEntries((await t.main.send('Performance.getMetrics')).result.metrics.map((m) => [m.name, m.value])); Object.assign(x, { heap: m.JSHeapUsedSize, nodes: m.Nodes, listeners: m.JSEventListeners, documents: m.Documents }) } return x } catch (e) { return { failed: e.message } } }
   let heardWrong = 0
 
