@@ -18,6 +18,7 @@
 //          and on the screen. In turns with the movements of the page and without them. Also on Windows. -flat as above
 //   one, five   that many agents write: processor, memory and typing meanwhile
 //   five-flat   the same without the layers of WebKitGTK (Linux): how much of it is drawing by the processor for want of a graphics card
+//   looks  pictures of the same screens with the layers of WebKitGTK and without, and how many frames the movements get (Linux)
 //   many   memory after 5, 20 and 35 chats
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import { appendFileSync, chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
@@ -347,6 +348,18 @@ const word = (v, name) => driven(v, async (t) => {
   for (const [way, l] of Object.entries(ways)) for (const k of Object.keys(l[0])) values[`${way}: ${k}`] = r(med(l.map((o) => o[k]).filter(Number.isFinite)))
   return { values, facts: {}, raw }
 }, name)
+const looks = (v, name) => driven(v, async (t) => {
+  const shot = async (what) => { await sleep(1200); await t.main.shot(join(process.env.E2E_OUT, `${what}-${v}.png`)) }, values = {}
+  // A movement: the frames in the first 600 ms after it began, and the longest wait between two.
+  const moves = async (what, f) => { await go(t, 'moves', `new Promise((r) => { const l = [], a = performance.now(), n = () => { const x = performance.now(); l.push(x); x - a < 700 ? requestAnimationFrame(n) : r({ l, a }) }; requestAnimationFrame(n) })`); await f(); const { l } = await got(t, 'moves'); values[`${what}_frames`] = l.length; values[`${what}_longest_ms`] = r(Math.max(...l.slice(1).map((x, i) => x - l[i]))) }
+  await sleep(2500); await inShop(t); await pick(t); await shot('1-start')
+  await moves('menu', () => t.click('[aria-label^="Model:"]')); await shot('2-menu'); await t.key('Escape'); await sleep(500)
+  await moves('chat', () => t.run(`(document.querySelector('.nav.task[data-key=' + JSON.stringify(${str(longChat)}) + ']').click(), 1)`)); await shot('3-chat')
+  await t.run(`(document.querySelector('[data-chat]').scrollTop -= 1500, 1)`); await shot('4-further-up')
+  await moves('settings', () => t.click('.side-b .nav', 'Settings')); await t.until(`!!document.querySelector('.set-page')`, 'the settings'); await shot('5-settings')
+  await t.run(`(document.documentElement.dataset.theme = 'light', 1)`); await shot('6-settings-light')
+  return { values, facts: {} }
+}, name)
 const writes = (many) => (v, name) => driven(v, async (t) => {
   const secs = short ? 10 : 30, facts = {}; await inShop(t); await pick(t); let first
   for (let i = 0; i < many; i++) { if (i) await newTask(t); await ask(t, `bench stream ${secs + 45 + many * 12}`); await t.until(`!!document.querySelector('.title h1') && !document.querySelector('.start textarea')`, 'the chat'); await sleep(900); first ??= await t.task() }
@@ -388,11 +401,11 @@ const LAYERS = { new: {}, 'new-box': { css: BOX }, 'new-behind': { css: BEHIND }
 /// Opening again as in `start`, with the microphone switched off from outside too. Linux only.
 const MIC = ['old', 'new', 'new-nomic']
 const OURS = ['new', ...Object.keys(OFF)]
-const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), asks, layers: asks, mic: (v) => starts(v, false), use, word, 'word-flat': word, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
+const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), asks, layers: asks, mic: (v) => starts(v, false), use, word, 'word-flat': word, looks, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
 const ZERO = ['empty', 'box', 'old', 'new', ...(mac || win ? [] : ['empty-flat', 'new-flat'])]
 /// METER_VERSIONS: more than two versions, each a folder in the programs (halves.sh). The first is what the others are compared with.
 const MORE = process.env.METER_VERSIONS?.split(',')
-const SETS = { asks: Object.keys(ASKS), layers: Object.keys(LAYERS), mic: MIC, ...(MORE && { [what]: MORE }) }
+const SETS = { asks: Object.keys(ASKS), layers: Object.keys(LAYERS), mic: MIC, looks: ['new', 'new-flat'], ...(MORE && { [what]: MORE }) }
 const order = (i) => SETS[what] ? (i % 2 ? [...SETS[what]].reverse() : SETS[what]) : what === 'ours' ? (short ? OURS : (i % 2 ? [...OURS].reverse() : OURS)) : what === 'zero' ? (short ? ZERO : i % 2 ? [...ZERO].reverse() : ZERO) : (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
 let failed = 0; console.log(`load at the start: ${loadavg().map((x) => r(x, 2))}`)
 await make()
@@ -410,7 +423,7 @@ const between = (k, x, y) => {
   const d = [...Array(2000)].map(() => med(draw(b)) - med(draw(a))).sort((p, q) => p - q); return `${r(med(b) - med(a), 2)} (${r(d[50], 2)} to ${r(d[1949], 2)})`
 }
 // The size of the windows is a must for the zero line.
-const cols = SETS[what] ? SETS[what] : what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = MORE ? MORE.slice(1).map((v) => [MORE[0], v]) : what === 'asks' ? [['new', 'new-blur'], ['box', 'new'], ['box', 'box-blur'], ['new', 'new-nosky'], ['new', 'new-noglass']] : what === 'layers' ? [['new', 'new-box'], ['new', 'new-behind'], ['new', 'new-both']] : what === 'mic' ? [['old', 'new'], ['new', 'new-nomic']] : what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
+const cols = SETS[what] ? SETS[what] : what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = MORE ? MORE.slice(1).map((v) => [MORE[0], v]) : what === 'asks' ? [['new', 'new-blur'], ['box', 'new'], ['box', 'box-blur'], ['new', 'new-nosky'], ['new', 'new-noglass']] : what === 'layers' ? [['new', 'new-box'], ['new', 'new-behind'], ['new', 'new-both']] : what === 'mic' ? [['old', 'new'], ['new', 'new-nomic']] : what === 'looks' ? [['new', 'new-flat']] : what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
 if (what === 'zero') console.log('sizes: ' + [...new Set(rows.filter((x) => x.facts?.wide).map((x) => `${x.v} ${x.facts.wide}x${x.facts.high} focus ${x.facts.focus}`))].join(', '))
 const lines = kinds.map((k) => `| ${[k, ...cols.map((v) => say(of(v, k))), ...pairs.map((p) => between(k, ...p))].join(' | ')} |`)
 const table = [`## ${process.env.METER_SYSTEM}: ${what}${short ? ', short trial' : ''}`, '', process.env.METER_PAIR, '', 'Median of the windows (lowest to highest, how many). Last: the difference, and where it lies in 95 of 100 draws.', '', `| ${['', ...cols, ...pairs.map(([a, b]) => `${b} minus ${a}`)].join(' | ')} |`, `|${' --- |'.repeat(1 + cols.length + pairs.length)}`, ...lines, '', failed ? `**${failed} turns failed.**` : 'No turn failed.', ''].join('\n')

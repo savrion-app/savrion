@@ -3,7 +3,7 @@
 #   bash bench/speed.sh build                     the programs of this commit, to out/programs
 #   bash bench/speed.sh trial start,rest          the meter itself, in minutes: the released version against itself
 #   bash bench/speed.sh start:10,cold:8           the released version against from/programs (made by build), in so many rounds of four windows
-# Parts: start, cold, rest, zero, ours, asks, layers, mic, use, word, one, five, many. What each measures stands in speed.mjs. Results: out/.
+# Parts: start, cold, rest, zero, ours, asks, layers, mic, looks, use, word, one, five, many. What each measures stands in speed.mjs. Results: out/.
 # Every part runs also when one before it failed.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Only on a machine of GitHub.' >&2; exit 1; }
@@ -108,6 +108,12 @@ for one in ${1//,/ }; do
   echo "=== $one, $rounds rounds, $(date)"
   $AWAKE node bench/speed.mjs "$one" "$rounds" "$2" "$3" 2>&1 | tee "$3/$one.txt"
   [ "${PIPESTATUS[0]}" = 0 ] || { echo "PART $one FAILED"; end=1; }
+  # Beside each other, with what differs in red below.
+  if [ "$one" = looks ]; then for a in "$3"/windows/*-new.png; do
+    b=${a%.png}-flat.png; [ -f "$b" ] || continue; to="$3/$(basename "${a%-new.png}")"
+    echo "$(basename "$to"): $(compare -metric AE -fuzz 3% "$a" "$b" "$to-differs.png" 2>&1 || true) pixels differ by more than 3 %"
+    convert "$a" "$b" +append "$to-both.png" || true
+  done | tee "$3/looks-differ.txt"; fi
 done
 exit $end
 PARTS
