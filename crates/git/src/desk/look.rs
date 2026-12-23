@@ -19,6 +19,8 @@ use protocol::{Id, Problem};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 /// A file in the folder. What's in it wasn't read.
@@ -254,27 +256,61 @@ impl Room<'_> {
     /// Takes out the files that somebody touched and that still have the same in them. That can be all of them at once, such as
     /// after a backup, so no Git is asked and nothing is kept for it. True: the table changed.
     fn only_touched(&self, table: &mut Table, differs: &mut Vec<Differs>) -> Result<bool, Problem> {
-        let until = Instant::now() + NEXT;
+        /// What is known of one of them.
+        #[derive(Clone, Copy, PartialEq)]
+        enum Is {
+            Same,
+            /// There was no time for it.
+            Later,
+            /// It has something else in it, or it can't be read now.
+            Other,
+        }
+        let (until, top) = (Instant::now() + NEXT, &self.top);
+        let look = |d: &Differs| {
+            let (Some(k), Some(f)) = (&d.before, &d.found) else { return Is::Other };
+            match () {
+                // Without a copy there is nothing to compare it with.
+                () if f.size > BIG => Is::Same,
+                // Nobody waits for these: the next look goes on with them.
+                () if d.by.tasks.is_empty() && Instant::now() > until => Is::Later,
+                () if fs::read(top.join(&d.path)).is_ok_and(|b| is_same(&b, &k.has)) => Is::Same,
+                () => Is::Other,
+            }
+        };
+        let touched: Vec<usize> = (0..differs.len()).filter(|i| differs[*i].touched).collect();
+        if touched.is_empty() {
+            return Ok(false);
+        }
+        // Several at a time: on Windows most of it is waiting for a file to open.
+        let (next, found) = (AtomicUsize::new(0), Mutex::new(vec![None; differs.len()]));
+        let all: &[Differs] = differs;
+        let work = || {
+            while let Some(i) = touched.get(next.fetch_add(1, Ordering::Relaxed)) {
+                let is = look(&all[*i]);
+                found.lock().unwrap_or_else(PoisonError::into_inner)[*i] = Some(is);
+            }
+        };
+        match touched.len() {
+            ..8 => work(),
+            _ => std::thread::scope(|s| {
+                for _ in 0..8 {
+                    s.spawn(work);
+                }
+            }),
+        }
+        let mut found = found.into_inner().unwrap_or_else(PoisonError::into_inner).into_iter();
         let (mut same, mut theirs) = (vec![], vec![]);
         differs.retain(|d| {
-            let (true, Some(k), Some(f)) = (d.touched, &d.before, &d.found) else { return true };
-            // Without a copy there is nothing to compare it with.
-            if f.size > BIG {
-                same.push((d.path.clone(), f.change));
-                return false;
+            let Some(is) = found.next().flatten() else { return true };
+            let (change, has) = (d.found.as_ref().map_or(0, |f| f.change), d.before.as_ref());
+            match (is, has.map(|k| (&k.has, k.size))) {
+                (Is::Same, _) => same.push((d.path.clone(), change)),
+                (Is::Other, Some((Has::Theirs(id), size))) => {
+                    theirs.push((d.path.clone(), change, From::Theirs(id.clone(), size)));
+                }
+                _ => {}
             }
-            // Nobody waits for these: the next look goes on with them.
-            if d.by.tasks.is_empty() && Instant::now() > until {
-                return false;
-            }
-            if fs::read(self.top.join(&d.path)).is_ok_and(|b| is_same(&b, &k.has)) {
-                same.push((d.path.clone(), f.change));
-                return false;
-            }
-            if let Has::Theirs(id) = &k.has {
-                theirs.push((d.path.clone(), f.change, From::Theirs(id.clone(), k.size)));
-            }
-            true
+            is == Is::Other
         });
         // The user's own Git can have only a note about a file, as with Git LFS. Then its size and time have to be enough.
         if !theirs.is_empty() {

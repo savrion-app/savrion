@@ -292,9 +292,10 @@ fn one_damaged_copy_keeps_only_that_file_from_an_undo() {
         let did = p.git.desk_did(&p.desk, &A.to_string(), None).unwrap();
         assert_eq!(did.files.iter().map(|f| f.path.clone()).collect::<Vec<_>>(), [1, 2, 3, 4].map(name), "{gone}");
         let undo = p.undo(&[]);
-        assert_eq!(undo.back, [name(1), name(3)], "{gone}: {undo:?}");
-        assert_eq!(left(&undo), [name(2), name(4)], "{gone}: {undo:?}");
-        assert_eq!([1, 2, 3, 4].map(|i| p.text(i)), ["file 1\n", "by the agent 2\n", "file 3\n", "by the agent 4\n"]);
+        // The text of the fourth was still in the folder, so that copy could be made again.
+        assert_eq!(undo.back, [name(1), name(3), name(4)], "{gone}: {undo:?}");
+        assert_eq!(left(&undo), [name(2)], "{gone}: {undo:?}");
+        assert_eq!([1, 2, 3, 4].map(|i| p.text(i)), ["file 1\n", "by the agent 2\n", "file 3\n", "file 4\n"]);
         // By itself it can't come back either, and the next edit just goes on.
         let undo = p.undo(&[name(2)]);
         assert_eq!((undo.back.len(), left(&undo)), (0, vec![name(2).as_str()]), "{gone}: {undo:?}");
@@ -437,6 +438,112 @@ fn what_a_cut_off_undo_left_behind_is_said_until_somebody_sees_it() {
     let undo = p.undo(&[]);
     assert_eq!((undo.back.len(), left(&undo)), (0, vec![name(1).as_str()]), "{undo:?}");
     assert_eq!(p.text(1), "file 1\nagent\n");
+}
+
+/// The good text is in the folder. So our damaged copy of it is made again, before the next edit takes that one away.
+#[test]
+fn a_damaged_copy_is_made_again_from_the_folder() {
+    for gone in [false, true] {
+        let p = new();
+        p.edit(1, "by the agent\n", 0);
+        p.undo(&[]);
+        cut_off(&p);
+        damage(&p, "file 1\n", gone);
+        let _ = p.git.desk_look(&p.desk, None);
+        assert_eq!(p.text(1), "file 1\n");
+        p.edit(1, "by the agent again\n", 0);
+        let undo = p.undo(&[]);
+        assert_eq!((undo.back.clone(), p.text(1).as_str()), (vec![name(1)], "file 1\n"), "{gone}: {undo:?}");
+    }
+}
+
+/// The agent made a folder in the place of a file, and another copy is damaged.
+#[test]
+fn a_file_in_the_place_of_a_folder_never_stops_the_work() {
+    let p = new();
+    let (inside, task) = (format!("{}/in.txt", name(1)), A.to_string());
+    let files = [name(1), inside.clone(), name(3)];
+    p.git.desk_before(&p.desk, &files).unwrap();
+    p.git.desk_begin(&p.desk, &task, "e", &files).unwrap();
+    fs::remove_file(p.top.join(name(1))).unwrap();
+    fs::create_dir(p.top.join(name(1))).unwrap();
+    fs::write(p.top.join(&inside), "by the agent 1\n").unwrap();
+    fs::write(p.top.join(name(3)), "by the agent 3\n").unwrap();
+    p.git.desk_end(&p.desk, &task, "e", &files).unwrap();
+    p.undo(&[]);
+    assert_eq!((p.text(1).as_str(), p.text(3).as_str()), ("file 1\n", "file 3\n"));
+    cut_off(&p);
+    damage(&p, "by the agent 3\n", false);
+    let _ = p.git.desk_look(&p.desk, None);
+    p.git.desk_look(&p.desk, None).unwrap();
+    assert_eq!((p.text(1).as_str(), p.text(3).as_str()), ("file 1\n", "file 3\n"));
+}
+
+/// Only the copy of what the agent wrote is damaged. An Undo of everything leaves the file, but by its name it comes back.
+#[test]
+fn a_file_that_was_cut_off_comes_back_by_its_name() {
+    let p = new();
+    p.edit(1, "by the agent\n", 0);
+    p.undo(&[]);
+    cut_off(&p);
+    fs::write(p.top.join(name(1)), "file 1\nagent\n").unwrap();
+    damage(&p, "by the agent\n", false);
+    assert!(p.git.desk_look(&p.desk, None).is_err());
+    let undo = p.undo(&[]);
+    assert!(undo.back.is_empty() && undo.left[0].why.contains("by itself"), "{undo:?}");
+    let undo = p.undo(&[name(1)]);
+    assert_eq!((undo.back.clone(), p.text(1).as_str()), (vec![name(1)], "file 1\n"), "{undo:?}");
+    let did = p.git.desk_did(&p.desk, &A.to_string(), None).unwrap();
+    assert!(did.files.is_empty() && did.no_undo.is_empty(), "{:?} {:?}", did.files, did.no_undo);
+}
+
+/// It went, as asked. That our copy of it is damaged doesn't matter anymore.
+#[test]
+fn a_new_file_that_an_undo_removed_is_over() {
+    let p = new();
+    p.edit(7, "by the agent\n", 0);
+    p.undo(&[]);
+    assert!(!p.top.join(name(7)).exists());
+    cut_off(&p);
+    damage(&p, "by the agent\n", false);
+    p.git.desk_look(&p.desk, None).unwrap();
+    let did = p.git.desk_did(&p.desk, &A.to_string(), None).unwrap();
+    assert!(did.files.is_empty() && did.no_undo.is_empty(), "{:?} {:?}", did.files, did.no_undo);
+}
+
+/// On a Mac and Linux no program can keep us from a file for a moment, so this never gets better by itself.
+#[cfg(unix)]
+#[test]
+fn a_copy_that_may_not_be_read_stops_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+    let p = new();
+    p.edit(1, "by the agent\n", 0);
+    p.undo(&[]);
+    cut_off(&p);
+    fs::set_permissions(copy_of(&p, "by the agent\n"), fs::Permissions::from_mode(0)).unwrap();
+    p.git.desk_look(&p.desk, None).unwrap();
+    assert_eq!(p.text(1), "file 1\n");
+}
+
+/// The same on Windows, where only the time says that it isn't for a moment.
+#[cfg(windows)]
+#[test]
+fn a_copy_that_is_locked_for_more_than_a_day_stops_nothing() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let p = new();
+    p.edit(1, "by the agent\n", 0);
+    p.undo(&[]);
+    cut_off(&p);
+    let _held = File::options().read(true).share_mode(0).open(copy_of(&p, "by the agent\n")).unwrap();
+    assert!(p.git.desk_look(&p.desk, None).is_err());
+    let log = p.git.desk_dir(&p.desk.key).join("log");
+    let text = fs::read_to_string(&log).unwrap();
+    let start = text.trim_end().rfind('\n').unwrap() + 1;
+    let mut line: serde_json::Value = serde_json::from_str(&text[start..]).unwrap();
+    line["at"] = (book::now() - 25 * 3600 * SECOND).into();
+    fs::write(&log, format!("{}{line}\n", &text[..start])).unwrap();
+    p.git.desk_look(&p.desk, None).unwrap();
+    assert_eq!(p.text(1), "file 1\n");
 }
 
 /// Another program has our copy open for a moment. That isn't damage, so it has to be tried again.
