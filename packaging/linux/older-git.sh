@@ -147,4 +147,11 @@ without "$lib" 's/let git = git.env("GIT_CONFIG_KEY_0", rule)/let git = git.env(
 red own address 'the path under a name of its own' "$between" another_address_for_the_path_doesnt_count \
   a_rule_or_a_remote_for_exactly_this_path_doesnt_count
 git checkout -- "$lib"
+
+# This Git stops at a file that isn't downloaded, where others say "missing" and go on.
+branches=crates/git/src/branches.rs
+without "$branches" 's/if away.is_none() \&\& code != 0 {/if false \&\& code != 0 {/'
+red own stops 'a Git that stops at the first missing file' 'cargo test --locked -p git --test branches' \
+  a_branch_whose_files_arent_downloaded_waits_and_a_sparse_one_opens
+git checkout -- "$branches"
 exit "$bad"

@@ -353,34 +353,48 @@ impl Git {
     }
 
     /// A clone can leave files out until they are needed (`--filter=blob:none`), and Savrion doesn't download anything here.
-    /// Git would then open the branch, take the old files away and leave these out.
+    /// Git would then open the branch, take the old files away and leave these out. Stops at the first one: with many it takes
+    /// long to look for all, and the chats in this folder wait.
     fn all_here(&self, top: &Path, branch: &str, files: &[Entry]) -> Result<(), Problem> {
-        let comes = |e: &&Entry| e.state != 'D' && e.new_mode != "160000";
-        let comes: Vec<&Entry> = files.iter().filter(comes).collect();
+        let git = || self.git.user(top);
+        let keys = r"^(core\.sparsecheckout|extensions\.partialclone|remote\..*\.promisor)$";
+        let set = git().args(["config", "-z", "--get-regexp", keys]).run()?;
+        let set = String::from_utf8_lossy(&set.out);
+        let set: Vec<(&str, &str)> =
+            set.split_terminator('\0').map(|l| l.split_once('\n').unwrap_or((l, "true"))).collect();
+        let off = |v: &str| matches!(v.to_ascii_lowercase().as_str(), "" | "false" | "no" | "off" | "0");
+        if !set.iter().any(|(k, v)| *k != "core.sparsecheckout" && !off(v)) {
+            return Ok(());
+        }
+        let mut comes: Vec<&Entry> = files.iter().filter(|e| e.state != 'D' && e.new_mode != "160000").collect();
+        // Of a sparse checkout most files are never written. Those that are here now surely are.
+        if set.iter().rfind(|(k, _)| *k == "core.sparsecheckout").is_some_and(|(_, v)| !off(v)) {
+            comes.retain(|e| is_there(top, &e.path));
+        }
         if comes.is_empty() {
             return Ok(());
         }
         let ids: String = comes.iter().map(|e| format!("{}\n", e.new)).collect();
-        let git = || self.git.user(top);
-        let said = git().args(["cat-file", "--batch-check=%(objectname)"]).input(ids).text()?;
-        let lines = said.lines().zip(comes);
-        let mut away: Vec<&Entry> = lines.filter(|(l, _)| l.ends_with(" missing")).map(|(_, e)| e).collect();
-        if away.is_empty() {
-            return Ok(());
+        let mut away = None;
+        let ask = git().args(["cat-file", "--batch-check=%(objectname)"]).input(ids);
+        let (code, err) = ask.stream(|out| {
+            for (line, e) in std::io::BufRead::lines(std::io::BufReader::new(out)).zip(&comes) {
+                if line?.ends_with(" missing") {
+                    away = Some(*e);
+                    break;
+                }
+            }
+            Ok(())
+        })?;
+        if away.is_none() && code != 0 {
+            // Some versions before 2.45 stop at that file, and name it.
+            away = comes.iter().find(|e| err.contains(&format!("could not fetch {}", e.new))).copied();
+            if away.is_none() {
+                return Err(run::failed(" cat-file", &Out { code, out: vec![], err }));
+            }
         }
-        // Of a sparse checkout most files are never written. Those that are here now surely are.
-        let sparse = git().args(["config", "--type=bool", "--get", "core.sparseCheckout"]).run()?;
-        if sparse.out.starts_with(b"true") {
-            away.retain(|e| is_there(top, &e.path));
-        }
-        if away.is_empty() {
-            return Ok(());
-        }
-        let text = format!(
-            "Git hasn't downloaded all files of {branch} yet. Open it once in a terminal with internet, with \"git switch {branch}\". After that Savrion can open it too."
-        );
-        let names: Vec<&str> = away.iter().map(|e| e.path.as_str()).collect();
-        Err(problem(ProblemKind::Git, &text, Some(names.join("\n"))))
+        let Some(e) = away else { return Ok(()) };
+        Err(problem(ProblemKind::Git, &not_downloaded(branch), Some(e.path.clone())))
     }
 
     fn commit_of(&self, top: &Path, name: &str) -> Result<Option<String>, Problem> {
@@ -524,6 +538,16 @@ impl Git {
         let how = ["checkout-index", "-q", "-f", "-u", "-z", "--stdin"];
         self.git.user(top).args(how).names(files.iter().map(|e| &e.path)).hold(hold).ok().map(drop)
     }
+}
+
+/// People copy the command, so it's only there for a name that means nothing else in a terminal.
+fn not_downloaded(branch: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "._/-".contains(c);
+    let how = match branch.chars().all(plain) && !branch.starts_with('-') {
+        true => format!("Open it once in a terminal with internet, with \"git switch {branch}\"."),
+        false => "Open it once with Git in a terminal with internet.".to_string(),
+    };
+    format!("Git hasn't downloaded all files of {branch} yet. {how} After that Savrion can open it too.")
 }
 
 fn is_there(top: &Path, path: &str) -> bool {
