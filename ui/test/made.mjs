@@ -57,6 +57,8 @@ await withEdge(async (p) => {
     await open('?full&still&made', 'A price list'); await there('.made-in'); assert.deepEqual(await text('.made-in .made-b b'), ['Prices 2027.pdf'], 'also in a copy')
     await mouse('.made-in [aria-haspopup=menu]'); await there('[role=menu]'); assert.deepEqual(await text('[role=menuitem]'), ['Open', 'Show in folder', 'Save as'], 'a copy has its own Undo'); await p.key('Escape'); await shot(`files-2-cards-copy-${theme}`)
     await open('?full&still&made', 'Pictures of every'); await there('.made-in'); assert.deepEqual(await text('.made-in .made-b b'), ['January.png', 'February.png', 'March.png']); await shot(`files-2-cards-many-${theme}`)
+    // Ten changed files or more: the names of the tabs beside it are still whole.
+    await there('.panel .tabs'); assert.deepEqual(await p.run(() => [...document.querySelectorAll('.panel .tabs span')].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.innerText)), [], 'whole tab names')
     await mouse('.made-m'); assert.equal((await text('.made-in .made-b b')).length, 7, 'without what tools keep for themselves'); assert.equal((await text('.made-m'))[0], 'Show fewer')
     // Only code: no card at all.
     await open('?full&still&folder', 'Charge an order'); await wait(600); assert.equal(await p.run(() => document.querySelectorAll('.made-in').length), 0)
