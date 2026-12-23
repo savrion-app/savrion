@@ -17,7 +17,9 @@ await withEdge(async (p) => {
     // A page keeps its draft while it closes, so it can't write anything anymore after the emptying.
     await p.run(() => { localStorage.clear(); sessionStorage.clear(); Storage.prototype.setItem = () => {} }); await p.open(q); await until(p, `document.documentElement.dataset.parts !== undefined && document.querySelector('.box textarea')`, 'the box')
     if (!t && !(await p.run(() => !!document.querySelector('.start .box')))) { await p.run(() => document.querySelector('.side > .nav').click()); await until(p, `document.querySelector('.start .box')`, 'the new task') }
-    if (t) { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t); await wait(300) }
+    if (t) { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t)
+      // A task that just finished opens on its changes, where no message box is. From there this goes to its chat.
+      await until(p, `(() => { if (!document.querySelector('h1')?.title.startsWith(${JSON.stringify(t)})) return false; const r = document.querySelector('.review:not(.leaving)'); if (!r) return !document.querySelector('.start') && !!document.querySelector('.chat .box textarea'); [...r.querySelectorAll('.b')].find((b) => b.innerText.trim() === 'Chat')?.click(); return false })()`, `the message box of “${t}”`) }
     else {
       const want = folder ? 'tidepool' : 'No folder', is = `document.querySelector('[aria-label="${folder ? 'Folder: tidepool' : 'Folder: No folder'}"]')`
       if (!(await p.run(`!!${is}`))) { await click('[aria-label^="Folder:"]'); await until(p, `document.querySelector('.menu .mi')`, 'the folders'); await p.run((w) => [...document.querySelectorAll('.menu .mi')].find((b) => b.innerText.startsWith(w)).click(), want); await until(p, is, 'the folder') }
@@ -149,14 +151,18 @@ await withEdge(async (p) => {
     assert.fail('no chat with Codex')
   })
   await test('a command that Savrion does itself does that, and never with a message behind it', async () => {
-    const again = async (t) => { await p.run(() => { const e = document.querySelector('.box textarea'); e.focus(); e.select() }); await type(t) }
+    // Never waits for the box: in an open chat it is always there, also right after a command.
+    const again = async (t) => { try { assert.ok(await p.run(() => { const e = document.querySelector('.box textarea'); e?.focus(); e?.select(); return !!e }), `no message box, on the screen: ${(await p.run(() => document.querySelector('main')?.innerText ?? '')).slice(0, 200)}`); await type(t) } catch (e) { e.message = `before typing “${t}”: ${e.message}`; throw e } }
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/'); await shows(8); assert.ok(!(await list()).some((x) => /^(Rename|Delete|Usage)/.test(x)), 'the whole list stays short')
     await again('/rename'); await shows(); assert.match(await on(), /^Rename/); await p.key('Enter'); await until(p, `document.activeElement?.matches('input.rename')`, 'the name'); await p.key('Escape'); await wait(80)
     await again('/rename Vite, the new one'); await shows(); assert.match(await on(), /Vite, the new one/); await p.key('Enter'); await until(p, `document.querySelector('h1')?.title === 'Vite, the new one'`, 'the new name'); assert.equal(await box(), '')
     await again('/delete the old files'); await wait(150); assert.equal(await p.run(() => document.querySelector('.pmt')), null, 'a message is no command')
     await again(' the old files'); await p.key('Home'); await type('/delete'); await wait(150); assert.ok(!(await p.run(() => document.querySelector('.pmt')?.innerText ?? '')).includes('Delete this chat'), 'with words behind the cursor it is a message too')
     await again('see /delete'); await wait(150); assert.ok(!(await p.run(() => document.querySelector('.pmt')?.innerText ?? '')).includes('Delete this chat'), 'only at the start')
-    await again('/review'); await shows(); assert.match(await on(), /changes|^\/review/); assert.ok(!(await list()).some((x) => /^Review/.test(x))); assert.ok((await list()).some((x) => /^Read the changes/.test(x)) && (await list()).some((x) => /^Get a second opinion/.test(x)), `both are found with /review: ${await list()}`)
+    await again('/review'); await shows(); assert.match(await on(), /changes|^\/review/); assert.ok(!(await list()).some((x) => /^Review/.test(x))); assert.ok((await list()).some((x) => /^Read the changes/.test(x)), `${await list()}`)
+    assert.ok(!(await list()).some((x) => /^Get a second opinion/.test(x)), 'no second opinion while the agent still works')
+    await open('?full&still&copies', 'Fix double charge')
+    await again('/review'); await shows(); assert.ok((await list()).some((x) => /^Read the changes/.test(x)) && (await list()).some((x) => /^Get a second opinion/.test(x)), `once it is done both are found with /review: ${await list()}`)
     for (const [t, says, there] of [['/schedule', /^Automations/, 'Automations'], ['/usage', /^Usage/, 'Usage'], ['/keymap', /^Shortcuts/, 'Shortcuts'], ['/mcp', /^Plugins/, 'Plugins']]) {
       await open('?full&still&copies', 'Upgrade to Vite 8'); await again(t); await shows(); assert.match(await on(), says); await p.key('Enter'); await until(p, `!document.querySelector('.pmt') && [...document.querySelectorAll('h1, h2')].some((e) => e.innerText.startsWith(${JSON.stringify(there)}))`, there)
     }
