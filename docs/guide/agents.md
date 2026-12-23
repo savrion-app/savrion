@@ -24,6 +24,8 @@ These steps are for Windows. On Mac and Linux, follow the provider’s own instr
 2. Select **Check again** in Savrion. Follow the sign-in instructions beside the agent. If the agent asks you to sign in during your first task, follow its prompt.
 3. If the agent is still missing, open a fresh PowerShell window and run `claude --version` or `codex --version`. If Windows can’t find it, check the provider’s installation instructions. If it prints a version, return to **Settings → Agents and models** and check again.
 
+**What it costs.** Claude Code needs a paid Claude plan or an API account in the Claude Console. The free Claude plan doesn’t include it. The sign-in button in Savrion is for a plan. For an API account, run `claude auth login --console` in a terminal and choose **Check again**. We haven’t tried that with a real API account.
+
 ### Staying up to date
 
 Savrion keeps Claude Code and Codex CLI up to date. Once a day it asks npm for the newest version, and runs the agent’s own update command when nothing on your computer works with that agent. This happens while Savrion is open and for about a minute after you close its window. If the new version doesn’t start, the old one comes back. Turn it off in **Settings → Agents**.

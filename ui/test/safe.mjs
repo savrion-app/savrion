@@ -159,7 +159,7 @@ await withEdge(async (p) => {
   await test('broken: one quiet line after the page came back', async () => { await open('?full&still&cameback'); await sees('The window had stopped. It’s back'); await photo('came-back') })
   await test('sign in: one button, and your message stays', async () => {
     const press = async (t) => { await until(p, `[...document.querySelectorAll('button')].some((b) => b.innerText.trim() === ${str(t)})`, t); await p.run((t) => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === t).click(), t) }, none = (t) => until(p, `!document.body.innerText.includes(${str(t)})`, 'no ' + t)
-    await open('?empty&signcode'); await sees('Your browser opens, and you sign in with your Claude account.'); await photo('sign-in'); assert.ok(!(await has('terminal')))
+    await open('?empty&signcode'); await sees('Your browser opens, and you sign in with your Claude account. The free plan doesn’t include Claude Code.'); await photo('sign-in'); assert.ok(!(await has('terminal')))
     // Sending doesn't throw your words away.
     await focus('.box textarea'); await p.type('make me a page'); await p.key('Enter'); await sees('Your message goes once you’re signed in'); assert.equal(await p.run(() => document.querySelector('.chat .r-me .bubble').innerText), 'make me a page'); assert.ok(await p.run(() => localStorage.early.includes('make me a page')), 'kept on this computer'); assert.deepEqual(await said('task.start'), [])
     await press('Sign in to Claude'); await sees('Finish it in your browser'); await there('.sign-m input'); await photo('sign-in-wait'); assert.deepEqual(await said('agent.signin'), [{ agent: 'claude', account: '' }])

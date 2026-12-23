@@ -41,6 +41,11 @@ test('what a missing agent needs is one plain sentence, with one way to get it',
   for (const k of ['claude', 'codex', 'opencode']) { const x = f.factsOf(agent({ kind: k })); assert.ok(x.install && x.signin && x.models && x.pays && x.offline, k) }
   assert.deepEqual(f.shownAgents([agent(), agent({ kind: 'fake' })]).map((a) => a.kind), ['claude'])
 })
+test('Claude Code says that it needs a paid plan before you install it or sign in', () => {
+  const none = agent({ found: false, version: null }), out = agent({ signed_in: false })
+  assert.match(f.lineOf(none), /paid Claude plan or an API account/); assert.match(f.lineOf(out), /free plan doesn’t include Claude Code/)
+  for (const s of ['install', 'signin']) assert.doesNotMatch(f.lineOf(agent({ kind: 'codex' }), s, 'Win32'), /paid|free plan/, 'nobody checked that for Codex')
+})
 test('an old Claude Code is not called missing', () => {
   const old = agent({ found: false, version: null, old: 'npm i -g @anthropic-ai/claude-code@latest' }), none = agent({ found: false, version: null })
   assert.equal(f.standOf(old), 'install'); assert.equal(f.wordOf(old), 'needs an update'); assert.match(f.lineOf(old), /too old\. Install or update Claude Code/)
