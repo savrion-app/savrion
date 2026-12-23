@@ -85,6 +85,22 @@ async function memory(w) {
   return { values: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, r(v)])), names: names(mine), mine }
 }
 
+/// What the memory of each part consists of, to look for causes: the largest kinds, in MB. It is read after everything was measured.
+function kinds_of(mine) {
+  const all = {}
+  for (const p of mine.values()) {
+    if (p.role === 'agents') continue
+    if (mac) { all[`${p.role} ${p.pid}`] = spawnSync('sudo', ['-n', 'footprint', '-p', String(p.pid)], { encoding: 'utf8', timeout: 60_000 }).stdout?.split('\n').slice(0, 45); continue }
+    const kinds = {}; let name = ''
+    for (const l of text(`/proc/${p.pid}/smaps`).split('\n')) {
+      const head = /^[0-9a-f]+-[0-9a-f]+ (\S+) \S+ \S+ \S+\s*(.*)$/.exec(l); if (head) { name = head[2] ? head[2].split('/').at(-1) : `no name ${head[1]}`; continue }
+      const pss = /^Pss:\s+(\d+)/.exec(l); if (pss) kinds[name] = (kinds[name] ?? 0) + +pss[1] * 1024 / 1e6
+    }
+    all[`${p.role} ${p.pid}`] = Object.fromEntries(Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, v]) => [k, r(v)]))
+  }
+  return all
+}
+
 // ---------- A window that only the small library knows: opening and rest
 
 const place = (v) => join(programs, v), program = (v) => (mac ? join(place(v), 'Savrion.app/Contents/MacOS/savrion') : join(place(v), 'savrion'))
@@ -98,13 +114,15 @@ async function open(v, data, meter, front = 0) {
   const all = () => Object.assign({}, ...text(lines).split('\n').filter((l) => l.endsWith('}')).map((l) => JSON.parse(l)))
   const until = async (key, ms = 60_000) => { for (const s = Date.now(); ; await sleep(25)) { const a = all(); if (key in a) return a; if (ended !== null) throw new Error(`the window ended with ${ended}`); if (Date.now() - s > ms) throw new Error(`the page never said ${key}: ${str(a)}`) } }
   const end = async () => {
-    for (const s = Date.now(); meter.stop && Date.now() - s < 3000 && running(engine).length; await sleep(10)); const left = meter.stop && running(engine).length
+    // The window starts a new engine when its own one is gone, so only the one that was asked to stop counts. Its id was kept before that.
+    const lives = () => running(engine).some((p) => had.includes(p)); for (const s = Date.now(); meter.stop && Date.now() - s < 3000 && lives(); await sleep(10)); const left = meter.stop && lives()
     stop(child.pid); for (let i = 0; i < 3; i++) { for (const p of running(engine)) stop(p); await sleep(150) }
     // WebKit on a Mac ends its own parts a moment later. The next window may not count them.
     for (const s = Date.now(); Date.now() - s < 15_000 && [...every().values()].some((p) => webkit(p) && !before.has(p.pid)); await sleep(200));
     return left
   }
-  return { pid: child.pid, engine, before, from, until, all, end }
+  let had = []; const keep = () => { had = running(engine) }
+  return { pid: child.pid, engine, before, from, until, all, end, keep }
 }
 const fresh = (name) => { const d = join(top, name); rmSync(d, { recursive: true, force: true }); cpSync(saved, d, { recursive: true }); chmodSync(d, 0o700); return d }
 /// Nothing is corrected: a page of another size would draw something else than the version it is compared with.
@@ -112,25 +130,25 @@ const sized = (a) => { if (!(a.facts.rem > 0.8 && a.facts.rem < 1.6)) throw new 
 const homes = {}
 /// The first start of a copy isn't counted: then the system looks at the new program, and Savrion at its new data.
 async function starts(v, cold) {
-  if (!homes[v]) { homes[v] = fresh('home-' + v); const w = await open(v, homes[v], { type: true, stop: true }); try { note({ part: 'first', v, facts: (await w.until('done')).facts }) } finally { await w.end() } await sleep(1500) }
+  if (!homes[v]) { homes[v] = fresh('home-' + v); const w = await open(v, homes[v], { type: true, stop: true }); try { note({ part: 'first', v, facts: (await w.until('typed'), w.keep(), await w.until('done')).facts }) } finally { await w.end() } await sleep(1500) }
   if (cold) { execFileSync('sync'); spawnSync('sudo', ['-n', ...(mac ? ['purge'] : ['sh', '-c', 'echo 3 > /proc/sys/vm/drop_caches'])], { stdio: 'inherit' }); await sleep(4000) }
   const w = await open(v, homes[v], { type: true, stop: true }); let left
   try {
-    const a = sized(await w.until('done')), at = (k) => (k in a ? r(a[k] - w.from) : NaN), read = [...family(every(), w.pid, w.engine, w.before).values()].reduce((s, p) => s + (mac ? p.read : held(p.pid).read), 0) / 1e6
+    await w.until('typed'); w.keep(); const a = sized(await w.until('done')), at = (k) => (k in a ? r(a[k] - w.from) : NaN), read = [...family(every(), w.pid, w.engine, w.before).values()].reduce((s, p) => s + (mac ? p.read : held(p.pid).read), 0) / 1e6
     if (a.had) console.log(`     The box had "${a.had}" already`); if (a.facts.wrong.length) console.log(`     Errors in the page: ${a.facts.wrong.join('; ').slice(0, 400)}`)
     return { values: { first_picture_ms: r(Math.max(a.paint ?? NaN, a.shown) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), read_mb: r(read) }, facts: a.facts }
   } finally { left = await w.end(); if (left) console.log('     The engine didn’t stop by itself'); await sleep(1500) }
 }
-async function rest(v) {
+async function rest(v, name) {
   const [settle, secs] = short ? [15, 15] : [60, 60], w = await open(v, fresh('rest'), {}, 3000)
   try {
-    const a = sized(await w.until('done')); focus(w.pid); const early = await processor(w, settle - 5), p = await processor(w, secs), m = await memory(w), now = w.all(), mine = m.mine
+    const a = sized(await w.until('done')); focus(w.pid); const early = await processor(w, settle - 5), p = await processor(w, secs), m = await memory(w), now = w.all(), mine = m.mine; writeFileSync(join(process.env.E2E_OUT, `${name}-memory.json`), JSON.stringify(kinds_of(mine), null, 1))
     const parts = [...mine.values()].filter(webkit), asked = parts.filter((p) => p.asked === w.pid || p.asked === every().get(w.pid)?.asked).length
-    return { values: { ...p, cpu_first_minute: early.cpu, ...m.values }, facts: { ...a.facts, front: now.front, names: m.names, webkit: parts.map((p) => [p.role, p.pid, p.asked]), app_asked: every().get(w.pid)?.asked, asked, says: now.parts, agrees: mac ? Object.values(now.parts ?? {}).filter(Boolean).every((id) => mine.has(id)) : undefined } }
+    return { values: { ...p, cpu_first_minute: early.cpu, ...m.values }, facts: { ...a.facts, front: now.front, focus: now.focus ?? a.facts.focus, names: m.names, webkit: parts.map((p) => [p.role, p.pid, p.asked]), app_asked: every().get(w.pid)?.asked, asked, says: now.parts, agrees: mac ? Object.values(now.parts ?? {}).filter(Boolean).every((id) => mine.has(id)) : undefined } }
   } finally { await w.end() }
 }
 /// The window of Savrion gets the focus, as when a user opened it. A test asks for one that leaves it alone.
-function focus(pid) { if (!mac) { const f = spawnSync('xdotool', ['search', '--all', '--onlyvisible', '--pid', String(pid), '--name', '^Savrion$', 'windowactivate'], { encoding: 'utf8', timeout: 5000 }); if (f.status !== 0) console.log('     xdotool: ' + (f.stderr || f.error?.message)) } }
+function focus(pid) { if (!mac) { const f = spawnSync('xdotool', ['search', '--all', '--onlyvisible', '--pid', String(pid), '--name', '(^| - )Savrion$', 'windowactivate'], { encoding: 'utf8', timeout: 5000 }); if (f.status !== 0) console.log('     The window didn’t get the focus: ' + (f.stderr || f.error?.message || 'xdotool found no window')) } }
 
 // ---------- A window that is driven, as the end-to-end tests do
 

@@ -27,5 +27,7 @@
     }
     drawn(seen)
   }
+  // At rest: whether it had the focus while it was measured.
+  if (!METER.type) for (const e of ['focus', 'blur']) addEventListener(e, () => tell({ focus: e === 'focus' }))
   look()
 })()
