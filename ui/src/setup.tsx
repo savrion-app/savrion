@@ -41,7 +41,7 @@ export function SetupCard({ task, ask }: { task: Task; ask: SetupAsk }) {
   useLayoutEffect(() => { if (!here) return; act.answer = (i) => { const a = answers[i]; if (a) void give(a.id) }; return () => { act.answer = undefined } })
   useEffect(() => speak(title), [])
   const of = (f: string) => { const x = s?.files.find((y) => y.path === f); return x ? fileWords(x) : 'from your folder' }
-  return <div ref={el} className={sent ? 'sent' : undefined}>
+  return <div ref={el} className={sent ? 'setup-q sent' : 'setup-q'}>
     <Card mark={<Mark s="ask" z={15} />} title={title} acts={<>
       {ask.pull === null && <><B k="gho" icon="pencil" onClick={() => openSetup(task.project)}>Change the list</B><span className="gap" /><B k="gho" onClick={() => void give('never')}>Never for this project</B></>}</>}>
       {again ? <p>{changed.length === 1 ? <><code>{shown(changed[0].command)}</code> now runs</> : 'These commands now run'} other code than when you said yes. Like before, {changed.length === 1 ? 'it runs' : 'they run'} in the task’s copy, with your rights.</p> : <dl className="setup-w">
