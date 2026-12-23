@@ -393,6 +393,11 @@ fn whole(plan: &str) -> (QuestionKind, Option<&str>, Vec<&str>) {
     (QuestionKind::Plan, Some(plan), vec!["start"])
 }
 
+/// An older plan and what came after it, with a line in between that says so.
+fn both(old: &str, new: &str) -> String {
+    format!("{old}\n\nClaude added this when it asked:\n\n{new}")
+}
+
 /// Claude Code leaves out a plan that isn't in a file of its own. The user never gets that question without the plan.
 #[test]
 fn a_plan_is_shown_before_the_question_about_it() {
@@ -479,7 +484,7 @@ fn a_line_alone_isnt_taken_for_a_plan() {
     assert_eq!(no["message"], NO_PLAN);
     // Newer ones refuse a plan in the input. What the model says after that is newer. A line can be about it or replace it, so both show.
     let (plan, two) = (a_plan("One"), a_plan("Two"));
-    let both = format!("{plan}\n\nAgain.");
+    let both = both(&plan, "Again.");
     for (then, line) in [("Again.", both.as_str()), (two.as_str(), two.as_str())] {
         t.says(block(json!({ "type": "tool_use", "id": "b", "name": "ExitPlanMode", "input": { "plan": plan } })));
         t.done("b", true);
@@ -533,8 +538,8 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
         t.sent_back("b", &one);
         then.into_iter().for_each(|then| t.says(words(then)));
         let (ask, q) = t.leaves_plan("c", json!({}), in_file(&one));
-        let all: Vec<&str> = [one.as_str(), said].into_iter().chain(then).collect();
-        let all = all.join("\n\n");
+        let new: Vec<&str> = [said].into_iter().chain(then).collect();
+        let all = both(&one, &new.join("\n\n"));
         assert_eq!(plan_of(&q), whole(&all));
         let yes = t.says_of_plan(ask, Some("start"), None);
         assert_eq!(yes["updatedInput"]["plan"], json!(all));
@@ -547,15 +552,15 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
     t.sent_back("b", &two);
     t.says(words(why));
     let (_, q) = t.leaves_plan("c", json!({}), in_file(&two));
-    assert_eq!(plan_of(&q), whole(&format!("{two}\n\n{why}")));
+    assert_eq!(plan_of(&q), whole(&both(&two, why)));
     // A few words can be about the plan, or be the new one. Both show, and both are approved.
     let mut t = asked_once();
     t.says(words("Only wash it."));
     let (ask, q) = t.leaves_plan("b", json!({}), in_file(&one));
-    let both = format!("{one}\n\nOnly wash it.");
-    assert_eq!(plan_of(&q), whole(&both));
+    let all = both(&one, "Only wash it.");
+    assert_eq!(plan_of(&q), whole(&all));
     let yes = t.says_of_plan(ask, Some("start"), None);
-    assert_eq!(yes["updatedInput"]["plan"], json!(both));
+    assert_eq!(yes["updatedInput"]["plan"], json!(all));
     // In the input, while the file is old. Claude Code says nothing of that plan, so it comes from what the model streamed.
     let mut t = asked_once();
     let (ask, q) = t.leaves_plan("b", json!({ "plan": two }), in_file(&one));
@@ -567,10 +572,10 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
         let mut t = asked_once();
         t.writes_plan("w", &two);
         let (ask, q) = t.leaves_plan("b", json!({ "plan": words_in }), in_file(&two));
-        let both = format!("{two}\n\n{words_in}");
-        assert_eq!(plan_of(&q), whole(&both));
+        let all = both(&two, words_in);
+        assert_eq!(plan_of(&q), whole(&all));
         let yes = t.says_of_plan(ask, Some("start"), None);
-        assert_eq!(yes["updatedInput"]["plan"], json!(both));
+        assert_eq!(yes["updatedInput"]["plan"], json!(all));
     }
     let mut t = Test::new(Setting::PlanFirst);
     t.says(words(&two));
@@ -663,7 +668,7 @@ fn a_short_new_plan_isnt_hidden_by_an_older_one() {
     t.done("a", true);
     t.says(words(new));
     let (_, q) = t.leaves_plan("b", json!({}), json!({}));
-    assert_eq!(plan_of(&q), whole(&format!("{old}\n\n{new}")));
+    assert_eq!(plan_of(&q), whole(&both(&old, new)));
     // 60 signs are a whole piece of text there, and 60 letters aren't.
     for (sign, answers) in [("\u{8239}", vec!["start"]), ("x", vec!["start", AGAIN])] {
         let said = sign.repeat(60);

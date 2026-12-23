@@ -28,6 +28,11 @@ fn shown(q: &Question) -> (QuestionKind, Option<&str>) {
     (q.kind, q.parts[0].line.as_deref())
 }
 
+/// An older plan and what came after it.
+fn both(old: &str, new: &str) -> String {
+    format!("{old}\n\nClaude added this when it asked:\n\n{new}")
+}
+
 /// How often the model wrote this, by the last question that came in.
 fn written(api: &Api, what: &str) -> usize {
     let asked = api.asked.lock().unwrap();
@@ -299,7 +304,7 @@ async fn old_file_and_the_new_plan_is_in_the_input() {
 async fn new_file_and_a_few_words_in_the_input() {
     let few = "See the plan file.";
     let rest = vec![writes_new(), says(vec![leaves(json!({ "plan": few }))])];
-    assert!(after_an_old_file(rest, &format!("{NEW}\n\n{few}"), false).await);
+    assert!(after_an_old_file(rest, &both(NEW, few), false).await);
 }
 
 /// Claude's own way: it writes the file again and asks.
@@ -319,7 +324,7 @@ async fn old_file_that_is_still_the_plan() {
         says(vec![words(why), leaves(json!({}))]),
         says(vec![leaves(json!({}))]),
     ];
-    assert!(after_an_old_file(rest, &format!("{PLAN}\n\n{why}"), false).await);
+    assert!(after_an_old_file(rest, &both(PLAN, why), false).await);
 }
 
 /// A few words can be about the plan or change it. The user sees both, and both are approved.
@@ -328,7 +333,7 @@ async fn old_file_that_is_still_the_plan() {
 async fn old_file_and_a_few_words() {
     let few = "MARK-NEW: only wash it, and leave the paint.";
     let rest = vec![says(vec![words(few), leaves(json!({}))])];
-    assert!(after_an_old_file(rest, &format!("{PLAN}\n\n{few}"), false).await);
+    assert!(after_an_old_file(rest, &both(PLAN, few), false).await);
 }
 
 /// Says nothing about right or wrong: what a version does with a plan in the input.

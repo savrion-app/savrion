@@ -247,6 +247,11 @@ fn only_reads(kind: StepKind) -> bool {
     matches!(kind, StepKind::Read | StepKind::Web)
 }
 
+/// An older plan, and what Claude wrote after it. Who reads this has to see that these are two, and which one came last.
+fn both(old: &str, new: &str) -> String {
+    format!("{old}\n\n{ADDED}\n\n{new}")
+}
+
 /// How many lines have words.
 fn filled(s: &str) -> usize {
     s.lines().filter(|l| !l.trim().is_empty()).count()
@@ -1740,9 +1745,7 @@ impl Chat {
         if let Some(plan) = &given {
             let now = match file {
                 // It can be about the file it just wrote, or replace it. Those words stand nowhere else, so both show.
-                Some(file) if written && file != plan.trim() => {
-                    Some(format!("{file}\n\n{}", plan.trim()))
-                }
+                Some(file) if written && file != plan.trim() => Some(both(file, plan.trim())),
                 _ => (filled(plan) > 2).then(|| plan.clone()),
             };
             if let Some(now) = now {
@@ -1773,14 +1776,14 @@ impl Chat {
         let now = match old {
             Some(old) if said.is_empty() || old == said || (written && lines < 3) => (old, false),
             // A few words after it can be about it, or replace it.
-            Some(old) if lines < 3 => (format!("{old}\n\n{said}"), false),
+            Some(old) if lines < 3 => (both(&old, &said), false),
             Some(_) if file.is_some() && !self.plan_sent_back => {
                 self.plan_sent_back = true;
                 self.plan_kept = Some(said);
                 return None;
             }
             // It can be a new plan, or only more about this one.
-            Some(old) if again || written => (format!("{old}\n\n{said}"), false),
+            Some(old) if again || written => (both(&old, &said), false),
             _ => (said, short),
         };
         self.plan_is_old();
@@ -2070,6 +2073,7 @@ const GAVE_NONE: &str = "Claude is ready to start, but no plan came with its que
 const IS_SHORT: &str = "This is short for a plan. Start with it?";
 const NO_PLAN: &str = "The user saw no plan, because none came with this. Write the whole plan as your answer, and right after \
 it call ExitPlanMode again, without input.";
+const ADDED: &str = "Claude added this when it asked:";
 const OLD_PLAN: &str = "The user was not asked yet: your plan file holds an older plan than your answer. If the plan changed, \
 write the whole new plan to that file. Then call ExitPlanMode again, without input.";
 
