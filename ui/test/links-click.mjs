@@ -70,7 +70,7 @@ await withEdge(async (p) => {
   })
   await part('what a command said, what went wrong and a side question', async () => {
     await open('Fix double'); await p.run(() => { for (const b of document.querySelectorAll('.work-in > button, .work > button, .line[aria-expanded=false]')) if (b.getAttribute('aria-expanded') === 'false') b.click() }); await wait(300)
-    await p.run(() => { for (const b of document.querySelectorAll('.step .line[aria-expanded=false]')) b.click() }); await until(p, link('.out', 'https://registry'), 'the address in the output')
+    await p.run(() => { for (const b of document.querySelectorAll('.step .line[aria-expanded=false]')) b.click() }); await until(p, link('.out', 'https://registry'), 'the address in the output'); await p.settled()
     await press(link('.out', 'https://registry')); await there(asks); await p.key('Escape'); await shot('output')
     await p.run(() => window.failed('Fix double', { kind: 'other', text: 'The service is down. See https://status.example.com/now', detail: 'HTTP 503 from https://api.example.com/v1/messages' }))
     await until(p, link('.halt-r', 'https://status'), 'the address in the error'); await press(button('.halt-a .b', 'Details')); await until(p, link('.halt-r pre', 'https://api'), 'the address in the details'); await shot('error')
