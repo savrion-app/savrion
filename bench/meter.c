@@ -24,6 +24,16 @@ static void *named(const char *name) {
   return at;
 }
 
+// Savrion lets the page use the microphone with this setting. With SAVRION_METER_NO_MIC it stays off, to see what it costs at the start.
+void webkit_settings_set_enable_media_stream(void *settings, int on) {
+  void (*own)(void *, int) = dlsym(RTLD_NEXT, "webkit_settings_set_enable_media_stream");
+  if (getenv("SAVRION_METER_NO_MIC") != NULL) {
+    fprintf(stderr, "meter: the microphone stays off\n");
+    return;
+  }
+  if (own != NULL) own(settings, on);
+}
+
 static void heard(void *manager, void *result, void *data) {
   (void)manager;
   (void)data;

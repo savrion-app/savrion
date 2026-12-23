@@ -3,7 +3,7 @@
 #   bash bench/speed.sh build                     the programs of this commit, to out/programs
 #   bash bench/speed.sh trial start,rest          the meter itself, in minutes: the released version against itself
 #   bash bench/speed.sh start:10,cold:8           the released version against from/programs (made by build), in so many rounds of four windows
-# Parts: start, cold, rest, zero, ours, asks, use, word, one, five, many. What each measures stands in speed.mjs. Results: out/.
+# Parts: start, cold, rest, zero, ours, asks, layers, mic, use, word, one, five, many. What each measures stands in speed.mjs. Results: out/.
 # Every part runs also when one before it failed.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Only on a machine of GitHub.' >&2; exit 1; }
@@ -85,6 +85,17 @@ export METER_SYSTEM
   (cd "$WORK/programs" && find . -name 'savrion*' -type f -exec shasum -a 256 {} + && find . -name 'savrion*' -type f -exec ls -l {} +)
 } 2>&1 | tee "$OUT/machine.txt"
 
+# A new Mac of GitHub first reads its whole disk for Spotlight. With that going on nothing can be measured, so this waits until it's calm.
+if mac; then
+  sudo mdutil -a -i off > /dev/null || true; idle=0
+  for i in $(seq 1 60); do
+    idle=$(top -l 2 -n 0 -s 5 | awk '/^CPU usage/ { v = $7 } END { print int(v) }')
+    echo "$(date +%T) idle: $idle %, load: $(sysctl -n vm.loadavg)" | tee -a "$OUT/calm.txt"
+    [ "$idle" -ge 88 ] && break; sleep 10
+  done
+  ps -Aceo pcpu,comm -r | head -8 | tee -a "$OUT/calm.txt" || true
+  [ "$idle" -ge 88 ] || echo 'THIS MAC NEVER BECAME CALM' | tee -a "$OUT/calm.txt"
+fi
 # ---------- The parts, one after the other
 cat > "$WORK/parts.sh" <<'PARTS'
 end=0

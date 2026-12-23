@@ -11,6 +11,8 @@
 //   ours   the new version with one thing of its page switched off at a time, to see what of the memory and the processor at rest that is
 //   asks   how often something is drawn at rest, who asks for it, and which thread pays: with the cursor in the box, and with no box chosen (-blur).
 //          What the threads llvmpipe do is the work of a graphics card. Linux; on a Mac only what the page asks
+//   layers the same as asks, with the box or what lies behind the page as a layer of its own
+//   mic    opening again, with the setting for the microphone switched off from outside too (Linux)
 //   use    new chat, first word, typing in an empty box and in a long chat, opening chats, moving through one
 //   word   where the time to the first word goes: when the agent had the question and answered, when that came into the window, into the page
 //          and on the screen. In turns with the movements of the page and without them. Also on Windows. -flat as above
@@ -77,10 +79,10 @@ const screenOf = (all) => [...all.values()].filter((p) => /\/WindowServer$|Xvfb$
 const whole = () => { let busy = 0, all = 0; for (const c of cpus()) { const t = Object.values(c.times).reduce((a, b) => a + b, 0); all += t; busy += t - c.times.idle } return [busy, all] }
 /// Percent of one core over so many seconds, by part, without the pretend agents. `screen`: the program of the system that puts all windows together.
 async function processor(w, secs) {
-  const a = every(), x = whole(), t = performance.now(); await sleep(secs * 1000); const b = every(), y = whole(), ms = performance.now() - t, parts = {}, mine = family(b, w.pid, w.engine, w.before); let wakes = 0
-  for (const p of mine.values()) { parts[p.role] = (parts[p.role] ?? 0) + 100 * (p.cpu - (a.get(p.pid)?.cpu ?? 0)) / ms; wakes += (p.role === 'agents' ? 0 : p.wakes - (a.get(p.pid)?.wakes ?? 0)) / ms * 1000 }
+  const a = every(), x = whole(), t = performance.now(); await sleep(secs * 1000); const b = every(), y = whole(), ms = performance.now() - t, parts = {}, mine = family(b, w.pid, w.engine, w.before); let wakes = 0, cycles = 0
+  for (const p of mine.values()) { parts[p.role] = (parts[p.role] ?? 0) + 100 * (p.cpu - (a.get(p.pid)?.cpu ?? 0)) / ms; if (win && p.role !== 'agents') cycles += p.cycles - (a.get(p.pid)?.cycles ?? 0); wakes += (p.role === 'agents' ? 0 : p.wakes - (a.get(p.pid)?.wakes ?? 0)) / ms * 1000 }
   const app = Object.entries(parts).filter(([k]) => k !== 'agents').reduce((n, [, v]) => n + v, 0)
-  return { cpu: r(app, 2), ...Object.fromEntries(Object.entries(parts).map(([k, v]) => [`cpu_${k}`, r(v, 2)])), cpu_screen: r(100 * (screenOf(b) - screenOf(a)) / ms, 2), machine_busy: r(100 * (y[0] - x[0]) / (y[1] - x[1])), ...(mac && { wakes: r(wakes) }) }
+  return { cpu: r(app, 2), ...Object.fromEntries(Object.entries(parts).map(([k, v]) => [`cpu_${k}`, r(v, 2)])), cpu_screen: r(100 * (screenOf(b) - screenOf(a)) / ms, 2), machine_busy: r(100 * (y[0] - x[0]) / (y[1] - x[1])), ...(mac && { wakes: r(wakes) }), ...(win && { million_cycles_a_second: r(cycles / ms / 1000, 2) }) }
 }
 /// Memory in MB (of a million bytes) by part, the middle one of five looks. On a Mac the footprint, as Activity Monitor shows it. On Windows
 /// what no other process shares, which is `own_mb` on Linux.
@@ -131,7 +133,7 @@ let n = 0
 async function open(v, data, meter, front = 0) {
   const lines = join(top, `lines-${++n}`), page = join(top, `page-${n}.js`), said = openSync(join(out, 'windows', 'said.txt'), 'a'), engine = engineOf(v), before = new Set([...every().values()].filter(webkit).map((p) => p.pid))
   writeFileSync(page, `const METER = ${str(meter)};\n${readFileSync(join(here, 'meter-page.js'), 'utf8')}`); writeFileSync(lines, '')
-  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(win && { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), ...(!win && { [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }) }
+  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(v.endsWith('-nomic') && { SAVRION_METER_NO_MIC: '1' }), ...(win && { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), ...(!win && { [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }) }
   const from = Date.now(), child = spawn(program(v), ['--fake'], { stdio: ['ignore', said, said], env }); closeSync(said); let ended = null; child.once('exit', (c, s) => { ended = c ?? s }); child.once('error', (e) => { ended = e.message })
   const all = () => Object.assign({}, ...text(lines).split('\n').filter((l) => l.endsWith('}')).map((l) => JSON.parse(l)))
   // No library on Windows: WebView2 has a port, for all windows of the zero line alike. Nobody is connected while it is measured.
@@ -152,7 +154,7 @@ async function open(v, data, meter, front = 0) {
     return left
   }
   let had = []; const keep = () => { had = running(engine) }
-  return { pid: child.pid, engine, before, from, until, all, end, keep }
+  return { pid: child.pid, engine, before, from, until, all, end, keep, port: () => +text(join(data, 'webview/EBWebView/DevToolsActivePort')).split('\n')[0] }
 }
 const fresh = (name) => { const d = join(top, name); rmSync(d, { recursive: true, force: true }); cpSync(saved, d, { recursive: true }); chmodSync(d, 0o700); return d }
 /// Nothing is corrected: a page of another size would draw something else than the version it is compared with.
@@ -178,8 +180,30 @@ function threads(w) {
   }
   return o
 }
+/// On Windows: what the page draws, as WebView2 itself writes it down, in a moment of its own after everything was measured.
+async function traced(port, secs) {
+  const to = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'), ws = new WebSocket(to.webSocketDebuggerUrl), kinds = {}; await new Promise((r, no) => { ws.onopen = r; ws.onerror = () => no(new Error('no connection to write down what is drawn')) })
+  let over; const all = new Promise((r, no) => { over = r; setTimeout(() => no(new Error('WebView2 never gave what it drew')), (secs + 30) * 1000).unref() })
+  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.error) console.log('     ' + d.error.message); if (d.method === 'Tracing.tracingComplete') over(); if (d.method === 'Tracing.dataCollected') for (const e of d.params.value) if (e.ph === 'X' || e.ph === 'I' || e.ph === 'i') { const k = (kinds[e.name] ??= { times: 0, ms: 0 }); k.times++; k.ms += (e.tdur ?? e.dur ?? 0) / 1000 } }
+  ws.send(str({ id: 1, method: 'Tracing.start', params: { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'cc', 'viz'] } } })); await sleep(secs * 1000); ws.send(str({ id: 2, method: 'Tracing.end' })); try { await all } finally { ws.close() }
+  return Object.fromEntries(Object.entries(kinds).sort((a, b) => b[1].ms - a[1].ms).slice(0, 30).map(([k, x]) => [k, `${r(x.times / secs, 2)} a second, ${r(x.ms / secs, 2)} ms a second`]))
+}
+/// On Windows the page has no script of ours before its own, so what differs is done over the port. The cursor has to blink, or the turn fails.
+async function asksOfWindows(v) {
+  const secs = short ? 15 : 60, w = await open(v, fresh('rest'), {}, 3000), page = async (f, ...a) => { const p = await cdp(w.port()); try { return await p.run(f, ...a) } finally { p.close() } }
+  const state = () => page(`({ focus: document.hasFocus(), active: document.activeElement?.nodeName, animations: document.getAnimations().filter((a) => a.playState === 'running').length })`)
+  try {
+    const a = await w.until('done'); if (!plain(v)) sized(a); const front = JSON.parse(python('front', String(w.pid)))
+    await page((css, blur) => { if (css) { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s] } if (blur) document.activeElement?.blur(); else document.querySelector('textarea')?.focus() }, ALL_ASKS[v].css ?? '', !!ALL_ASKS[v].blur)
+    await sleep((short ? 15 : 60) * 1000); const before = await state(); await sleep(3000); const p = await processor(w, secs), after = await state(), blinks = (s) => s.focus && s.active === 'TEXTAREA'
+    if (ALL_ASKS[v].blur ? blinks(before) || blinks(after) : !blinks(before) || !blinks(after)) throw new Error(`the cursor is not as asked: ${str({ front, before, after })}`)
+    let seen; try { seen = await traced(w.port(), short ? 5 : 20) } catch (e) { seen = e.message }
+    console.log(`     ${v}: ${str({ front, before, after, seen })}`); return { values: { ...p, running_animations: before.animations }, facts: { ...a.facts, front, before, after, seen } }
+  } finally { await w.end() }
+}
 async function asks(v, name) {
-  const secs = short ? 15 : 60, settle = short ? 15 : 60, w = await open(v, fresh('rest'), { plain: plain(v), ...ASKS[v], count: { from: settle, secs } }, 3000)
+  if (win) return asksOfWindows(v)
+  const secs = short ? 15 : 60, settle = short ? 15 : 60, w = await open(v, fresh('rest'), { plain: plain(v), ...ALL_ASKS[v], count: { from: settle, secs } }, 3000)
   try {
     const a = await w.until('done'); if (!plain(v)) sized(a); focus(w.pid); await sleep(settle * 1000)
     const counts = mac || win ? null : spawn(process.env.METER_FRAMES, [String(secs)], { stdio: ['ignore', 'pipe', 'inherit'] }); let said = ''; counts?.stdout.on('data', (d) => { said += d }); const ended = counts && new Promise((r) => counts.once('close', r))
@@ -345,10 +369,16 @@ const OFF = {
   'new-alloff': { quiet: true, css: '.sky, .horizon, .behind { display: none !important } *, *::before, *::after { mask: none !important; -webkit-mask: none !important; filter: none !important; backdrop-filter: none !important; will-change: auto !important; isolation: auto !important; animation: none !important; transition: none !important } textarea, input { caret-color: transparent !important }' },
 }
 const ASKS = { box: {}, 'box-blur': { blur: true }, new: {}, 'new-blur': { blur: true }, 'new-nosky': OFF['new-nosky'], 'new-noglass': OFF['new-noglass'] }
+/// The box as a layer of its own; what lies behind the page as layers of their own; and both.
+const BOX = '.start textarea { will-change: transform }', BEHIND = '.start > .sky, .behind, .horizon { will-change: transform !important }'
+const LAYERS = { new: {}, 'new-box': { css: BOX }, 'new-behind': { css: BEHIND }, 'new-both': { css: BOX + BEHIND } }, ALL_ASKS = { ...ASKS, ...LAYERS }
+/// Opening again as in `start`, with the microphone switched off from outside too. Linux only.
+const MIC = ['old', 'new', 'new-nomic']
 const OURS = ['new', ...Object.keys(OFF)]
-const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), asks, use, word, 'word-flat': word, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
+const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), asks, layers: asks, mic: (v) => starts(v, false), use, word, 'word-flat': word, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
 const ZERO = ['empty', 'box', 'old', 'new', ...(mac || win ? [] : ['empty-flat', 'new-flat'])]
-const order = (i) => what === 'asks' ? (i % 2 ? Object.keys(ASKS).reverse() : Object.keys(ASKS)) : what === 'ours' ? (short ? OURS : (i % 2 ? [...OURS].reverse() : OURS)) : what === 'zero' ? (short ? ZERO : i % 2 ? [...ZERO].reverse() : ZERO) : (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
+const SETS = { asks: Object.keys(ASKS), layers: Object.keys(LAYERS), mic: MIC }
+const order = (i) => SETS[what] ? (i % 2 ? [...SETS[what]].reverse() : SETS[what]) : what === 'ours' ? (short ? OURS : (i % 2 ? [...OURS].reverse() : OURS)) : what === 'zero' ? (short ? ZERO : i % 2 ? [...ZERO].reverse() : ZERO) : (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
 let failed = 0; console.log(`load at the start: ${loadavg().map((x) => r(x, 2))}`)
 await make()
 all: for (let i = 0; i < +rounds; i++) for (const [k, v] of order(i).entries()) {
@@ -365,7 +395,7 @@ const between = (k, x, y) => {
   const d = [...Array(2000)].map(() => med(draw(b)) - med(draw(a))).sort((p, q) => p - q); return `${r(med(b) - med(a), 2)} (${r(d[50], 2)} to ${r(d[1949], 2)})`
 }
 // The size of the windows is a must for the zero line.
-const cols = what === 'asks' ? Object.keys(ASKS) : what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = what === 'asks' ? [['new', 'new-blur'], ['box', 'new'], ['box', 'box-blur'], ['new', 'new-nosky'], ['new', 'new-noglass']] : what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
+const cols = SETS[what] ? SETS[what] : what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = what === 'asks' ? [['new', 'new-blur'], ['box', 'new'], ['box', 'box-blur'], ['new', 'new-nosky'], ['new', 'new-noglass']] : what === 'layers' ? [['new', 'new-box'], ['new', 'new-behind'], ['new', 'new-both']] : what === 'mic' ? [['old', 'new'], ['new', 'new-nomic']] : what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
 if (what === 'zero') console.log('sizes: ' + [...new Set(rows.filter((x) => x.facts?.wide).map((x) => `${x.v} ${x.facts.wide}x${x.facts.high} focus ${x.facts.focus}`))].join(', '))
 const lines = kinds.map((k) => `| ${[k, ...cols.map((v) => say(of(v, k))), ...pairs.map((p) => between(k, ...p))].join(' | ')} |`)
 const table = [`## ${process.env.METER_SYSTEM}: ${what}${short ? ', short trial' : ''}`, '', process.env.METER_PAIR, '', 'Median of the windows (lowest to highest, how many). Last: the difference, and where it lies in 95 of 100 draws.', '', `| ${['', ...cols, ...pairs.map(([a, b]) => `${b} minus ${a}`)].join(' | ')} |`, `|${' --- |'.repeat(1 + cols.length + pairs.length)}`, ...lines, '', failed ? `**${failed} turns failed.**` : 'No turn failed.', ''].join('\n')
