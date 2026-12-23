@@ -1,0 +1,219 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: release-013"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / clicks 1"
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "clicks 1"
+        run: |
+          cd ui && npm run demo && node test/click-groups.mjs 0/4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / clicks 2"
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "clicks 2"
+        run: |
+          cd ui && npm run demo && node test/click-groups.mjs 1/4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / clicks 3"
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "clicks 3"
+        run: |
+          cd ui && npm run demo && node test/click-groups.mjs 2/4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "windows / clicks 4"
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "clicks 4"
+        run: |
+          cd ui && npm run demo && node test/click-groups.mjs 3/4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p4:
+    name: "windows / motion on"
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "motion on"
+        run: |
+          set -eu
+          grep -q "'--force-color-profile=srgb'," ui/test/edge.mjs
+          sed -i "s/'--force-color-profile=srgb',/& '--force-prefers-no-reduced-motion',/" ui/test/edge.mjs
+          cd ui; npm run demo; failed=0
+          for n in 1 2 3; do for t in waiting-scroll waiting motion; do echo "== $t, round $n"; node test/$t.mjs || { failed=1; echo "::error::$t round $n"; }; done; done
+          echo "== the page of 0.1.2: waiting-scroll must be red"
+          git fetch -q --depth 1 origin tag v0.1.2; git show v0.1.2:ui/src/motion.ts > src/motion.ts; npm run demo
+          if timeout 120 node test/waiting-scroll.mjs; then failed=1; echo "::error::green without the repair, so this test says nothing"; else echo "red without the repair, as it should be"; fi
+          for t in waiting motion; do echo "== $t without the repair"; node test/$t.mjs || echo "::warning::$t is red without the repair too"; done
+          exit $failed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-4-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p5:
+    name: "linux / types and unit tests"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "types and unit tests"
+        run: |
+          set -eu
+          npm --prefix ui run check; node ui/test/math-font.mjs ui/dist; npm --prefix ui test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-5-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p6:
+    name: "win22 / update from 0.1.1 and 0.1.2, and to a next one"
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "update from 0.1.1 and 0.1.2, and to a next one"
+        run: |
+          set -eu
+          python -m pip install --disable-pip-version-check --quiet psutil Pillow
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/nsis.zip" https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip
+          echo "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8  $RUNNER_TEMP/nsis.zip" | tr '\\' '/' | sha256sum --check --strict
+          unzip -q "$RUNNER_TEMP/nsis.zip" -d "$RUNNER_TEMP/nsis"; export MAKENSIS=$(cygpath -w "$(find "$RUNNER_TEMP/nsis" -name makensis.exe | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2-)")
+          node packaging/build.mjs; failed=0
+          new=$(ls target/packaging/Savrion-0.1.3-setup.exe); mkdir -p released
+          for v in 0.1.1 0.1.2; do
+            curl -fsSL --retry 3 -o released/Savrion-$v-setup.exe https://github.com/savrion-app/savrion/releases/download/v$v/Savrion-$v-setup.exe
+            echo "== $v"; node packaging/test-update-released.mjs released/Savrion-$v-setup.exe "$new" target/packaging/app || { failed=1; echo "::error::from $v"; }
+          done
+          echo "== 0.1.3 to a next one that is made up"; SHOTS=out/next node packaging/test-update.mjs target/packaging/app || { failed=1; echo "::error::to a next one"; }
+          exit $failed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-6-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p7:
+    name: "linux / update from 0.1.1 and 0.1.2"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "update from 0.1.1 and 0.1.2"
+        run: |
+          set -eu
+          export CARGO_INCREMENTAL=0
+          sudo apt-get install --yes --no-install-recommends libssl-dev libxdo-dev libayatana-appindicator3-dev desktop-file-utils dpkg-dev squashfs-tools zstd fuse3 pkexec polkitd webkit2gtk-driver xvfb xauth openbox xdotool imagemagick dbus libegl1 libgl1 libgles2 libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core
+          cargo build --release --locked -j 4 -p engine -p savrion
+          work=$(mktemp -d "$RUNNER_TEMP/savrion.XXXXXXXX"); mkdir "$work/new"
+          cargo metadata --offline --locked --format-version 1 --filter-platform x86_64-unknown-linux-gnu > "$work/metadata.json"
+          python3 -I -B -S packaging/linux/package.py target/release "$work/metadata.json" "$work/Savrion"
+          url=$(sed -n 's/^  APPIMAGE_RUNTIME_URL: //p' .github/workflows/linux-build.yml); sum=$(sed -n 's/^  APPIMAGE_RUNTIME_SHA256: //p' .github/workflows/linux-build.yml)
+          curl --proto '=https' -fsSL --retry 3 -o "$work/runtime" "$url"; echo "$sum  $work/runtime" | sha256sum --check --strict
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) bash packaging/linux/bundle.sh "$work/Savrion" 0.1.3 "$work/runtime" "$work/new"
+          mv "$work/new/savrion_0.1.3_amd64.deb" "$work/new/Savrion-linux-x64.deb"; NEW="$work/new"
+          for v in 0.1.1 0.1.2; do mkdir -p released/$v; for f in Savrion-linux-x64.tar.gz Savrion-linux-x64.AppImage Savrion-linux-x64.deb SHA256SUMS.txt; do curl -fsSL --retry 3 -o released/$v/$f https://github.com/savrion-app/savrion/releases/download/v$v/$f; done; (cd released/$v && sha256sum --check --strict --ignore-missing SHA256SUMS.txt); done
+          sudo chmod 755 /opt
+          printf '%s\n' "polkit.addRule(function (action, subject) { if (action.id === 'org.freedesktop.policykit.exec' && action.lookup('program') === '/opt/savrion/savrion' && subject.user === 'runner') return polkit.Result.YES })" | sudo tee /etc/polkit-1/rules.d/49-savrion-test.rules
+          sudo systemctl restart polkit
+          printf '%s\n' 'openbox &' 'node packaging/test-self-update.mjs "$1" "$2" "$3"' > "$RUNNER_TEMP/session.sh"
+          export XDG_RUNTIME_DIR=$(mktemp -d); failed=0
+          for v in 0.1.1 0.1.2; do for one in folder:Savrion-linux-x64.tar.gz appimage:Savrion-linux-x64.AppImage deb:Savrion-linux-x64.deb; do
+            echo "== $v ${one%%:*}"; E2E_OUT="$PWD/out/$v" xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' dbus-run-session -- bash "$RUNNER_TEMP/session.sh" "${one%%:*}" "released/$v/${one#*:}" "$NEW/${one#*:}" || { failed=1; echo "::error::$v ${one%%:*}"; }
+          done; done
+          exit $failed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-7-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
