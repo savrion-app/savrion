@@ -155,13 +155,28 @@ jobs:
 
           def frontend(dist):
               inspect(dist,True)
-              require({x.name for x in dist.iterdir()}=={'index.html','stopped.html','assets'},
+              require({x.name for x in dist.iterdir()}=={'index.html','stopped.html','listen.js','pdf','assets'},
                       'Unexpected distribution files or missing entry or recovery page.')
               page=Entry()
               page.feed(text(dist/'index.html'))
               page.close()
               require(page.root and page.js and page.css, "Empty or placeholder user interface.")
               inspect(dist/'stopped.html')
+              inspect(dist/'listen.js')
+              # The frame that shows a PDF, see ui/pdfframe.ts.
+              pdf=dist/'pdf'
+              inspect(pdf,True)
+              kinds={'cmaps':('.bcmap',),'fonts':('.pfb',),'licences':('.txt',),'wasm':('.wasm','.icc')}
+              require({x.name for x in pdf.iterdir()}=={'frame.html','frame.css','frame.js',*kinds},
+                      'Unexpected or missing file of the PDF frame.')
+              for name in ('frame.html','frame.css','frame.js'):
+                  inspect(pdf/name)
+              for folder,ends in kinds.items():
+                  inspect(pdf/folder,True)
+                  inside=list((pdf/folder).iterdir())
+                  require(inside and all(x.name.endswith(ends) for x in inside),'Unexpected kind of file for the PDF frame.')
+                  for x in inside:
+                      inspect(x)
               assets=dist/'assets'
               inspect(assets,True)
               names={f.name for f in assets.iterdir()}
@@ -194,6 +209,7 @@ jobs:
                           ref=''.join(parts)
                           if not ref.startswith(('data:','#')):
                               pending.add(ref.removeprefix('./'))
+              require(any('listen.js' in text(assets/name) for name in names if name.endswith('.js')),'Nothing reads listen.js.')
               require(seen==names, f'{len(names-seen)} unreachable UI assets need review.')
               return len(seen)
 
