@@ -64,6 +64,11 @@ await withEdge(async (p) => {
   assert.match(await status(), /No newer version was found at the last check/, 'a check time alone cannot establish that the copy is current')
   assert.match(await text('[aria-label=Updates] .upd-meta'), /^Last checked .+/)
   assert.match(await text('.set-general'), /install when you quit or when Savrion is idle in the tray/)
+  // A .deb and a copy that can't replace itself say their own way to install.
+  await p.run(`updatesTo({ admin: true }), 0`); await until(p, `/You install it with the Restart button/.test(document.querySelector('.set-general').innerText)`, 'the words of a .deb')
+  assert.doesNotMatch(await text('.set-general'), /idle in the tray/)
+  await p.run(`updatesTo({ admin: false, manual: true }), 0`); await until(p, `/Savrion only tells you, and you install it yourself/.test(document.querySelector('.set-general').innerText)`, 'the words of an .rpm')
+  await p.run(`updatesTo({ manual: false }), 0`); await until(p, `/idle in the tray/.test(document.querySelector('.set-general').innerText)`, 'the words of the other copies')
   await click('[role=switch]', 'Look for new versions')
   const switchOn = () => p.run(`document.querySelector('[aria-label="Look for new versions"]').getAttribute('aria-checked')`)
   assert.equal(await switchOn(), 'false')

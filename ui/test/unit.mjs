@@ -1055,6 +1055,27 @@ for (const part of ['list', 'copy']) test('recovered drafts stay readable with a
   } finally { globalThis.localStorage = saved }
 })
 
+test('an installed copy that updates itself says when it installs', async () => {
+  const { looksWords, untilWords } = await load('updates.ts')
+  // Windows, a Mac, an AppImage and a .tar.gz. A desktop window older than `admin` sends nothing.
+  for (const u of [{ admin: false, kind: null }, {}]) {
+    assert.deepEqual(looksWords(u), { note: 'Once a day from GitHub. It can install when you quit or when Savrion is idle in the tray', hint: 'It downloads in the background' })
+    assert.equal(untilWords(u), 'Nothing changes until you restart or quit Savrion.')
+  }
+})
+
+test('a .deb says that the Restart button installs, not Quit or the tray', async () => {
+  const { looksWords, untilWords } = await load('updates.ts'), u = { admin: true, kind: null }
+  assert.deepEqual(looksWords(u), { note: 'Once a day from GitHub. You install it with the Restart button', hint: 'It downloads in the background' })
+  assert.equal(untilWords(u), 'Nothing changes until you install it with the Restart button.')
+})
+
+test('a copy that can’t replace itself, such as an .rpm, says that you install it', async () => {
+  const { looksWords } = await load('updates.ts')
+  // The first is what the desktop window says before a newer version is out, the second comes from one older than `manual`.
+  for (const u of [{ admin: false, manual: true, kind: null }, { admin: false, kind: 'manual' }]) assert.deepEqual(looksWords(u), { note: 'Once a day from GitHub. Savrion only tells you, and you install it yourself' }, 'it downloads nothing either')
+})
+
 test('every update state has one meaning, and each failure one safe step', async () => {
   const { phaseOf, whyOf, notesOf } = await load('updates.ts')
   const base = { can: true, on: true, version: '0.1.0', doing: null, part: 0, ready: null, looked: null, problem: null, calm: null, done: null }
