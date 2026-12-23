@@ -845,6 +845,11 @@ How it's built:
 - **Who did it**: an edit names its files (`desk_before` first keeps what the user had in them). What changes while a command runs is of
   that task, by the time of the file, with `maybe` unless the command names it. Nothing ran: the user did it. Files outside the folder that
   an edit names are in the same table under their whole path.
+- **When a time can't be trusted**: what an edit did is known by how the step left the file (`names::stamp`), without a clock. For a
+  command only times say it. `clock.rs` knows if the disk has a clock of its own (a network drive, the folders of Linux inside Windows) and
+  learns from each edit if that is the same as ours; the word stays in `clock` in the folder of the desk. When our own clock goes back,
+  `steps` gets a line that says so, and which steps ran since a look follows from the order of the lines. In all those cases a change that
+  can be of a command is `maybe`, so an Undo of everything leaves it and says so. An older Savrion skips the new lines and that file.
 - `undo.rs` there is the only file that writes in the folder, and only where the bytes are still what the task left, or where a merge of
   three versions fits. The log records the plan before any write so the engine can attempt recovery after a crash.
 - In the engine `Ground` (`ground.rs`) is either the copy or the desk. New code asks `self.ground()` and never `e.git.files` itself.
