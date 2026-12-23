@@ -158,7 +158,7 @@ function Read({ l, back }: { l: Line; back?: () => void }) {
           <B k="gho" h={28} icon="plus" className="is-add" onClick={add}>Add one</B></div>
         {!!legacy?.length && <details><summary>Older local points from an unknown account or repository</summary><pre>{legacy.map(x => x.text).join('\n')}</pre></details>}
         {removed && <p role="alert">Some points changed on GitHub. Remove or rewrite them before starting.</p>}
-        {rewritten && <label className="is-box"><input type="checkbox" checked={!needs} onChange={(e) => approve(e.target.checked ? review : '')} />Send edited GitHub points as my instructions</label>}
+        {rewritten && <label><input type="checkbox" checked={!needs} onChange={(e) => approve(e.target.checked ? review : '')} /> Send edited GitHub points as my instructions</label>}
         <Quoted quote={quote} problem={quoteProblem} open={quoted} set={setQuoted} who={agentName(c.agent)} />
         <p className="is-w">Nothing is posted on GitHub. If you merge it there, #{i.number} closes.</p>
         <div className="is-g"><span className="gh-from"><Icon n="git-branch" z={14} />from {into}</span>
