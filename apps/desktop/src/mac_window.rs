@@ -54,7 +54,7 @@ pub fn native<'a, R: Runtime, M: Manager<R>>(
     window: WebviewWindowBuilder<'a, R, M>,
 ) -> WebviewWindowBuilder<'a, R, M> {
     window
-        .decorations(true)
+        .decorations(std::env::var_os("SAVRION_POS").is_none())
         .title_bar_style(TitleBarStyle::Overlay)
         .hidden_title(true)
         .initialization_script(PAGE)
