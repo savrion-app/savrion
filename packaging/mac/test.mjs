@@ -113,6 +113,8 @@ test('the oldest macOS is the same in the message, the page, the program for spe
   const read = (path) => readFileSync(join(import.meta.dirname, '../..', path), 'utf8')
   // The programs start on an older one too, to say what they need.
   assert.match(read('.github/workflows/mac-build.yml'), /^      MACOSX_DEPLOYMENT_TARGET: '11\.0'$/m)
+  // Tauri gives the window another one than the other programs, unless this says it.
+  assert.equal(JSON.parse(read('apps/desktop/tauri.conf.json')).bundle.macOS.minimumSystemVersion, '11.0')
   const [, oldest] = /^const NEEDS: &str = "(\d+\.\d+)";$/m.exec(read('apps/desktop/src/older_mac.rs').replaceAll('\r', ''))
   assert.equal(OLDEST_MAC, oldest)
   // Which Safari a macOS came with. The page is built for that one, because its WebKit shows it.
