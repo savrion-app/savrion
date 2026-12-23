@@ -7,13 +7,22 @@ use std::path::{Path, PathBuf};
 
 fn all(top: &Path) -> BTreeMap<String, Vec<u8>> {
     fn add(top: &Path, dir: &Path, all: &mut BTreeMap<String, Vec<u8>>) {
-        for e in std::fs::read_dir(dir).unwrap().flatten() {
+        // A Git that a killed engine started can still take something away. What is gone between the list and the look is gone.
+        let gone = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+        let list = match std::fs::read_dir(dir) {
+            Err(e) if gone(&e) && dir != top => return,
+            list => list.unwrap(),
+        };
+        for e in list.flatten() {
             let path = e.path();
             if path.is_dir() {
                 add(top, &path, all);
             } else {
                 let name = path.strip_prefix(top).unwrap().to_string_lossy();
-                all.insert(name.replace('\\', "/"), std::fs::read(&path).unwrap());
+                match std::fs::read(&path) {
+                    Err(e) if gone(&e) => {}
+                    said => drop(all.insert(name.replace('\\', "/"), said.unwrap())),
+                }
             }
         }
     }
