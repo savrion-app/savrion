@@ -39,7 +39,9 @@ await withEdge(async (p) => {
 
   await part('project', async () => {
     // While an agent works (in this demo it never gets done) the sun glows without end. Another project under New task leaves that alone, and once broke off halfway there.
-    await open(); await p.key('n', { ctrl: true }); await there('.start .box textarea'); await until(p, `document.documentElement.hasAttribute('data-alive') && document.querySelector('.sky')?.getAnimations({ subtree: true }).length`, 'the sun glows')
+    // The motion comes last here, as on a slow disk: also then the sun glows, though nothing changes any more.
+    p.slow(/motion-[^/]*[.]js$/); await p.size(1366, 820); await p.open('?full&still&motion'); await there('.nav.task'); for (let i = 0; i < 200 && !p.held(); i++) await wait(50); assert.ok(p.held(), 'the motion is held back'); await wait(500); p.slow()
+    await p.key('n', { ctrl: true }); await there('.start .box textarea'); await until(p, `document.documentElement.hasAttribute('data-alive') && document.querySelector('.sky')?.getAnimations({ subtree: true }).length`, 'the sun glows')
     const plus = '.side-l h2 button[aria-label^="New task in"]', n = await p.run((q) => document.querySelectorAll(q).length, plus); assert.ok(n > 1, 'more than one project')
     for (let i = 0; i < n; i++) { await wait(300); await p.run((q, i) => document.querySelectorAll(q)[i].click(), plus, i); await p.settled() }
     assert.ok(await p.run(() => document.querySelector('.sky').getAnimations({ subtree: true }).some((a) => a.playState === 'running')), 'it still glows'); console.log('ok  another project while an agent works')
