@@ -148,7 +148,7 @@ async function open(v, data, meter, front = 0) {
   let known = null; const asks = async () => {
     const f = join(data, 'webview/EBWebView/DevToolsActivePort'); for (const s = Date.now(); !text(f); await sleep(50)) { if (ended !== null) throw new Error(`the window ended with ${ended}`); if (Date.now() - s > 40_000) throw new Error('WebView2 gave no port') }
     const page = await cdp(+text(f).split('\n')[0]); try { await page.until(plain(v) ? `document.readyState === 'complete'` : `!!document.querySelector('.start textarea')`, 'the page', 40_000)
-      return { facts: await page.run(`({ wide: innerWidth, high: innerHeight, scale: devicePixelRatio, focus: document.hasFocus(), seen: document.visibilityState, rem: parseFloat(getComputedStyle(document.documentElement).fontSize), wrong: [] })`) } } finally { page.close() }
+      return { facts: await page.run(`({ wide: innerWidth, high: innerHeight, scale: devicePixelRatio, focus: document.hasFocus(), seen: document.visibilityState, rem: (() => { const e = document.createElement('i'); e.style.cssText = 'position:absolute;visibility:hidden;width:100rem'; document.body.append(e); const w = e.getBoundingClientRect().width; e.remove(); return w / 100 })(), wrong: [] })`) } } finally { page.close() }
   }
   /// Opening on Windows: the same script as on the other systems, but over the port, so it's there a moment after the page began. When the
   /// page was drawn it knows afterwards. When you can type is an upper limit: the port connects first.
