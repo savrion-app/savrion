@@ -42,7 +42,7 @@ await withEdge(async (p) => {
     const old = 'Git 2.34.1 is too old for projects', behind = 'Git 2.43.0 misses a security update'
     for (const [q, platform, title, words, type] of [
       ['oldgit', 'Linux x86_64', old, 'On Ubuntu', 'ppa:git-core/ppa'], ['oldgit', 'MacIntel', old, 'With Homebrew', 'brew install git'], ['oldgit', 'Win32', old, 'run its setup', ''],
-      ['gitupdate', 'Linux x86_64', behind, 'The updates of your system repair that', 'sudo apt update && sudo apt install git'], ['gitupdate', 'MacIntel', behind, 'With Homebrew', 'brew install git'], ['gitupdate', 'Win32', behind, 'The newest one has it', ''],
+      ['gitupdate', 'Linux x86_64', behind, 'and so does Git 2.45.1 or newer', 'sudo apt update && sudo apt install git'], ['gitupdate', 'MacIntel', behind, 'With Homebrew', 'brew install git'], ['gitupdate', 'Win32', behind, 'The newest one has it', ''],
     ]) {
       await p.cdp('Emulation.setNavigatorOverrides', { platform }); const as = `${q}-${platform.slice(0, 3)}`
       await open(`?full&${q}&speed=8`); await press('.side > .nav', 'New task'); await sees(title); await sees(words); if (type) await sees(type); await shot(as)
@@ -52,6 +52,11 @@ await withEdge(async (p) => {
       await press('.dialog .b', 'Check again'); await wait(300); await back(); await sees('Git is here'); await press('.dialog .b', 'Go on'); await added()
     }
     await p.cdp('Emulation.setNavigatorOverrides', { platform: 'Win32' })
+    // Not about Git: only what the engine says, and nothing to install.
+    const why = 'can\'t write in its own folder. Is the disk full?'
+    await open('?full&gituntried&speed=8'); await press('.side > .nav', 'New task'); await sees(why); await shot('gituntried'); await addFolder()
+    await until(p, `document.querySelector('.dialog.ask')?.innerText.includes(${JSON.stringify(why)})`, 'why'); await shot('gituntried-project')
+    assert.doesNotMatch(await p.run('document.body.innerText'), /Get Git|too old|PATH|installed it/)
   })
 
   await part('trust', async () => {
