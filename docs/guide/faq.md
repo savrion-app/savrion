@@ -10,7 +10,7 @@ Get `Savrion-0.1.2-setup.exe` from the [official 0.1.2 release](https://github.c
 
 - **Windows (beta):** Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2. If setup reports missing WebView2, use the Microsoft page it offers to get the runtime.
 - **Mac (preview):** macOS 13.3 or newer, Apple Silicon or Intel. The app isn’t signed by a registered Apple developer.
-- **Linux (preview):** x64 with glibc 2.39 or newer and WebKitGTK 4.1, such as Ubuntu 24.04, Debian 13 or Fedora 40, or newer versions of them.
+- **Linux (preview):** x64 with glibc 2.35 or newer and WebKitGTK 4.1, such as Ubuntu 22.04, Debian 12 or a current Fedora, or newer versions of them.
 
 Steps for each: [Install](../../README.md#install).
 
@@ -26,9 +26,17 @@ No. Sign in to Claude Code or Codex CLI with your provider. Your plan, usage lim
 
 Yes, with [Ollama or LM Studio through OpenCode](agents.md#local-models-with-ollama-or-lm-studio). We tested OpenCode with Ollama, not with LM Studio. A small model makes more mistakes. Check which provider and model are selected before sending code.
 
+### Everything is far too large on my Mac or Linux. What can I do?
+
+You have 0.1.1. [Download the newest version](https://github.com/savrion-app/savrion/releases/latest) again and install it over the old one. The update button of 0.1.1 may be out of reach. Your chats and settings stay.
+
+### Why does macOS refuse to open Savrion?
+
+The app isn’t signed by Apple. Double-click it once and choose **Done**. Then open **System Settings → Privacy & Security**, choose **Open Anyway** next to Savrion and enter your password. You do this once. [All steps](../../README.md#mac-preview).
+
 ### Why can’t I open a project?
 
-Projects and Undo need Git 2.45 or newer. Use **Get Git** if offered and then **Check again**. A chat without a folder works without Git.
+Projects and Undo need Git 2.45 or newer. Use **Get Git** if offered and then **Check again**. The Git that comes with Ubuntu 22.04, Ubuntu 24.04 and Debian 12 is older, so [get a newer one](https://git-scm.com/downloads/linux) there. A chat without a folder works without Git.
 
 ### How do I see GitHub issues and pull requests?
 
@@ -46,13 +54,25 @@ Savrion saves chats, attachments and drafts on your computer without encryption.
 
 Agents may contact their providers at startup to check usage limits. When you send a task or an automation runs, the agent may send messages, code and command output to its provider. Commands can use the internet, even with a local model. Git and GitHub actions can send project data to your hosting service.
 
-Installed copies also check GitHub once a day and download new versions by default. To turn this off, open **Settings → General → Look for new versions**. See **Settings → Privacy** for storage and connection details.
+With **Full access** and **Automatic**, Codex can also search the web.
+
+Installed copies also check GitHub once a day and download new versions by default. To turn this off, open **Settings → General → Look for new versions**. If you have Claude Code or Codex, Savrion asks npm once a day for their newest version. To turn that off, open **Settings → Agents and models**.
+
+A few things only connect when you use them: apps with your own key, such as OpenAI, a web page that you allow to use the internet, a skill you add from a link, and the speech model that you can download. See **Settings → Privacy** for storage and connection details.
 
 Sign-in codes you type in Savrion, and passwords inside Git addresses, pass through Savrion. Keep credentials out of Git addresses.
 
 ### How do updates work?
 
 When a new version is ready, the bottom of the sidebar says **Restart to update**. Choose it to see what’s new and restart, or keep working. If agents are still busy, Savrion waits for them before it restarts. **Settings → General** shows the version, **Check now** and what went wrong if an update failed, with one step to fix it. On Linux, a .deb copy asks for your computer’s password first.
+
+### Do Claude Code and Codex update by themselves?
+
+Yes, while Savrion is open and for about a minute after its last window closes. Savrion waits until nothing on your computer works with that agent. You can turn it off in **Settings → Agents and models**. [How it works](agents.md#staying-up-to-date).
+
+### What if I have no internet?
+
+Your message waits in the chat and goes when you’re online again, as long as Savrion runs. **Send anyway** sends it now. A model on your own computer doesn’t wait.
 
 ### What if Savrion closes while I send a message?
 

@@ -8,9 +8,9 @@ You need Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2. On 
 
 [Download Savrion 0.1.2 beta for Windows x64](https://github.com/savrion-app/savrion/releases/download/v0.1.2/Savrion-0.1.2-setup.exe). [Check the download](faq.md#why-does-windows-say-the-publisher-is-unknown) before opening `Savrion-0.1.2-setup.exe`. Keep the suggested installation folder or choose an empty private folder. If WebView2 is missing, use the Microsoft page the installer offers. After installation, open Savrion from **Start**.
 
-**Coming from 0.1.0?** [Read this before upgrading](what-changed.md).
+**Coming from 0.1.0?** [Read this before upgrading](what-changed.md#before-you-upgrade-from-010).
 
-Building from source? [Back up first](what-changed.md), then [launch with separate chats](../../README.md#build-on-windows).
+Building from source? [Back up first](what-changed.md#before-you-upgrade-from-010), then [launch with separate chats](../../README.md#build-on-windows).
 
 If Savrion finds older chats, choose **Start empty** to skip importing.
 

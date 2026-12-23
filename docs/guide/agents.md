@@ -26,7 +26,7 @@ These steps are for Windows. On Mac and Linux, follow the provider’s own instr
 
 ### Staying up to date
 
-Savrion keeps Claude Code and Codex CLI up to date. Once a day it asks npm for the newest version, and runs the agent’s own update command when nothing on your computer works with that agent. This happens while Savrion is open and for about a minute after you close its window. If the new version doesn’t start, the old one comes back. Turn it off in **Settings → Agents**.
+Savrion keeps Claude Code and Codex CLI up to date. Once a day it asks npm for the newest version, and runs the agent’s own update command when nothing on your computer works with that agent. This only happens while Savrion is open and for about a minute after its last window closes. If the new version doesn’t start, the old one comes back. Turn it off in **Settings → Agents and models**.
 
 It does this for the agent’s own installer and for npm. If you installed it another way, such as with WinGet or Homebrew, Savrion only says that a newer version is out.
 
@@ -100,7 +100,7 @@ Commands as the makers documented them in December 2026. We ran the supported ag
 
 Not in the list:
 
-- **OpenHands CLI** runs only in WSL on Windows, and its makers no longer maintain it. Savrion doesn't run agents in WSL.
+- **OpenHands CLI** runs only in WSL on Windows, and its makers no longer maintain it. Savrion doesn't run it there.
 - **Roo Code** was shut down in May 2026.
 - **Crush, Continue (`cn`), Letta Code, Every Code and Forge** have no ACP mode of their own. Letta has a separate adapter, `letta-acp`. You can try it with **Add an agent**, but Savrion hasn't checked its program name on Windows.
 - **Smaller agents** that the ACP registry only starts through `npx` or `uvx` (fast-agent, pi-acp, DeepAgents, DimCode, Dirac, GLM Agent, Nova, Minion Code): Windows support isn't confirmed, and `npx` downloads code each time it starts. If one is installed as a program, add its command with **Add an agent**. siGit isn't listed because its installed command isn't documented.
