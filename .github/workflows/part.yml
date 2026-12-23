@@ -1,0 +1,100 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: motion-tests"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / visual-safe first, then see"
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "visual-safe first, then see"
+        run: |
+          npm --prefix ui run demo
+          bad=0
+          for f in visual-safe visual-safe see see see goes web; do echo "=== $f"; (cd ui && node test/$f.mjs) && echo "GREEN on $f" || { echo "RED on $f"; bad=1; }; done
+          test $bad = 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / visual-safe first, once more"
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "visual-safe first, once more"
+        run: |
+          npm --prefix ui run demo
+          bad=0
+          for f in visual-safe visual-safe see see see goes web; do echo "=== $f"; (cd ui && node test/$f.mjs) && echo "GREEN on $f" || { echo "RED on $f"; bad=1; }; done
+          test $bad = 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "linux / again and again"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "again and again"
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm --prefix ui run demo
+          bad=0
+          for f in goes goes goes web web visual-safe visual-safe see firstrun waiting-scroll; do echo "=== $f"; (cd ui && node test/$f.mjs) && echo "GREEN on $f" || { echo "RED on $f"; bad=1; }; done
+          test $bad = 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "linux / first start once more"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "first start once more"
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm --prefix ui run demo
+          bad=0
+          for f in visual-safe goes; do echo "=== $f"; (cd ui && node test/$f.mjs) && echo "GREEN on $f" || { echo "RED on $f"; bad=1; }; done
+          test $bad = 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
