@@ -75,7 +75,7 @@ await withEdge(async (p) => {
   assert.ok(!(await fold()), 'today nothing is put away')
   await p.run(() => { const was = Date.now; Date.now = () => was() + 2 * 864e5 }); await p.key('b', { ctrl: true }); await wait(300); await p.key('b', { ctrl: true }); await wait(400); assert.ok(await among(), 'open: it stays')
   // One that still needs you, because what was answered goes to Earlier as well.
-  await open('Fix double'); await until(p, `document.querySelector('.side-l .nav.quiet')`, 'Earlier'); assert.ok(!(await among()), 'gone to Earlier')
+  await open('Fix double'); await until(p, `document.querySelector('.side-l .nav.quiet')`, 'Earlier'); await p.settled(); assert.ok(!(await among()), 'gone to Earlier')
   await p.run(`document.querySelector('.side-l .nav.quiet').click()`); await wait(300); await open('Faster photo'); await wait(300); if (!(await chat())) await press('.review .bar .b', 'Go on in the chat'); await there('.chat .box')
   await say('Why?'); await until(p, `(() => { const l = [...document.querySelectorAll('.side-l .nav')], i = l.findIndex((b) => b.title?.startsWith('Faster photo')), f = l.findIndex((b) => b.classList.contains('quiet')); return i >= 0 && (f < 0 || i < f) })()`, 'back among the others'); console.log('Merged, two days later, works')
 
