@@ -10,6 +10,8 @@ set -euo pipefail
 TOP=$PWD; OUT="$TOP/out"; mkdir -p "$OUT"; TAG=${TAG:-v0.1.2}
 mac() { [ "$(uname -s)" = Darwin ]; }
 win() { [ "${RUNNER_OS:-}" = Windows ]; }
+# A Mac has shasum, Git for Windows only the other.
+SUM='shasum -a 256'; command -v shasum > /dev/null || SUM=sha256sum
 EXE=; if win; then EXE=.exe; TOP=$(cygpath -m "$TOP"); OUT=$TOP/out; fi
 
 if [ "$1" = build ]; then
@@ -34,7 +36,7 @@ if win; then WORK=$(cygpath -m "$(mktemp -d "$(cygpath -u "$RUNNER_TEMP")/w.XXXX
 for name in "$FILE" SHA256SUMS.txt; do
   curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$WORK/released/$name" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
 done
-(cd "$WORK/released" && grep -E " [ *]?$FILE\$" SHA256SUMS.txt | shasum -a 256 --check)
+(cd "$WORK/released" && grep -E " [ *]?$FILE\$" SHA256SUMS.txt | $SUM --check)
 # The setup program is only unpacked, never run.
 if win; then 7z e -y -r "-o$WORK/released/Savrion" "$WORK/released/$FILE" savrion.exe savrion-engine.exe > "$OUT/unpacked.txt"; else tar -xzf "$WORK/released/$FILE" -C "$WORK/released"; fi
 # Built in this job, or by another run.
@@ -90,7 +92,7 @@ export METER_SYSTEM
   if mac; then sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize kern.hv_vmm_present; system_profiler SPDisplaysDataType; uptime
   elif win; then powershell -NoProfile -Command '(Get-CimInstance Win32_Processor).Name; [Environment]::ProcessorCount; (Get-CimInstance Win32_VideoController).Name; (Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}").pv'
   else lscpu | grep -E 'Model name|^CPU\(s\)|Hypervisor'; free -m; dpkg-query --show libwebkit2gtk-4.1-0 libgl1-mesa-dri; fi
-  (cd "$WORK/programs" && find . -name 'savrion*' -type f -exec shasum -a 256 {} + && find . -name 'savrion*' -type f -exec ls -l {} +)
+  (cd "$WORK/programs" && find . -name 'savrion*' -type f -exec $SUM {} + && find . -name 'savrion*' -type f -exec ls -l {} +)
 } 2>&1 | tee "$OUT/machine.txt"
 
 # A new Mac of GitHub first reads its whole disk for Spotlight. With that going on nothing can be measured, so this waits until it's calm.
