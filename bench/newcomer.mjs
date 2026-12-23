@@ -157,7 +157,7 @@ async function offline() {
   await step('send a message without internet', async () => { await main.run(`document.querySelector('.start textarea').focus()`); await main.type('Make a page with a clock'); await t.key('Enter'); await sleep(5000); await look('no-internet-sent') })
   await step('press a button that opens a guide', async () => { await t.click('.fr-a button', 'Get '); await wait(() => sys.browser().length, 'the browser', 15_000); await sleep(7000); screen('no-internet-guide') }); sys.noBrowser()
   await step('check again', async () => { await comeBack(); await sleep(8000); await look('no-internet-later'); say(`After ${since(from)}: ${await stand()}; ${await main.run('navigator.onLine') ? 'online' : 'offline'}`) })
-  await wait(async () => { try { await fetch('https://github.com', { signal: AbortSignal.timeout(4000) }); return true } catch { return false } }, 'the internet comes back', 180_000); say(`The internet was back after ${since(from)}`)
+  await wait(async () => { if (sys.online) return sys.online(); try { await fetch('https://github.com', { signal: AbortSignal.timeout(4000) }); return true } catch { return false } }, 'the internet comes back', 180_000); say(`The internet was back after ${since(from)}`)
   await sleep(8000); await look('internet-is-back'); say(`Then: ${await stand()}`)
 }
 /// Internet that drops while an agent that is signed in works. Nobody is signed in here, so this has the pretend agent, off the

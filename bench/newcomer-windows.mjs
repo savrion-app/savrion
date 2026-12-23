@@ -120,12 +120,15 @@ export async function remove(w) {
 }
 export const leftovers = () => [['Start menu', link], ['its entry with the installed programs', ps(`(Test-Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Savrion')`) === 'True' ? bin : ''], ['Claude Code', join(home, '.local/bin/claude.exe')], ['Codex', join(local, 'Programs/OpenAI/Codex/bin/codex.exe')]]
 
-/// No way out to the internet, with the cable still in: as with a router that lost its line. It comes back by itself, whatever happens here.
+/// No internet for Savrion, its page, the browser and Claude Code, for so long. Not for the whole machine: without a line GitHub gives
+/// the job up. Windows itself still says that it's online, as with a router that lost its line. curl is in it, to see if it works.
 export function cut(seconds) {
-  const g = ps(`$r = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1; "$($r.NextHop) $($r.InterfaceIndex)"`).split(' ')
-  const put = `route.exe add 0.0.0.0 mask 0.0.0.0 ${g[0]} if ${g[1]}`
-  spawn(power, ['-NoProfile', '-Command', `route.exe delete 0.0.0.0; Start-Sleep ${seconds}; ${put}; Start-Sleep 5; ${put}`], { stdio: 'ignore', windowsHide: true, env: base }).unref()
+  const all = `$all = @('${join(bin, 'savrion.exe')}','${join(bin, 'savrion-engine.exe')}','${join(home, '.local/bin/claude.exe')}','${tool('curl.exe')}') + @(Get-ChildItem "\${env:ProgramFiles(x86)}\\Microsoft\\Edge*\\Application" -Recurse -Include msedge.exe,msedgewebview2.exe | ForEach-Object FullName)`
+  ps(`${all}; Set-NetFirewallProfile -All -Enabled True; foreach ($f in $all) { netsh advfirewall firewall add rule name=newcomer dir=out action=block program="$f" enable=yes | Out-Null }`)
+  if (online()) throw new Error('the firewall of this machine stops nothing')
+  setTimeout(() => ps('netsh advfirewall firewall delete rule name=newcomer | Out-Null'), seconds * 1000)
 }
+export const online = () => spawnSync(tool('curl.exe'), ['-s', '-o', 'NUL', '--max-time', '4', 'https://github.com'], { windowsHide: true }).status === 0
 
 const NODE = join(env('ProgramFiles'), 'nodejs'), addPath = (key, folder) => put(key, `${kept(key)};${folder}`), noAgents = () => {
   for (const f of [join(home, '.local/bin/claude.exe'), join(home, '.local/share/claude'), join(local, 'Programs/OpenAI/Codex')]) rmSync(f, { recursive: true, force: true })
