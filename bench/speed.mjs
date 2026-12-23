@@ -5,6 +5,8 @@
 //   start  opening again, as after Quit: the engine is gone too, and the files are still in memory
 //   cold   the same after the files were put out of memory. The machine under this one can still have them
 //   rest   a window with five finished chats that nobody touches: processor over 60 s after the first minute, then memory
+//   zero   what of the memory at rest is Savrion's: beside windows without anything of it (empty.c, empty.m), with an empty page (empty) and with
+//          a plain page with a text box (box). -flat: WebKitGTK without its layers, so without a graphics card made of processor and memory
 //   use    new chat, first word, typing in an empty box and in a long chat, opening chats, moving through one
 //   one, five   that many agents write: processor, memory and typing meanwhile
 //   many   memory after 5, 20 and 35 chats
@@ -40,10 +42,11 @@ function every() {
   }
   return all
 }
-/// Bytes that a process of Linux holds. `pss` divides what is shared between its users, `uss` is only its own.
+/// Bytes that a process of Linux holds. `pss` divides what is shared between its users, `uss` is only its own, `rss` counts shared parts
+/// once for each. Of `pss`: `anon` is its own data, `file` the parts of programs and libraries, `shmem` what processes pass to each other.
 function held(pid) {
   const t = text(`/proc/${pid}/smaps_rollup`), kb = (n) => +(new RegExp(`^${n}:\\s+(\\d+)`, 'm').exec(t)?.[1] ?? 0) * 1024
-  return { pss: kb('Pss'), uss: kb('Private_Clean') + kb('Private_Dirty'), read: +(/read_bytes: (\d+)/.exec(text(`/proc/${pid}/io`))?.[1] ?? 0) }
+  return { pss: kb('Pss'), rss: kb('Rss'), anon: kb('Pss_Anon'), file: kb('Pss_File'), shmem: kb('Pss_Shmem'), uss: kb('Private_Clean') + kb('Private_Dirty'), read: +(/read_bytes: (\d+)/.exec(text(`/proc/${pid}/io`))?.[1] ?? 0) }
 }
 const webkit = (p) => /WebKit/.test(p.path) && !/WebKitWebDriver/.test(p.path)
 /// The processes of one window by what they do. On Linux the parts of WebKit are its children. On a Mac the system starts them (parent 1):
@@ -76,7 +79,7 @@ async function memory(w) {
     for (const p of mine.values()) {
       const h = mac ? { pss: p.foot } : held(p.pid), mb = h.pss / 1e6
       if (p.role === 'agents') { o.mb_agents += mb; o.agents++; continue }
-      o.mb += mb; if (!mac) o.own_mb += h.uss / 1e6; o[`mb_${p.role}`] = (o[`mb_${p.role}`] ?? 0) + mb
+      o.mb += mb; if (!mac) for (const [k, v] of [['own_mb', h.uss], ['counted_double_mb', h.rss - h.pss], ['data_mb', h.anon], ['files_mb', h.file], ['shared_mb', h.shmem]]) o[k] = (o[k] ?? 0) + v / 1e6; o[`mb_${p.role}`] = (o[`mb_${p.role}`] ?? 0) + mb
     }
     if (mac) delete o.own_mb
     looks.push({ o, mine })
@@ -103,13 +106,14 @@ function kinds_of(mine) {
 
 // ---------- A window that only the small library knows: opening and rest
 
-const place = (v) => join(programs, v), program = (v) => (mac ? join(place(v), 'Savrion.app/Contents/MacOS/savrion') : join(place(v), 'savrion'))
+/// `new-flat` is the program of `new`, with one setting of WebKitGTK.
+const plain = (v) => /^(empty|box)/.test(v), place = (v) => join(programs, plain(v) ? 'empty' : v.split('-')[0]), program = (v) => plain(v) ? join(place(v), 'savrion') : (mac ? join(place(v), 'Savrion.app/Contents/MacOS/savrion') : join(place(v), 'savrion'))
 const running = (path) => [...every().values()].filter((p) => p.path === path).map((p) => p.pid), stop = (pid) => { try { process.kill(pid, 'SIGKILL') } catch { /* gone */ } }
 let n = 0
 async function open(v, data, meter, front = 0) {
   const lines = join(top, `lines-${++n}`), page = join(top, `page-${n}.js`), said = openSync(join(out, 'windows', 'said.txt'), 'a'), engine = program(v) + '-engine', before = new Set([...every().values()].filter(webkit).map((p) => p.pid))
   writeFileSync(page, `const METER = ${str(meter)};\n${readFileSync(join(here, 'meter-page.js'), 'utf8')}`); writeFileSync(lines, '')
-  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }
+  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }
   const from = Date.now(), child = spawn(program(v), ['--fake'], { stdio: ['ignore', said, said], env }); closeSync(said); let ended = null; child.once('exit', (c, s) => { ended = c ?? s }); child.once('error', (e) => { ended = e.message })
   const all = () => Object.assign({}, ...text(lines).split('\n').filter((l) => l.endsWith('}')).map((l) => JSON.parse(l)))
   const until = async (key, ms = 60_000) => { for (const s = Date.now(); ; await sleep(25)) { const a = all(); if (key in a) return a; if (ended !== null) throw new Error(`the window ended with ${ended}`); if (Date.now() - s > ms) throw new Error(`the page never said ${key}: ${str(a)}`) } }
@@ -139,10 +143,10 @@ async function starts(v, cold) {
     return { values: { first_picture_ms: r(Math.max(a.paint ?? NaN, a.shown) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), read_mb: r(read) }, facts: a.facts }
   } finally { left = await w.end(); if (left) console.log('     The engine didn’t stop by itself'); await sleep(1500) }
 }
-async function rest(v, name) {
-  const [settle, secs] = short ? [15, 15] : [60, 60], w = await open(v, fresh('rest'), {}, 3000)
+async function rest(v, name, secs = short ? 15 : 60) {
+  const settle = short ? 15 : 60, w = await open(v, fresh('rest'), { plain: plain(v) }, 3000)
   try {
-    const a = sized(await w.until('done')); focus(w.pid); const early = await processor(w, settle - 5), p = await processor(w, secs), m = await memory(w), now = w.all(), mine = m.mine; writeFileSync(join(process.env.E2E_OUT, `${name}-memory.json`), JSON.stringify(kinds_of(mine), null, 1))
+    const a = await w.until('done'); if (!plain(v)) sized(a); focus(w.pid); const early = await processor(w, settle - 5), p = await processor(w, secs), m = await memory(w), now = w.all(), mine = m.mine; writeFileSync(join(process.env.E2E_OUT, `${name}-memory.json`), JSON.stringify(kinds_of(mine), null, 1))
     const parts = [...mine.values()].filter(webkit), asked = parts.filter((p) => p.asked === w.pid || p.asked === every().get(w.pid)?.asked).length
     return { values: { ...p, cpu_first_minute: early.cpu, ...m.values }, facts: { ...a.facts, front: now.front, focus: now.focus ?? a.facts.focus, names: m.names, webkit: parts.map((p) => [p.role, p.pid, p.asked]), app_asked: every().get(w.pid)?.asked, asked, says: now.parts, agrees: mac ? Object.values(now.parts ?? {}).filter(Boolean).every((id) => mine.has(id)) : undefined } }
   } finally { await w.end() }
@@ -201,7 +205,7 @@ const typing = async (t, count, facts) => {
   }
   facts.keys = keys ?? 'a key of the driver'; await t.run(`(${at}.select(), document.execCommand('delete'), 1)`); await sleep(300); return took
 }
-let keys = null, longChat = ''
+let keys = null, longChat = '', size = ''
 
 async function use(v, name) {
   return driven(v, async (t) => {
@@ -249,13 +253,14 @@ const many = (v, name) => driven(v, async (t) => {
 const rows = []; function note(row) { rows.push({ ...row, at: new Date().toISOString() }); writeFileSync(join(out, `${what}.json`), str(rows)); console.log(str({ ...row, raw: undefined })) }
 async function make() {
   console.log('--- the chats that every window begins with'); await driven('old', async (t) => {
-    await t.folder(folder, 'shop'); await pick(t); await (await ask(t, `bench long ${short ? 300 : 1000}`))(); await sleep(1000); longChat = await t.task()
+    await t.folder(folder, 'shop'); await pick(t); await (await ask(t, `bench long ${short ? 300 : 1000}`))(); await sleep(1000); longChat = await t.task(); size = (await t.run('[innerWidth, innerHeight]')).join('x')
     for (let i = 0; i < 5; i++) await chat(t, i); await sleep(1500)
     cpSync(t.data, saved, { recursive: true, filter: (f) => { const s = lstatSync(f); return (s.isDirectory() || s.isFile()) && !/\/data\/(webview|browser)(\/|$)|engine\.address|\.lock$/.test(f) } }); return { facts: {} }
   }, 'make')
 }
-const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, use, one: writes(1), five: writes(5), many }
-const order = (i) => (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
+const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), use, one: writes(1), five: writes(5), many }
+const ZERO = ['empty', 'box', 'old', 'new', ...(mac ? [] : ['empty-flat', 'new-flat'])]
+const order = (i) => what === 'zero' ? (short ? ZERO : i % 2 ? [...ZERO].reverse() : ZERO) : (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
 let failed = 0; console.log(`load at the start: ${loadavg().map((x) => r(x, 2))}`)
 await make()
 all: for (let i = 0; i < +rounds; i++) for (const [k, v] of order(i).entries()) {
@@ -267,10 +272,14 @@ all: for (let i = 0; i < +rounds; i++) for (const [k, v] of order(i).entries()) 
 let seed = 7; const chance = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }, draw = (l) => l.map(() => l[Math.floor(chance() * l.length)])
 const of = (v, k) => rows.filter((x) => x.part === what && x.v === v).map((x) => x.values[k]).filter(Number.isFinite), kinds = [...new Set(rows.filter((x) => x.part === what).flatMap((x) => Object.keys(x.values)))]
 const say = (l) => (l.length ? `${r(med(l), 2)} (${Math.min(...l)} to ${Math.max(...l)}, ${l.length})` : '-')
-const lines = kinds.map((k) => {
-  const a = of('old', k), b = of('new', k); if (!a.length || !b.length) return `| ${k} | ${say(a)} | ${say(b)} | - |`
-  const d = [...Array(2000)].map(() => med(draw(b)) - med(draw(a))).sort((x, y) => x - y); return `| ${k} | ${say(a)} | ${say(b)} | ${r(med(b) - med(a), 2)} (${r(d[50], 2)} to ${r(d[1949], 2)}) |`
-})
-const table = [`## ${process.env.METER_SYSTEM}: ${what}${short ? ', short trial' : ''}`, '', process.env.METER_PAIR, '', 'Median of the windows (lowest to highest, how many). Last: the difference, and where it lies in 95 of 100 draws.', '', '| | old | new | new minus old |', '| --- | --- | --- | --- |', ...lines, '', failed ? `**${failed} turns failed.**` : 'No turn failed.', ''].join('\n')
+const between = (k, x, y) => {
+  const a = of(x, k), b = of(y, k); if (!a.length || !b.length) return '-'
+  const d = [...Array(2000)].map(() => med(draw(b)) - med(draw(a))).sort((p, q) => p - q); return `${r(med(b) - med(a), 2)} (${r(d[50], 2)} to ${r(d[1949], 2)})`
+}
+// The size of the windows is a must for the zero line.
+const cols = what === 'zero' ? ZERO : ['old', 'new'], pairs = what === 'zero' ? [['empty', 'new'], ['box', 'new'], ...(mac ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
+if (what === 'zero') console.log('sizes: ' + [...new Set(rows.filter((x) => x.facts?.wide).map((x) => `${x.v} ${x.facts.wide}x${x.facts.high} focus ${x.facts.focus}`))].join(', '))
+const lines = kinds.map((k) => `| ${[k, ...cols.map((v) => say(of(v, k))), ...pairs.map((p) => between(k, ...p))].join(' | ')} |`)
+const table = [`## ${process.env.METER_SYSTEM}: ${what}${short ? ', short trial' : ''}`, '', process.env.METER_PAIR, '', 'Median of the windows (lowest to highest, how many). Last: the difference, and where it lies in 95 of 100 draws.', '', `| ${['', ...cols, ...pairs.map(([a, b]) => `${b} minus ${a}`)].join(' | ')} |`, `|${' --- |'.repeat(1 + cols.length + pairs.length)}`, ...lines, '', failed ? `**${failed} turns failed.**` : 'No turn failed.', ''].join('\n')
 writeFileSync(join(out, `${what}.md`), table); console.log(table); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, table + '\n')
 rmSync(top, { recursive: true, force: true }); process.exit(failed || !of('new', kinds[0]).length ? 1 : 0)

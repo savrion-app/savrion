@@ -29,5 +29,6 @@
   }
   // At rest: whether it had the focus while it was measured.
   if (!METER.type) for (const e of ['focus', 'blur']) addEventListener(e, () => tell({ focus: e === 'focus' }))
-  look()
+  // The windows of the zero line have no start screen.
+  if (METER.plain) addEventListener('load', () => setTimeout(end, 500)); else look()
 })()

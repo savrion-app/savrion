@@ -3,7 +3,7 @@
 #   bash bench/speed.sh build                     the programs of this commit, to out/programs
 #   bash bench/speed.sh trial start,rest          the meter itself, in minutes: the released version against itself
 #   bash bench/speed.sh start:10,cold:8           the released version against from/programs (made by build), in so many rounds of four windows
-# Parts: start, cold, rest, use, one, five, many. What each measures stands in speed.mjs. Results: out/.
+# Parts: start, cold, rest, zero, use, one, five, many. What each measures stands in speed.mjs. Results: out/.
 # Every part runs also when one before it failed.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Only on a machine of GitHub.' >&2; exit 1; }
@@ -51,6 +51,7 @@ if mac; then
   clang -O1 -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit -o "$WORK/meter.dylib" bench/meter.m
   clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit -o "$WORK/drive.dylib" ui/test/window/mac-drive.m
   clang -O1 -Wall -Wextra -o "$WORK/procs" bench/procs.c
+  mkdir "$WORK/programs/empty"; clang -O1 -Wall -Wextra -fobjc-arc -framework WebKit -framework AppKit -o "$WORK/programs/empty/savrion" bench/empty.m
   export METER_LIBRARY="$WORK/meter.dylib" SAVRION_DRIVE_LIBRARY="$WORK/drive.dylib" METER_PROCS="$WORK/procs"
 else
   METER_SYSTEM="$(. /etc/os-release && echo "$PRETTY_NAME") on $(uname -m)"
@@ -59,6 +60,7 @@ else
     libegl1 libgl1 libgles2 libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core libsecret-1-0 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 \
     librsvg2-common gstreamer1.0-plugins-base gstreamer1.0-plugins-good > "$OUT/apt.txt"
   gcc -O1 -Wall -Wextra -shared -fPIC -o "$WORK/meter.so" bench/meter.c -ldl
+  mkdir "$WORK/programs/empty"; gcc -O1 -Wall -Wextra -o "$WORK/programs/empty/savrion" bench/empty.c -l:libwebkit2gtk-4.1.so.0 -l:libgtk-3.so.0 -l:libgobject-2.0.so.0
   export METER_LIBRARY="$WORK/meter.so"
 fi
 export METER_SYSTEM
