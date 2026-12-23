@@ -976,67 +976,74 @@ async fn plan() {
 
 async fn planned(way: &'static str) {
     let place = Place::new();
-    let look = says(vec![tool(
-        "ToolSearch",
-        json!({ "query": "select:ExitPlanMode", "max_results": 5 }),
-    )]);
-    let api = Api::start(vec![]).await;
+    let text = "# Plan\n\nMARK-PLAN: paint the boat.\n";
+    let leave = |input: Value| says(vec![tool("ExitPlanMode", input)]);
+    let api = Api::start(vec![
+        ("whole", vec![leave(json!({ "plan": text }))]),
+        ("empty", vec![leave(json!({}))]),
+    ])
+    .await;
     take(way);
     let mut how = normal(&place, api.port);
     how.setting = Setting::PlanFirst;
     let mut chat = Chat::start(how).await;
-    chat.send("a", "Think of a plan.", When::WhenDone);
-    turn(&mut chat, &mut vec![]).await;
-    // Claude Code names the file for the plan.
-    let last = |q: &Vec<(String, Value)>| q.last().unwrap().1["messages"].to_string();
-    let wire = last(&api.every.lock().unwrap()).replace("\\\\", "\\");
-    let begin = place.config("plans").display().to_string();
-    let file = wire.find(&begin).map(|i| {
-        let rest = &wire[i..];
-        rest[..rest.find(".md").unwrap() + 3].to_string()
-    });
-    println!("ROW plan {way} file {file:?}");
-    let text = "# Plan\n\nMARK-PLAN: paint the boat.\n";
-    let whole = says(vec![tool("ExitPlanMode", json!({ "plan": text }))]);
-    let mut with = vec![];
-    if way == "new" {
-        with.push(look);
-        if let Some(file) = &file {
+    let mut file: Option<String> = None;
+    for say in ["run:whole", "run:empty", "run:file"] {
+        if say == "run:file" {
+            let Some(file) = &file else {
+                println!("ROW plan {way} no file was named");
+                break;
+            };
             let write = json!({ "file_path": file, "content": text });
-            with.push(says(vec![tool("Write", write)]));
-            with.push(says(vec![tool("ExitPlanMode", json!({}))]));
+            let with = vec![says(vec![tool("Write", write)]), leave(json!({}))];
+            api.scripts.lock().unwrap().insert("file", with);
         }
-    } else {
-        with.push(whole.clone());
-    }
-    api.scripts.lock().unwrap().insert("plan", with);
-    api.scripts.lock().unwrap().insert("whole", vec![whole]);
-    for say in ["run:plan", "run:whole"] {
         chat.send(say, say, When::WhenDone);
         let asked = loop {
             match chat.next().await {
                 Out::Ask { question, .. } => {
                     chat.say(In::Stop);
                     turn(&mut chat, &mut vec![]).await;
-                    break format!("{:?} {}", question.kind, json!(question));
+                    break format!("a question: {}", json!(question));
                 }
                 Out::Step { ask, step, .. } => {
                     println!("ROW plan {way} {say} asks for {}", step.title);
                     chat.say(In::Allow { ask });
                 }
                 Out::Body { body, .. } if turn_ends(&body) => {
-                    break format!("no question: {body:?}");
+                    break "no question".to_string();
                 }
                 _ => {}
             }
         };
+        let shows = asked.contains("MARK-PLAN");
         println!(
-            "ROW plan {way} {say} shows the plan {}: {}",
-            asked.contains("MARK-PLAN"),
-            start_of(&asked, 500)
+            "ROW plan {way} {say} shows the plan {shows}: {}",
+            start_of(&asked, 200)
         );
+        // Claude Code names the file for the plan, in its own note or when it refuses.
+        let every = api.every.lock().unwrap().clone();
+        let wire = every.last().unwrap().1["messages"].to_string();
+        let wire = wire.replace("\\\\", "\\");
+        let begin = place.config("plans").display().to_string();
+        file = wire.rfind(&begin).and_then(|i| {
+            let rest = &wire[i..];
+            Some(rest[..rest.find(".md")? + 3].to_string())
+        });
+        for (_, q) in &every {
+            let tools = q["tools"].as_array().into_iter().flatten();
+            for t in tools.filter(|t| t["name"] == "ExitPlanMode") {
+                let takes = &t["input_schema"]["properties"];
+                println!(
+                    "ROW plan {way} {say} ExitPlanMode takes {}",
+                    start_of(&takes.to_string(), 300)
+                );
+                break;
+            }
+        }
         sleep(Duration::from_secs(2)).await;
     }
+    println!("ROW plan {way} file {file:?}");
     write(
         &format!("plan-{way}"),
         &json!({ "requests": all_of(&api, &[]) }),

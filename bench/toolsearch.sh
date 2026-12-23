@@ -5,6 +5,7 @@
 #   bash bench/toolsearch.sh rest      a late server, other things that come in by themselves, and what Claude Code asks itself
 #   bash bench/toolsearch.sh second    after the first round: hostile settings of the user, what the model is told about where it
 #                                      works, who brings the tools for web pages, our own page tool, and Plan first
+#   bash bench/toolsearch.sh plan      how Plan first goes in three versions
 # The real Claude Code, not signed in, with a made-up key, talks to a pretend API on this machine. Nothing is paid.
 # What it finds is in ./out: `rows.txt` in short, and a JSON for each case.
 set -euo pipefail
@@ -36,6 +37,7 @@ second)
   try $NEWEST name ''
   try $FIRST name ''
   try $NEWEST plan '' ;;
-*) echo 'safety, sizes, rest or second'; exit 2 ;;
+plan) for v in $NEWEST $FIRST $BEFORE; do try $v plan ''; done ;;
+*) echo 'safety, sizes, rest, second or plan'; exit 2 ;;
 esac
 ! grep -q '^FAILED' "$OUT/rows.txt"
