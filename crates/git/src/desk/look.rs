@@ -6,8 +6,9 @@
 
 use super::Room;
 use super::book::{Has, Known, Line, One, Side, Table, Why, nanos, now};
-use super::names::{Names, number_of};
-use super::steps::{self, Busy};
+use super::clock::{self, Clock};
+use super::names::{Names, Stamp, number_of, stamp};
+use super::steps::{self, BEHIND, Busy};
 use super::store::{From, Kept, Rank};
 use super::worth::{made, small_out, whole};
 use crate::push::key_file;
@@ -58,6 +59,26 @@ struct By {
     maybe: bool,
     ran: bool,
 }
+
+/// A step of an agent that is over.
+pub struct Ended<'a> {
+    pub task: &'a Id,
+    /// How it left each of its files, in the same order. None: there was no such file.
+    pub left: &'a [Option<Stamp>],
+    /// When, by our clock.
+    pub at: u64,
+}
+
+/// What ran since the last look, and what a time of a file says about that.
+struct Past<'a> {
+    busy: Vec<Busy<'a>>,
+    since: u64,
+    now: u64,
+    clock: Clock,
+}
+
+/// So far beside a step a time can still be of it, on a disk whose clock is nearly ours.
+const NEAR: u64 = 2 * BEHIND;
 
 /// A file that a step names: what we had of it, whose it is, and if the project leaves it out.
 type Want = (String, Option<Known>, By, bool);
@@ -205,13 +226,15 @@ impl Room<'_> {
         done.map(drop)
     }
 
-    /// The bytes of these files, with what they were before. `who`: the task whose step just ended `at`; what changed after
-    /// that is for the next look. None: a step that will change them is about to begin, so what is in them now is of
+    /// The bytes of these files, with what they were before. `who`: the task whose step just ended; what changed after that is
+    /// for the next look. None: a step that will change them is about to begin, so what is in them now is of
     /// whoever did it.
-    pub fn note(&mut self, who: Option<&Id>, files: &[String], at: u64) -> Result<(), Problem> {
-        let since = self.book.last_look();
+    pub fn note(&mut self, ended: Option<Ended>, files: &[String]) -> Result<(), Problem> {
+        let who = ended.as_ref().map(|e| e.task);
         let steps = steps::read(&self.dir);
-        let busy = steps::busy(&steps, since);
+        let past = self.past(&steps);
+        // What each edit says about the clock of the disk: the file, its time, and since when it could be written.
+        let mut times: Vec<(String, u64, u64)> = vec![];
         let mut want: Vec<Want> = vec![];
         let mut dids = vec![];
         let mut without = |path: &String, why: Why, out: bool, book: &super::Book| {
@@ -222,7 +245,7 @@ impl Room<'_> {
                 dids.push(One { path: path.clone(), before, after, tasks: vec![task.clone()], out, ..One::default() });
             }
         };
-        for path in files {
+        for (n, path) in files.iter().enumerate() {
             let path = &self.as_written(path);
             let name = path.rsplit('/').next().unwrap_or(path);
             if want.iter().any(|w| w.0 == *path) || !can_save(name) || !self.is_real(path) {
@@ -242,9 +265,19 @@ impl Room<'_> {
             let same = same && known.as_ref().is_some_and(|k| k.id == 0 || [0, k.id].contains(&number_of(&full)));
             // The same as before, but we have no copy of it yet, and this is the last moment for one.
             let fill = same && who.is_none() && known.as_ref().is_some_and(|k| matches!(k.has, Has::Not(_)));
-            // Later than the step: somebody else is in it now.
-            if (same && !fill) || (known.is_none() && there.is_none()) || (who.is_some() && time > at) {
+            if (same && !fill) || (known.is_none() && there.is_none()) {
                 continue;
+            }
+            // Not as the step left it: somebody else is in it now. The time alone doesn't say that, because the disk can have
+            // another clock than we have.
+            if let Some(left) = ended.as_ref().and_then(|e| e.left.get(n)) {
+                let as_left = match (left, stamp(&full).ok().flatten()) {
+                    (Some(left), Some(is)) => left.is_file(&is),
+                    (left, is) => left.is_none() && is.is_none(),
+                };
+                if !as_left {
+                    continue;
+                }
             }
             // Reading it would download it.
             if there.as_ref().is_some_and(online) {
@@ -258,9 +291,12 @@ impl Room<'_> {
             // It was there before the step, and we didn't have it: then the step didn't make it.
             let born = there.as_ref().and_then(|m| m.created().ok()).map_or(0, nanos);
             let new = known.is_none() && who.is_some();
-            if new && out && born <= since {
+            // With another clock nobody knows if it was there. Then we don't say that the step made it, or an Undo would delete it.
+            let odd = past.clock == Clock::Other || time > past.now.saturating_add(BEHIND);
+            let began = began(&past.busy, who, path);
+            if new && out && (born <= past.since || odd) {
                 without(path, if is_env(name) { Why::Env } else { Why::Ignored }, true, &self.book);
-            } else if new && elsewhere && !began(&busy, who, path).is_some_and(|b| born >= b) {
+            } else if new && elsewhere && (odd || !began.is_some_and(|b| born >= b)) {
                 // No look goes there, so only this says that the step made it.
                 without(path, Why::Lost, false, &self.book);
             } else if known.is_some() || elsewhere || !self.book.fresh {
@@ -268,8 +304,11 @@ impl Room<'_> {
                     Some(task) => By { tasks: vec![task.clone()], ..By::default() },
                     None if fill => self.whose(path, known.as_ref()),
                     None if out || elsewhere => By::default(),
-                    None => by(&busy, path, time, since, false),
+                    None => by(&past, path, time, false),
                 };
+                if let (Some(from), true, false) = (began, there.is_some(), elsewhere) {
+                    times.push((path.clone(), time, from));
+                }
                 want.push((path.clone(), known, by, out));
             }
         }
@@ -306,6 +345,9 @@ impl Room<'_> {
             }
             // A file that can't be read now is for the next look.
             if before != after && (!matches!(after, Side::Not(_)) || new && who.is_none()) {
+                if let (Some(ended), Some((_, time, from))) = (&ended, times.iter().find(|t| t.0 == path)) {
+                    clock::learn(&self.dir, &self.top, *time, *from, ended.at);
+                }
                 dids.push(One { path, before, after, tasks, maybe, ran, out, program });
             }
         }
@@ -322,7 +364,7 @@ impl Room<'_> {
         files.retain(|f| self.book.table.get(f).is_some_and(|k| !k.out));
         match files.is_empty() {
             true => Ok(()),
-            false => self.note(None, &files, 0),
+            false => self.note(None, &files),
         }
     }
 
@@ -384,12 +426,20 @@ impl Room<'_> {
         }
     }
 
+    fn past<'a>(&self, steps: &'a [steps::Step]) -> Past<'a> {
+        let since = self.book.last_look();
+        let busy = steps::busy(steps, since);
+        Past { busy, since, now: now(), clock: clock::of(&self.dir, &self.top) }
+    }
+
     /// `spare`: the room for files that had to wait.
     fn differs(&self, table: &Table, found: Vec<Found>, fresh: bool, spare: u64) -> Vec<Differs> {
-        let since = self.book.last_look();
         // Read after the walk, so a file that a step just changed has that step.
         let steps = steps::read(&self.dir);
-        let busy = if fresh || self.ours { vec![] } else { steps::busy(&steps, since) };
+        let mut past = self.past(&steps);
+        if fresh || self.ours {
+            past.busy.clear();
+        }
         let mut all = vec![];
         let mut there: HashSet<String> = HashSet::with_capacity(found.len());
         for f in found {
@@ -408,7 +458,7 @@ impl Room<'_> {
             let out = known.map_or(f.out, |k| k.out);
             let by = match fill || (out && known.is_none()) {
                 true => By::default(),
-                false => by(&busy, &f.path, f.time, since, outside(&f.path)),
+                false => by(&past, &f.path, f.time, outside(&f.path)),
             };
             all.push(Differs { path: f.path.clone(), before: known.cloned(), found: Some(f), by, fill, out });
         }
@@ -422,7 +472,7 @@ impl Room<'_> {
         };
         for path in gone {
             if self.missing(path) || other_name.contains(&path.to_lowercase()) {
-                let by = by(&busy, path, 0, since, outside(path));
+                let by = by(&past, path, 0, outside(path));
                 let before = table.get(path).cloned();
                 let out = before.as_ref().is_some_and(|k| k.out);
                 all.push(Differs { path: path.clone(), before, found: None, by, fill: false, out });
@@ -620,12 +670,13 @@ fn same(name: &str, path: &str) -> bool {
 
 /// When the step of this task began that names this file.
 fn began(busy: &[Busy], who: Option<&Id>, path: &str) -> Option<u64> {
-    let of = busy.iter().filter(|b| Some(b.task) == who && b.only.iter().any(|o| same(&whole(Path::new(o)), path)));
+    let names = |o: &String| same(o, path) || same(&whole(Path::new(o)), path);
+    let of = busy.iter().filter(|b| Some(b.task) == who && b.only.iter().any(names));
     of.map(|b| b.from).max()
 }
 
 /// Whose a change of this file can be. `time`: when it changed, 0 when nobody knows. `named`: only a step that names it.
-fn by(busy: &[Busy], path: &str, time: u64, since: u64, named: bool) -> By {
+fn by(past: &Past, path: &str, time: u64, named: bool) -> By {
     let under = |n: &String| {
         let part = n.ends_with('/').then(|| path.get(..n.len())).flatten();
         part.is_some_and(|p| same(p, n))
@@ -633,13 +684,25 @@ fn by(busy: &[Busy], path: &str, time: u64, since: u64, named: bool) -> By {
     // A file somewhere else can be named in more ways, such as through a link.
     let is = |o: &String| same(o, path) || named && same(&whole(Path::new(o)), path);
     let says = |b: &Busy| b.only.iter().any(is) || b.names.iter().any(|n| same(n, path) || under(n));
+    let can: Vec<&Busy> = past.busy.iter().filter(|b| b.only.is_empty() && !named || says(b)).collect();
+    // A time that is still to come is of another clock too.
+    let odd = past.clock == Clock::Other || time > past.now.saturating_add(BEHIND);
     // A file that was moved or put back keeps its old time. Then we only know that it happened since the last look.
-    let known = time > since;
+    let known = time > past.since && !odd;
+    let during = |b: &Busy, more: u64| b.from <= time.saturating_add(more) && time <= b.to.saturating_add(more);
+    // Nothing ran at that time, but the disk can have another clock. Then we don't know if a step did it. We say that, and
+    // an Undo of everything leaves the file alone.
+    let missed = known
+        && !can.iter().any(|b| during(b, 0))
+        && match past.clock {
+            Clock::Near => can.iter().any(|b| during(b, NEAR)),
+            clock => clock == Clock::Unknown,
+        };
     let mut tasks = vec![];
     let (mut sure, mut ran) = (true, true);
-    for b in busy {
-        let then = !known || (b.from <= time && time <= b.to);
-        if then && (b.only.is_empty() && !named || says(b)) {
+    for b in can {
+        let then = !known || missed || during(b, 0);
+        if then {
             sure &= !known || time <= b.sure || b.sure == b.to;
             ran &= !says(b);
             if !tasks.contains(b.task) {
@@ -647,7 +710,7 @@ fn by(busy: &[Busy], path: &str, time: u64, since: u64, named: bool) -> By {
             }
         }
     }
-    By { maybe: tasks.len() > 1 || !sure, ran: ran && !tasks.is_empty(), tasks }
+    By { maybe: tasks.len() > 1 || !sure || (odd || missed) && !tasks.is_empty(), ran: ran && !tasks.is_empty(), tasks }
 }
 
 /// Files that Office and Windows put next to yours for a while.
@@ -711,4 +774,35 @@ pub fn says_online(attributes: u32) -> bool {
 #[cfg(not(windows))]
 pub fn online(_: &fs::Metadata) -> bool {
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECOND: u64 = 1_000_000_000;
+
+    /// A command of A ran from 100 to 110, and the last look was at 90.
+    fn whose(clock: Clock, time: u64) -> (bool, bool) {
+        let (task, steps) = ("a".to_string(), (100 * SECOND, 110 * SECOND));
+        let busy = vec![Busy { task: &task, only: &[], names: &[], from: steps.0, to: steps.1, sure: steps.1 }];
+        let is = by(&Past { busy, since: 90 * SECOND, now: 200 * SECOND, clock }, "a.txt", time, false);
+        (!is.tasks.is_empty(), is.maybe)
+    }
+
+    #[test]
+    fn a_time_counts_as_much_as_its_clock() {
+        let (nobody, surely, maybe) = ((false, false), (true, false), (true, true));
+        let (during, just_after, later) = (105 * SECOND, 110 * SECOND + BEHIND, 150 * SECOND);
+        for (clock, is) in [
+            (Clock::Ours, [surely, nobody, nobody]),
+            (Clock::Near, [surely, maybe, nobody]),
+            (Clock::Unknown, [surely, maybe, maybe]),
+            (Clock::Other, [maybe, maybe, maybe]),
+        ] {
+            assert_eq!([during, just_after, later].map(|t| whose(clock, t)), is, "{clock:?}");
+            // It still has to come, so it's of another clock, whatever we thought.
+            assert_eq!(whose(clock, 300 * SECOND), maybe, "{clock:?}");
+        }
+    }
 }
