@@ -478,6 +478,8 @@ export function beginMotion() {
   for (const e of ['keydown', 'input']) document.addEventListener(e, typing, true)
   document.addEventListener('visibilitychange', () => { if (document.hidden) { end(); root.removeAttribute('data-alive') } else alive() })
   sAny.sub(alive); battery.s.sub(alive); reduce.addEventListener('change', calmed)
+  // An agent can work already, and then no change may come for a while.
+  alive()
   new MutationObserver(calmed).observe(root, { attributes: true, attributeFilter: ['data-motion'] })
   // Not needed for the first picture, so it comes in a file of its own a moment later.
   requestIdleCallback(() => void import('./light').then((m) => { m.beginLight(); light = m }), { timeout: 1500 })
