@@ -88,7 +88,8 @@ export async function rich(e, top, { many = 12 } = {}) {
   await step('one that is deleted', async () => { const t = await start('deleted', one, 'fix the total', { files: [await keep('weg.png', png(1, 2, 3))] }); await done(t); await e.ask('task.delete', { task: t }) })
   await step('many small chats', async () => { for (let i = 0; i < many; i++) { const t = await start(`small ${i}`, [one, two][i % 2], `say: Kort antwoord ${i} | crème brûlée`); await done(t) } })
   await step('a message that waits for tomorrow', async () => { const t = await start('waits', one, 'say: Eerste antwoord'); await done(t); await e.ask('task.send', { task: t, text: 'say: Dit gaat morgen, met é', files: [await keep('morgen.png', png(9, 99, 9))], when: 'when_done', until: TOMORROW() }) })
-  await step('a first message that is planned', async () => { const { task } = await e.ask('task.schedule', { ...base(one), files: [await keep('plan.png', png(50, 60, 70))], text: 'say: Gepland 🗓', at: Date.now() + 27 * 3600_000 }); made.tasks.planned = task.id })
+  await step('a first message that is planned', async () => { const { task } = await e.ask('task.schedule', { ...base(one), files: [], text: 'say: Gepland 🗓', at: Date.now() + 27 * 3600_000 }); made.tasks.planned = task.id })
+  await step('a first message that is planned, with a picture', async () => { const { task } = await e.ask('task.schedule', { ...base(one), files: [await keep('plan.png', png(50, 60, 70))], text: 'say: Gepland met plaatje', at: Date.now() + 27 * 3600_000 }); made.tasks['planned picture'] = task.id })
 
   // ---------- automations
   const plan = (over) => ({ name: 'Elke dag é', project: one, text: 'say: automatisch', agent: 'fake', model: null, effort: null, setting: 'on_its_own', starts: { on: 'hand' }, first: null, catch_up: true, limit: { minutes: 30, percent: null }, pause_after: 3, works: 'copy', after_plan: null, posts: false, ...over })
