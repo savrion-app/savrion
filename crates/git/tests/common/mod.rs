@@ -56,12 +56,24 @@ pub fn own_settings() {
 
 pub fn sh_out(dir: &Path, args: &[&str]) -> std::process::Output {
     // Nothing should still be updating the fixture while a test compares every file in .git.
-    program("git")
-        .current_dir(dir)
-        .args(["-c", "core.longpaths=true", "-c", "maintenance.auto=false", "-c", "gc.auto=0"])
-        .args(args)
-        .output()
-        .unwrap()
+    let run = || {
+        program("git")
+            .current_dir(dir)
+            .args(["-c", "core.longpaths=true", "-c", "maintenance.auto=false", "-c", "gc.auto=0"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let out = run();
+    // On Windows another program, such as a virus scanner, can hold our file with settings for a moment. Then Git stops
+    // before it has done anything.
+    if !out.status.success()
+        && String::from_utf8_lossy(&out.stderr).contains("unknown error occurred while reading the configuration files")
+    {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        return run();
+    }
+    out
 }
 
 /// Git as the user types it.

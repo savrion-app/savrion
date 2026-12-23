@@ -45,7 +45,8 @@ impl Git {
         if here.code != 0 || there.err.contains("must be run in a work tree") {
             return Ok(None);
         }
-        let set = self.git.as_set(folder).args(["config", "--show-origin", "--get", "core.worktree"]).run()?;
+        // Not as it's set: for a folder that isn't there, Git then can't even read its settings.
+        let set = self.git.user(folder).args(["config", "--show-origin", "--get", "core.worktree"]).run()?;
         let set = line(&set.out)?.to_string();
         // It can also be a folder that Git can't go to.
         let to = match there.code {

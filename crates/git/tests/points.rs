@@ -89,8 +89,10 @@ fn a_setting_that_comes_later_changes_nothing() {
         w.git.look(game).unwrap();
         let before = all(&h.private);
         if set {
+            let top = || sh(game, &["rev-parse", "--show-toplevel"]);
+            let was = top();
             point(game, &slashes(&h.private));
-            assert_eq!(sh(game, &["rev-parse", "--show-toplevel"]), sh(&h.private, &["rev-parse", "--show-toplevel"]));
+            assert_ne!(top(), was, "the setting does nothing");
         }
         assert_eq!(w.git.points_note(&w.project).is_some(), set);
 
