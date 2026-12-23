@@ -263,7 +263,7 @@ fn window(w: &WebviewWindow) {
 /// A Mac has one icon for all windows, in the Dock.
 #[cfg(target_os = "macos")]
 fn window(w: &WebviewWindow) {
-    if w.label() != "main" {
+    if w.label() != "main" || std::env::var_os("SAVRION_POS").is_some() {
         return;
     }
     let icons = w.state::<Icons>();
