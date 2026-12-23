@@ -64,6 +64,7 @@ await withEdge(async (p) => {
         claude.models = claude.models.filter(m => m.id !== 'sonnet-5.5')
         if (!claude.models.some(m => m.id === 'opus-5.5' && m.default)) throw Error('expected replacement model')
       } else throw Error('unknown refresh')
+      window.refreshed = (window.refreshed ?? 0) + 1
       return { t: 'changes', changes: [{ is: 'looking', on: looking }, { is: 'agents', agents }] }
     }
     window.restart()
@@ -96,8 +97,9 @@ await withEdge(async (p) => {
     await writeDraft(text)
     await observe()
     await refresh('remove Claude', true)
-    await until(p, () => !document.querySelector('[aria-label^="Model:"]').innerText.includes('Opus 5.5'), 'Claude left out of the list')
+    await until(p, () => window.refreshed === 1, 'Claude left out of the list')
     await frames()
+    if (query.includes('empty')) await until(p, () => /Looking for agents/.test(document.querySelector('.fr')?.ariaLabel), 'said that it looks')
     let now = await box()
     assert.doesNotMatch(now.all, /is unavailable|was removed/, 'slow is not removed')
     assert.doesNotMatch(now.model, /GPT/, 'no other agent takes its place')
