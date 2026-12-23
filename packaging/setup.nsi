@@ -331,7 +331,7 @@ FunctionEnd
 Page custom StartPage
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipFolder
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowFolder
-!define MUI_DIRECTORYPAGE_TEXT_TOP "Use the suggested folder or a private folder. Anyone who can write there can change the program you run. Your chats stay in ${DATA}."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Savrion is installed here, only for you. The suggested folder is fine. If you choose another one, take one that only you can change. Your chats are kept in ${DATA}."
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom WaitPage
 !insertmacro MUI_PAGE_INSTFILES
