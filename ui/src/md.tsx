@@ -94,7 +94,7 @@ export function Code({ text, info }: { text: string; info: string }) {
   useEffect(() => { if (Box) { if (!drawn) again(); return } return sPaint.sub(again) }, [])
   // Until the box is there, or when it can't load: Copy works, and a long block is as high as it will be folded, so nothing jumps.
   // Its name and lines wait a moment unseen (codebox.css), so when the box comes at once you never see them change.
-  const long = text.split('\n').length > 22
+  const long = !Box && text.split('\n').length > 22
   return Box ? <Box text={text} info={info} /> : <div className="codebox cb-wait"><div className="codebox-h"><span className="cb-lang">{info.split(/\s/)[0] || 'Code'}</span><span className="gap" /><CopyB lab="Copy the code" word text={() => text} /></div><div className="cb-b"><pre tabIndex={0} style={long ? { maxHeight: '16lh', overflow: 'auto' } : undefined}><code>{text}</code></pre></div></div>
 }
 /// A chart or a small visual (drawnkind.ts says which blocks). What draws it comes with the first one; its place is kept until then.

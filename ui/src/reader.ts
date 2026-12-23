@@ -33,15 +33,31 @@ function begun(all: Token[]): Token[] {
   const sign = t.tokens.at(-1)?.type === 'text' && SIGN.exec(raw)
   return sign ? as(raw.slice(0, sign.index)) : all
 }
-const streaming: { text: string; all: Token[] }[] = []
+type Streaming = { text: string; all: Token[]; /** Nothing above the last block can still take it in. Unknown until it matters. */ alone?: boolean }
+const streaming: Streaming[] = []
+/// A formula that is still open ($$ or \\[) can close blocks further down and take all between into it.
+const opens = (t: Token) => (t.type === 'paragraph' || t.type === 'text') && /\$\$|\\\[/.test(t.raw)
+/// A block of code that is still being written only gets longer: nothing in it is read again, however long it is. Null: what came can
+/// end the block, or it isn't one that stands by itself at the end. As in Markdown, the last line loses its end, unless it's an empty one.
+function longer(was: Streaming, text: string): Streaming | null {
+  const t = was.all.at(-1), mark = t?.type === 'code' ? /^(?:`{3,}|~{3,})/.exec(t.raw)?.[0] : null
+  if (!t || !mark) return null
+  const at = was.text.length - t.raw.length, inside = text.indexOf('\n', at) + 1
+  if (!inside || inside > was.text.length || !(was.alone ??= !was.all.some((x) => x !== t && opens(x)))) return null
+  // From its last whole line on: that one can have ended the block already.
+  const more = text.slice(Math.max(inside, was.text.lastIndexOf('\n', was.text.length - 2) + 1)), all = text.slice(inside)
+  if ((mark[0] === '`' ? /^ {0,3}```/m : /^ {0,3}~~~/m).test(more)) return null
+  return { text, alone: true, all: [...was.all.slice(0, -1), { ...t, raw: text.slice(at), text: all.endsWith('\n') && !/^\n$|\n\n$/.test(all.slice(-2)) ? all.slice(0, -1) : all } as Token] }
+}
 export function readOn(text: string): Token[] {
   // The reader makes these line ends of Windows plain ones, so the places in the text only fit when that is done before.
   if (text.includes('\r')) text = text.replace(/\r\n?/g, '\n')
   const i = streaming.findIndex((x) => text.startsWith(x.text)), was = i >= 0 ? streaming.splice(i, 1)[0] : null
+  const same = was && longer(was, text)
+  if (same) { streaming.unshift(same); return same.all }
   let cut = was ? was.all.length : 0
   for (let n = 0; n < 2 && cut > 0;) if (was!.all[--cut].type !== 'space') n++
-  // A formula that is still open ($$ or \[) can close blocks further down and take all between into it.
-  const keep = was && cut > 0 && !was.all.some((t, j) => t.type === 'def' || (j < cut && (t.type === 'paragraph' || t.type === 'text') && /\$\$|\\\[/.test(t.raw))) ? was.all.slice(0, cut) : []
+  const keep = was && cut > 0 && !was.all.some((t, j) => t.type === 'def' || (j < cut && opens(t))) ? was.all.slice(0, cut) : []
   const tail = read(text.slice(keep.reduce((n, t) => n + t.raw.length, 0)))
   // A link defined at the end can be used above it: then all is read again.
   const all = keep.length && tail.some((t) => t.type === 'def') ? read(text) : [...keep, ...tail]
