@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
 import { pdfFrame } from './pdfframe.ts'
 // Windows has an up to date WebView2. A Mac has the WebKit of its own system: Safari 16.4 is that of macOS 13.3, the oldest one that
-// mac-build.yml promises. Older ones can't read the regular expressions here. WebKitGTK of a supported Linux is newer than that.
+// Savrion is made for. Older ones can't read the regular expressions here, and there Savrion says what it needs (older_mac.rs). WebKitGTK of a supported Linux is newer than that.
 // The page also works around what WebKit lacks: src/idle.ts, src/growing.ts.
 // The first picture waits for the script, so that it already has your theme. Vite leaves this word out of the page it builds.
 const noFlash = { name: 'no-flash', transformIndexHtml: { order: 'post', handler: (html) => html.replace('<script type="module"', '<script type="module" blocking="render"') } }

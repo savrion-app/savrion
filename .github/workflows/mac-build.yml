@@ -140,6 +140,8 @@ jobs:
           done
           echo "APP=$app" >> "$GITHUB_ENV"
           echo "OUT=$work/out" >> "$GITHUB_ENV"
+      - name: Everything that the programs take from the system is in the oldest macOS that they are made for
+        run: node packaging/mac/oldest.mjs "$APP"
       - name: Sign ad-hoc, verify, and pack the .dmg and .tar.gz
         run: bash packaging/mac/package.sh "$APP" "$ARCH" "$OUT"
       # The one for Intel can't run on this computer.

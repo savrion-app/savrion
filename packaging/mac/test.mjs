@@ -7,6 +7,8 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 import * as mac from './bundle.mjs'
+import { takes } from './macho.mjs'
+import { BEFORE, heard, older, use } from './oldest.mjs'
 import { OLDEST_MAC } from '../speech.mjs'
 
 const arm = 0x100000c, intel = 0x1000007
@@ -126,6 +128,28 @@ test('only the program for speech may need a newer macOS than the app says', t =
   writeFileSync(join(f.bin, 'savrion-dictation'), speech)
   mac.build(f)
   assert.match(readFileSync(f.file('Info.plist'), 'utf8'), /<key>LSMinimumSystemVersion<\/key><string>12\.1\.2<\/string>/)
+})
+
+test('what a program takes from the system is read with its library, and whether it starts without', () => {
+  const lib = (name, cmd) => { const b = Buffer.alloc(24 + Math.ceil((name.length + 1) / 8) * 8); [cmd, b.length, 24].forEach((v, i) => b.writeUInt32LE(v, 4 * i)); b.write(name, 24); return b }
+  const names = ['', '_malloc', '_newer', '_own', '_here'], strings = Buffer.from(names.join('\0') + '\0'), at = (n) => names.slice(0, names.indexOf(n)).join('\0').length + (names.indexOf(n) ? 1 : 0)
+  const one = (n, type, about) => { const b = Buffer.alloc(16); b.writeUInt32LE(at(n), 0); b[4] = type; b.writeUInt16LE(about, 6); return b }
+  const table = Buffer.alloc(24), commands = [thin().subarray(32, 80), lib('/usr/lib/libSystem.B.dylib', 0xc), lib('/System/Library/Frameworks/New.framework/Versions/A/New', 0x80000018), table], size = Buffer.concat(commands).length
+  const rows = [one('_malloc', 1, 0x100), one('_newer', 1, 0x240), one('_own', 0x0f, 0), one('_here', 0, 0), one('_malloc', 0x65, 0x100)]
+  ;[2, 24, 32 + size, rows.length, 32 + size + 16 * rows.length, strings.length].forEach((v, i) => table.writeUInt32LE(v, 4 * i))
+  const b = Buffer.concat([thin().subarray(0, 32), ...commands, ...rows, strings]); b.writeUInt32LE(5, 16); b.writeUInt32LE(size, 20); b.writeUInt32LE(32 + size, 64)
+  assert.deepEqual(takes(b), [{ arch: 'arm64', minimum: '11.0.0', libraries: [{ name: '/usr/lib/libSystem.B.dylib', weak: false }, { name: '/System/Library/Frameworks/New.framework/Versions/A/New', weak: true }],
+    names: [{ name: '_malloc', weak: false, from: '/usr/lib/libSystem.B.dylib' }, { name: '_newer', weak: true, from: '/System/Library/Frameworks/New.framework/Versions/A/New' }] }])
+})
+
+test('each name of the system is asked of the headers, and the answer of clang is understood', () => {
+  assert.equal(use('_malloc'), '(void)&(malloc);'); assert.equal(use('___error'), '(void)&(__error);'); assert.equal(use('_opendir$INODE64'), '(void)&(opendir);'); assert.equal(use('_fopen$DARWIN_EXTSN'), '(void)&(fopen);')
+  assert.equal(use('_OBJC_CLASS_$_NSAlert'), '(void)[NSAlert class];'); for (const n of ['dyld_stub_binder', '__ZdlPv', '_cblas_sgemm$NEWLAPACK', '_OBJC_EHTYPE_$_NSException']) assert.equal(use(n), null, n)
+  const { unknown, since } = heard(["names.m:3:11: error: use of undeclared identifier 'odd'", "names.m:7:11: warning: 'backtrace_async' is only available on macOS 12.0 or newer [-Wunguarded-availability-new]", "names.m:7:11: note: enclose 'backtrace_async' in a __builtin_available check", "/a/b.h:9:1: error: something else"].join('\n'))
+  assert.deepEqual([[...unknown], [...since]], [[3], [[7, '12.0']]])
+  assert.ok(older('11.0', '12.0') && older('13.2.9', '13.3') && !older('13.3.0', '13.3') && !older('14', '13.3'))
+  // These two came with macOS 13, and a newer clang writes them for a program that is made for it.
+  for (const n of ['_objc_claimAutoreleasedReturnValue', '_objc_retain_x19']) assert.ok(!BEFORE.has(n), n)
 })
 
 test('a permissive umask cannot make the app or its directories writable by others', { skip: process.platform === 'win32' }, t => {
