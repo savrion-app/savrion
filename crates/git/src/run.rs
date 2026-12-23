@@ -890,6 +890,7 @@ mod tests {
         let (exe, says) = (Path::new("/usr/bin/git"), "git version 2.43.0");
         let p = not_updated(exe, says);
         names_the_git(&p, says, exe);
+        // `ui/src/oldgit.ts` knows by these two words that this Git isn't too old.
         assert!(p.text.contains("security update") && p.text.contains("2.45.1"));
     }
 
