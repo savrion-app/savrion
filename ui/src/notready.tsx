@@ -1,3 +1,4 @@
+import { onBack } from './comeback'
 import { useEffect, useRef } from 'react'
 import { tell, useOnce } from './ask'
 import { howToSetUp } from './composer'
@@ -20,8 +21,8 @@ export function NotReady({ a, pressed = 0 }: { a: AgentInfo; pressed?: number })
   useEffect(() => { if (!pressed) return; speak(first); el.current?.scrollIntoView({ block: 'nearest' }); move(el.current, [{}, { background: 'var(--f)', transform: 'scale(1.012)' }, {}], 520) }, [pressed])
   const [busy, once] = useOnce(), miss = a.version === null ? 0 : 1
   const { agents } = useWorld(), install = !a.found && (a.kind === 'codex' || !agents.some((x) => x.version !== null || (x.kind === 'codex' && x.found)))
-  // Coming back from an installer is enough. Not more often than that: a check starts the agents.
-  useEffect(() => { let last = 0; const f = () => { if (Date.now() - last > 10_000) { last = Date.now(); ask({ cmd: 'agents.check', args: {} }).catch(() => {}) } }; addEventListener('focus', f); return () => removeEventListener('focus', f) }, [])
+  // Coming back from an installer is enough.
+  useEffect(() => onBack(() => { ask({ cmd: 'agents.check', args: {} }).catch(() => {}) }), [])
   return <div ref={el} className="first-r warn" role="status"><AgentLogo a={a.kind} z={22} /><span><b>{pressed ? first : <>{full(a)} {miss ? 'isn’t signed in' : not}</>}</b><small className={install ? 'install' : undefined}>{miss ? <SignHow a={a} /> : install ? `Install ${a.kind === 'codex' ? '' : outdated(a) ? 'or update Claude Code, or install ' : 'Claude Code or '}Codex CLI. For Codex, open the guide even if you have ChatGPT. ${installHint()}` : howToSetUp(a)}</small></span>
     {/* Together, so that they go under the words together when there isn't room beside them. */}
     <div className="first-x"><OtherAgents chosen={a.kind} />
