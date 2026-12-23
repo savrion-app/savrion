@@ -89,6 +89,10 @@ await withEdge(async (p) => {
     assert.match(await p.run(() => document.querySelector('.fr-d .fr-a[data-agent=opencode]').innerText), /Optional/)
     await press('.fr-d .fr-a[data-agent=codex] button', 'Get Codex')
     assert.deepEqual(await p.run(() => window.opened), ['https://code.claude.com/docs/en/setup#install-claude-code', 'https://learn.chatgpt.com/docs/codex/cli#getting-started'])
+    // Back without it: its own row says so, also behind Other agents. The other rows didn't change.
+    const codex = () => p.run(() => document.querySelector('.fr-d .fr-a[data-agent=codex]').innerText)
+    assert.doesNotMatch(await codex(), /wasn’t found yet/, 'not before you were away'); await later(); await until(p, () => /wasn’t found yet/.test(document.querySelector('.fr-d .fr-a[data-agent=codex]').innerText), 'it says that it looked')
+    assert.match(await p.run(() => document.querySelector('.fr-d .fr-a[data-agent=opencode]').innerText), /Optional/)
     await p.key('Escape'); await until(p, () => !document.querySelector('.fr-d'), 'closed')
   })
 
