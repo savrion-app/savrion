@@ -98,15 +98,16 @@ fn found_as(user: &Path, says: &str) -> Option<String> {
 
 fn check_version(user: &Path, says: &str) -> Result<Offline, Problem> {
     // Conflict resolution uses merge-tree -X (2.43). In a partial clone GIT_NO_LAZY_FETCH
-    // keeps a local operation from contacting the remote for missing objects (2.45).
+    // keeps a local operation from contacting the remote for missing objects (whole since 2.45.1).
     let version = says.strip_prefix("git version ").and_then(|v| v.split_whitespace().next());
     let numbers = version.and_then(|v| {
-        let mut parts = v.split('.');
-        Some((parts.next()?.parse::<u32>().ok()?, parts.next()?.parse::<u32>().ok()?))
+        // A third part that isn't a number, as in a build of one's own (`2.45.GIT`), counts as the lowest.
+        let mut parts = v.split('.').map(|p| p.parse::<u32>().ok());
+        Some((parts.next()??, parts.next()??, parts.next().flatten().unwrap_or(0)))
     });
     match numbers {
-        Some(v) if v >= (2, 45) => return Ok(Offline::Sure),
-        Some(v) if v >= (2, 43) => return Ok(Offline::Ask),
+        Some(v) if v >= (2, 45, 1) => return Ok(Offline::Sure),
+        Some(v) if v >= (2, 43, 0) => return Ok(Offline::Ask),
         _ => {}
     }
     let text = format!(
@@ -118,31 +119,35 @@ fn check_version(user: &Path, says: &str) -> Result<Offline, Problem> {
 
 fn not_updated(user: &Path, says: &str) -> Problem {
     let text = format!(
-        "Git in {} misses a security update from May 2024. Install the updates of your system, or Git 2.45 or newer.",
+        "Git in {} misses a security update from May 2024. Install the updates of your system, or Git 2.45.1 or newer.",
         user.display()
     );
     problem(ProblemKind::GitMissing, &text, found_as(user, says))
 }
 
-/// `GIT_NO_LAZY_FETCH` is official since 2.45. The security updates of May 2024 (CVE-2024-32465) brought it to older
-/// versions too: 2.43.4, 2.44.1, and the Git of Ubuntu 24.04, which kept the number 2.43.0. So Git itself is asked, with a
-/// partial clone of ours that misses an object. Only a Git that doesn't listen goes looking for its remote, and it isn't
-/// allowed to reach that either. Every other answer counts as no.
+/// `GIT_NO_LAZY_FETCH` came in 2.45.0, but there some commands still go around it. The security updates of May 2024
+/// (CVE-2024-32465) put it in the one place where every such fetch begins: 2.45.1, 2.44.1, 2.43.4, and the Git of Ubuntu
+/// 24.04, which kept the number 2.43.0. So Git itself is asked, with a partial clone of ours that misses an object, and
+/// through a command that goes around the first form. The sentence we look for is only said in that one place. A Git that
+/// doesn't listen goes looking for the remote, and it isn't allowed to reach that either. Every other answer counts as no.
 fn stays_offline(git: Run, home: &Path) -> Result<bool, Problem> {
     static ASKED: AtomicU64 = AtomicU64::new(0);
     let dir = home.join(format!("offline-{}-{}", std::process::id(), ASKED.fetch_add(1, Ordering::Relaxed)));
-    let object = "1".repeat(40);
+    let object = "1".repeat(40) + "\n";
     let clone = "[core]\n\trepositoryformatversion = 1\n\tbare = true\n[extensions]\n\tpartialClone = away\n\
         [remote \"away\"]\n\turl = file:///nowhere\n\tpromisor = true\n";
     let said = crate::tree::new_dir(&dir, "sha1", None).and_then(|()| {
         crate::text_file(&dir.join("config"), clone)?;
-        git.env("GIT_DIR", &dir).env("GIT_ALLOW_PROTOCOL", "none").args(["cat-file", "-p", &object]).run()
+        git.env("GIT_DIR", &dir)
+            .env("GIT_ALLOW_PROTOCOL", "none")
+            .args(["pack-objects", "--stdout", "-q"])
+            .input(object)
+            .run()
     });
     let _ = std::fs::remove_dir_all(&dir);
     let said = said?;
-    let mut lines = said.err.lines().filter(|l| !l.starts_with("warning: lazy fetching disabled"));
-    let only = format!("fatal: Not a valid object name {object}");
-    Ok(said.code != 0 && lines.next() == Some(only.as_str()) && lines.next().is_none())
+    // In English on every computer: `Run::new` says so.
+    Ok(said.code != 0 && said.err.lines().any(|l| l.starts_with("warning: lazy fetching disabled")))
 }
 
 impl Programs {
@@ -818,10 +823,10 @@ mod tests {
     fn git_version_for_projects_reports_the_first_git_on_path() {
         let exe = Path::new(r"C:\Older Git\cmd\git.exe");
         let check = |version: &str| check_version(exe, &format!("git version {version}"));
-        for version in ["2.45.0.windows.1", "2.50.2.windows.2", "3.0.0"] {
+        for version in ["2.45.1.windows.1", "2.46.0", "2.50.2.windows.2", "3.0.0"] {
             assert_eq!(check(version).unwrap(), Offline::Sure);
         }
-        for version in ["2.43.0", "2.43.7", "2.44.1.windows.1"] {
+        for version in ["2.43.0", "2.43.7", "2.44.1.windows.1", "2.45.0", "2.45.0.windows.1", "2.45.GIT"] {
             assert_eq!(check(version).unwrap(), Offline::Ask);
         }
         for version in ["2.42.4", "2.39.5", "1.99.0", "unknown", "broken.56.0"] {
@@ -836,7 +841,7 @@ mod tests {
         let (exe, says) = (Path::new("/usr/bin/git"), "git version 2.43.0");
         let p = not_updated(exe, says);
         names_the_git(&p, says, exe);
-        assert!(p.text.contains("security update") && p.text.contains("2.45"));
+        assert!(p.text.contains("security update") && p.text.contains("2.45.1"));
     }
 
     #[test]
