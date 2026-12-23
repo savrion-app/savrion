@@ -1,4 +1,5 @@
 import { savingDraft } from './composer'
+import { editing } from './editkept'
 import type { Calm } from './protocol'
 import { recentInput } from './link'
 import { mine, Signal, useSignal, withShell } from './store'
@@ -32,7 +33,7 @@ export function begin() {
   withShell((l) => l.onUpdates?.((u, probe) => {
     if (u) return hear(u)
     // Flush debounced changes before checking storage. Files can still be arriving without a keystroke.
-    const saving = savingDraft()
+    const saving = savingDraft() || !editing.saved()
     void l.updates?.({ do: 'typed', probe, any: unsentText(), now: recentInput(), saving: saving || undefined })
   }))
   if (!mine) void update({ do: 'state' })

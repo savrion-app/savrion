@@ -1,4 +1,4 @@
-import { Signal } from './store'
+import { keep, Signal } from './store'
 
 /// A message of yours that you change ("Edit and send again"). `was` and `had`: its own words and how many files it has. `back`: its
 /// files go back too. `seen`: it had the focus once.
@@ -9,11 +9,34 @@ type Kept = { on: string | null; all: Record<string, Editing> }
 /// A file can only be taken off, so their number says enough.
 export const changed = (x: Editing) => x.text !== x.was || x.files.length !== x.had
 
-const chats = new Map<string, Kept>()
-const of = (task: string): Kept => chats.get(task) ?? { on: null, all: {} }
-/// Without a change there is nothing to keep once another field opens.
+/// What you changed stands beside the draft of its chat, so a restart, a crash and a window of its own leave it alone (boxOf in
+/// windows.tsx, unsentText in updates.ts). The draft in the box never sees it.
+const keyOf = (task: string) => `draft:${task}:edit`
+const stored = (task: string) => { try { return localStorage.getItem(keyOf(task)) } catch { return null } }
+const text = (x: unknown) => typeof x === 'string'
+function read(v: string | null): Kept {
+  const all: Kept['all'] = {}
+  let on: unknown = null
+  try {
+    const k = JSON.parse(v ?? 'null') as Partial<Kept> | null; on = k?.on
+    for (const [m, x] of Object.entries(k?.all ?? {})) if (x?.message === m && text(x.was) && text(x.text) && typeof x.had === 'number' && Array.isArray(x.files) && x.files.every(text)) all[m] = { ...x, back: x.back !== false, seen: true }
+  } catch { /* Not readable, so there is nothing to show. */ }
+  return { on: typeof on === 'string' && all[on] ? on : null, all }
+}
+/// `v`: what the storage had then. Another window may have changed it since, and then that counts.
+const chats = new Map<string, { v: string | null; it: Kept }>()
+/// Chats whose changes didn't fit. Only this window has them.
+const full = new Set<string>()
+const of = (task: string): Kept => {
+  const v = stored(task); let k = chats.get(task)
+  if (k?.v !== v || !k) chats.set(task, k = { v, it: read(v) })
+  return k.it
+}
 const put = (task: string, on: string | null, all: Kept['all']) => {
-  chats.set(task, { on, all: Object.fromEntries(Object.entries(all).filter(([m, x]) => m === on || changed(x))) }); editing.s.fire()
+  // Without a change there is nothing to keep once another field opens.
+  const mine = Object.fromEntries(Object.entries(all).filter(([, x]) => changed(x))), some = Object.keys(mine).length > 0
+  if (keep.set(keyOf(task), some ? { on: on !== null && mine[on] ? on : null, all: mine } : null)) full.delete(task); else full.add(task)
+  chats.set(task, { v: stored(task), it: { on, all: on !== null && all[on] ? { ...mine, [on]: all[on] } : mine } }); editing.s.fire()
 }
 export const editing = {
   s: new Signal(),
@@ -25,4 +48,14 @@ export const editing = {
   set(task: string, x: Editing) { put(task, x.message, { ...of(task).all, [x.message]: x }) },
   /// Sent, cancelled or in the box.
   done(task: string, message: string) { const { on, all } = of(task), { [message]: _, ...rest } = all; put(task, on === message ? null : on, rest) },
+  /// Whether all of it is written down, in this chat or in every one. Tries once more if it isn't.
+  saved(task?: string) { for (const t of [...full]) if (!task || t === task) { const { on, all } = of(t); put(t, on, all) } return task ? !full.has(task) : !full.size },
+  /// The window of this chat closed and gave what stood in it. That counts, also when it can't be written down here.
+  back(task: string, draft?: Record<string, string> | null) {
+    chats.delete(task); full.delete(task)
+    const v = draft?.[keyOf(task)]
+    if (draft && v === undefined) keep.set(keyOf(task), null)
+    else if (v !== undefined && v !== stored(task)) { chats.set(task, { v: stored(task), it: read(v) }); full.add(task) }
+    this.s.fire()
+  },
 }

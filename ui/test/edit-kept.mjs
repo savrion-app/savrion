@@ -53,6 +53,66 @@ await withEdge(async (p) => {
     await pencil(0); await until(p, `document.querySelector('.me-ed textarea') && !document.querySelector('.me-ed textarea').value.includes('SECOND')`, 'the first message'); assert.doesNotMatch(await field(), /FIRST/)
     await open(); await chat(T); await pencil(0); await ready(); await pencil(0); await wait(300); assert.equal(await p.run(() => document.body.innerText.includes('Your message stays as it was')), false)
   })
+
+  await part('kept', async () => {
+    // After a restart it stands there again, beside the draft in the box, and in no other chat.
+    await open(); await chat(T); await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.type('A draft of my own'); await pencil(1); await ready(); assert.deepEqual(await stored(), [], 'nothing is kept before you change something'); await add(' KEPT'); await wait(400)
+    await open('&keep', true); await chat('Where do we'); assert.equal(await field(), null); assert.equal((await box()).includes('KEPT'), false)
+    await chat(T); await until(p, `document.querySelector('.me-ed textarea')?.value.endsWith(' KEPT')`, 'the changed message'); assert.equal(await box(), 'A draft of my own'); await sees('You can bring that back with one click')
+    // Sent: it goes once, the draft stays, and nothing is left for the next start.
+    await ready(); await press('Send', '.me-ed'); await gone('.me-ed'); await until(p, `window.said.some((r) => r.cmd === 'task.send')`, 'sent'); assert.match((await sent())[0].text, / KEPT$/); assert.equal((await sent()).length, 1); await wait(300); assert.deepEqual(await stored(), []); assert.equal(await box(), 'A draft of my own')
+    for (const [how, end] of [['Cancel', () => press('Cancel', '.me-ed')], ['Esc', () => p.key('Escape')], ['a new message', () => press('Send as a new message', '.me-ed')]]) {
+      await open(); await chat(T); await pencil(1); await ready(); await add(' GONE'); await until(p, `Object.keys(localStorage).some((k) => k.startsWith('draft:') && k.endsWith(':edit'))`, 'kept'); await end(); await gone('.me-ed'); await wait(300); assert.deepEqual(await stored(), [], how)
+      await open('&keep', true); await chat(T); await wait(300); assert.equal(await field(), null, how); assert.equal((await box()).includes('GONE'), false, how)
+    }
+    // Two that you changed, over a restart.
+    await open(); await chat(T); await pencil(0); await ready(); await add(' FIRST'); await pencil(0); await until(p, `!document.querySelector('.me-ed textarea')?.value.endsWith('FIRST')`, 'the second message'); await ready(); await add(' SECOND'); await open('&keep', true); await chat(T); await until(p, `document.querySelector('.me-ed textarea')?.value.endsWith(' SECOND')`, 'the open one'); await pencil(0); await until(p, `document.querySelector('.me-ed textarea')?.value.endsWith(' FIRST')`, 'the other one')
+    // What isn't readable is left out, and the chat still opens.
+    const [[key]] = await stored(); for (const bad of ['{', '{"on":"x","all":{"x":{"text":5}}}', '[]', '{"on":1}']) { await p.run((k, v) => localStorage.setItem(k, v), key, bad); await open('&keep', true); await chat(T); assert.equal(await field(), null, bad) }
+  })
+
+  await part('crash', async () => {
+    await open(); await chat(T); await pencil(1); await ready(); await add(' CRASHED'); await p.crashRenderer(); await open('&keep', true); await chat(T); await until(p, `document.querySelector('.me-ed textarea')?.value.endsWith(' CRASHED')`, 'the changed message')
+  })
+
+  await part('attachments', async () => {
+    // A picture you took off the message counts as a change too: Undo, a restart and sending all go by it.
+    const G = 'Rewrite the hosting', chips = () => p.run(() => document.querySelectorAll('.me-ed .chip').length)
+    await open(); await chat(G); await pencil(); await ready(); await there('.me-ed .chip'); assert.equal(await chips(), 1); await p.run(() => document.querySelector('.me-ed .chip button:last-of-type').click()); await until(p, `!document.querySelector('.me-ed .chip')`, 'taken off'); await p.run(() => document.querySelector('.me-ed textarea').focus()); await p.key('Escape'); await gone('.me-ed')
+    await sees('Your message stays as it was'); await press('Undo', '.toast-a'); await there('.me-ed'); await wait(200); assert.equal(await chips(), 0)
+    await open('&keep', true); await chat(G); await there('.me-ed'); await wait(200); assert.equal(await chips(), 0); await ready(); await press('Send as a new message', '.me-ed'); await until(p, `window.said.some((r) => r.cmd === 'task.send')`, 'sent'); assert.deepEqual((await sent())[0].files, [])
+    // With other words, the picture stays with it.
+    await open(); await chat(G); await pencil(); await ready(); await add(' Please.'); await open('&keep', true); await chat(G); await there('.me-ed .chip'); assert.match(await field(), / Please\.$/); await ready(); await press('Send as a new message', '.me-ed'); await until(p, `window.said.some((r) => r.cmd === 'task.send')`, 'sent'); assert.match((await sent())[0].files[0], /old-guide\.png$/)
+  })
+
+  const full = () => p.run(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k.startsWith('draft:')) throw new DOMException('Full', 'QuotaExceededError'); return set.call(this, k, v) }; window.freeSpace = () => { Storage.prototype.setItem = set } })
+  await part('update', async () => {
+    // A quiet restart for an update waits for it, and says that it isn't saved when the disk is full.
+    let n = 0; const probe = async () => { n++; await p.run((n) => window.askTyped(n), n); await until(p, `window.updatesAsked.some((w) => w.probe === ${n})`, 'an answer'); return p.run((n) => window.updatesAsked.find((w) => w.probe === n), n) }
+    await open('&newversion'); await chat(T); await until(p, () => { if (typeof window.askTyped !== 'function') return false; window.askTyped(0); return window.updatesAsked.some((w) => w.probe === 0) }, 'the update check')
+    assert.equal((await probe()).any, false); await pencil(1); await ready(); assert.equal((await probe()).any, false, 'an open field without a change'); await add(' UNSENT'); assert.equal((await probe()).any, true); assert.equal(!!(await probe()).saving, false)
+    await full(); await add(' MORE'); assert.equal((await probe()).saving, true); assert.match(await field(), / UNSENT MORE$/); await p.run(() => window.freeSpace()); assert.equal(!!(await probe()).saving, false); assert.match((await stored())[0][1], /UNSENT MORE/)
+    await p.run(() => document.querySelector('.me-ed textarea').focus()); await p.key('Escape'); await gone('.me-ed'); assert.equal((await probe()).any, false)
+  })
+
+  await part('window', async () => {
+    // Into a window of its own and back into the main one, with the draft beside it.
+    await open(); await chat(T); const id = await p.run(() => document.querySelector('.nav.task.on').dataset.key), k = `draft:${id}:edit`
+    await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.type('A draft of my own'); await pencil(1); await ready(); await add(' MOVED'); await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.key('n', { ctrl: true, shift: true }); await there('.nav.task [aria-label="In its own window"]')
+    await open('&keep&chat=' + encodeURIComponent(id), true); await until(p, `document.querySelector('.me-ed textarea')?.value.endsWith(' MOVED')`, 'in its own window'); assert.equal(await box(), 'A draft of my own'); await add(' AGAIN')
+    await p.run(() => window.fromWindow({ is: 'close', attempt: 3 })); await until(p, `window.asked.some((w) => w.attempt === 3)`, 'the window hands over'); const reply = await p.run(() => window.asked.find((w) => w.attempt === 3)); assert.equal(reply.do, 'done'); assert.match(reply.draft[k], /MOVED AGAIN/)
+    // The main window still has what it knew before. What comes back counts, also when it can't be written there.
+    for (const disk of ['free', 'full']) {
+      await open(); await chat(T); await pencil(1); await ready(); await add(' OLD'); await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.key('n', { ctrl: true, shift: true }); await there('.nav.task [aria-label="In its own window"]')
+      if (disk === 'full') await full()
+      await p.run((task, draft) => { window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task, draft, then: 'open' }) }, id, reply.draft); await until(p, `document.querySelector('.me-ed textarea')?.value.endsWith(' MOVED AGAIN')`, 'back in the main window: ' + disk); await until(p, `document.querySelector('.chat .box textarea').value === 'A draft of my own'`, 'with its draft')
+    }
+    // Sent in its own window: it doesn't come back.
+    await open(); await chat(T); await pencil(1); await ready(); await add(' OLD'); await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.key('n', { ctrl: true, shift: true }); await there('.nav.task [aria-label="In its own window"]')
+    await p.run((task) => { window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task, draft: {}, then: 'open' }) }, id); await until(p, `document.querySelector('.title h1')?.innerText.startsWith('Fix double') && document.querySelector('.chat .box textarea')`, 'the chat'); await wait(400); assert.equal(await field(), null)
+    // It doesn't leave its window while it can't be written down.
+    await open('&chat=' + encodeURIComponent(id)); await pencil(1); await ready(); await full(); await add(' STAYS'); await p.run(() => window.fromWindow({ is: 'close', attempt: 4 })); await until(p, `window.asked.some((w) => w.attempt === 4)`, 'an answer'); assert.equal(await p.run(() => window.asked.find((w) => w.attempt === 4).do), 'blocked'); assert.match(await field(), / STAYS$/)
+  })
   if (failed.length) process.exitCode = 1
 })
 assert.deepEqual(failed, []); console.log('A changed message is never lost')
