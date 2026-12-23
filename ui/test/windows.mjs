@@ -97,8 +97,8 @@ await withEdge(async (p) => {
     await p.run(`window.unsent(${str(A)}, 'come back')`); await wait(200); assert.equal(await p.run(`JSON.parse(localStorage.getItem('draft:${id}'))`), 'not sent yet')
     // Back, with what was typed there.
     await p.run(`window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task: ${str(id)}, draft: { ['draft:${id}']: JSON.stringify('typed over there') }, then: 'open' })`); await until(p, `document.querySelector('.title h1').innerText === ${str(A)}`, 'back'); assert.equal(await p.run(`document.querySelector('.box textarea').value`), 'typed over there')
-    // Next to the main chat.
-    await p.key('n', { ctrl: true, shift: true }); await until(p, `document.querySelector('.title h1').innerText === ${str(B)}`, 'the chat from before'); await p.run(`window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task: ${str(id)}, draft: null, then: 'beside' })`); await until(p, `document.querySelectorAll('.col').length === 2`, 'next to each other')
+    // Next to the main chat. The desktop says its list once more when it has the window, and what comes back must come after that.
+    await p.run(`window.asked.length = 0`); await p.key('n', { ctrl: true, shift: true }); await until(p, `document.querySelector('.title h1').innerText === ${str(B)} && window.asked.some((w) => w.do === 'open')`, 'the chat from before'); await p.run(`window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task: ${str(id)}, draft: null, then: 'beside' })`); await until(p, `document.querySelectorAll('.col').length === 2`, 'next to each other')
   })
   await part('chat', async () => {
     await open('?full&still'); await names(); const id = await idOf(A), other = await idOf(B)

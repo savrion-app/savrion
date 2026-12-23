@@ -106,7 +106,8 @@ await withEdge(async p => {
   })
   await until(p, () => document.querySelector('.title h1')?.innerText.startsWith('Fix double'), 'main window task')
   await p.key('n', { ctrl: true, shift: true })
-  await until(p, () => document.querySelector('.nav.task[title^="Fix double"] [aria-label="In its own window"]'), 'task belongs to detached window')
+  // The desktop says its list once more when it has the window. What comes back must come after that.
+  await until(p, () => document.querySelector('.nav.task[title^="Fix double"] [aria-label="In its own window"]') && window.asked.some((w) => w.do === 'open'), 'task belongs to detached window')
   await p.run((task) => {
     localStorage.setItem('draft:' + task, JSON.stringify('old'))
     const set = Storage.prototype.setItem
