@@ -66,7 +66,11 @@ fn a_folder_that_sends_git_elsewhere_isnt_added() {
         assert_same(&before.0, &all(game));
         assert_same(&before.1, &all(&h.private));
     }
-    sh(game, &["config", "--unset", "core.worktree"]);
+    // Git itself can't change its settings while they name a folder that isn't there.
+    let file = game.join(".git/config");
+    let rest: String =
+        fs::read_to_string(&file).unwrap().split_inclusive('\n').filter(|l| !l.contains("worktree =")).collect();
+    fs::write(&file, rest).unwrap();
     is(&h.w.git.look(game).unwrap().folder, game);
 
     // The other file with settings.
@@ -94,8 +98,6 @@ fn a_setting_that_comes_later_changes_nothing() {
             point(game, &slashes(&h.private));
             assert_ne!(top(), was, "the setting does nothing");
         }
-        assert_eq!(w.git.points_note(&w.project).is_some(), set);
-
         let c = w.copy("t");
         write(&c.folder, "a.txt", lines(&[(20, "task")]));
         write(&c.folder, "new.txt", "new\n");
@@ -107,6 +109,7 @@ fn a_setting_that_comes_later_changes_nothing() {
         at("main");
         seen.push(bytes_of(game));
         assert_same(&before, &all(&h.private));
+        assert_eq!(w.git.points_note(&w.project).is_some(), set);
         seen
     };
     let (with, without) = (run(true), run(false));

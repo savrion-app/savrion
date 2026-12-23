@@ -130,8 +130,9 @@ traps='a_missing_object_never_starts_the_program_of_a_remote a_missing_object_ne
 without "$run" 's/if check_version(&user, &says)? == Offline::Ask {/if false \&\& check_version(\&user, \&says)? == Offline::Ask {/'
 # shellcheck disable=SC2086 # a list of names
 red first traps-first 'the question to Git, with the Git from before the update' "$offline" $traps
+# The helper only starts when a branch opens, and with 2.45.0 the look for missing files stops that before.
 # shellcheck disable=SC2086 # a list of names
-red half traps-half 'the question to Git, with 2.45.0' "$offline" $traps
+red half traps-half 'the question to Git, with 2.45.0' "$offline" ${traps/a_missing_object_never_starts_a_helper/}
 git checkout -- "$run"
 
 without "$run" 's/\["pack-objects", "--stdout", "-q"\]/["cat-file", "--batch-check"]/; s/^        0 => None,$/        0 => Some(true),/'
