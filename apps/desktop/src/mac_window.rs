@@ -44,8 +44,6 @@ const PAGE: &str = r#"(() => {
     new MutationObserver(soon).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
     const first = new MutationObserver(() => { if (document.querySelector('.lights')) { first.disconnect(); soon() } })
     first.observe(document.body, { childList: true, subtree: true })
-    // The plain page after many crashes has a cross of its own, for systems without buttons.
-    if (location.pathname === '/stopped.html') { const s = document.createElement('style'); s.textContent = 'header > .x { display: none }'; document.head.append(s) }
     soon()
   })
 })()"#;
