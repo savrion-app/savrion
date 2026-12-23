@@ -1,0 +1,178 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: see-count"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / see count 1"
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "see count 1"
+        run: |
+          cd ui
+          npx vite build --mode demo --outDir node_modules/.demo-with --emptyOutDir --logLevel warn
+          git fetch -q --depth=1 origin ae8054b008de7ff169aaec3bfa5d7fd860e3f8d2
+          git rm -rq --cached src; rm -rf src; git checkout -q FETCH_HEAD -- src
+          test ! -e src/editkept.ts
+          npx vite build --mode demo --outDir node_modules/.demo-base --emptyOutDir --logLevel warn
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const once = (s, a, b) => { if (s.split(a).length !== 2) throw Error('not once: ' + a); return s.replace(a, () => b) }
+          const a = 'open.set(++n, { ok, no }); out.write('
+          writeFileSync('test/zz-edge.mjs', once(readFileSync('test/edge.mjs', 'utf8'), a, `{ const t0 = setTimeout(() => { console.log('NO ANSWER ' + method + ' in-frame=' + (at !== session) + ' ' + JSON.stringify(params).slice(0, 200)); no(new Error('no answer from Edge: ' + method)) }, 20000), ok0 = ok, no0 = no; ok = (x) => { clearTimeout(t0); ok0(x) }; no = (x) => { clearTimeout(t0); no0(x) } } ` + a))
+          writeFileSync('test/zz-see.mjs', once(readFileSync('test/see.mjs', 'utf8'), "'./edge.mjs'", "'./zz-edge.mjs'"))
+          P
+          node zz-make.mjs
+          for i in 1 2 3 4 5; do
+            if [ $((i % 2)) = 1 ]; then both="with base"; else both="base with"; fi
+            for b in $both; do
+              export SAVRION_DEMO="$PWD/node_modules/.demo-$b"; c=0; s=$SECONDS
+              timeout 120 node test/zz-see.mjs pdf-again > log.txt 2>&1 || c=$?
+              h=$(grep -c 'NO ANSWER' log.txt || true)
+              echo "COUNT $b round=$i unanswered=$h exit=$c seconds=$((SECONDS-s))"
+              if [ "$h" != 0 ] || [ "$c" != 0 ]; then head -12 log.txt | cut -c1-300; fi
+            done
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / see count 2"
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "see count 2"
+        run: |
+          cd ui
+          npx vite build --mode demo --outDir node_modules/.demo-with --emptyOutDir --logLevel warn
+          git fetch -q --depth=1 origin ae8054b008de7ff169aaec3bfa5d7fd860e3f8d2
+          git rm -rq --cached src; rm -rf src; git checkout -q FETCH_HEAD -- src
+          test ! -e src/editkept.ts
+          npx vite build --mode demo --outDir node_modules/.demo-base --emptyOutDir --logLevel warn
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const once = (s, a, b) => { if (s.split(a).length !== 2) throw Error('not once: ' + a); return s.replace(a, () => b) }
+          const a = 'open.set(++n, { ok, no }); out.write('
+          writeFileSync('test/zz-edge.mjs', once(readFileSync('test/edge.mjs', 'utf8'), a, `{ const t0 = setTimeout(() => { console.log('NO ANSWER ' + method + ' in-frame=' + (at !== session) + ' ' + JSON.stringify(params).slice(0, 200)); no(new Error('no answer from Edge: ' + method)) }, 20000), ok0 = ok, no0 = no; ok = (x) => { clearTimeout(t0); ok0(x) }; no = (x) => { clearTimeout(t0); no0(x) } } ` + a))
+          writeFileSync('test/zz-see.mjs', once(readFileSync('test/see.mjs', 'utf8'), "'./edge.mjs'", "'./zz-edge.mjs'"))
+          P
+          node zz-make.mjs
+          for i in 1 2 3 4 5; do
+            if [ $((i % 2)) = 1 ]; then both="with base"; else both="base with"; fi
+            for b in $both; do
+              export SAVRION_DEMO="$PWD/node_modules/.demo-$b"; c=0; s=$SECONDS
+              timeout 120 node test/zz-see.mjs pdf-again > log.txt 2>&1 || c=$?
+              h=$(grep -c 'NO ANSWER' log.txt || true)
+              echo "COUNT $b round=$i unanswered=$h exit=$c seconds=$((SECONDS-s))"
+              if [ "$h" != 0 ] || [ "$c" != 0 ]; then head -12 log.txt | cut -c1-300; fi
+            done
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / see count 3"
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "see count 3"
+        run: |
+          cd ui
+          npx vite build --mode demo --outDir node_modules/.demo-with --emptyOutDir --logLevel warn
+          git fetch -q --depth=1 origin ae8054b008de7ff169aaec3bfa5d7fd860e3f8d2
+          git rm -rq --cached src; rm -rf src; git checkout -q FETCH_HEAD -- src
+          test ! -e src/editkept.ts
+          npx vite build --mode demo --outDir node_modules/.demo-base --emptyOutDir --logLevel warn
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const once = (s, a, b) => { if (s.split(a).length !== 2) throw Error('not once: ' + a); return s.replace(a, () => b) }
+          const a = 'open.set(++n, { ok, no }); out.write('
+          writeFileSync('test/zz-edge.mjs', once(readFileSync('test/edge.mjs', 'utf8'), a, `{ const t0 = setTimeout(() => { console.log('NO ANSWER ' + method + ' in-frame=' + (at !== session) + ' ' + JSON.stringify(params).slice(0, 200)); no(new Error('no answer from Edge: ' + method)) }, 20000), ok0 = ok, no0 = no; ok = (x) => { clearTimeout(t0); ok0(x) }; no = (x) => { clearTimeout(t0); no0(x) } } ` + a))
+          writeFileSync('test/zz-see.mjs', once(readFileSync('test/see.mjs', 'utf8'), "'./edge.mjs'", "'./zz-edge.mjs'"))
+          P
+          node zz-make.mjs
+          for i in 1 2 3 4 5; do
+            if [ $((i % 2)) = 1 ]; then both="with base"; else both="base with"; fi
+            for b in $both; do
+              export SAVRION_DEMO="$PWD/node_modules/.demo-$b"; c=0; s=$SECONDS
+              timeout 120 node test/zz-see.mjs pdf-again > log.txt 2>&1 || c=$?
+              h=$(grep -c 'NO ANSWER' log.txt || true)
+              echo "COUNT $b round=$i unanswered=$h exit=$c seconds=$((SECONDS-s))"
+              if [ "$h" != 0 ] || [ "$c" != 0 ]; then head -12 log.txt | cut -c1-300; fi
+            done
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "windows / see count 4"
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "see count 4"
+        run: |
+          cd ui
+          npx vite build --mode demo --outDir node_modules/.demo-with --emptyOutDir --logLevel warn
+          git fetch -q --depth=1 origin ae8054b008de7ff169aaec3bfa5d7fd860e3f8d2
+          git rm -rq --cached src; rm -rf src; git checkout -q FETCH_HEAD -- src
+          test ! -e src/editkept.ts
+          npx vite build --mode demo --outDir node_modules/.demo-base --emptyOutDir --logLevel warn
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const once = (s, a, b) => { if (s.split(a).length !== 2) throw Error('not once: ' + a); return s.replace(a, () => b) }
+          const a = 'open.set(++n, { ok, no }); out.write('
+          writeFileSync('test/zz-edge.mjs', once(readFileSync('test/edge.mjs', 'utf8'), a, `{ const t0 = setTimeout(() => { console.log('NO ANSWER ' + method + ' in-frame=' + (at !== session) + ' ' + JSON.stringify(params).slice(0, 200)); no(new Error('no answer from Edge: ' + method)) }, 20000), ok0 = ok, no0 = no; ok = (x) => { clearTimeout(t0); ok0(x) }; no = (x) => { clearTimeout(t0); no0(x) } } ` + a))
+          writeFileSync('test/zz-see.mjs', once(readFileSync('test/see.mjs', 'utf8'), "'./edge.mjs'", "'./zz-edge.mjs'"))
+          P
+          node zz-make.mjs
+          for i in 1 2 3 4 5; do
+            if [ $((i % 2)) = 1 ]; then both="with base"; else both="base with"; fi
+            for b in $both; do
+              export SAVRION_DEMO="$PWD/node_modules/.demo-$b"; c=0; s=$SECONDS
+              timeout 120 node test/zz-see.mjs pdf-again > log.txt 2>&1 || c=$?
+              h=$(grep -c 'NO ANSWER' log.txt || true)
+              echo "COUNT $b round=$i unanswered=$h exit=$c seconds=$((SECONDS-s))"
+              if [ "$h" != 0 ] || [ "$c" != 0 ]; then head -12 log.txt | cut -c1-300; fi
+            done
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
