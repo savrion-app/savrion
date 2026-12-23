@@ -10,7 +10,7 @@ export function GetCodex() {
 }
 
 export function GetClaude() {
-  return <B h={28} icon="external-link" title={`Open Anthropic’s guide for installing Claude Code${on()}`} onClick={() => shell()?.openUrl('https://code.claude.com/docs/en/setup')}>Get Claude Code</B>
+  return <B h={28} icon="external-link" title={`Open Anthropic’s guide for installing Claude Code${on()}`} onClick={() => shell()?.openUrl('https://code.claude.com/docs/en/setup#install-claude-code')}>Get Claude Code</B>
 }
 
 /// The sign-in of an agent, read only when one isn't signed in.

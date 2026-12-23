@@ -34,7 +34,7 @@ test('what a missing agent needs is one plain sentence, with one way to get it',
   assert.match(f.lineOf(codex, 'install', 'MacIntel'), /follow the instructions for macOS/); assert.match(f.lineOf(codex, 'install', 'Linux x86_64'), /for Linux/)
   for (const os of ['MacIntel', 'Linux x86_64', '']) { assert.doesNotMatch(f.lineOf(codex, 'install', os), /Windows/); assert.doesNotMatch(label.installHint(os), /Windows/) }
   assert.equal(label.installHint('Win32'), 'Choose Windows, then check again here.')
-  assert.equal(f.getIt.claude.label, 'Get Claude Code'); assert.match(f.getIt.claude.page, /^https:\/\//)
+  assert.equal(f.getIt.claude.label, 'Get Claude Code'); assert.match(f.getIt.claude.page, /^https:\/\/\S+#install-claude-code$/, 'the step itself: the page begins with what a computer needs')
   assert.equal(f.getIt.opencode.command, 'npm i -g opencode-ai@latest')
   assert.ok(f.optional(acp()) && f.optional(acp({ found: false })) && !f.optional(agent({ found: false, version: null })))
   for (const s of ['ready', 'signin', 'install', 'silent', 'trouble', 'off']) assert.ok(f.standWords[s])

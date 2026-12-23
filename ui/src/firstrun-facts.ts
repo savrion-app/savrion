@@ -25,7 +25,7 @@ export const fullName = (k: AgentKind, fallback?: string) => (k === 'claude' ? '
 /// Where to get it. A page, or a command when there is no page for Windows.
 export const getIt: Partial<Record<AgentKind, { page?: string; command?: string; label: string }>> = {
   // Checked 20 December 2026: the older docs.claude.com and developers.openai.com addresses only send you on to these.
-  claude: { page: 'https://code.claude.com/docs/en/setup', label: 'Get Claude Code' },
+  claude: { page: 'https://code.claude.com/docs/en/setup#install-claude-code', label: 'Get Claude Code' },
   codex: { page: 'https://learn.chatgpt.com/docs/codex/cli', label: 'Get Codex' },
   opencode: { command: 'npm i -g opencode-ai@latest', label: 'Copy the install command' },
 }
