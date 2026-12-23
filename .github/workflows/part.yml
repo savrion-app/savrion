@@ -1,0 +1,105 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: motion-glow"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / glow"
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "glow"
+        run: |
+          npm --prefix ui run demo
+          cat > ui/test/glow.mjs <<'EOF'
+          import { until, wait, withEdge } from './edge.mjs'
+          await withEdge(async (p) => { await p.size(1366, 820); let on = 0, late = 0
+            const N = 12
+            for (let i = 0; i < N; i++) {
+              const hold = i % 3 === 2
+              if (hold) p.slow(/motion-[^/]*[.]js$/)
+              await p.open('?full&still&motion'); await until(p, () => document.querySelector('.nav.task'), 'tasks')
+              if (hold) { await until(p, () => true, ''); for (let k = 0; k < 100 && !p.held(); k++) await wait(50); await wait(500); p.slow() }
+              await wait(3000)
+              const look = () => p.run(async () => { const b = await navigator.getBattery?.(); return [document.documentElement.hasAttribute('data-alive') ? 'glow' : 'NO', 'works ' + document.querySelectorAll('.side-l [data-s=work]').length, 'charging ' + b?.charging, 'hidden ' + document.hidden].join(', ') })
+              const a = await look(); await p.run(() => document.dispatchEvent(new Event('visibilitychange'))); await wait(200); const b = await look()
+              if (a.startsWith('glow')) on++; if (b.startsWith('glow')) late++
+              console.log('GLOW', process.argv[2], hold ? 'motion loaded late' : 'as usual', '|', a, '| after it looks once more:', b.split(',')[0])
+            }
+            console.log('GLOW TOTAL', process.argv[2], on, 'of', N, 'by itself,', late, 'after one look') })
+          EOF
+          node ui/test/glow.mjs without
+          cat > fix.py <<'EOF'
+          p='ui/src/motion.ts'; s=open(p,encoding='utf-8',newline='').read()
+          a="reduce.addEventListener('change', calmed)"
+          assert s.count(a)==1
+          open(p,'w',encoding='utf-8',newline='').write(s.replace(a, a+'; alive()'))
+          EOF
+          python3 fix.py || python fix.py
+          npm --prefix ui run demo
+          node ui/test/glow.mjs with
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / glow"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "glow"
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm --prefix ui run demo
+          cat > ui/test/glow.mjs <<'EOF'
+          import { until, wait, withEdge } from './edge.mjs'
+          await withEdge(async (p) => { await p.size(1366, 820); let on = 0, late = 0
+            const N = 12
+            for (let i = 0; i < N; i++) {
+              const hold = i % 3 === 2
+              if (hold) p.slow(/motion-[^/]*[.]js$/)
+              await p.open('?full&still&motion'); await until(p, () => document.querySelector('.nav.task'), 'tasks')
+              if (hold) { await until(p, () => true, ''); for (let k = 0; k < 100 && !p.held(); k++) await wait(50); await wait(500); p.slow() }
+              await wait(3000)
+              const look = () => p.run(async () => { const b = await navigator.getBattery?.(); return [document.documentElement.hasAttribute('data-alive') ? 'glow' : 'NO', 'works ' + document.querySelectorAll('.side-l [data-s=work]').length, 'charging ' + b?.charging, 'hidden ' + document.hidden].join(', ') })
+              const a = await look(); await p.run(() => document.dispatchEvent(new Event('visibilitychange'))); await wait(200); const b = await look()
+              if (a.startsWith('glow')) on++; if (b.startsWith('glow')) late++
+              console.log('GLOW', process.argv[2], hold ? 'motion loaded late' : 'as usual', '|', a, '| after it looks once more:', b.split(',')[0])
+            }
+            console.log('GLOW TOTAL', process.argv[2], on, 'of', N, 'by itself,', late, 'after one look') })
+          EOF
+          node ui/test/glow.mjs without
+          cat > fix.py <<'EOF'
+          p='ui/src/motion.ts'; s=open(p,encoding='utf-8',newline='').read()
+          a="reduce.addEventListener('change', calmed)"
+          assert s.count(a)==1
+          open(p,'w',encoding='utf-8',newline='').write(s.replace(a, a+'; alive()'))
+          EOF
+          python3 fix.py || python fix.py
+          npm --prefix ui run demo
+          node ui/test/glow.mjs with
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
