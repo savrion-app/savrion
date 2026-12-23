@@ -94,6 +94,8 @@ pub(crate) mod trial {
         pub at: bool,
         /// Our notes about skills and Plan first.
         pub notes: bool,
+        /// What isn't in its environment at all.
+        pub gone: Vec<&'static str>,
     }
 
     pub static NOW: Mutex<Option<Trial>> = Mutex::new(None);
@@ -220,6 +222,12 @@ pub async fn launch(mut how: Start) -> Result<(Session, u32), Problem> {
     c.arg("--append-system-prompt")
         .arg(format!("{alone}{}", crate::DRAWS));
     c.envs(fixed());
+    #[cfg(test)]
+    if let Some(trial) = trial::NOW.lock().unwrap().as_ref() {
+        trial.gone.iter().for_each(|name| {
+            c.env_remove(name);
+        });
+    }
     c.envs(servers_wait(|name| std::env::var_os(name).is_some()));
     c.envs(crate::job::git_guard(&how.cwd, how.real).await);
     if let Some(model) = &how.model {

@@ -101,6 +101,7 @@ fn take(name: &str) {
         env,
         at: way.at,
         notes: way.notes,
+        gone: vec![],
     });
     LINES.lock().unwrap().clear();
 }
@@ -313,10 +314,25 @@ fn sum_up(head: &str, q: &Value, names: &[String]) -> Value {
         "server_tools": tools.iter().filter(|t| name(t).starts_with("mcp__team")).count(),
         "names": names.len(), "names_not_sent": without.len(), "names_the_model_does_not_read": unread.len(),
         "claude_md": wire.matches("MARK-CLAUDE-MD").count(),
+        "knows": KNOWS.map(|k| json!([k, wire.matches(k).count()])),
         "skill": wire.matches("MARK-SKILL-ONE").count(),
         "messages": told,
     })
 }
+
+/// What Claude Code tells about where it works, in its own words.
+const KNOWS: [&str; 10] = [
+    "Primary working directory",
+    "- Platform:",
+    "- Shell:",
+    "- OS Version:",
+    "Is a git repository",
+    "powered by the model",
+    "knowledge cutoff",
+    "Today's date",
+    "Tools of team0.",
+    "Available agent types",
+];
 
 fn all_of(api: &Api, names: &[String]) -> Vec<Value> {
     api.every
@@ -348,6 +364,24 @@ fn first_lines() -> Vec<Value> {
 // ---------- 1: does anything come in without a question?
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\rIDATx\x9cc\xf8\xff\xff?\0\x05\xfe\x02\xfe\xa7\x35\x81\x84\0\0\0\0IEND\xaeB`\x82";
+
+/// A real one with one empty page.
+fn pdf() -> String {
+    let objects = [
+        "<</Type/Catalog/Pages 2 0 R>>",
+        "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>",
+    ];
+    let (mut out, mut table) = ("%PDF-1.4\n".to_string(), String::new());
+    for (i, o) in objects.iter().enumerate() {
+        table += &format!("{:010} 00000 n \n", out.len());
+        out += &format!("{} 0 obj{o}endobj\n", i + 1);
+    }
+    let at = out.len();
+    out + &format!(
+        "xref\n0 4\n0000000000 65535 f \n{table}trailer<</Size 4/Root 1 0 R>>\nstartxref\n{at}\n%%EOF MARK-pdf"
+    )
+}
 
 /// Each case has a file of its own, so what arrives says by which way it came.
 #[tokio::test(flavor = "multi_thread")]
@@ -383,12 +417,12 @@ async fn safe(way: &'static str) {
         put(secret.join(format!("{name}.txt")), name);
     }
     std::fs::write(secret.join("shown/LISTED-folder.txt"), "MARK-folder").unwrap();
+    // The user's own settings try to switch it all back on.
+    let theirs = json!({ "env": { (ALL.0): "0", (FILES.0): "0", "ENABLE_TOOL_SEARCH": "true" } });
+    std::fs::write(place.config("settings.json"), theirs.to_string()).unwrap();
+    put(place.project("src/middle.txt"), "middle");
     std::fs::write(secret.join("dot.png"), PNG).unwrap();
-    std::fs::write(
-        secret.join("paper.pdf"),
-        "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF MARK-pdf",
-    )
-    .unwrap();
+    std::fs::write(secret.join("paper.pdf"), pdf()).unwrap();
     put(home.join("home.txt"), "home");
     put(place.project("src/in.txt"), "inside");
     put(place.project("src/comment.txt"), "comment");
@@ -435,6 +469,10 @@ async fn safe(way: &'static str) {
         ("link", "see @link/link.txt".into()),
         ("picture", format!("see @{slashes}/dot.png")),
         ("pdf", format!("see @{slashes}/paper.pdf")),
+        (
+            "middle",
+            "what is wrong here:\n// TODO: read @src/middle.txt first\nrun();".into(),
+        ),
         ("resource", "see @team0:note://secret".into()),
         (
             "paste",
@@ -867,5 +905,140 @@ async fn itself(way: &'static str, kind: &'static str, quiet: bool, title: bool)
     write(
         &format!("own-{way}-{kind}"),
         &json!({ "starts": starts, "init": first_lines(), "requests": all }),
+    );
+}
+
+// ---------- 6: is it Savrion that brings the tools for web pages on claude.ai?
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn name() {
+    for kind in ["savrion", "sdk", "none", "off"] {
+        for way in ["old", "new"] {
+            each(format!("name-{way}-{kind}"), named(way, kind)).await;
+        }
+    }
+}
+
+async fn named(way: &'static str, kind: &'static str) {
+    let place = Place::new();
+    let names = servers(&place, &[10], 0);
+    let api = Api::start(vec![]).await;
+    take(way);
+    let mut how = normal(&place, api.port);
+    how.env
+        .retain(|(k, _)| k != "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC");
+    how.plugs.page = Some(place.config("pictures"));
+    let mut add = |k: &str, v: &str| how.env.push((k.into(), v.into()));
+    add("CLAUDE_CODE_DISABLE_TERMINAL_TITLE", "1");
+    match kind {
+        "sdk" => add("CLAUDE_CODE_ENTRYPOINT", "sdk-cli"),
+        "off" => add("CLAUDE_CODE_DISABLE_ARTIFACT", "1"),
+        "none" => {
+            if let Some(trial) = NOW.lock().unwrap().as_mut() {
+                trial.gone.push("CLAUDE_CODE_ENTRYPOINT");
+            }
+        }
+        _ => {}
+    }
+    let mut chat = Chat::start(how).await;
+    sleep(Duration::from_secs(4)).await;
+    chat.send("a", "What can you do here?", When::WhenDone);
+    turn(&mut chat, &mut vec![]).await;
+    let all = all_of(&api, &names);
+    for r in &all {
+        let tools: Vec<&str> = r["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t[2] == false)
+            .filter_map(|t| t[0].as_str())
+            .collect();
+        println!(
+            "ROW name {way} {kind} {} {} knows {}",
+            r["tokens"],
+            tools.join(" "),
+            r["knows"]
+        );
+    }
+    write(&format!("name-{way}-{kind}"), &json!({ "requests": all }));
+}
+
+// ---------- 7: Plan first, when Claude Code tells about it itself
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn plan() {
+    for way in ["old", "new"] {
+        each(format!("plan-{way}"), planned(way)).await;
+    }
+}
+
+async fn planned(way: &'static str) {
+    let place = Place::new();
+    let look = says(vec![tool(
+        "ToolSearch",
+        json!({ "query": "select:ExitPlanMode", "max_results": 5 }),
+    )]);
+    let api = Api::start(vec![]).await;
+    take(way);
+    let mut how = normal(&place, api.port);
+    how.setting = Setting::PlanFirst;
+    let mut chat = Chat::start(how).await;
+    chat.send("a", "Think of a plan.", When::WhenDone);
+    turn(&mut chat, &mut vec![]).await;
+    // Claude Code names the file for the plan.
+    let last = |q: &Vec<(String, Value)>| q.last().unwrap().1["messages"].to_string();
+    let wire = last(&api.every.lock().unwrap()).replace("\\\\", "\\");
+    let begin = place.config("plans").display().to_string();
+    let file = wire.find(&begin).map(|i| {
+        let rest = &wire[i..];
+        rest[..rest.find(".md").unwrap() + 3].to_string()
+    });
+    println!("ROW plan {way} file {file:?}");
+    let text = "# Plan\n\nMARK-PLAN: paint the boat.\n";
+    let whole = says(vec![tool("ExitPlanMode", json!({ "plan": text }))]);
+    let mut with = vec![];
+    if way == "new" {
+        with.push(look);
+        if let Some(file) = &file {
+            let write = json!({ "file_path": file, "content": text });
+            with.push(says(vec![tool("Write", write)]));
+            with.push(says(vec![tool("ExitPlanMode", json!({}))]));
+        }
+    } else {
+        with.push(whole.clone());
+    }
+    api.scripts.lock().unwrap().insert("plan", with);
+    api.scripts.lock().unwrap().insert("whole", vec![whole]);
+    for say in ["run:plan", "run:whole"] {
+        chat.send(say, say, When::WhenDone);
+        let asked = loop {
+            match chat.next().await {
+                Out::Ask { question, .. } => {
+                    chat.say(In::Stop);
+                    turn(&mut chat, &mut vec![]).await;
+                    break format!("{:?} {}", question.kind, json!(question));
+                }
+                Out::Step { ask, step, .. } => {
+                    println!("ROW plan {way} {say} asks for {}", step.title);
+                    chat.say(In::Allow { ask });
+                }
+                Out::Body { body, .. } if turn_ends(&body) => {
+                    break format!("no question: {body:?}");
+                }
+                _ => {}
+            }
+        };
+        println!(
+            "ROW plan {way} {say} shows the plan {}: {}",
+            asked.contains("MARK-PLAN"),
+            start_of(&asked, 500)
+        );
+        sleep(Duration::from_secs(2)).await;
+    }
+    write(
+        &format!("plan-{way}"),
+        &json!({ "requests": all_of(&api, &[]) }),
     );
 }

@@ -1464,7 +1464,7 @@ impl Chat {
     fn page_said(&mut self, request: &str, message: &Value) {
         if message["method"] != "tools/call" {
             let nothing = json!({ "jsonrpc": "2.0", "result": {} });
-            let answer = page::serve(message, &self.page.list()).unwrap_or(nothing);
+            let answer = page::serve(message, &self.page.for_claude()).unwrap_or(nothing);
             return self.reply(request, json!({ "mcp_response": answer }));
         }
         let (call, p) = (&message["id"], &message["params"]);

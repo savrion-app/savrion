@@ -193,6 +193,15 @@ impl Page {
         self.tools().into_iter().map(one).collect()
     }
 
+    /// The same for Claude. With tool search on it would have to look for our tools first, and this keeps them in sight.
+    pub fn for_claude(&self) -> Value {
+        let mut all = self.list();
+        for tool in all.as_array_mut().into_iter().flatten() {
+            tool["_meta"] = json!({ "anthropic/alwaysLoad": true });
+        }
+        all
+    }
+
     pub fn read(&self, name: &str, input: &Value) -> Result<Do, &'static str> {
         match plain(name) {
             NAME => read(input).map(Do::Page),

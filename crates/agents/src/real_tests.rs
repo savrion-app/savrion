@@ -63,7 +63,7 @@ type Script = (&'static str, Vec<Says>);
 
 struct Api {
     port: u16,
-    scripts: HashMap<&'static str, Vec<Says>>,
+    scripts: Mutex<HashMap<&'static str, Vec<Says>>>,
     /// All questions that came in, with their whole conversation.
     asked: Mutex<Vec<Value>>,
     /// Also the ones without tools, each with the head it came with.
@@ -77,7 +77,7 @@ impl Api {
         let port = listener.local_addr().unwrap().port();
         let api = Arc::new(Api {
             port,
-            scripts: scripts.into_iter().collect(),
+            scripts: Mutex::new(scripts.into_iter().collect()),
             asked: Mutex::default(),
             every: Mutex::default(),
         });
@@ -208,6 +208,7 @@ impl Api {
 
     /// Looks at the conversation only, so it also fits after a crash.
     fn next(&self, question: &Value) -> Says {
+        let scripts = self.scripts.lock().unwrap();
         let mut found: Option<(&Vec<Says>, usize)> = None;
         for m in question["messages"].as_array().into_iter().flatten() {
             // Our own notes, such as the list of skills, aren't what the user said.
@@ -232,7 +233,7 @@ impl Api {
                 let end = name
                     .find(|c: char| !c.is_alphanumeric())
                     .unwrap_or(name.len());
-                found = self.scripts.get(&name[..end]).map(|s| (s, 0)).or(found);
+                found = scripts.get(&name[..end]).map(|s| (s, 0)).or(found);
             }
         }
         let next = found.and_then(|(script, done)| script.get(done)).cloned();
