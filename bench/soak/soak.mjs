@@ -113,7 +113,8 @@ await withWindow(web, async (w) => {
     copyLogs(); throw Object.assign(new Error('the page stands still'), { still: true })
   }
   const got = async (name, ms = 30_000) => { for (const s = Date.now(); Date.now() - s < ms; await sleep(60)) { const v = await t.run(`S.got[${str(name)}]`); if (v !== null && v !== undefined) return v < 0 ? null : v } return null }
-  const tools = () => t.run(TOOLS)
+  /// The machines of GitHub with Windows ask for less motion, and with that a part of the page does nothing. MOTION=1 is a computer as most people have.
+  const tools = async () => { log('less motion asked: ' + await t.run(`matchMedia('(prefers-reduced-motion: reduce)').matches`)); if (windows && process.env.MOTION) await t.main.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); log('less motion now: ' + await t.run(`matchMedia('(prefers-reduced-motion: reduce)').matches`)); return t.run(TOOLS) }
   const row = (id) => `.nav.task[data-key="${id}"]`
   const seen = (id) => t.run(`!!document.querySelector(${str(row(id))})?.checkVisibility()`)
   const at = () => t.run(`document.querySelector('.nav.task.on')?.dataset.key ?? null`)
@@ -175,7 +176,9 @@ await withWindow(web, async (w) => {
     const k = tasks.get(s.task); if (!k) return false
     if (s.waitsFirst) { const v = await t.run(`S.got.first`); if (v !== null && v !== undefined) { if (v > 0) { times.first.push(v); if (s.woke) times.wake.push(v) } s.waitsFirst = s.woke = false } }
     if (s.does === 'stop' && k.busy && Date.now() > s.stopAt) { s.does = 'stopped'; await act('stop an answer', async () => { await open(s.task); if (!tasks.get(s.task).busy) return; await t.click('button.send.stop[aria-label="Stop"]'); s.m.stopped = true; await t.wait(() => { ev.look(); return !k.busy }, 'the turn stops', 20_000) }); return true }
-    if (s.does === 'queue' && k.busy && Date.now() > s.stopAt) { s.does = 'queued'; await act('a message while it works', async () => { await open(s.task); s.queued = await say('stream', 6); s.queued.measured = false }); return true }
+    if (s.does === 'queue' && k.busy && Date.now() > s.stopAt) { s.does = 'queued'; await act('a message while it works', async () => { await open(s.task); s.queued = await say('stream', 6); s.queued.measured = false })
+      // Reading back while a message waits, as anybody does: SCROLLS=1 does it after every one.
+      if (process.env.SCROLLS) await act('scroll up while a message waits', async () => { await sleep(300); const far = await t.run(`(() => { const c = document.querySelector('[data-chat]'), w = !!document.querySelector('.waits'), y = c.scrollTop; c.scrollTop = 0; return { waits: w, up: Math.round(y) } })()`); await sleep(400); log('scrolled up ' + str({ ...far, still: await t.run(`!!document.querySelector('.waits')`) })); await t.run(`(() => { const c = document.querySelector('[data-chat]'); c.scrollTop = c.scrollHeight })()`); await sleep(300) }); return true }
     if (k.q && Date.now() > s.late) { const q = k.q.id; await act('answer a question late', async () => { await open(s.task); await sleep(900); let chosen = false; for (let i = 0; i < 12 && k.q?.id === q; i++) { if (await t.run(`!!${t.find('section.card .acts button', 'Allow once')}`)) await t.click('section.card .acts button', 'Allow once'); else { await t.run(`${t.find('textarea')}?.focus()`); if (!chosen && /\b2 of 2\b/.test(await t.text())) { chosen = true; await t.key('1', { alt: true }) } await t.key('Enter') } await sleep(900); ev.look() } if (k.q?.id === q) throw new Error('the question is still there: ' + (await t.run(`document.querySelector('section.card')?.innerText`))) }); s.late = Date.now() + 15_000; return true }
     if (k.busy || k.q || !s.m.end || (s.queued && !s.queued.end)) { if (Date.now() - s.m.at > 15 * 60_000 && !s.told) { s.told = true; fault('a turn that never ends', `${tag(s.m.n)} ${s.m.kind}: ${str({ busy: k.busy, q: k.q, end: s.m.end, queued: s.queued?.end })}`); s.over = true } return false }
     if (s.i >= s.plan.length) { s.over = true; return false }
