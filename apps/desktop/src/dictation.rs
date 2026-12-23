@@ -178,6 +178,11 @@ fn fake() -> bool {
 }
 
 fn program() -> Option<PathBuf> {
+    // Made for a newer macOS than the window: see OLDEST_MAC in packaging/speech.mjs.
+    #[cfg(target_os = "macos")]
+    if crate::older_mac::too_old() {
+        return None;
+    }
     let name = if cfg!(windows) {
         "savrion-dictation.exe"
     } else {

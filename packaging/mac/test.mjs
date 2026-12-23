@@ -7,6 +7,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 import * as mac from './bundle.mjs'
+import { OLDEST_MAC } from '../speech.mjs'
 
 const arm = 0x100000c, intel = 0x1000007
 function thin(cpu = arm, min = 0x0b0000, platform = 1) {
@@ -106,14 +107,25 @@ test('assembles a Finder bundle with its engine and speech program beside the de
   assert.equal(readFileSync(f.file('Resources/third-party.txt'), 'utf8'), 'Synthetic notices')
 })
 
-test('the oldest macOS is the same in the build, the page, the install script and what people read', () => {
+test('the oldest macOS is the same in the message, the page, the program for speech, the install script and what people read', () => {
   const read = (path) => readFileSync(join(import.meta.dirname, '../..', path), 'utf8')
-  const [, oldest] = /^      MACOSX_DEPLOYMENT_TARGET: '(\d+\.\d+)'$/m.exec(read('.github/workflows/mac-build.yml'))
+  // The programs start on an older one too, to say what they need.
+  assert.match(read('.github/workflows/mac-build.yml'), /^      MACOSX_DEPLOYMENT_TARGET: '11\.0'$/m)
+  const [, oldest] = /^const NEEDS: &str = "(\d+\.\d+)";$/m.exec(read('apps/desktop/src/older_mac.rs').replaceAll('\r', ''))
+  assert.equal(OLDEST_MAC, oldest)
   // Which Safari a macOS came with. The page is built for that one, because its WebKit shows it.
   const safari = { '13.3': '16.4', '14.0': '17.0', '15.0': '18.0' }[oldest]
   assert.ok(safari, 'say here which Safari macOS ' + oldest + ' came with')
   assert.match(read('ui/vite.config.ts'), new RegExp("target: \\['chrome\\d+', 'safari" + safari.replace('.0', '(\\.0)?').replace('.4', '\\.4') + "'\\]"))
   for (const path of ['README.md', 'docs/guide/faq.md', 'packaging/mac/install.sh']) assert.ok(read(path).includes('macOS ' + oldest + ' or newer'), path)
+})
+
+test('only the program for speech may need a newer macOS than the app says', t => {
+  const f = fixture(t), speech = thin(arm, 0x0d0300)
+  speech.write('speech', 80)
+  writeFileSync(join(f.bin, 'savrion-dictation'), speech)
+  mac.build(f)
+  assert.match(readFileSync(f.file('Info.plist'), 'utf8'), /<key>LSMinimumSystemVersion<\/key><string>12\.1\.2<\/string>/)
 })
 
 test('a permissive umask cannot make the app or its directories writable by others', { skip: process.platform === 'win32' }, t => {

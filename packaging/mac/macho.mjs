@@ -77,7 +77,7 @@ function slices(bytes) {
   return result
 }
 
-/// The desktop first, then the programs beside it.
+/// The desktop and the engine first. A program after these may need a newer macOS: the window doesn't start it on an older one.
 export function targets(...programs) {
   const all = programs.map(slices)
   const architectures = all[0].map(s => s.arch).sort()
@@ -93,7 +93,7 @@ export function targets(...programs) {
         throw Error('Two programs are identical for ' + arch + '.')
     }
   }
-  // Use the higher minimum where the programs differ.
-  const packed = Math.max(...all.flat().map(s => s.minimum))
+  // Use the higher minimum where these two differ.
+  const packed = Math.max(...all.slice(0, 2).flat().map(s => s.minimum))
   return { architectures, minimum: [packed >>> 16, (packed >>> 8) & 255, packed & 255].join('.') }
 }

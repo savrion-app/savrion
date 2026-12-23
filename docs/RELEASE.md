@@ -303,6 +303,8 @@ node packaging/release.mjs sign-all <folder> "E:\savrion-update.pem" news.txt --
 
 The version comes from `Cargo.toml` of the checkout; the Windows installer must say the same version. `node packaging/test-release-all.mjs` checks the tool with a key made in the test.
 
+The lists that end in `.txt` are read by copies up to 0.1.2, which don't look at `LSMinimumSystemVersion`. So as long as `macos-arm64.txt` and `macos-x64.txt` offer the newest version, `MACOSX_DEPLOYMENT_TARGET` in `mac-build.yml` stays 11.0. The other way: leave exactly these two files out of the release, and keep `macos-arm64.2.txt` and `macos-x64.2.txt`.
+
 What each system does with a list:
 
 - **macOS**: downloads the `.tar.gz`, checks the sum, unpacks it next to the installed `Savrion.app`, checks the bundle identifier, from 0.2.0 on also whether this macOS is new enough (`LSMinimumSystemVersion`; if not, nothing changes and Savrion says why) and the ad-hoc code signature (`codesign --verify --deep --strict`), and removes the quarantine flag from this copy only, as `install.sh` does. After Savrion quits, a helper swaps the two bundles in one step and opens Savrion again. A copy on a read-only disk or in App Translocation only says that a new version is out.
