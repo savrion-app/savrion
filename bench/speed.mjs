@@ -322,7 +322,7 @@ async function use(v, name) {
     // The sidebar shows only the newest chats of a folder, so the short one is looked for again after new ones came.
     const one = () => t.until(`[...document.querySelectorAll('.nav.task')].map((e) => e.dataset.key).find((k) => k !== ${str(longChat)})`, 'a short chat'); let small = await one()
     const press = async (key, f) => {
-      const at = await t.run(`(() => { const r = document.querySelector('.nav.task[data-key=' + JSON.stringify(${str(key)}) + ']').getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2] })()`)
+      const at = await t.run(`(() => { const e = document.querySelector('.nav.task[data-key=' + JSON.stringify(${str(key)}) + ']'), r = (e.scrollIntoView({ block: 'nearest' }), e.getBoundingClientRect()); return [r.x + 40, r.y + r.height / 2] })()`)
       await go(t, 'open', `B.when(() => ${f})`); await sleep(30); await t.main.mouse(...at); const took = await got(t, 'open') - await t.run('B.m'); await sleep(900); return took
     }
     const inSmall = () => `document.querySelector('.nav.task.on')?.dataset.key === ${str(small)} && !!document.querySelector('[data-chat] .md')`
@@ -335,6 +335,8 @@ async function use(v, name) {
       word.push(at - k); agent.push(had_it - origin - k); shown.push(at + origin - had_it); if (s) begun.push(+s[0] - origin - k); await t.wait(() => done(t) > had, 'the turn ends'); await sleep(400)
     }
     const end = `[...document.querySelectorAll('.md')].some((e) => { if (!e.textContent.includes('LONGTHREAD-END')) return false; const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && e.checkVisibility() })`
+    // The long chat is one of the older ones by now, and those are folded.
+    if (!await t.run(`!!document.querySelector('.nav.task[data-key=' + JSON.stringify(${str(longChat)}) + ']')`)) { await t.click('.nav.older'); await t.until(`!!document.querySelector('.nav.task[data-key=' + JSON.stringify(${str(longChat)}) + ']')`, 'the long chat in the sidebar'); await sleep(500) }
     small = await one(); const long = [], back = []; for (let i = 0; i < (short ? 2 : 6); i++) { back.push(await press(small, `!(${end}) && ${inSmall()}`)); long.push(await press(longChat, end)) }
     const inLong = await typing(t, count, facts); facts.elements = await t.run(`document.querySelectorAll('[data-chat] *').length`)
     await go(t, 'gaps', `(async () => { const c = document.querySelector('[data-chat]'), g = []; let last = await B.drawn(); for (let i = 0; i < 40; i++) { c.scrollTop -= 240; const now = await B.drawn(); g.push(now - last); last = now } return g })()`); const gaps = await got(t, 'gaps')
