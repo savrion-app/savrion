@@ -83,8 +83,15 @@ pub fn again() {
     l.asked = Some((began, now));
     let ask = move || {
         let answer = ask(&shell, &home, LIMIT, &[]);
+        let after = settings(&home);
         let mut l = login();
         l.busy = None;
+        // One that says nothing can still have changed its own settings. That is no reason to ask it again.
+        if answer.is_none()
+            && let Some((_, was)) = &mut l.asked
+        {
+            *was = after;
+        }
         // Without an answer, the one before still counts.
         if answer.is_some() && answer != l.folders {
             l.folders = answer;
