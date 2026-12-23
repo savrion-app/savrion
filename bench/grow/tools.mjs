@@ -19,7 +19,7 @@ export async function parts(b) {
     const d = e.args.dumps, a = d?.allocators; if (!a) continue
     const size = (k) => parseInt(a[k]?.attrs?.size?.value ?? '0', 16), kids = (k) => Object.keys(a).filter((x) => x.startsWith(k + '/') && !x.slice(k.length + 1).includes('/')), sum = (k, deep = 3) => size(k) || (deep ? kids(k).reduce((n, x) => n + sum(x, deep - 1), 0) : 0)
     const list = {}; for (const k of [...new Set(Object.keys(a).map((k) => k.split('/')[0]))]) { if (k === 'global') continue; const v = sum(k); if (v < 2e5) continue; list[k] = MB(v); for (const x of kids(k)) { const y = sum(x); if (y > 4e5) list[x.replace(/0x[0-9A-Fa-f]+/, '#')] = MB(y); for (const z of kids(x)) { const q = sum(z); if (q > 1e6) list[z.replace(/0x[0-9A-Fa-f]+/g, '#')] = MB(q) } } }
-    const t = d.process_totals; res.programs.push({ pid: e.pid, is: names.get(e.pid), own: t && MB(parseInt(t.private_footprint_bytes ?? '0', 16)), list })
+    const t = d.process_totals; res.programs.push({ pid: e.pid, is: names.get(e.pid), totals: t && Object.fromEntries(Object.entries(t).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, MB(parseInt(v, 16))])), whole: Object.values(list).length && Object.entries(list).filter(([k]) => !k.includes('/')).reduce((n, [, v]) => n + v, 0), list })
   }
   return res
 }
