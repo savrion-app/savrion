@@ -3,6 +3,7 @@
 //! A look writes `table.new`, then its line in the log, and then gives the table its name. So after a crash the number in
 //! `table.new` says whether that look counted.
 
+use super::names::Stamp;
 use crate::other;
 use protocol::{Id, Problem};
 use serde::{Deserialize, Serialize};
@@ -109,6 +110,9 @@ pub struct Known {
     pub size: u64,
     /// The number that the disk gave this file, so another one with this name shows. 0: not known.
     pub id: u64,
+    /// When anything of it changed last, see [`Stamp`]. A program can write in a file and put its old time back, and then
+    /// only this says so. 0: not known.
+    pub change: u64,
     pub has: Has,
     /// As in [`One`].
     pub out: bool,
@@ -122,6 +126,20 @@ pub enum Has {
     /// The user's own Git has it, maybe with other line ends. Only copied when it's needed.
     Theirs(String),
     Not(Why),
+}
+
+impl Known {
+    /// The same file with the same size and time. Files from one zip can have the same size and time, and then swap names.
+    pub fn looks_like(&self, is: &Stamp) -> bool {
+        (self.time, self.size) == (is.time, is.size) && (self.id == is.id || self.id == 0 || is.id == 0)
+    }
+
+    /// Nothing says that somebody wrote in it. Without a copy there is nothing to compare it with, so then its size and time
+    /// have to be enough.
+    pub fn is(&self, is: &Stamp) -> bool {
+        let as_then = self.change == is.change || self.change == 0 || is.change == 0;
+        self.looks_like(is) && (as_then || matches!(self.has, Has::Not(_)))
+    }
 }
 
 pub type Table = HashMap<String, Known>;
@@ -156,9 +174,11 @@ fn read_table(path: &Path) -> Option<(usize, Table)> {
     let text = String::from_utf8(fs::read(path).ok()?).ok()?;
     // The numbers of the files come after the end, in the same order. An older Savrion doesn't write or read them.
     let more = text.split_once("\0\0").map_or("", |(_, more)| more);
-    // And behind those a sign for each file, when there is a program among them.
-    let (ids, marks) = more.split_once('\0').unwrap_or((more, ""));
-    let (mut ids, mut marks) = (ids.split(' '), marks.chars());
+    // Behind those a sign for each file that says if it's a program. And behind that when each of them changed. An older
+    // Savrion skips what it doesn't know.
+    let (ids, more) = more.split_once('\0').unwrap_or((more, ""));
+    let (marks, changes) = more.split_once('\0').unwrap_or((more, ""));
+    let (mut ids, mut marks, mut changes) = (ids.split(' '), marks.chars(), changes.split(' '));
     let mut parts = text.split('\0');
     let n = parts.next()?.parse().ok()?;
     let mut table = HashMap::new();
@@ -171,14 +191,15 @@ fn read_table(path: &Path) -> Option<(usize, Table)> {
         let (time, size, has) = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?);
         let (kind, rest) = has.split_at_checked(1)?;
         let out = kind.starts_with(|c: char| c.is_uppercase());
-        let id = ids.next().and_then(|i| u64::from_str_radix(i, 16).ok()).unwrap_or(0);
+        let number = |n: Option<&str>| n.and_then(|n| u64::from_str_radix(n, 16).ok()).unwrap_or(0);
+        let (id, change) = (number(ids.next()), number(changes.next()));
         let has = match kind.to_lowercase().as_str() {
             "o" => Has::Own(rest.into()),
             "t" => Has::Theirs(rest.into()),
             _ => Has::Not(serde_json::from_str(rest).unwrap_or(Why::Lost)),
         };
         let program = marks.next() == Some('x');
-        table.insert(path.to_string(), Known { time, size, id, has, out, program });
+        table.insert(path.to_string(), Known { time, size, id, change, has, out, program });
     }
 }
 
@@ -252,11 +273,13 @@ impl Book {
             for k in table.values() {
                 write!(f, "{:x} ", k.id)?;
             }
-            if table.values().any(|k| k.program) {
-                f.write_all(b"\0")?;
-                for k in table.values() {
-                    f.write_all(if k.program { b"x" } else { b"-" })?;
-                }
+            f.write_all(b"\0")?;
+            for k in table.values() {
+                f.write_all(if k.program { b"x" } else { b"-" })?;
+            }
+            f.write_all(b"\0")?;
+            for k in table.values() {
+                write!(f, "{:x} ", k.change)?;
             }
             f.into_inner()?.sync_all()
         };
@@ -278,6 +301,7 @@ impl Book {
                         time: 0,
                         size: 0,
                         id: 0,
+                        change: 0,
                         has: Has::Own(id.clone()),
                         out: one.out,
                         program: one.program,
@@ -286,8 +310,15 @@ impl Book {
                 }
                 // Seen just before a step, and it can't be kept. Later nobody may say that the step made it.
                 Side::Not(why) if one.tasks.is_empty() => {
-                    let known =
-                        Known { time: 0, size: 0, id: 0, has: Has::Not(*why), out: one.out, program: one.program };
+                    let known = Known {
+                        time: 0,
+                        size: 0,
+                        id: 0,
+                        change: 0,
+                        has: Has::Not(*why),
+                        out: one.out,
+                        program: one.program,
+                    };
                     self.table.insert(one.path.clone(), known);
                 }
                 // What isn't kept on purpose isn't in the table either, or it's there already.
@@ -326,6 +357,7 @@ mod tests {
             time: n,
             size: n,
             id: n << 40,
+            change: n << 50,
             has: Has::Own(format!("{n:040x}")),
             out: n == 2,
             program: n == 3,
@@ -337,11 +369,16 @@ mod tests {
         let path = tmp.path().join("table");
         let text = fs::read_to_string(&path).unwrap();
         let end = text.find("\0\0").unwrap() + 2;
+        // As the last version wrote it, with a program among them: without the times of the changes.
+        fs::write(&path, &text[..text.rfind('\0').unwrap()]).unwrap();
+        let last = super::table(tmp.path()).unwrap().1;
+        assert_eq!(last, table.iter().map(|(p, k)| (p.clone(), Known { change: 0, ..k.clone() })).collect::<Table>());
         fs::write(&path, &text[..end]).unwrap();
         let old = super::table(tmp.path()).unwrap().1;
-        assert!(old.values().all(|k| k.id == 0 && !k.program));
-        let without =
-            |t: Table| -> Table { t.into_iter().map(|(p, k)| (p, Known { id: 0, program: false, ..k })).collect() };
+        assert!(old.values().all(|k| k.id == 0 && k.change == 0 && !k.program));
+        let without = |t: Table| -> Table {
+            t.into_iter().map(|(p, k)| (p, Known { id: 0, change: 0, program: false, ..k })).collect()
+        };
         assert_eq!(old, without(table));
         // Half a table is none.
         fs::write(&path, &text[..end - 9]).unwrap();

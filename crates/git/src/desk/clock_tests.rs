@@ -166,3 +166,92 @@ fn what_ran_before_a_look_never_gets_what_came_after_it() {
     assert!(undo.back.is_empty() && undo.left.is_empty(), "{undo:?}");
     assert_eq!(p.text(2), "an older version of the user\n");
 }
+
+fn time_of(file: &Path) -> u64 {
+    book::nanos(fs::metadata(file).unwrap().modified().unwrap())
+}
+
+/// Writes as many bytes as there were, and puts the time of the file back.
+fn write_unseen(file: &Path, text: &str) {
+    let (time, size) = (time_of(file), fs::metadata(file).unwrap().len());
+    fs::write(file, text).unwrap();
+    set_time(file, time);
+    assert_eq!((time_of(file), fs::metadata(file).unwrap().len()), (time, size), "this says little");
+}
+
+#[test]
+fn a_command_that_puts_the_old_time_back_is_undone() {
+    let p = new();
+    p.command(|| write_unseen(&p.top.join(name(1)), "FILE 1\n"));
+    let undo = p.undo(&[]);
+    assert_eq!((undo.back, undo.maybe), (vec![name(1)], vec![name(1)]));
+    assert_eq!(p.text(1), "file 1\n");
+}
+
+/// And when the user did that just before an edit, it's still there after an Undo.
+#[test]
+fn what_the_user_did_with_an_old_time_is_not_lost() {
+    let p = new();
+    write_unseen(&p.top.join(name(1)), "USER 1\n");
+    p.edit(1, "by the agent\n", 0);
+    // After a command nobody knows who it was. An Undo of everything leaves it, and says so.
+    p.command(|| {});
+    std::thread::sleep(Duration::from_millis(200));
+    write_unseen(&p.top.join(name(2)), "USER 2\n");
+    let undo = p.undo(&[]);
+    assert_eq!((undo.back.clone(), left(&undo)), (vec![name(1)], vec![name(2).as_str()]), "{undo:?}");
+    assert_eq!((p.text(1).as_str(), p.text(2).as_str()), ("USER 1\n", "USER 2\n"));
+}
+
+/// Something of a file changes, but not what is in it. That's no change of anybody.
+#[test]
+fn a_file_that_is_only_touched_did_not_change() {
+    let p = new();
+    p.command(|| (0..6).for_each(|i| set_time(&p.top.join(name(i)), time_of(&p.top.join(name(i))))));
+    p.edit(1, "by the agent\n", 0);
+    let undo = p.undo(&[]);
+    assert_eq!((undo.back, undo.left.len(), undo.maybe.len()), (vec![name(1)], 0, 0));
+    assert_eq!(p.git.desk_did(&p.desk, &A.to_string(), None).unwrap().files.len(), 0);
+}
+
+/// Says how long a look takes with many files, to compare two versions. Measured, not judged.
+#[test]
+#[ignore = "takes long"]
+fn how_long_a_look_takes() {
+    let p = new();
+    for i in 0..20_000 {
+        let folder = p.top.join(format!("in/{}", i / 200));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(name(i)), format!("file {i}\n")).unwrap();
+    }
+    let look = || p.git.desk_look(&p.desk, Some(&A.to_string())).unwrap();
+    let time = |what: &str, times: usize, before: &dyn Fn()| {
+        let mut all: Vec<f64> = (0..times)
+            .map(|_| {
+                before();
+                let begin = std::time::Instant::now();
+                look();
+                begin.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect();
+        let first = all[0];
+        all.sort_by(f64::total_cmp);
+        println!("MEASURED {what}: middle {:.1} ms, first {first:.1} ms, of {times}", all[times / 2]);
+    };
+    look();
+    p.git.desk_ready(&p.desk, &mut |_, _| true).unwrap();
+    time("a look with nothing new", 31, &|| {});
+    let edited = p.top.join("in/0").join(name(0));
+    let n = std::cell::Cell::new(0);
+    time("a look after one change", 31, &|| {
+        n.set(n.get() + 1);
+        fs::write(&edited, format!("change {}\n", n.get())).unwrap();
+    });
+    // Such as a backup program that puts its mark on every file.
+    for i in 0..20_000 {
+        let file = p.top.join(format!("in/{}", i / 200)).join(name(i));
+        set_time(&file, time_of(&file));
+    }
+    time("looks after all files were touched", 9, &|| {});
+    println!("MEASURED the table: {} bytes", fs::metadata(p.git.desk_dir(&p.desk.key).join("table")).unwrap().len());
+}

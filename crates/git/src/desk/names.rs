@@ -15,6 +15,8 @@ pub struct Named {
     pub online: bool,
     /// 0: this disk has none.
     pub id: u64,
+    /// As in [`Stamp`].
+    pub change: u64,
     /// See [`crate::sys::is_program`].
     pub program: bool,
 }
@@ -45,6 +47,7 @@ impl Names {
                     size: m.len(),
                     online: super::look::online(&m),
                     id: number(&m),
+                    change: changed(&m),
                     program: kind.is_file() && crate::sys::is_program(&m),
                 });
             }
@@ -91,13 +94,14 @@ impl Names {
                 }
                 // SAFETY: Windows wrote an entry here, aligned to 8 bytes. Only its fixed fields are read, and those are in the
                 // room. The name behind it is taken from the room itself.
-                let (next, attributes, kind, written, length, id, letters) = unsafe {
+                let (next, attributes, kind, written, changed, length, id, letters) = unsafe {
                     let e = self.room.as_ptr().cast::<u8>().add(at).cast::<FILE_ID_BOTH_DIR_INFO>();
                     (
                         (*e).NextEntryOffset,
                         (*e).FileAttributes,
                         (*e).EaSize,
                         (*e).LastWriteTime,
+                        (*e).ChangeTime,
                         (*e).EndOfFile,
                         (*e).FileId,
                         (*e).FileNameLength as usize / 2,
@@ -125,6 +129,7 @@ impl Names {
                         size: length as u64,
                         online: super::look::says_online(attributes),
                         id: id as u64,
+                        change: since_1970(changed),
                         program: false,
                     });
                 }
@@ -145,11 +150,6 @@ fn number(m: &fs::Metadata) -> u64 {
 #[cfg(not(unix))]
 fn number(_: &fs::Metadata) -> u64 {
     0
-}
-
-/// The number of one file, 0 when nobody knows. Doesn't follow a link and doesn't download anything.
-pub fn number_of(file: &Path) -> u64 {
-    stamp(file).ok().flatten().map_or(0, |s| s.id)
 }
 
 /// One state of a file. Times are nanoseconds since 1970.
@@ -228,7 +228,6 @@ fn changed(m: &fs::Metadata) -> u64 {
 }
 
 #[cfg(not(unix))]
-#[allow(dead_code)]
 fn changed(_: &fs::Metadata) -> u64 {
     0
 }
@@ -256,8 +255,10 @@ mod tests {
             let m = fs::metadata(top.join(&n.name)).unwrap();
             assert_eq!((n.folder, n.online), (m.is_dir(), false), "{}", n.name);
             if !n.folder {
-                let is = (m.modified().map_or(0, nanos), m.len(), number_of(&top.join(&n.name)));
-                assert_eq!((n.time, n.size, n.id), is, "{}", n.name);
+                let is = stamp(&top.join(&n.name)).unwrap().unwrap();
+                assert_eq!((is.time, is.size), (m.modified().map_or(0, nanos), m.len()), "{}", n.name);
+                assert_eq!((n.time, n.size, n.id), (is.time, is.size, is.id), "{}", n.name);
+                assert!(n.change > 0, "{}", n.name);
             }
         }
         let ids: std::collections::HashSet<u64> = ours.iter().map(|n| n.id).collect();
