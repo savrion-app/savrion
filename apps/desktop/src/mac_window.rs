@@ -18,7 +18,8 @@ const BAR: f64 = 40.0;
 const LEFT: f64 = 13.0;
 
 /// Says how high the bar is, and leaves a double click on it to the setting of the Mac. Tauri itself always makes the window
-/// large then. It listens before Tauri does, on the same elements.
+/// large then. It listens before Tauri does, on the same elements. A single press goes to `title_taken` in mac_drag.rs. That one stops
+/// where Tauri would have stopped it, so everything of the page that wants to hear it still does.
 const PAGE: &str = r#"(() => {
   if (window !== window.top) return
   const tell = (what, args) => void window.__TAURI_INTERNALS__?.invoke(what, args).catch(() => {})
@@ -40,6 +41,11 @@ const PAGE: &str = r#"(() => {
     e.stopImmediatePropagation()
     if (at[0] === e.clientX && at[1] === e.clientY) tell('title_pressed')
   }, true)
+  document.documentElement?.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.detail !== 1 || !(e.target instanceof HTMLElement) || !['', 'true'].includes(e.target.getAttribute('data-tauri-drag-region'))) return
+    e.preventDefault(); e.stopImmediatePropagation()
+    tell('title_taken')
+  })
   addEventListener('DOMContentLoaded', () => {
     new MutationObserver(soon).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
     const first = new MutationObserver(() => { if (document.querySelector('.lights')) { first.disconnect(); soon() } })
@@ -68,7 +74,7 @@ fn address(window: &NSWindow) -> usize {
 }
 
 /// Runs this on the main thread with the real window.
-fn with(window: &WebviewWindow, then: impl FnOnce(&NSWindow) + Send + 'static) {
+pub fn with(window: &WebviewWindow, then: impl FnOnce(&NSWindow) + Send + 'static) {
     let w = window.clone();
     let _ = window.run_on_main_thread(move || {
         let Some(native) = w.ns_window().ok().and_then(|p| NonNull::new(p.cast())) else {
@@ -79,6 +85,11 @@ fn with(window: &WebviewWindow, then: impl FnOnce(&NSWindow) + Send + 'static) {
     });
 }
 
+/// How high our bar is in this window, when it's one of ours.
+pub fn bar(window: &NSWindow) -> Option<f64> {
+    BARS.with_borrow(|b| b.get(&address(window)).copied())
+}
+
 /// Before the window shows for the first time, so that the buttons don't jump.
 pub fn begin(window: &WebviewWindow) {
     with(window, |w| {
@@ -86,6 +97,7 @@ pub fn begin(window: &WebviewWindow) {
         listen();
         arrange(w);
     });
+    crate::mac_drag::begin(window);
 }
 
 /// AppKit puts the buttons back in their own place after these. One set of listeners for all windows, for as long as Savrion runs.
@@ -135,7 +147,7 @@ pub fn again(window: &WebviewWindow) {
 
 /// The red, yellow and green button in the middle of our bar. In full screen the Mac has them in a bar of its own.
 fn arrange(window: &NSWindow) {
-    let Some(bar) = BARS.with_borrow(|b| b.get(&address(window)).copied()) else {
+    let Some(bar) = bar(window) else {
         return;
     };
     let full = window.styleMask().contains(NSWindowStyleMask::FullScreen);

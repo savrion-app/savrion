@@ -25,6 +25,8 @@ mod linux_notify;
 #[cfg(target_os = "linux")]
 mod linux_reopen;
 #[cfg(target_os = "macos")]
+mod mac_drag;
+#[cfg(target_os = "macos")]
 mod mac_menu;
 #[cfg(target_os = "macos")]
 mod mac_notify;
@@ -286,6 +288,8 @@ fn main() {
             sounds::notification_sounds,
             sounds::news_sound,
             snap_area,
+            #[cfg(target_os = "macos")]
+            mac_drag::title_taken,
             #[cfg(target_os = "macos")]
             mac_window::title_bar,
             #[cfg(target_os = "macos")]

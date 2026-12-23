@@ -1,10 +1,12 @@
 // The top left corner on a Mac: AppKit draws three buttons there, so the page keeps it free on every screen, and has none of its
 // own. The buttons are drawn here where mac_window.rs puts them. SHOTS=<folder> keeps pictures. Also: on Windows nothing changed.
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { until, wait, withEdge } from './edge.mjs'
 
+/// What the window gives each page on a Mac.
+const PAGE = readFileSync(join(import.meta.dirname, '../../apps/desktop/src/mac_window.rs'), 'utf8').match(/const PAGE: &str = r#"([\s\S]*?)"#;/)[1]
 const shots = process.env.SHOTS; if (shots) mkdirSync(shots, { recursive: true })
 /// As `arrange` in mac_window.rs: 13 from the left, 20 apart, in the middle of the bar, and never larger with the text or the zoom.
 const draw = () => {
@@ -26,7 +28,8 @@ await withEdge(async (p) => {
   /// Cmd with a key, as on a Mac.
   const cmd = async (key) => { const code = { ',': 188, '-': 189, '+': 187 }[key] ?? key.toUpperCase().charCodeAt(0), e = { key, modifiers: 4, windowsVirtualKeyCode: code }; await p.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...e }); await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...e }) }
   const free = async (name) => {
-    await wait(350)
+    // A sidebar slides in, and a busy computer takes longer for it than a fixed wait.
+    await wait(350); await until(p, `document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getComputedTiming().endTime === Infinity)`, `${name}: everything stands still`, 10_000)
     const at = await p.run(draw); assert.equal(at.length, 3, `${name}: a bar keeps the corner free`)
     const under = await p.run((at) => {
       const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom, last = at.at(-1), corner = { left: 0, top: at[0][1], right: last[0] + last[2] + 4, bottom: at[0][1] + last[2] }
@@ -54,6 +57,18 @@ await withEdge(async (p) => {
   // In full screen the Mac takes its buttons away, and the bar gets the room.
   await open('?full&still', 1366, 820); await size(1600, 900, 0); await until(p, `!document.querySelector('.lights, .lit')`, 'no free corner in full screen', 5000)
   await size(1366, 820); await until(p, `!!document.querySelector('.lights')`, 'and after it again', 5000)
+
+  // A press on the free bar goes to the window (mac_drag.rs), one on a button doesn't. Tauri's own way stays quiet, and the page hears both.
+  await open('?full&still', 1366, 820)
+  await p.run((page) => {
+    window.told = []; window.page = 0; window.__TAURI_INTERNALS__ = { invoke: async (what) => { told.push(what) } }; new Function(page)()
+    document.addEventListener('mousedown', () => told.push('Tauri')); document.addEventListener('mousedown', () => { window.page++ }, true)
+  }, PAGE)
+  const press = async (x, y, clickCount = 1) => { for (const type of ['mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount }); await wait(50); return p.run(`(() => { const t = told.filter((x) => x !== 'title_bar'); told.length = 0; return t })()`) }
+  assert.deepEqual(await press(700, 20), ['title_taken'], 'the free bar'); assert.deepEqual(await press(180, 20), ['title_taken'], 'the bar of the sidebar')
+  const hide = await p.run(`(() => { const r = [...document.querySelectorAll('.side-t button')].at(-1).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+  assert.deepEqual(await press(...hide), ['Tauri'], 'a button of the bar'); assert.equal(await p.run('window.page'), 3, 'the page heard every press')
+  await press(700, 20); assert.deepEqual(await press(700, 20, 2), ['Tauri', 'title_pressed'], 'and a double click is its own thing')
 
   await as('Win32'); await open('?full&still', 1366, 820)
   assert.equal(await p.run(`document.querySelectorAll('.lights, .lit').length`), 0, 'Windows has no free corner'); assert.equal(await p.run(`[...document.querySelectorAll('.win')].filter((e) => e.checkVisibility()).length`), 3, 'and its own three buttons')
