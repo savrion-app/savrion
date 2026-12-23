@@ -194,6 +194,25 @@ fn one_folder_with_two_names() {
     }
 }
 
+#[test]
+fn it_has_when_each_file_changed_last() {
+    let p = new();
+    let _awake = p.git.desk_awake(&p.desk);
+    p.git.desk_look(&p.desk, None).unwrap();
+    check_kept(&p.git, &p.desk, "after a look");
+    let book = p.git.shelf.take(&p.desk.key).unwrap();
+    assert!(book.table().len() == FILES && book.table().values().all(|k| k.change > 0));
+    p.git.shelf.put(&p.desk.key, book);
+    // Only that says that the user wrote in this file, and the list from memory sees it.
+    let full = p.top.join(name(1));
+    let time = fs::metadata(&full).unwrap().modified().unwrap();
+    fs::write(&full, "FILE 1\n").unwrap();
+    File::options().write(true).open(&full).unwrap().set_modified(time).unwrap();
+    edit(&p.git, &p.desk, A, &name(1), "by the agent\n");
+    p.git.desk_undo(&p.desk, &A.to_string(), None, None, false).unwrap();
+    assert_eq!(fs::read_to_string(&full).unwrap(), "FILE 1\n");
+}
+
 /// Nobody of Savrion does this. A backup that is put back, or a hand, can.
 #[test]
 fn other_bytes_with_the_same_size_and_time_are_seen() {

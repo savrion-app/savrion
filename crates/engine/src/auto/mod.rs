@@ -10,6 +10,8 @@
 
 mod asks;
 mod clock;
+#[cfg(unix)]
+mod hears;
 mod posts;
 mod speaks;
 mod tick;
@@ -543,10 +545,11 @@ impl Auto {
             Starts::Files { only, quiet } => {
                 let project = e.hub.project(project).ok_or_else(no_project)?;
                 let files = watch::read(e, &project)?;
+                let any = computer::ignores_case(project.folder.as_ref());
                 let mut times: Vec<(i64, String)> = files
                     .into_iter()
                     .filter(|(name, (_, at))| {
-                        (from..=now).contains(at) && watch::counts(only.as_deref(), name)
+                        (from..=now).contains(at) && watch::counts(only.as_deref(), name, any)
                     })
                     .map(|(name, (_, at))| (at, name))
                     .collect();

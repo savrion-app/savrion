@@ -1,6 +1,6 @@
 import type { Held, Id, Problem, World } from './types'
 
-/// What was kept after a delete, for the demo and the tests. ?unused: nothing. ?helds: 500 of them. ?long: very long names. ?taken: something
+/// The rescued files, for the demo and the tests. ?unused: nothing. ?helds: 500 of them. ?long: very long names. ?taken: something
 /// else has the name of the first. ?gone: the first is put back or deleted somewhere else meanwhile. ?stuck: nothing can be deleted.
 let list: Held[] | null = null, names: Set<string>
 const no = (kind: Problem['kind'], text: string) => { throw { kind, text, detail: null } satisfies Problem }

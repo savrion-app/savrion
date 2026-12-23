@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { shortcutLabel } from '../src/command.ts'
-import { inFolders, systemName } from '../src/startup-label.ts'
+import { folderApp, inFolders, systemName } from '../src/startup-label.ts'
 
 const src = join(import.meta.dirname, '../src')
 const files = readdirSync(src, { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && !/^demo/.test(f)).map((f) => [f.replaceAll('\\', '/'), readFileSync(join(src, f), 'utf8')])
@@ -14,6 +14,7 @@ const lines = (what) => files.flatMap(([f, text]) => text.split(/\r?\n/).flatMap
 test('each system has its own name and its own program for folders', () => {
   assert.deepEqual(['Win32', 'MacIntel', 'Linux x86_64', 'Linux aarch64', ''].map(systemName), ['Windows', 'macOS', 'Linux', 'Linux', ''])
   assert.deepEqual(['Win32', 'MacIntel', 'Linux x86_64'].map(inFolders), ['in Explorer', 'in Finder', 'in the file manager'])
+  assert.deepEqual(['Win32', 'MacIntel', 'Linux x86_64'].map(folderApp), ['Explorer', 'Finder', 'File manager'])
 })
 
 test('a label that was made for a Mac stays the same when it is made again', () => {

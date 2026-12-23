@@ -8,6 +8,7 @@ import { TitleBar } from './frame'
 import { GhLogo } from './ghkit'
 import { AgentLogo, B, count, cx, Icon, Mark, Menu, type MenuItem, took } from './kit/kit'
 import { Switch } from './setkit'
+import { Linked } from './linked'
 import { shown, shownName } from './shown'
 import { icons as modeIcons } from './mode'
 import { agentName, autos, modelLabel, sAutos, sWorld, useSignal, world } from './store'
@@ -92,9 +93,9 @@ export function Details({ r }: { r: AutoRun }) {
     r.decided > 0 && `It made ${r.decided === 1 ? 'one choice' : `${r.decided} choices`} itself, because you weren’t there.`,
     r.used !== null && `It used about ${used(r)} of the plan${r.used_of ? ` (${r.used_of.toLowerCase()})` : ''}.`, r.tokens > 0 && `It used ${r.tokens.toLocaleString('en')} tokens.`, r.lines.files > 0 && `${count(r.lines.files, 'file')} changed.`].filter(Boolean)
   return <div className="au-det">
-    {/\n|.{90}/.test(r.text) && <p dir="auto">{shown(r.text)}</p>}
+    {/\n|.{90}/.test(r.text) && <p dir="auto"><Linked text={shown(r.text)} /></p>}
     {r.left.length > 0 && <div className="au-lf"><b>Left for you</b><ul>{r.left.map((l, i) => <li key={i} dir="auto">{code(l)}</li>)}</ul></div>}<Comments r={r} /><p>{more.join(' ')}</p><Cause r={r} />
-    {r.detail && <pre tabIndex={0}>{shown(r.detail)}</pre>}
+    {r.detail && <pre tabIndex={0}><Linked text={shown(r.detail)} /></pre>}
     {(r.task || (r.state === 'failed' && a && !a.running)) && <div className="acts">{there ? <B icon="message-square" onClick={() => openTask(t)}>Open the task</B> : r.task && <small className="dim">Its task is deleted.</small>}
       {r.state === 'failed' && a && !a.running && <B k={there ? 'gho' : 'def'} icon="play" onClick={() => void runNow(a)}>Run it again</B>}</div>}
   </div>

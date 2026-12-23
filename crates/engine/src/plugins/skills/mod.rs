@@ -1446,7 +1446,8 @@ fn write(folder: &Path, files: &Files, n: usize) -> std::io::Result<Option<PathB
     done
 }
 
-/// Moves a folder, also to another disk.
+/// Moves a folder, also to another disk. It moves as a whole or stays as it was: when a program has something in it open,
+/// Windows lets nobody move it, but would let us delete the rest.
 fn shift(from: &Path, to: &Path) -> std::io::Result<()> {
     if let Some(parent) = to.parent() {
         std::fs::create_dir_all(parent)?;
@@ -1457,12 +1458,25 @@ fn shift(from: &Path, to: &Path) -> std::io::Result<()> {
     let files = on_disk(from)
         .and_then(Result::ok)
         .ok_or_else(|| std::io::Error::other("the folder can’t be read"))?;
-    for (name, bytes) in &files {
-        let file = to.join(name);
-        std::fs::create_dir_all(file.parent().unwrap_or(to))?;
-        std::fs::write(file, bytes)?;
+    let (was_there, root) = (to.exists(), from.parent().unwrap_or(from));
+    let name = from.file_name().unwrap_or_default().to_string_lossy();
+    let gone = root.join(format!(".savrion-gone-{}-{name}", std::process::id()));
+    let moved = (|| {
+        for (name, bytes) in &files {
+            let file = to.join(name);
+            std::fs::create_dir_all(file.parent().unwrap_or(to))?;
+            std::fs::write(file, bytes)?;
+        }
+        // Out of the way in one step. What is in use refuses that, and then nothing was deleted yet.
+        let _ = std::fs::remove_dir_all(&gone);
+        computer::rename(from, &gone)
+    })();
+    match moved {
+        Ok(()) => drop(std::fs::remove_dir_all(&gone)),
+        Err(_) if !was_there => drop(std::fs::remove_dir_all(to)),
+        Err(_) => {}
     }
-    std::fs::remove_dir_all(from)
+    moved
 }
 
 // ---------- calls of the window
@@ -1483,10 +1497,19 @@ pub async fn look(e: &Arc<crate::engine::Engine>, from: SkillFrom) -> Is<Reply> 
             plan: e.plugins.look_own(id).await?,
         });
     }
-    let e = e.clone();
     let net: fn(&[get::Ask]) -> Is<Vec<get::Got>> =
         if e.plugins.fake { offline } else { get::curl };
-    crate::engine::blocking(move || {
+    look_with(e, from, net).await
+}
+
+/// It only reads, so Savrion doesn't wait for it when it ends: an answer from the internet can take minutes.
+async fn look_with(
+    e: &Arc<crate::engine::Engine>,
+    from: SkillFrom,
+    net: impl Fn(&[get::Ask]) -> Is<Vec<get::Got>> + Send + 'static,
+) -> Is<Reply> {
+    let e = e.clone();
+    crate::engine::blocking_light(move || {
         Ok(Reply::SkillPlan {
             plan: e.plugins.look(&from, &net)?,
         })

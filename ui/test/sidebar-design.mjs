@@ -30,7 +30,7 @@ await withEdge(async p => {
     await p.key('Enter')
     await see('document.querySelector("[role=menu]")')
     const choices = await p.run(() => document.querySelector('[role=menu]').innerText)
-    for (const name of ['Pull requests', 'Issues', 'Usage', 'Resources', 'Shortcuts']) assert.ok(choices.includes(name), name)
+    for (const name of ['Pull requests', 'Issues', 'Usage', 'Storage and memory', 'Shortcuts']) assert.ok(choices.includes(name), name)
     await p.key('Escape')
     await see('!document.querySelector("[role=menu]")')
     if (size === 1 && height === 768) {

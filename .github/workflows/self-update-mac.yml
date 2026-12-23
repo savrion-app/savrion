@@ -75,6 +75,11 @@ jobs:
             E2E_OUT="$GITHUB_WORKSPACE/out/$tag" SAVRION_DRIVE_LIBRARY="$RUNNER_TEMP/drive.dylib" node packaging/test-self-update.mjs app \
               "released/$tag/Savrion-macos-$ARCH.tar.gz" "$NEW/Savrion-macos-$ARCH.tar.gz" || { failed=1; echo "::error::$tag"; }
             echo '::endgroup::'
+            # The new version put in its place by hand, while the old engine works.
+            echo "::group::$tag by hand"
+            E2E_OUT="$GITHUB_WORKSPACE/out/$tag-by-hand" SAVRION_DRIVE_LIBRARY="$RUNNER_TEMP/drive.dylib" node packaging/test-self-update.mjs app \
+              "released/$tag/Savrion-macos-$ARCH.tar.gz" "$NEW/Savrion-macos-$ARCH.tar.gz" by-hand || { failed=1; echo "::error::$tag by hand"; }
+            echo '::endgroup::'
           done
           exit "$failed"
       - name: Keep the pictures

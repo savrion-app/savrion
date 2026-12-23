@@ -5,8 +5,8 @@ import type { IconName } from './kit/icons'
 import { marks } from './marks'
 import type { PlugKind } from './types'
 
-/// The mark of a skill, MCP server or plugin. A known service gets its own logo in its own colours. Everything else has no logo, so it
-/// gets a quiet line icon that says what it is: the same one for every skill, every MCP server and every plugin.
+/// The mark of a skill, app (MCP server) or plugin. A known service gets its own logo in its own colours. Everything else has no logo, so it
+/// gets a quiet line icon that says what it is: the same one for every skill, every app and every plugin.
 const icons: Record<PlugKind, IconName> = { skill: 'book-open', server: 'plug', plugin: 'blocks' }
 
 const words = new Map<string, string>()

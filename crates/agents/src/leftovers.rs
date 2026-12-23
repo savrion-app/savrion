@@ -22,10 +22,11 @@
 //! and everything on a Linux before 5.3, which has no pidfd. `PR_SET_PDEATHSIG` isn't used: it fires when the starting
 //! *thread* ends, and Tokio ends its blocking threads.
 //!
-//! **macOS: off.** It has no pidfd. A look and a signal are two steps there, and in between the program can end and its
-//! number can go to another one. Its own programs also hide their environment, so the mark can't always be read. What would
-//! be safe is a small program of Savrion between the engine and each agent, which ends its own child when the engine is
-//! gone: the number of a child stays taken until its parent collects it.
+//! **macOS** has no pidfd, and its own programs hide their environment, so the next engine can't tell for sure what is left.
+//! There a small program of Savrion ([`guard`]) waits beside the engine and knows its agents. A pipe tells it that the engine
+//! is gone, however that ended, and then it ends those agents at once, and only those. A look and a signal are two steps, but
+//! nothing fits in between: a number only comes back after about 99,000 other programs started, and the moment it began has
+//! to be the same to the microsecond. What an agent started itself isn't ended by us, as on Linux.
 
 use std::path::Path;
 
@@ -40,14 +41,26 @@ pub fn start(data: &Path) -> Option<String> {
     #[cfg(not(target_os = "linux"))]
     {
         let _ = data;
+        #[cfg(target_os = "macos")]
+        if let Ok(me) = std::env::current_exe() {
+            mac::watched_by(me, vec![GUARD.into()], vec![]);
+        }
         None
     }
 }
+
+/// The argument with which the engine starts itself as a [`guard`].
+#[cfg(target_os = "macos")]
+pub const GUARD: &str = "--guard-agents";
+#[cfg(target_os = "macos")]
+pub use mac::guard;
 
 /// When the engine ends normally, after it ended everything: nothing to clean up the next time.
 pub fn finish() {
     #[cfg(target_os = "linux")]
     linux::finish();
+    #[cfg(target_os = "macos")]
+    mac::finish();
 }
 
 /// For every program that `job::command` makes.
@@ -60,12 +73,13 @@ pub(crate) fn mark(c: &mut tokio::process::Command) {
 
 /// Right after an agent was started. Only for agents: a check or a command can be the user's own editor.
 pub(crate) fn agent(child: &tokio::process::Child) {
-    #[cfg(target_os = "linux")]
     if let Some(id) = child.id() {
+        #[cfg(target_os = "linux")]
         linux::agent(id);
+        #[cfg(target_os = "macos")]
+        mac::agent(id);
+        let _ = id;
     }
-    #[cfg(not(target_os = "linux"))]
-    let _ = child;
 }
 
 /// What decides which programs end, apart from the system, so that its tests run everywhere.
@@ -392,6 +406,163 @@ mod linux {
     }
 }
 
+#[cfg(target_os = "macos")]
+mod mac {
+    use std::ffi::OsString;
+    use std::io::{BufRead, Write};
+    use std::path::PathBuf;
+    use std::process::{Child, ChildStdin, Stdio};
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+    use std::time::{Duration, Instant};
+
+    /// How long an agent gets to end what it started, as in `job_unix.rs`.
+    const GRACE: Duration = Duration::from_millis(400);
+
+    /// The number of an agent, and when it began in microseconds.
+    type Agent = (i32, u64);
+
+    /// The program, its arguments and what is added to its surroundings.
+    type How = (PathBuf, Vec<OsString>, Vec<(OsString, OsString)>);
+
+    #[derive(Default)]
+    struct Watch {
+        /// How the guard starts. None: no guard, as in tests.
+        how: Option<How>,
+        runs: Option<(Child, ChildStdin)>,
+        agents: Vec<Agent>,
+    }
+
+    static WATCH: Mutex<Option<Watch>> = Mutex::new(None);
+
+    fn watch() -> MutexGuard<'static, Option<Watch>> {
+        WATCH.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn watched_by(exe: PathBuf, args: Vec<OsString>, env: Vec<(OsString, OsString)>) {
+        *watch() = Some(Watch {
+            how: Some((exe, args, env)),
+            ..Watch::default()
+        });
+    }
+
+    /// Its number can't have gone to another program yet: the caller still has the child, which nobody collected.
+    pub fn agent(id: u32) {
+        let mut all = watch();
+        let (Some(w), Ok(id)) = (all.as_mut(), i32::try_from(id)) else {
+            return;
+        };
+        let Some(began) = began(id) else { return };
+        w.agents.retain(|a| self::began(a.0) == Some(a.1));
+        w.agents.push((id, began));
+        // Without it an agent goes on after a crash, as it did before. No reason to stop one that works.
+        if let Some((_, to)) = &mut w.runs
+            && writeln!(to, "{id} {began}").is_ok()
+        {
+            return;
+        }
+        w.begin();
+    }
+
+    impl Watch {
+        /// Only with the first agent, so that nothing runs for nothing. Also after somebody ended it.
+        fn begin(&mut self) {
+            if let Some((mut gone, _)) = self.runs.take() {
+                let _ = gone.kill();
+                let _ = gone.wait();
+            }
+            let Some((exe, args, env)) = &self.how else {
+                return;
+            };
+            let mut c = crate::job::command(exe).into_std();
+            c.args(args)
+                .envs(env.iter().map(|(k, v)| (k, v)))
+                .current_dir("/")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            // The pipe closes when the engine ends: no other program gets this end of it.
+            let Ok(mut child) = c.spawn() else { return };
+            let Some(mut to) = child.stdin.take() else {
+                return;
+            };
+            let known: String = self
+                .agents
+                .iter()
+                .map(|(id, began)| format!("{id} {began}\n"))
+                .collect();
+            if to.write_all(known.as_bytes()).is_ok() {
+                self.runs = Some((child, to));
+            }
+        }
+    }
+
+    /// The engine ended everything itself.
+    pub fn finish() {
+        if let Some((_, mut to)) = watch().as_mut().and_then(|w| w.runs.take()) {
+            let _ = to.write_all(b"end\n");
+        }
+    }
+
+    /// The whole life of the guard. It hears which agents there are, and when that stops without a goodbye, it ends them.
+    pub fn guard() {
+        if let Some(left) = heard(std::io::stdin().lock()) {
+            end(left);
+        }
+    }
+
+    /// None: the engine said goodbye.
+    pub fn heard(from: impl BufRead) -> Option<Vec<Agent>> {
+        let mut all: Vec<Agent> = vec![];
+        for line in from.lines().map_while(Result::ok) {
+            if line == "end" {
+                return None;
+            }
+            // A line that was cut off isn't one: the engine writes both numbers and the end of the line at once.
+            let agent = line
+                .split_once(' ')
+                .and_then(|(id, began)| Some((id.parse().ok()?, began.parse().ok()?)));
+            all.retain(|a| began(a.0) == Some(a.1));
+            all.extend(agent.filter(|a: &Agent| a.0 > 1));
+        }
+        Some(all)
+    }
+
+    fn end(all: Vec<Agent>) {
+        let same = |a: &Agent| began(a.0) == Some(a.1);
+        let send = |all: &[Agent], signal| {
+            for a in all.iter().filter(|a| same(a)) {
+                // SAFETY: a plain call without pointers.
+                unsafe { libc::kill(a.0, signal) };
+            }
+        };
+        send(&all, libc::SIGTERM);
+        let until = Instant::now() + GRACE;
+        while all.iter().any(same) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        send(&all, libc::SIGKILL);
+    }
+
+    /// When a program of this user began. None: there is none with this number, or it ended.
+    pub fn began(id: i32) -> Option<u64> {
+        let mut it = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
+        let size = size_of::<libc::proc_bsdinfo>() as i32;
+        // SAFETY: the system fills at most `size` bytes of `it`, and all of it is numbers, so zeros are fine too.
+        let it = unsafe {
+            if libc::proc_pidinfo(id, libc::PROC_PIDTBSDINFO, 0, it.as_mut_ptr().cast(), size)
+                != size
+            {
+                return None;
+            }
+            it.assume_init()
+        };
+        // SAFETY: a plain call without pointers.
+        let mine = it.pbi_uid == unsafe { libc::getuid() };
+        let ended = it.pbi_status == libc::SZOMB;
+        (mine && !ended).then(|| it.pbi_start_tvsec * 1_000_000 + it.pbi_start_tvusec)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::choice::{Agent, Here, List, Run, Seen, chosen, mark_of};
@@ -682,6 +853,118 @@ mod tests {
         assert_eq!((copied, inside, ended), (0, 0, 1));
         assert_eq!(before, [false, true, true, true, true]);
         assert_eq!(after, [false, false, true, true, true]);
+    }
+
+    /// A crash on a Mac: the engine is killed, and its guard ends the agent right away. What the agent started itself, a check
+    /// and the user's own programs go on. All of them are this test, started again in other roles.
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    #[allow(
+        clippy::zombie_processes,
+        reason = "what is left on purpose is the test"
+    )]
+    async fn the_guard_ends_the_agent_of_a_crashed_engine_and_nothing_else() {
+        use super::mac::began;
+        use std::process::Stdio;
+        use std::time::{Duration, Instant};
+        const ROLE: &str = "SAVRION_TEST_GUARD_ROLE";
+        const DATA: &str = "SAVRION_TEST_GUARD_DATA";
+        const NAME: &str =
+            "leftovers::tests::the_guard_ends_the_agent_of_a_crashed_engine_and_nothing_else";
+        const ARGS: [&str; 4] = [NAME, "--exact", "--nocapture", "--test-threads=1"];
+        let me = std::env::current_exe().unwrap();
+        let again = |role: &str, data: &std::path::Path| {
+            let mut c = crate::job::command(&me);
+            c.args(ARGS)
+                .env(ROLE, role)
+                .env(DATA, data)
+                .kill_on_drop(false)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            c
+        };
+        let says = |data: &std::path::Path, role: &str| {
+            let new = data.join(format!("{role}.new"));
+            std::fs::write(&new, std::process::id().to_string()).unwrap();
+            std::fs::rename(new, data.join(role)).unwrap();
+        };
+        let long = Duration::from_secs(40);
+        if let Ok(role) = std::env::var(ROLE) {
+            let data = std::path::PathBuf::from(std::env::var_os(DATA).unwrap());
+            match role.as_str() {
+                "guard" => {
+                    says(&data, &role);
+                    super::guard();
+                    return;
+                }
+                "engine" => {
+                    let env = vec![(ROLE.into(), "guard".into())];
+                    super::mac::watched_by(me.clone(), ARGS.map(Into::into).into(), env);
+                    for role in ["agent", "second"] {
+                        let child = again(role, &data).spawn().unwrap();
+                        super::agent(&child);
+                    }
+                    let _check = again("check", &data).spawn().unwrap();
+                }
+                "agent" => drop(again("editor", &data).spawn().unwrap()),
+                _ => {}
+            }
+            says(&data, &role);
+            std::thread::sleep(long);
+            return;
+        }
+        let data = tempfile::tempdir().unwrap();
+        let mut engine = again("engine", data.path()).spawn().unwrap();
+        let roles = ["engine", "guard", "agent", "second", "check", "editor"];
+        let until = Instant::now() + Duration::from_secs(20);
+        while !roles.iter().all(|r| data.path().join(r).exists()) && Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let all = roles.map(|role| -> (i32, Option<u64>) {
+            let said = std::fs::read_to_string(data.path().join(role));
+            let id = said
+                .unwrap_or_else(|e| panic!("{role}: {e}"))
+                .parse()
+                .unwrap();
+            (id, began(id))
+        });
+        let alive = || all.map(|(id, start)| start.is_some() && began(id) == start);
+        let before = alive();
+        engine.kill().await.unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        while alive()[1..4] != [false; 3] && Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let after = alive();
+        for (id, _) in all
+            .iter()
+            .zip(after)
+            .filter(|(_, runs)| *runs)
+            .map(|(a, _)| a)
+        {
+            // SAFETY: a plain call without pointers. It's still the one of this test.
+            unsafe { libc::kill(*id, libc::SIGKILL) };
+        }
+        assert_eq!(before, [true; 6]);
+        assert_eq!(after, [false, false, false, false, true, true], "{roles:?}");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_guard_only_believes_what_still_fits() {
+        use super::mac::{began, heard};
+        let me = std::process::id() as i32;
+        let start = began(me).unwrap();
+        assert_eq!(heard(&b""[..]), Some(vec![]));
+        assert_eq!(heard(format!("{me} {start}\nend\n").as_bytes()), None);
+        assert_eq!(
+            heard(format!("{me} {start}\n").as_bytes()),
+            Some(vec![(me, start)])
+        );
+        // Another program with this number, a line without sense, and the first program of all.
+        let text = format!("{me} {}\nnonsense\n1 1\n{me} {start}\n", start - 1);
+        assert_eq!(heard(text.as_bytes()), Some(vec![(me, start)]));
     }
 
     /// Windows: what an agent started ends when the engine is killed, by the job of the agent. What has no job goes on,

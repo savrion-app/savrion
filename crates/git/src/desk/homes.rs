@@ -157,8 +157,17 @@ impl Room<'_> {
         if !took || !nets.keys().any(goes) {
             return Ok(HashMap::new());
         }
+        self.check(nets.values().flat_map(Net::sides))?;
         let (mut was, mut now) = (vec![], vec![]);
+        // One that went away, and nobody can say what was in it.
+        let mut unknown = None;
         for (path, net) in nets.iter().filter(|(_, n)| n.lost().is_none()) {
+            if self.has_damage(net) {
+                if net.parts.last().is_some_and(|p| p.1 == Side::Gone) {
+                    unknown = Some(path);
+                }
+                continue;
+            }
             let (before, after) = self.ends(net)?;
             if before != after {
                 was.push((path, before));
@@ -177,6 +186,13 @@ impl Room<'_> {
         let files = self.tree().changes(&self.tree_of(&was)?, &self.tree_of(&now)?)?;
         let renamed = files.into_iter().filter(|f| f.state == FileState::Renamed);
         let pairs = renamed.filter_map(|f| Some((from_tree(&f.path), from_tree(&f.from?))));
-        Ok(pairs.filter(|(to, from)| goes(to) && !from.ends_with(WAS)).collect())
+        let mut pairs: HashMap<String, String> = pairs.filter(|(to, from)| goes(to) && !from.ends_with(WAS)).collect();
+        // Then each new file can be that one with another name, and its text may not go away as well.
+        if let Some(from) = unknown {
+            for (to, _) in nets.iter().filter(|(p, n)| goes(p) && n.parts[0].0 == Side::Gone) {
+                pairs.entry(to.clone()).or_insert(from.clone());
+            }
+        }
+        Ok(pairs)
     }
 }

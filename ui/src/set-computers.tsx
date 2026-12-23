@@ -11,7 +11,7 @@ import type { Call, Computer, Problem, SpotKind } from './types'
 import { say } from './ui'
 import { onWindows } from './startup-label'
 
-/// Settings, Computers: the other computers where a task can run. `ssh` does the sign-in, with your own settings of it. Savrion
+/// Settings, Agents and models, Other computers: the other computers where a task can run. `ssh` does the sign-in, with your own settings of it. Savrion
 /// never asks for a key or a password, and never says for you that a computer is the right one.
 
 /// Sends it and shows the new list. Gives what went wrong, in words.

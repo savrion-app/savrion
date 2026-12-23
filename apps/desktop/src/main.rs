@@ -19,6 +19,8 @@ mod hidden;
 mod icon;
 mod link;
 #[cfg(target_os = "linux")]
+mod linux_desktop;
+#[cfg(target_os = "linux")]
 mod linux_notify;
 #[cfg(target_os = "linux")]
 mod linux_reopen;
@@ -29,10 +31,16 @@ mod mac_notify;
 #[cfg(target_os = "macos")]
 mod mac_profile;
 #[cfg(target_os = "macos")]
+mod mac_quit;
+#[cfg(target_os = "macos")]
 mod mac_reopen;
+#[cfg(target_os = "macos")]
+mod mac_window;
 mod news;
+mod old_engine;
 #[path = "../../../crates/engine/src/place.rs"]
 mod place;
+mod quitting;
 mod screen;
 mod see;
 mod shell;
@@ -64,9 +72,20 @@ struct Remembered {
     kept: Mutex<Option<Kept>>,
 }
 
+/// Under Wayland the system places the windows. Read by the window's own thread when it begins, see `open`.
+static WAYLAND: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+    #[cfg(target_os = "linux")]
+    return linux_desktop::wayland();
+    #[cfg(not(target_os = "linux"))]
+    false
+});
+
 fn startup_problem(text: &str) {
-    #[cfg(not(windows))]
-    let _ = seam(text);
+    #[cfg(unix)]
+    {
+        let _ = seam(text);
+        no_start(text);
+    }
     #[cfg(windows)]
     if seam(text).is_none() {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
@@ -87,7 +106,7 @@ fn startup_problem(text: &str) {
 /// Before Tauri runs there is no window for this. Ask the system for a dialog,
 /// so starting from the desktop doesn't fail without a word.
 #[cfg(unix)]
-fn no_folder(text: &str) {
+fn no_start(text: &str) {
     eprintln!("{text}");
     // Tests run off screen and never open a window.
     if std::env::var_os("SAVRION_POS").is_some() {
@@ -107,6 +126,10 @@ fn no_folder(text: &str) {
             text,
         ],
     );
+    #[cfg(target_os = "linux")]
+    if linux_desktop::message(text) {
+        return;
+    }
     #[cfg(not(target_os = "macos"))]
     let _ = shown(
         "zenity",
@@ -135,7 +158,7 @@ fn main() {
     }
     #[cfg(unix)]
     if let Err(why) = place::checked_data() {
-        no_folder(&why);
+        no_start(&why);
         std::process::exit(1);
     }
     let data = place::data();
@@ -151,7 +174,7 @@ fn main() {
     }
     let says = |what: &str| std::env::args().skip(1).any(|a| a == what);
     let (quiet, at_start) = (says(startup::QUIET), startup::kept(&data));
-    if let (Some(k), Ok(exe)) = (&at_start, std::env::current_exe()) {
+    if let (Some(k), Ok(exe)) = (&at_start, startup::program()) {
         if says(startup::CLEAN) {
             let _ = startup::set(&**k, &exe, false);
             return;
@@ -164,7 +187,9 @@ fn main() {
     let profile = match mac_profile::Profile::new(&data) {
         Ok(profile) => profile,
         Err(why) => {
-            eprintln!("Savrion couldn't open a separate window profile. {why}");
+            no_start(&format!(
+                "Savrion couldn't open a separate window profile. {why}"
+            ));
             std::process::exit(1);
         }
     };
@@ -223,6 +248,17 @@ fn main() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = mac_menu::install(builder);
+    // The program of WebKit that draws a page is gone. Tauri would load it again at once and without end.
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(|page| {
+        let Some(w) = page.app_handle().get_webview_window(page.label()) else {
+            return;
+        };
+        match w.label() {
+            "main" => crash::gone(&w, crash::Gone::Page),
+            _ => chats::gone(&w, crash::Gone::Page),
+        }
+    });
     builder
         .plugin(tauri_plugin_dialog::init())
         // On Windows it reaches frames as well (see `SNAP`), so what knows the way to our commands leaves them out by itself.
@@ -251,6 +287,10 @@ fn main() {
             sounds::notification_sounds,
             sounds::news_sound,
             snap_area,
+            #[cfg(target_os = "macos")]
+            mac_window::title_bar,
+            #[cfg(target_os = "macos")]
+            mac_window::title_pressed,
             show_in_folder,
             open_in_editor,
             editors::editors,
@@ -327,6 +367,8 @@ fn main() {
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             app.manage(profile);
+            #[cfg(target_os = "macos")]
+            mac_quit::begin(app.handle());
             let test = test_place().is_some();
             app.state::<link::Link>().begin(app.handle());
             let window = open(app, &data, kept, quiet)?;
@@ -353,6 +395,10 @@ fn main() {
                     true => system::page_visible(&window, false),
                     false => shell::show(app.handle()),
                 }
+                #[cfg(target_os = "linux")]
+                if closes_to_tray && !test {
+                    shell::show_without_a_tray(app.handle());
+                }
             }
             // Without a tray there are still notifications.
             #[cfg(not(windows))]
@@ -369,10 +415,10 @@ fn main() {
             update::begin(app.handle());
             let told = data.join("closed.once");
             let w = window.clone();
-            window.on_window_event(move |e| {
-                if let (WindowEvent::CloseRequested { api, .. }, true) = (e, closes_to_tray) {
-                    // Agents go on, and the window comes back from the tray or Dock.
-                    api.prevent_close();
+            // Agents go on, and the window comes back from the tray or Dock.
+            let away = {
+                let w = w.clone();
+                move || {
                     let _ = w.hide();
                     system::page_visible(&w, false);
                     if !told.exists()
@@ -381,6 +427,21 @@ fn main() {
                     {
                         o.still_here();
                     }
+                }
+            };
+            window.on_window_event(move |e| {
+                #[cfg(target_os = "linux")]
+                if let (WindowEvent::CloseRequested { api, .. }, false) = (e, test) {
+                    api.prevent_close();
+                    match closes_to_tray {
+                        true => shell::hide_or_quit(w.app_handle(), away.clone()),
+                        false => shell::act(w.app_handle(), "quit|"),
+                    }
+                    return on_event(&w, e);
+                }
+                if let (WindowEvent::CloseRequested { api, .. }, true) = (e, closes_to_tray) {
+                    api.prevent_close();
+                    away();
                 }
                 if let WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = e {
                     dropped(&w, paths);
@@ -402,7 +463,11 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("the window can't open")
+        .unwrap_or_else(|e| {
+            #[cfg(unix)]
+            no_start(&format!("The window can't open. {e}"));
+            panic!("the window can't open: {e:?}")
+        })
         .run(|_app, _event| {
             if let (tauri::RunEvent::Exit, Some(d)) =
                 (&_event, _app.try_state::<dictation::Dictation>())
@@ -421,8 +486,8 @@ fn main() {
                 {
                     shell::show(app);
                 }
-                // Dock Quit goes through applicationWillTerminate in the native runtime.
-                // Exit is the last synchronous notification. A prompt here would arrive too late.
+                // The end of the session goes through applicationWillTerminate in the native runtime.
+                // Exit is the last synchronous notification. A prompt here would arrive too late, so mac_quit.rs has it.
                 if let tauri::RunEvent::Exit = _event {
                     chats::keep_on_exit(app);
                 }
@@ -483,8 +548,10 @@ fn open(
         .focused(test.is_none())
         .skip_taskbar(test.is_some())
         .data_directory(data.join("webview"));
+    #[cfg(unix)]
+    let window = window.initialization_script(crash::PLAIN);
     #[cfg(target_os = "macos")]
-    let window = app.state::<mac_profile::Profile>().apply(window);
+    let window = mac_window::native(app.state::<mac_profile::Profile>().apply(window));
     let window = window
         // A link never replaces the interface. It opens in the normal browser.
         .on_navigation(move |url| {
@@ -510,6 +577,9 @@ fn open(
         .on_permission_request(|page, kind| dictation::allow(&page, kind))
         .build()?;
     dictation::ready(&window);
+    std::sync::LazyLock::force(&WAYLAND);
+    #[cfg(target_os = "macos")]
+    mac_window::begin(&window);
 
     let screens: Vec<Screen> = window.available_monitors()?.iter().map(to_screen).collect();
     let main = window
@@ -591,7 +661,7 @@ fn starts_with_windows() -> Option<bool> {
 #[tauri::command]
 fn start_with_windows(on: bool) -> Result<(), String> {
     let k = startup::kept(&place::data()).ok_or("This system can’t do that yet")?;
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = startup::program().map_err(|e| e.to_string())?;
     startup::set(&*k, &exe, on)
 }
 
@@ -737,10 +807,19 @@ fn show_in_folder(
     };
     shown.map_err(|e| protocol::Problem {
         kind: protocol::ProblemKind::Other,
-        text: "Explorer can't open this.".into(),
+        text: format!("{FILES} can't open this."),
         detail: Some(e.to_string()),
     })
 }
+
+/// What shows files on this system.
+const FILES: &str = if cfg!(windows) {
+    "Explorer"
+} else if cfg!(target_os = "macos") {
+    "Finder"
+} else {
+    "The file manager"
+};
 
 /// Tests see what would open in a file, and nothing opens on the screen. None: this is no test.
 pub fn seam(line: &str) -> Option<Result<(), protocol::Problem>> {
@@ -838,6 +917,8 @@ fn open_in_editor(
             .spawn()
             .map(drop)
             .map_err(|e| failed(e.to_string())),
+        #[cfg(unix)]
+        (files::Opening::Notepad(_), None) if editors::as_text(found).is_ok() => Ok(()),
         // Nothing that could run it: Explorer only points at it.
         _ => app
             .opener()
@@ -914,6 +995,9 @@ fn on_event(window: &WebviewWindow, event: &WindowEvent) {
                 let _ = fs::write(&remembered.file, json);
             }
         }
+        // AppKit draws its title bar again.
+        #[cfg(target_os = "macos")]
+        WindowEvent::ThemeChanged(_) => mac_window::again(window),
         _ => {}
     }
 }
@@ -936,6 +1020,11 @@ fn remember(window: &WebviewWindow, kept: &mut Option<Kept>) -> Option<()> {
         window.scale_factor().ok()?,
     );
     let size = size.to_logical(scale);
+    // Wayland says 0,0 for every window. What is known from before stays, for a session with X11.
+    let at = match kept.filter(|_| *WAYLAND) {
+        Some(k) => PhysicalPosition::new(k.x, k.y),
+        None => at,
+    };
     *kept = Some(Kept {
         x: at.x,
         y: at.y,

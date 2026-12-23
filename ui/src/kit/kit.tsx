@@ -85,7 +85,7 @@ export const Meter = ({ p, z = 16, tone, children }: { p: number; z?: number; to
   <i aria-hidden className={cx('meter', tone)} style={{ '--p': p, '--z': z + 'rem' } as CSSProperties}>{children && <b>{children}</b>}</i>
 export const Pm = ({ a, d }: { a: number; d: number }) => (a || d) ? <span className="pm" aria-label={`${a} lines added, ${d} removed`}>{a > 0 && <i>+{a}</i>}{d > 0 && <u>−{d}</u>}</span> : null
 
-export type MenuItem = null | { t: ReactNode; sub?: ReactNode; icon?: IconName; lead?: ReactNode; r?: ReactNode; on?: boolean; radio?: boolean; red?: boolean; off?: boolean; do?: () => void }
+export type MenuItem = null | { t: ReactNode; sub?: ReactNode; icon?: IconName; lead?: ReactNode; r?: ReactNode; on?: boolean; radio?: boolean; red?: boolean; off?: boolean; do?: () => void; /** A second list, in the place of this one. */ into?: MenuItem[] }
 /// Groups of items, with a quiet line between groups and no empty group. Red items always stand last, in a group of their own.
 export const groups = (...g: (MenuItem[] | false | null | undefined)[]): MenuItem[] => {
   const all = g.filter((x): x is MenuItem[] => !!x).map((x) => x.filter((m) => m !== null)), red = all.flatMap((x) => x.filter((m) => m!.red))

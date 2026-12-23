@@ -1,0 +1,6 @@
+/* The top left corner on a Mac, where the system draws its red, yellow and green buttons over the page. See Lights in frame.tsx. */
+.lights { flex: none; align-self: stretch; min-height: 40rem }
+.title.lit.lit, .side-t.lit.lit { padding-left: 0 }
+/* In a narrow sidebar the arrows go first, as they do with the sidebar on the right. */
+.side-t.lit { container: lit / inline-size }
+@container lit (width < 270rem) { .side-t.lit > b { display: none } .side-t.lit > b + .b { margin-left: auto } }

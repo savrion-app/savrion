@@ -1,4 +1,5 @@
-//! When the program of WebView2 that draws the page crashes (a graphics driver, too little memory), the window would stay empty.
+//! When the program that draws the page crashes (a graphics driver, too little memory), the window would stay empty: the one of
+//! WebView2 on Windows, of WebKit on a Mac and on Linux.
 //! So the page is loaded again, each time after a longer wait. When it keeps crashing, that stops, and a page without any
 //! program of ours (`ui/public/stopped.html`) has the way out. The engine and the agents notice nothing of all this.
 
@@ -6,6 +7,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Url, WebviewWindow};
+
+/// The plain page is made for Windows. Elsewhere it doesn't tell you to start Windows again, and a Mac has its own cross. When this
+/// doesn't run, the page still works.
+#[cfg(unix)]
+pub const PLAIN: &str = if cfg!(target_os = "macos") {
+    r#"if (window === window.top && location.pathname === '/stopped.html') addEventListener('DOMContentLoaded', () => {
+  document.querySelector('header .x')?.remove()
+  const p = document.querySelector('main p'); if (p) p.textContent = p.textContent.replace(/Starting Windows .*/, 'Starting this Mac again often helps.')
+})"#
+} else {
+    r#"if (window === window.top && location.pathname === '/stopped.html') addEventListener('DOMContentLoaded', () => {
+  const p = document.querySelector('main p'); if (p) p.textContent = p.textContent.replace('Starting Windows', 'Starting this computer')
+})"#
+};
 
 /// Said by a window that took the place of one whose WebView2 was gone: how many times that happened in a row.
 const AGAIN: &str = "SAVRION_AGAIN";
@@ -45,9 +60,9 @@ pub struct Crash {
 /// What of WebView2 went away.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Gone {
-    #[cfg(windows)]
     Page,
-    /// All of it, so nothing can be loaded in this window anymore.
+    /// All of it, so nothing can be loaded in this window anymore. Only WebView2 has a program above that of the page.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Everything,
 }
 
@@ -75,22 +90,22 @@ pub fn gone(window: &WebviewWindow, what: Gone) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .next(Instant::now());
-    #[cfg(windows)]
     let had_stopped = crash.stopped.load(Ordering::SeqCst);
+    // Windows has its own tests for this, which read every line.
+    #[cfg(not(windows))]
+    let _ = crate::seam(&format!("the page is gone, again after {wait:?}"));
     let window = window.clone();
     match (what, wait) {
-        #[cfg(windows)]
         (Gone::Page, Some(wait)) if !had_stopped => {
             crash.back.store(true, Ordering::SeqCst);
             after(window, wait, |w| {
                 let _ = w.reload();
             });
         }
-        #[cfg(windows)]
         (Gone::Page, _) if !had_stopped => {
             crash.stopped.store(true, Ordering::SeqCst);
             after(window, Duration::ZERO, |w| {
-                if let Some(url) = w.url().ok().and_then(|u| u.join("/stopped.html").ok()) {
+                if let Some(url) = plain_page(w.url().ok()) {
                     let _ = w.navigate(url);
                 }
             });
@@ -99,6 +114,13 @@ pub fn gone(window: &WebviewWindow, what: Gone) {
         // Even the plain page can't be shown.
         _ => ask(window.app_handle()),
     }
+}
+
+/// Where the plain page is. WebKit forgets its address when the page crashes, so then it's the one that our pages always have.
+fn plain_page(now: Option<Url>) -> Option<Url> {
+    let beside = |u: Url| u.join("/stopped.html").ok();
+    now.and_then(beside)
+        .or_else(|| Url::parse(crate::files::OUR_PAGE).ok().and_then(beside))
 }
 
 /// Not in the call that told us, because WebView2 is still busy with it there.
@@ -122,7 +144,7 @@ fn replace(app: &AppHandle, times: Option<usize>) {
         .is_some_and(|w| !w.is_visible().unwrap_or(true));
     // A new process asks for the lock at once.
     *crash.lock.lock().unwrap_or_else(PoisonError::into_inner) = None;
-    if let Ok(exe) = std::env::current_exe() {
+    if let Ok(exe) = crate::startup::program() {
         let quiet = crate::startup::QUIET;
         let mut c = crate::hidden::command(exe);
         c.args(std::env::args_os().skip(1).filter(|a| a != quiet))
@@ -141,7 +163,10 @@ fn ask(app: &AppHandle) {
     let buttons = MessageDialogButtons::OkCancelCustom("Try again".into(), "Quit Savrion".into());
     let done = app.clone();
     app.dialog()
-        .message("Savrion's window keeps stopping. Your chats and files are safe, and agents go on.\n\nStarting Windows again or updating the graphics driver often helps.")
+        .message(format!(
+            "Savrion's window keeps stopping. Your chats and files are safe, and agents go on.\n\nStarting {} again or updating the graphics driver often helps.",
+            if cfg!(windows) { "Windows" } else { "this computer" }
+        ))
         .title("Savrion")
         .buttons(buttons)
         .show(move |yes| match yes {
@@ -184,12 +209,42 @@ pub fn came_back(window: WebviewWindow, crash: tauri::State<'_, Crash>) -> Optio
     }
     let back = crash.back.swap(false, Ordering::SeqCst);
     let whole = crash.heir.swap(false, Ordering::SeqCst);
+    #[cfg(not(windows))]
+    if back {
+        let _ = crate::seam("the page is back");
+    }
     back.then_some(if whole { "window" } else { "page" })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The script changes these words and this cross, so they have to be there.
+    #[cfg(unix)]
+    #[test]
+    fn the_plain_page_has_what_the_script_changes() {
+        let page = include_str!("../../../ui/public/stopped.html");
+        assert!(page.contains(r#"<header data-tauri-drag-region><a class="x""#));
+        assert!(
+            page.contains("<p>Your chats and files are safe, and agents go on. Starting Windows ")
+        );
+        assert!(PLAIN.contains("Starting Windows"));
+    }
+
+    #[test]
+    fn the_plain_page_is_found_without_an_address() {
+        let of = |u: &str| plain_page(Url::parse(u).ok()).unwrap().to_string();
+        let ours = format!("{}/stopped.html", crate::files::OUR_PAGE);
+        assert_eq!(
+            of(&format!("{}/index.html?full", crate::files::OUR_PAGE)),
+            ours
+        );
+        // What WebKitGTK and WKWebView say after a crash.
+        assert_eq!(of(""), ours);
+        assert_eq!(of("about:blank"), ours);
+        assert_eq!(plain_page(None).unwrap().as_str(), ours);
+    }
 
     #[test]
     fn waits_longer_each_time_and_then_stops() {

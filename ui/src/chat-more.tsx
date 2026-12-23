@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { inline, tell, useLeft, useOnce } from './ask'
+import { inline } from './linked'
+import { tell, useLeft, useOnce } from './ask'
 import { B, Icon, Mark, Ring, took } from './kit/kit'
 import { Timer } from './row-tools'
 import { noteOf } from './rows'

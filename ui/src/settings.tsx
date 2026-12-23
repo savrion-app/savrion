@@ -15,16 +15,17 @@ import './setpages.css'
 import { useRules } from './setdata'
 import { type Picture } from './colour'
 import { addProject } from './start'
-import { Block, Found, Line, PaletteIcon, Reset, Seg, Select, Switch } from './setkit'
+import { Block, Found, Into, Line, PaletteIcon, Reset, Seg, Select, Switch } from './setkit'
+import { OwnStarts, StartsWith, useNext } from './set-start'
 import { GetClaude, GetCodex, SignB, SignHow, SignMore } from './signs'
-import { agentName, agentPrefs, keep, modelOf, shell, useSignal, useWorld } from './store'
+import { agentName, agentPrefs, shell, useSignal, useWorld } from './store'
 import { bindingOf, change, pressedKeys, type Settings as Chosen, settings, sizes, standard, useSettings } from './theme'
 import { timeAt } from './times'
 import { asKeys, fonts, keyList, refused, sameKeys, type Shortcut as Short, shortcuts } from './themeset'
 import { shownName } from './shown'
 import type { AgentInfo, Id } from './types'
 import { planNow, usageTitle, useUsageNow } from './usage'
-import { isLight, narrow, say, type SetPage as Page, set, themes, useLayer, useUi, view } from './ui'
+import { go as goTo, isLight, narrow, say, type SetPage as Page, set, themes, useLayer, useUi, view } from './ui'
 
 // The other pages come in files of their own, read as soon as the settings open.
 const Models = part(() => import('./set-models').then((m) => m.Models)), Rules = part(() => import('./set-rules').then((m) => m.Rules)), Usage = part(() => import('./set-usage').then((m) => m.Usage))
@@ -37,10 +38,9 @@ const Computers = part(() => import('./set-computers').then((m) => m.Computers))
 const Accounts = part(() => import('./set-accounts').then((m) => m.Accounts))
 const PayRow = part(() => import('./pays').then((m) => m.PayRow))
 const More = part(() => import('./set-agents').then((m) => m.More))
-const Connections = part(() => import('./set-connections').then((m) => m.Connections))
+const AgentsNewRow = part(() => import('./agents-new').then((m) => m.AgentsNewRow))
 // A screen of its own beside your work, and here a page of the settings.
 const Plugins = part(() => import('./plugins').then((m) => m.Plugins))
-const AgentsNewRow = part(() => import('./agents-new').then((m) => m.AgentsNewRow))
 const CheckB = part(() => import('./set-agents').then((m) => m.CheckB))
 const RuleRow = part(() => import('./set-rules').then((m) => m.RuleRow))
 
@@ -150,30 +150,24 @@ function Keys() {
   </div>
 }
 
-// ---------- Agents
+// ---------- Agents and models
 
 const fullName = (a: AgentInfo) => (a.kind === 'claude' ? 'Claude Code' : agentName(a.kind))
 const ready = (a: AgentInfo) => a.version !== null && a.signed_in !== false
-/// An agent that is ready: how much of its plan is used, the model new tasks start with, and whether new tasks use it at all.
+/// An agent that is ready: how much of its plan is used, the model and effort new tasks start with, and whether new tasks use it at all.
 function Ready({ a, q, check, account }: { a: AgentInfo; q?: string; check: () => void; account?: () => void }) {
   useSignal(agentPrefs.s); useUsageNow()
-  const [menu, setMenu] = useState<'model' | 'more' | null>(null), all = useWorld().agents, name = fullName(a)
-  const u = planNow(a), cur = modelOf(a.kind, agentPrefs.model[a.kind] ?? null) ?? modelOf(a.kind, null), off = agentPrefs.off.includes(a.kind)
-  const pick = (id: string) => {
-    agentPrefs.set({ model: { ...agentPrefs.model, [a.kind]: id } })
-    // The next new task with this agent starts with it, also when you chose another model there before.
-    const c = keep.get<{ agent: string } | null>('choice', null); if (c?.agent === a.kind) keep.set('choice', { ...c, model: null, effort: null })
-  }
+  const [menu, setMenu] = useState(false), all = useWorld().agents, name = fullName(a)
+  const u = planNow(a), off = agentPrefs.off.includes(a.kind)
   const turn = (on: boolean) => {
     if (!on && !all.some((x) => x.kind !== a.kind && ready(x) && !agentPrefs.off.includes(x.kind))) { say('One agent stays on for new tasks'); return }
     agentPrefs.set({ off: on ? agentPrefs.off.filter((k) => k !== a.kind) : [...agentPrefs.off, a.kind] })
   }
   return <div className={cx('agent ag', off && 'off')}><AgentLogo a={a.kind} z={20} /><span><b><Found t={name} q={q} /></b>{a.version && <i>{a.version}</i>}</span>
     <span className="use" title={u ? usageTitle(a) : undefined}>{u ? <span className={u.tone ? `use-${u.tone}` : undefined}>{u.line}</span> : a.signed_in ? 'Signed in' : 'Sign-in shows with the first task'}</span>
-    {cur ? <span className="drop down"><B k="gho" aria-label={`Model for new tasks, ${cur.name}`} aria-haspopup="menu" aria-expanded={menu === 'model'} data-opens={menu === 'model' ? 'on' : undefined} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setMenu(menu === 'model' ? null : 'model')}>{cur.name}</B>
-      {menu === 'model' && <Menu className="end" label="Model for new tasks" head={<div className="menu-h">{account ? 'For new tasks. It picks its own subagent models' : 'For new tasks'}</div>} close={() => setMenu(null)} items={a.models.map((m) => ({ t: m.name, radio: true, on: m.id === cur.id, do: () => pick(m.id) }))} />}</span> : <span />}
-    <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} />
-      {menu === 'more' && <Menu className="end" label={`More for ${name}`} close={() => setMenu(null)} items={[...(account && !a.accounts?.length ? [{ t: 'Add an account', icon: 'plus' as const, do: account }] : []), { t: 'Check again', icon: 'refresh-cw', do: check }, { t: 'Copy the version', icon: 'copy', do: () => copy(`${name} ${a.version ?? ''}`.trim()) }]} />}</span>
+    <StartsWith a={a} own={!!account} />
+    <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} />
+      {menu && <Menu className="end" label={`More for ${name}`} close={() => setMenu(false)} items={[...(account && !a.accounts?.length ? [{ t: 'Add an account', icon: 'plus' as const, do: account }] : []), { t: 'Check again', icon: 'refresh-cw', do: check }, { t: 'Copy the version', icon: 'copy', do: () => copy(`${name} ${a.version ?? ''}`.trim()) }]} />}</span>
     <span className="ag-sw" title="Off: not offered for new tasks. Stop ends work in progress"><Switch label={`Use ${name} for new tasks`} on={!off} set={turn} /></span></div>
 }
 const Agent = ({ a, q, check }: { a: AgentInfo; q?: string; check?: () => Promise<void> }) => {
@@ -196,48 +190,56 @@ function Agents() {
   const check = async () => { setWait(true); setDone(false); const r = await tell({ cmd: 'agents.check', args: {} }); setWait(false); setDone(!!r) }
   useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 4000); return () => clearTimeout(t) }, [done])
   // Looking again is one quiet text button; what each agent needs is a row at the end of the page.
-  const [compare, setCompare] = useState(false)
+  const [compare, setCompare] = useState(false), next = useNext()
   const act = <span className="set-acts"><span role="status" className="set-st">{wait ? 'Checking' : done ? 'Checked just now' : ''}</span>
     <B k="gho" off={wait} onClick={() => void check()}>Check again</B></span>
   return <div className="set-in">
-    {good.length > 0 && <Block t="Ready to work" act={act}>
+    {good.length > 0 && <Block t="Ready to work" note={next} act={act}>
       {good.map((a) => <Mine key={a.kind} a={a} check={() => void check()} />)}
+      <OwnStarts />
       <AgentsNewRow />
+      <Into page="models" t="How each model did in your projects" />
     </Block>}
     {(bad.length > 0 || !good.length) && <Block t="Not ready yet" act={!good.length && act}>{bad.length ? bad.map((a) => <Agent key={a.kind} a={a} check={check} />) : <p className="nothing-s">No agent was found on this computer. Install Claude Code or Codex, then check again.</p>}</Block>}
     <More check={check} />
-    <button type="button" className="ln to agent-needs" onClick={() => setCompare(true)}><span className="ln-t" title="How to install it, how you sign in and what you pay through"><b>What each agent needs</b></span><Icon n="chevron-right" z={12} className="dim" /></button>
+    <div className="block-b agent-needs"><button type="button" className="ln to" onClick={() => setCompare(true)}><span className="ln-t" title="How to install it, how you sign in and what you pay through"><b>What each agent needs</b></span><Icon n="chevron-right" z={12} className="dim" /></button>
+      <Into page="computers" t="Other computers" note="Where a task can run too, over ssh" /></div>
     {compare && <Compare close={() => setCompare(false)} />}
   </div>
 }
 
 // ---------- the whole
 
-// Local line icons for the settings sidebar. Models, usage and resources are from Lucide.
-const lines = { heart: '<path d="M12 21C9 18 2 14 2 8.5a5 5 0 0 1 10-1 5 5 0 0 1 10 1C22 14 15 18 12 21Z"/>', models: '<path d="m12 14 4-4"/><path d="M3.340 19a10 10 0 1 1 17.320 0"/>', usage: '<path d="M5 21v-6M12 21V3M19 21V9"/>', resources: '<rect width="16" height="16" x="4" y="4" rx="4"/><rect width="6" height="6" x="9" y="9" rx="2"/><path d="M9 1.500V4M15 1.500V4M9 20v2.500M15 20v2.500M1.500 9H4M1.500 15H4M20 9h2.500M20 15h2.500"/>' }
+// Local line icons for the settings sidebar, from Lucide.
+const lines = { usage: '<path d="M5 21v-6M12 21V3M19 21V9"/>', resources: '<rect width="16" height="16" x="4" y="4" rx="4"/><rect width="6" height="6" x="9" y="9" rx="2"/><path d="M9 1.500V4M15 1.500V4M9 20v2.500M15 20v2.500M1.500 9H4M1.500 15H4M20 9h2.500M20 15h2.500"/>' }
 const Line18 = ({ n }: { n: keyof typeof lines }) => <svg aria-hidden className="i" width="18rem" height="18rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={lineOf(18)} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: lines[n] }} />
-/// A line between groups, as in the design. `finds`: what a page has, for the search, with other names for it.
-type Nav = { page: Page; t: string; icon: ReactNode; gap?: boolean; finds?: [string, string][] }
+/// A line between groups, as in the design. `finds`: what a page has, for the search, with other names for it, and which of the plugins it is.
+/// `in`: it opens from a line on that page, so it isn't in the list itself. `find`: only for the search, it has its own place in the app.
+type Nav = { page: Page; t: string; icon?: ReactNode; gap?: boolean; in?: Page; find?: boolean; finds?: [string, string, string?][] }
 const nav: Nav[] = [
   { page: 'general', t: 'General', icon: <Icon n="settings" z={18} />, finds: [[startupLabel(), 'autostart startup boot sign in login tray background automations restart'], ['Notification sounds', 'mute quiet alerts silent'], ['Go on with work after a restart', 'continue resume crash update restart by itself again'], ['Look for new versions', 'update upgrade newer version check release automatic'], ['Open files in', 'editor vs code cursor visual studio webstorm jetbrains sublime zed notepad program'], ['Enter while an agent works', 'send message queue steer line up wait after step until done default'], ['Copies of the code', 'worktree disk space drive free storage folder size']] },
   { page: 'look', t: 'Appearance', icon: <PaletteIcon /> }, { page: 'keys', t: 'Shortcuts', icon: <Icon n="keyboard" z={18} /> },
-  { page: 'agents', t: 'Agents', icon: <Icon n="bot" z={18} />, gap: true, finds: [['Keep Claude Code and Codex up to date', 'automatic update upgrade newest version by itself']] },
-  { page: 'computers', t: 'Computers', icon: <Icon n="monitor" z={18} />, finds: [['Other computers where tasks can run', 'ssh remote server machine host wsl linux ubuntu mac cloud add a computer key']] },
-  { page: 'plugins', t: 'Plugins', icon: <Icon n="blocks" z={18} />, finds: [['Skills, MCP servers and plugins of your agents', 'mcp server skill plugin extension connector tools slash command add install switch off']] },
-  { page: 'connections', t: 'Connections', icon: <Icon n="plug" />, finds: [['Pictures and voice for every agent', 'image generation make images openai openrouter elevenlabs api key speech text to speech tts service add'], ['Models of OpenRouter', 'openrouter api key models']] },
-  { page: 'models', t: 'Models', icon: <Line18 n="models" />, finds: [['What new tasks start with', 'default model effort new tasks start opus gpt sonnet low medium high max subagent'], ['How each model does in your projects', 'models compare best winner opus gpt sonnet merged checks quality score']] },
+  { page: 'agents', t: 'Agents and models', icon: <Icon n="bot" z={18} />, gap: true, finds: [['Model and effort of new tasks', 'models default what new tasks start with opus gpt sonnet low medium high max subagent'], ['What each agent needs', 'agents install sign in pay plan key subscription compare'], ['Keep Claude Code and Codex up to date', 'automatic update upgrade newest version by itself']] },
   { page: 'allowed', t: 'Permissions', icon: <Icon n="shield-check" z={18} />, finds: [['How much an agent may decide', 'full access automatic ask me plan first mode setting approvals yolo default new tasks'], ['What runs without asking', 'always allow allowed commands permission remove sites edits']] },
   { page: 'rules', t: 'Rules', icon: <Icon n="list-checks" z={18} />, finds: [['Rules for every agent', 'instructions custom prompt always never language memory'], ['CLAUDE.md and AGENTS.md of your projects', 'claude.md agents.md project files instructions read']] },
   { page: 'usage', t: 'Usage', icon: <Line18 n="usage" />, gap: true, finds: [['How full your plans are', 'limits 5 hours week percent left runs out reset subscription plan'], ['What used your plans', 'tokens tasks cost per day chart history answers']] },
-  { page: 'resources', t: 'Resources', icon: <Line18 n="resources" />, finds: [['What each task takes of this computer', 'memory ram cpu processor disk space slow sleep performance'], ['Kept after a delete', 'deleted files put back restore recover bin trash kept rescued full']] },
+  { page: 'resources', t: 'Storage and memory', icon: <Line18 n="resources" />, finds: [['Rescued files', 'kept after a delete deleted files put back restore recover bin trash kept rescued full'], ['Space on the drive', 'resources disk space free storage full copies of the code worktree'], ['What each task takes of this computer', 'resources memory ram cpu processor disk space slow sleep performance']] },
   { page: 'privacy', t: 'Privacy', icon: <Icon n="lock" z={18} />, finds: [['What leaves this computer', 'privacy data sent tracking telemetry anthropic openai crash'], ['What is kept here', 'chats storage size folder delete history files export'], ['What is kept out of chats', 'env secrets passwords keys tokens hidden']] },
-  { page: 'old', t: 'Bring chats over', icon: <Icon n="history" z={18} />, finds: [['Projects and chats of Claude Code and Codex', 'import old chats sessions history migrate t3 code move other app']] },
-  { page: 'support', t: 'Support', icon: <Line18 n="heart" />, finds: [['Support Savrion', 'star github help contribute'], ['Report a problem', 'bug issue crash feedback broken'], ['Ask a question', 'discussions community forum help'], ['Read the guide', 'docs documentation faq manual how'], ['Copy the versions', 'version about system info diagnostics build']] },
+  { page: 'models', t: 'How each model did', in: 'agents', finds: [['How each model did in your projects', 'models compare best winner opus gpt sonnet merged checks quality score']] },
+  { page: 'computers', t: 'Other computers', in: 'agents', finds: [['Other computers where tasks can run', 'ssh remote server machine host wsl linux ubuntu mac cloud add a computer key']] },
+  { page: 'old', t: 'Bring chats over', in: 'general', finds: [['Projects and chats of Claude Code and Codex', 'import old chats sessions history migrate t3 code move other app']] },
+  { page: 'support', t: 'Help and support', in: 'general',
+    finds: [['Report a problem', 'bug issue crash feedback broken'], ['Ask a question', 'discussions community forum help'],
+      ['Star Savrion on GitHub', 'support help contribute open source'],
+      ['Read the guide', 'docs documentation faq manual how'], ['Copy the versions', 'version about system info diagnostics build']] },
+  { page: 'plugins', t: 'Plugins', find: true, finds: [['Apps, skills and plugins of your agents', 'mcp servers server skill plugin extension connector connections tools slash command add install switch off'],
+    ['Pictures with OpenAI', 'connections image generation make images openai api key service add limit', 'service:openai'], ['Pictures and models of OpenRouter', 'connections image generation make images openrouter api key models service add limit', 'service:openrouter'], ['Reading aloud with ElevenLabs', 'connections voice elevenlabs api key speech text to speech tts service add limit', 'service:elevenlabs']] },
 ]
+const listed = nav.filter((x) => !x.in && !x.find), nameOf = (p: Page) => nav.find((x) => x.page === p)!.t
 /// For Search: every page and what it has, with other words for it.
-export const settingsIndex = (): { page: Page; t: string; where: string; words: string }[] => [
-  ...nav.map((x) => ({ page: x.page, t: x.t, where: x.t, words: (x.finds ?? []).map((y) => y.join(' ')).join(' ') })),
-  ...nav.flatMap((x) => (x.finds ?? []).map(([t, words]) => ({ page: x.page, t, where: x.t, words }))),
+export const settingsIndex = (): { page: Page; t: string; where: string; words: string; plug?: string }[] => [
+  ...nav.map((x) => ({ page: x.page, t: x.t, where: nameOf(x.in ?? x.page), words: (x.finds ?? []).map((y) => y.slice(0, 2).join(' ')).join(' ') })),
+  ...nav.flatMap((x) => (x.finds ?? []).map(([t, words, plug]) => ({ page: x.page, t, where: nameOf(x.in ?? x.page), words, plug }))),
   ...rows(settings).map((r) => ({ page: r.page, t: r.t, where: r.page === 'look' ? 'Appearance' : 'Text and layout', words: `${r.group} ${r.hint ?? ''} ${r.words}` })),
 ]
 type Open = (p: Page, project?: Id) => void
@@ -265,25 +267,35 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
       () => { if (active) setHasSounds(false) })
     return () => { active = false }
   }, [searching])
-  const finds = (x: Nav) => (x.finds ?? []).filter((y) => (hasSounds || y[0] !== 'Notification sounds') && [x.t, ...y].some((z) => z.toLowerCase().includes(f)))
-  const hits = (x: Nav) => (!hit ? 0 : x.page === 'look' ? hit.look.length : x.page === 'keys' ? hit.keys.length : x.page === 'agents' ? hit.agents.length + finds(x).length : finds(x).length + (x.page === 'rules' ? hit.rules.length : 0))
+  const finds = (x: Nav) => (x.finds ?? []).filter((y) => (hasSounds || y[0] !== 'Notification sounds') && [x.t, y[0], y[1]].some((z) => z.toLowerCase().includes(f)))
+  const hits = (x: Nav) => (!hit ? 0 : x.page === 'look' ? hit.look.length : x.page === 'keys' ? hit.keys.length : finds(x).length + (x.page === 'agents' ? hit.agents.length : 0) + (x.page === 'rules' ? hit.rules.length : 0))
+  /// A page and what opens from it: one group in the search, one number in the list.
+  const family = (x: Nav) => [x, ...nav.filter((y) => y.in === x.page)], found = (x: Nav) => family(x).flatMap((y) => finds(y).map((z) => ({ page: y.page, t: z[0], plug: z[2] })))
   const sum = hit ? nav.reduce((n, x) => n + hits(x), hit.projects.length) : 0
   const title = hit ? (sum ? `${count(sum, 'setting')} with “${q.trim()}”` : 'Settings') : page === 'layout' ? 'Appearance' : page === 'project' ? (p ? shownName(p.name) : 'Project') : `${nav.find((x) => x.page === page)!.t}${page === 'rules' && p ? ` for ${shownName(p.name)}` : ''}`
   const work = [...w.projects.values()].sort((a, b) => b.used.localeCompare(a.used)), few = every || work.length <= 6 ? work : work.filter((x, i) => i < 5 || (page === 'project' && x.id === project))
+  // A page that opens from a line of another: the way back stands above its title. It has the focus when you come in, and the line has it when you go back.
+  const up = nav.find((x) => x.page === page)?.in, was = useRef(page)
+  useEffect(() => {
+    const from = was.current; was.current = page
+    if (from === page) return
+    const el = up === from ? '.set-up' : nav.find((x) => x.page === from)?.in === page ? `[data-into=${from}]` : null
+    if (el) box.current?.querySelector<HTMLElement>(el)?.focus()
+  }, [page])
+  // It has its own title and buttons in the bar of the window. A search shows what it found instead.
+  const now = view(), plugins = !hit && page === 'plugins'
   // The title stands on the page, in the column, with what belongs to the whole page on its right.
   const tabs = !hit && look && <Tabs page={page} open={open} />, back = !hit && look && <Reset icon="undo-2" to={usual(page)}>Back to default</Reset>
   const go = (p: Page) => <B k="gho" h={26} after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => to(p)}>Open page</B>
-  // It has its own title and buttons in the bar of the window. A search shows what it found instead.
-  const now = view(), plugins = !hit && page === 'plugins'
   // On the right the sidebar also comes last in the page, so that Tab goes the way you see.
   const side = (over ? u.over === 'side' : u.side) && <>{over && <div className="scrim side" onPointerDown={() => set('over', null)} />}
       <aside className={cx('side', over && 'over')} aria-label="Settings" data-part="side">
         <SideTop />
         <button type="button" className="nav" onClick={leave}><Icon n="arrow-left" z={18} /><span>Back</span><small>Esc</small></button>
         <Find label="Search settings" hint="Search settings" q={q} set={setQ} done={() => { if (f) set('over', null) }} />
-        <nav className="side-l" aria-label="Pages">{nav.map((x) => {
-          const on = !hit && (x.page === page || (x.page === 'look' && look)), n = hits(x)
-          return <button key={x.page} type="button" className={cx('nav', x.gap && 'gap-t', on && 'on', hit && (n ? 'hits' : 'none-of'))} aria-current={on ? 'page' : undefined} onClick={() => to(x.page)}>{x.icon}<span>{x.t}</span>{n > 0 && <small>{n}</small>}</button>
+        <nav className="side-l" aria-label="Pages">{listed.map((x) => {
+          const on = !hit && (x.page === page || x.page === up || (x.page === 'look' && look)), n = family(x).reduce((k, y) => k + hits(y), 0)
+          return <button key={x.page} type="button" title={x.t} className={cx('nav', x.gap && 'gap-t', on && 'on', hit && (n ? 'hits' : 'none-of'))} aria-current={on ? (x.page === up ? 'true' : 'page') : undefined} onClick={() => to(x.page)}>{x.icon}<span>{x.t}</span>{n > 0 && <small>{n}</small>}</button>
         })}
           <div className="nav-h">Projects</div>
           {!work.length && <button type="button" className="nav quiet" title="A folder with files you want to work on" onClick={() => void addProject().then((x) => x && to('project', x.id))}><Icon n="folder" z={18} /><span>Open a folder</span></button>}
@@ -297,16 +309,17 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
     <main data-part="chat">{plugins ? <Suspense fallback={<TitleBar />}><Plugins item={now.at === 'settings' ? now.item : undefined} /></Suspense> : <>
       <TitleBar />
       <div className="body"><section ref={box} className="set-page scroll">
-        <header className="set-h"><div className="set-t"><h1 title={title}>{title}</h1></div>{back}{tabs && <div className="set-tabs">{tabs}</div>}</header>
+        <header className="set-h">{up && !hit && <button type="button" className="set-up" onClick={() => to(up)}><Icon n="arrow-left" z={14} /><span>{nameOf(up)}</span></button>}<div className="set-t"><h1 title={title}>{title}</h1></div>{back}{tabs && <div className="set-tabs">{tabs}</div>}</header>
         {hit ? <div className="set-in">
           {hit.look.length > 0 && <Block t="Appearance" act={go(hit.look[0].page)}>{hit.look.map((r) => <Line key={r.t} r={r} q={q.trim()} />)}</Block>}
           {hit.keys.length > 0 && <Block t="Shortcuts" act={go('keys')}>{hit.keys.map((x) => <Shortcut key={x.id} s={x} q={q.trim()} />)}</Block>}
-          {hit.agents.length > 0 && <Block t="Agents" act={go('agents')}>{hit.agents.map((a) => <Agent key={a.kind} a={a} q={q.trim()} />)}</Block>}
-          {hit.rules.length > 0 && <Block t="Rules" act={go('rules')}><Suspense fallback={null}>{hit.rules.map((r) => <RuleRow key={r.id} r={r} q={q.trim()} />)}</Suspense></Block>}
-          {nav.filter((x) => finds(x).length).map((x) => <Block key={x.page} t={x.t}>{finds(x).map(([t]) => <button key={t} type="button" className="ln to" onClick={() => to(x.page)}><span className="ln-t"><b><Found t={t} q={q.trim()} /></b></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>)}
+          {nav.filter((x) => !x.in && (found(x).length || (x.page === 'agents' && hit.agents.length) || (x.page === 'rules' && hit.rules.length))).map((x) => <Block key={x.page} t={x.t} act={x.page === 'agents' || x.page === 'rules' ? go(x.page) : undefined}>
+            {x.page === 'agents' && hit.agents.map((a) => <Agent key={a.kind} a={a} q={q.trim()} />)}
+            {x.page === 'rules' && hit.rules.length > 0 && <Suspense fallback={null}>{hit.rules.map((r) => <RuleRow key={r.id} r={r} q={q.trim()} />)}</Suspense>}
+            {found(x).map((y) => <button key={y.page + y.t} type="button" className="ln to" onClick={() => { if (!y.plug) return to(y.page); setQ(''); set('over', null); goTo({ at: 'settings', page: 'plugins', item: y.plug }) }}><span className="ln-t"><b><Found t={y.t} q={q.trim()} /></b></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>)}
           {hit.projects.length > 0 && <Block t="Projects">{hit.projects.map((x) => <button key={x.id} type="button" className="ln to" onClick={() => to('project', x.id)}><span className="ln-t"><b><Found t={shownName(x.name)} q={q.trim()} /></b><span><Found t={shownName(x.folder)} q={q.trim()} /></span></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>}
           {!sum && <Empty k="low" live t={`Nothing found for “${q.trim()}”`} help="Try another word, such as “dark” or “font”." act={<B h={30} icon="x" onClick={() => setQ('')}>Clear the search</B>} />}
-        </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : <Suspense fallback={<div className="set-in"><p className="dim" role="status">Loading settings…</p></div>}>{page === 'agents' ? <Agents /> : page === 'computers' ? <Computers /> : page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'connections' ? <Connections /> : page === 'support' ? <Support /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
+        </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : <Suspense fallback={<div className="set-in"><p className="dim" role="status">Loading settings…</p></div>}>{page === 'agents' ? <Agents /> : page === 'computers' ? <Computers /> : page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'support' ? <Support /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
       </section></div></>}
     </main>
     {s.sidebar === 'right' && side}

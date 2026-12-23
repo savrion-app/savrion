@@ -6,6 +6,7 @@ import { person, read } from './github'
 import { B, clock, count, cx, Icon, Mark, Menu, Over, Pick, Pm, took } from './kit/kit'
 import { useFiles } from './panel'
 import { checkName } from './row-tools'
+import { Linked } from './linked'
 import { shownName, shownText } from './shown'
 import { agentName, ask, busy, keep, useTask } from './store'
 import type { Id, Problem, PullDraft, Sourced, Task, Theirs } from './types'
@@ -65,7 +66,7 @@ function Page({ task }: { task: Task }) {
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === 'Enter' && e.ctrlKey && !e.defaultPrevented && !sent && !theirs) { e.preventDefault(); if (why) say(why, { bad: true }); else send() } }; addEventListener('keydown', key); return () => removeEventListener('keydown', key) })
 
   const stop = problem && !d
-  if (stop) return <div className="review"><div className="gh-none"><span className="gh-none-i"><GhIcon n="pull" z={26} /></span><h2>{problem.kind === 'github_none' ? 'This project isn’t on GitHub' : 'It can’t go to GitHub now'}</h2><p>{problem.text}</p><div>{problem.kind === 'github_missing' || problem.kind === 'github_signed_out' ? <B k="pri" h={34} onClick={connect}>Connect GitHub</B> : <B h={34} onClick={() => void load()}>Try again</B>}<B k="gho" h={34} onClick={() => go({ at: 'review', task: task.id })}>Back to the review</B></div></div><ConnectHost /></div>
+  if (stop) return <div className="review"><div className="gh-none"><span className="gh-none-i"><GhIcon n="pull" z={26} /></span><h2>{problem.kind === 'github_none' ? 'This project isn’t on GitHub' : 'It can’t go to GitHub now'}</h2><p>{problem.text}</p><div>{problem.kind === 'github_missing' || problem.kind === 'github_signed_out' ? <B k="pri" h={34} onClick={connect}>Connect GitHub</B> : <B h={34} onClick={() => void load()}>Try again</B>}<B k="gho" h={34} onClick={() => go({ at: 'review', task: task.id })}>Back to the changes</B></div></div><ConnectHost /></div>
   const line = (path: string, inn: boolean) => { const f = can.find((x) => x.path === path)!, name = shownName(path); return <button key={path} type="button" className="check gh-file" role="checkbox" aria-checked={inn} title={name} onClick={() => save({ leave: inn ? [...leave, path] : leave.filter((p) => p !== path) })}><i className={cx(inn && 'in')}>{inn && <Icon n="check" z={13} />}</i><code>{name}</code><Pm a={f.added} d={f.removed} /></button> }
   const checks = task.checks.filter((c) => !c.edited_after), old = task.checks.length - checks.length
   const side = <div className="scroll gh-l" tabIndex={-1}>
@@ -77,7 +78,7 @@ function Page({ task }: { task: Task }) {
     <h3>Checked before this</h3>
     {checks.map((c) => <div key={c.step + c.command} className="gh-file" title={c.command}><Mark s={c.ok ? 'ready' : 'fail'} /><span>{checkName[c.kind]} {c.ok ? 'passed' : 'failed'}</span><small>{took(c.ms)}</small></div>)}
     {!checks.length && <div className="gh-file"><Mark s="warn" /><span>{old ? 'Files changed after the last check' : 'Nothing was run yet'}</span></div>}
-    <B k="gho" h={30} icon="eye" className="gh-rev" onClick={() => go({ at: 'review', task: task.id })}>Open Review</B>
+    <B k="gho" h={30} icon="eye" className="gh-rev" onClick={() => go({ at: 'review', task: task.id })}>Read the changes</B>
   </div>
   const first = theirs?.commits[0], by = first ? person(first.by) : 'Someone', safe = theirs && !theirs.clash.length && number !== null
   return <div className="review gh-send">
@@ -97,12 +98,12 @@ function Page({ task }: { task: Task }) {
               {theirs.clash.length > 0 && number !== null && <B k="pri" h={30} off={working} onClick={() => once(() => tell({ cmd: 'task.solve', args: { task: task.id, text: null } }).then((r) => { if (r) go({ at: 'chat', task: task.id }) }))}>Let {who} combine them</B>}
               {number !== null && on?.url && <B h={30} icon="eye" onClick={() => visit(`${on.url}/commits`)}>See {theirs.commits.length === 1 ? 'that commit' : 'those commits'}</B>}<B k="gho" h={30} onClick={() => setTheirs(null)}>Not now</B></div>
             <small>{safe ? 'The tests don’t run again after that by themselves. ' : theirs.clash.length && number !== null ? `${who} puts both together in the copy of this task. You look at it before you push. ` : ''}Nothing of {by} is ever overwritten.</small></div>
-            : failed ? <div className="gh-theirs" role="alert"><div><h4>{failed.text}</h4>{failed.detail && <p className="mono">{failed.detail}</p>}</div><div className="ov-acts"><B h={30} off={working} onClick={() => send()}>Try again</B></div></div>
+            : failed ? <div className="gh-theirs" role="alert"><div><h4>{failed.text}</h4>{failed.detail && <p className="mono"><Linked text={failed.detail} /></p>}</div><div className="ov-acts"><B h={30} off={working} onClick={() => send()}>Try again</B></div></div>
               : number === null ? <label className="gh-row"><span>Branch</span><Icon n="git-branch" z={15} /><input className="mono" size={Math.max(12, branch.length)} value={branch} spellCheck={false} aria-label="Name of the branch" disabled={!!on?.branch} onChange={(e) => save({ branch: e.target.value.replace(/\s+/g, '-') })} /></label> : <p className="gh-say"><code>{branch}</code>{on?.theirs && ' is someone else’s branch. Your commit goes on top of theirs.'}</p>}
         </Step>
         {number !== null ? <Step last mark={<Mark s="ready" />} title="Pull request" note={`#${number} is open, and shows your new commit by itself`}><div className="ov-acts"><B h={30} icon="eye" onClick={() => go({ at: 'pull', project: task.project, number })}>Open #{number}</B>{on?.url && <B k="gho" h={30} icon="external-link" onClick={() => visit(on.url!)}>Open on GitHub</B>}</div></Step>
           : <Step last mark={<Dot />} title="Pull request" note="opens after the push" act={<>{(mine.title !== undefined || mine.text || mine.form !== undefined) && <B k="gho" h={28} icon="undo-2" onClick={() => { const was = mine; save({ title: undefined, text: undefined, form: undefined }); say('Written again from the changes', { undo: () => save(was) }) }}>Write again</B>}<B k="gho" h={28} icon={see ? 'pencil' : 'eye'} aria-pressed={see} onClick={() => setSee(!see)}>{see ? 'Change it' : 'See what is posted'}</B></>}>
-            {!d ? <div className="gh-load"><i style={{ width: '50%' }} /><i style={{ width: '80%' }} /></div> : see ? <pre className="gh-posted" tabIndex={0}><b>{title}</b>{'\n\n'}{posted || 'No text.'}</pre> : <>
+            {!d ? <div className="gh-load"><i style={{ width: '50%' }} /><i style={{ width: '80%' }} /></div> : see ? <pre className="gh-posted" tabIndex={0}><b>{title}</b>{'\n\n'}<Linked text={posted || 'No text.'} /></pre> : <>
               <Grow big value={title} label="Title" hint="What it does, in one line" set={(title) => save({ title })} />
               <div className="gh-text">{text.map((x, i) => <div key={i}><Grow value={x.text} label={`Part ${i + 1} of the text`} hint="" set={(t) => save({ text: text.map((y, n) => (n === i ? { ...y, text: t } : y)) })} /><small title={x.from}><GhIcon n={/message/.test(x.from) ? 'log' : 'label'} z={13} />{x.from}</small><B k="gho" h={24} icon="x" lab={`Leave part ${i + 1} out`} onClick={() => { const was = text; save({ text: text.filter((_, n) => n !== i) }); say('Left out', { undo: () => save({ text: was }) }) }} /></div>)}
                 <B k="gho" h={28} icon="plus" onClick={() => save({ text: [...text, { text: '', from: 'you' }] })}>Add something</B></div>

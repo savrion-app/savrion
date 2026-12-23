@@ -1,8 +1,9 @@
 import { isReady } from './composer'
 import { count } from './kit/kit'
 import { shown, shownName } from './shown'
-import { agentName, agentPrefs, ask, keep, Signal, world } from './store'
+import { agentName, agentPrefs, ask, busy, keep, Signal, world } from './store'
 import type { AgentInfo, AgentKind, AiReview, FindingWeight, Id, Problem, ReviewFinding, Task } from './types'
+import { go } from './ui'
 
 /// What an agent found in the changes of a task, because you asked it to look. The engine has the last one until it restarts;
 /// this window keeps it with what you did with each, until the next one.
@@ -51,6 +52,10 @@ export async function look(t: Task, agent: AgentKind) {
     if (r.is === 'ai_review') got(t.id, r.review)
   } catch (p) { put(t.id, { by: null, said: (p as Problem).text }) }
 }
+/// Whether an agent can look at the changes now, and the way there from elsewhere: the page with the changes asks who looks.
+export const canAsk = (t: Task) => t.lines.files > 0 && !t.deleted && !t.spot && !busy(t) && t.state !== 'question' && t.state !== 'merging' && t.state !== 'merged'
+export const asks = { task: null as Id | null }
+export function askLook(t: Task) { asks.task = t.id; setTimeout(() => { asks.task = null }, 5000); go({ at: 'review', task: t.id }); sLooks.fire() }
 export const stopLook = (task: Id) => void ask({ cmd: 'task.aside.stop', args: { task } }).catch(() => {})
 
 export function mark(task: Id, which: number[], as: Done | null) {

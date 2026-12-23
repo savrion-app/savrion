@@ -3,14 +3,14 @@ import { goItems } from './goopen'
 import { agentTerm, back, canTerm, toTerm } from './interm-open'
 import { count, groups, type MenuItem } from './kit/kit'
 import { copy } from './md'
-import { busy, elsewhere, isEarly, mine, shelved, stoppable, shell } from './store'
+import { agentName, busy, elsewhere, isEarly, mine, shelved, stoppable, shell } from './store'
 import { keyOf } from './theme'
 import type { Problem, Task } from './types'
 import { allPinned, archive, comeBack, laterBox, pin } from './putaway'
 import { deleteWord, remove, rename } from './tasks'
 import { giveAny } from './works'
 import { cols, fits, go, markUnread, openTask, readTo, say, unread, view } from './ui'
-import { inFolders } from './startup-label'
+import { folderApp, inFolders } from './startup-label'
 
 /// The menu of a task, the same from the title, the sidebar, the overview and a right click. In a file of its own, because only
 /// a click needs it: the sidebar reads it after the first screen.
@@ -18,9 +18,16 @@ import { inFolders } from './startup-label'
 /// A chat without a folder can get one, once it is done.
 const placeRow = (t: Task): MenuItem[] => (t.works !== 'alone' || t.spot || stoppable(t) ? [] : [{ t: 'Give it a folder', icon: 'folder', do: () => giveAny(t) }])
 
-/// Grouped by what you want: open it, get on with the work, keep it in order, its files, and last, in red, delete.
-/// What can't be done now isn't in it.
-export function taskItems(ts: Task[]): MenuItem[] {
+const show = (t: Task) => void shell()?.showFolder({ task: t.id }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder', { bad: true }))
+
+/// What few people need every day stands together behind one line. With only one choice left, that one stands there itself, with its
+/// whole name. `short`: its name in the second list, where the line above it says the rest.
+type Few = Exclude<MenuItem, null> & { short: string }
+const few = (t: string, icon: 'external-link' | 'copy', all: Few[]): MenuItem[] => (all.length > 1 ? [{ t, icon, into: all.map(({ short, ...m }) => ({ ...m, t: short })) }] : all.map(({ short: _, ...m }) => m))
+
+/// Grouped by what you want: open it, get on with the work, keep it in order, open it elsewhere or take it along, and last, in red,
+/// delete. What can't be done now isn't in it. `editor`: opens a file in your editor, when the bar above the chat has no button for it.
+export function taskItems(ts: Task[], editor?: () => void): MenuItem[] {
   // What was chosen can be gone before the code of this menu is there.
   if (!ts.length) return []
   // The engine doesn't have these yet, so there is less to do with them.
@@ -36,9 +43,7 @@ export function taskItems(ts: Task[]): MenuItem[] {
     one && [
       ...(!here ? [{ t: 'Open', icon: 'message-square', r: 'Enter', do: () => openTask(t) } as const] : []),
       ...(live && v.at === 'chat' && v.task !== t.id && !cols().includes(t.id) && fits() >= 2 ? [{ t: 'Open beside', icon: 'panel-right', do: () => void import('./beside').then((m) => m.place(t.id)) } as const] : []),
-      ...(one && canTerm(t) ? [{ t: 'Open in its terminal', icon: 'square-terminal', do: () => toTerm(t) } as const] : []),
-      ...(one && here && agentTerm(t.id) ? [{ t: 'Back to the chat', icon: 'message-square', do: () => back(agentTerm(t.id)!.id) } as const] : []),
-      ...(live && shell()?.windows ? [{ t: 'Open in its own window', icon: 'external-link', r: keyOf('own'), do: () => void import('./windows').then((m) => m.popOut(t.id)) } as const] : []),
+      ...(here && agentTerm(t.id) ? [{ t: 'Back to the chat', icon: 'message-square', do: () => back(agentTerm(t.id)!.id) } as const] : []),
     ],
     [
       ...(works.length ? [{ t: 'Stop', icon: 'pause', r: one ? undefined : `${works.length} working`, do: () => works.forEach((x) => void tell({ cmd: 'task.stop', args: { task: x.id } })) } as const] : []),
@@ -59,9 +64,18 @@ export function taskItems(ts: Task[]): MenuItem[] {
     // The task's own copy, where the agent works. Your folder is in the project menu.
     one && [
       ...placeRow(t),
-      ...(t.works === 'alone' && !t.folder ? [] : [{ t: `Show ${t.works === 'folder' ? 'the folder' : t.works === 'alone' ? 'its files' : 'its copy'} ${inFolders()}`, icon: 'folder', do: () => void shell()?.showFolder({ task: t.id }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder', { bad: true })) } as const]),
-      { t: 'Copy the title', icon: 'copy', do: () => copy(t.title) },
-      ...(t.seq > 0 ? [{ t: 'Copy the whole chat', icon: 'copy', do: () => void import('./savechat').then((m) => m.copyChat(t)) }, { t: 'Save the chat as a file…', icon: 'file-text', do: () => void import('./savechat').then((m) => m.saveChat(t)) }] as const : []),
+      // What a chat without a folder made is only there, so that stays one click away.
+      ...(t.works === 'alone' && t.folder ? [{ t: `Show its files ${inFolders()}`, icon: 'folder', do: () => show(t) } as const] : []),
+      ...few('Open in', 'external-link', [
+        ...(live && shell()?.windows ? [{ t: 'Open in its own window', short: 'Its own window', icon: 'external-link', r: keyOf('own'), do: () => void import('./windows').then((m) => m.popOut(t.id)) } as const] : []),
+        ...(canTerm(t) ? [{ t: 'Open in its terminal', short: `${t.agent === 'claude' ? 'Claude Code' : agentName(t.agent)}, in the terminal`, icon: 'square-terminal', do: () => toTerm(t) } as const] : []),
+        ...(editor ? [{ t: 'Open in editor', short: 'Editor', icon: 'file-text', r: keyOf('editor'), do: editor } as const] : []),
+        ...(t.works === 'alone' ? [] : [{ t: `Show ${t.works === 'folder' ? 'the folder' : 'its copy'} ${inFolders()}`, short: folderApp(), icon: 'folder', do: () => show(t) } as const]),
+      ]),
+      ...few('Copy or save', 'copy', [
+        { t: 'Copy the title', short: 'Copy the title', icon: 'copy', do: () => copy(t.title) },
+        ...(t.seq > 0 ? [{ t: 'Copy the whole chat', short: 'Copy the whole chat', icon: 'copy', do: () => void import('./savechat').then((m) => m.copyChat(t)) }, { t: 'Save the chat as a file…', short: 'Save the chat as a file…', icon: 'file-text', do: () => void import('./savechat').then((m) => m.saveChat(t)) }] as const : []),
+      ]),
     ],
     [{ t: deleteWord(ts), icon: 'trash', red: true, r: 'Del', do: () => remove(ts) }],
   )

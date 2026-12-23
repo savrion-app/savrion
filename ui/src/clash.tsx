@@ -61,7 +61,7 @@ export function ClashCard({ task, beside }: { task: Task; beside: boolean }) {
   if (on) return s.stage === 'fitting' || s.stage === 'working' ? <div className="strip quiet cl-on"><Clashes /><span>{s.stage === 'fitting' ? `Getting the newest ${into} into this copy` : `Putting ${n === 1 ? shownName(s.files[0].path) : count(n, 'file')} together with ${into}`}</span></div> : null
   if (halted) return s.stage === 'working' || s.stage === 'left' ? <div className="strip"><Clashes /><span>This copy now has the newest {into} too, and they aren’t put together yet.</span><span className="gap" /><Back /></div> : null
   if (solved) return <div ref={el}><Card mark={<Mark s="ready" z={15} />} title={`It fits on ${into} again`}
-    acts={<>{s.github && number ? <><B k="pri" icon="eye" onClick={() => go({ at: 'review', task: task.id })}>Review</B><B onClick={() => go({ at: 'send', task: task.id })}><GhIcon n="push" z={14} />Push to #{number}</B></> : !beside && <ReadyActs task={task} />}<span className="gap" /><Back /></>}>
+    acts={<>{s.github && number ? <><B k="pri" icon="eye" onClick={() => go({ at: 'review', task: task.id })}>Read the changes</B><B onClick={() => go({ at: 'send', task: task.id })}><GhIcon n="push" z={14} />Push to #{number}</B></> : !beside && <ReadyActs task={task} />}<span className="gap" /><Back /></>}>
     <p>{who} put both together. {s.github ? 'Nothing is on GitHub yet.' : 'Nothing is merged yet.'}</p><Files s={s} task={task} done /></Card></div>
   if (!ask) return <div className="strip quiet"><Mark s="work" z={14} /><span>Looking at what {who} did</span></div>
   const left = s.stage === 'left', first = s.commits.slice(0, more ? 20 : 2)
@@ -88,7 +88,7 @@ function Pair({ c }: { c: TaskClash }) {
   const answer = (first: string | null, text: string | null) => once(() => tell({ cmd: 'clash.answer', args: { id: c.id, first, text } }).then((r) => { if (r) setSay(false) }))
   const Task = ({ id }: { id: string }) => <button type="button" className="link" title={world.tasks.get(id)?.title} onClick={() => { const t = world.tasks.get(id); if (t) openTask(t) }}>{name(id)}</button>
   if (first) return <div className="ov-strip cl-p" data-row={':clash' + c.id} role="note"><span><Clashes /></span><b title={name(first, 200)}>{name(first)} goes first</b><span title={`${name(other, 200)} goes on top of it by itself, after you merged the first`}>{name(other)} goes on top of it by itself, after you merged the first</span>
-    <span className="ov-hold">{world.tasks.get(first)?.state === 'ready' && <B k="gho" h={26} onClick={() => go({ at: 'review', task: first })}>Review</B>}<B k="gho" h={26} off={going} onClick={() => answer(null, null)}>Change</B></span></div>
+    <span className="ov-hold">{world.tasks.get(first)?.state === 'ready' && <B k="gho" h={26} onClick={() => go({ at: 'review', task: first })}>Read the changes</B>}<B k="gho" h={26} off={going} onClick={() => answer(null, null)}>Change</B></span></div>
   const files = c.files.slice(0, 3), working = c.tasks.some((id) => { const t = world.tasks.get(id); return t && busy(t) })
   return <section className="cl-q" data-row={':clash' + c.id} aria-label={`${name(a)} and ${name(b)} clash`}>
     <Card mark={<Clashes />} title="Which of these goes first?" label="Two tasks clash"

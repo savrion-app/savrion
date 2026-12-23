@@ -299,6 +299,7 @@ impl Auto {
             }
             found = true;
             let own = s.merged.remove(&id);
+            let any = computer::ignores_case(project.folder.as_ref());
             for k in s
                 .all
                 .iter_mut()
@@ -309,7 +310,7 @@ impl Auto {
                 };
                 let mut count = changes
                     .iter()
-                    .filter(|n| watch::counts(only.as_deref(), n))
+                    .filter(|n| watch::counts(only.as_deref(), n, any))
                     .peekable();
                 if own.as_ref() != Some(&k.a.id) && count.peek().is_some() {
                     k.moved = now;

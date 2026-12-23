@@ -4,7 +4,7 @@ import { base } from './kit/kit'
 import { giveBack } from './composer'
 import { ask, shell, Signal, sTrouble, trouble, useSignal, world } from './store'
 import { piece } from './part'
-import { shown, shownName } from './shown'
+import { shownName } from './shown'
 import type { Given, Problem, Question, Reply, Task } from './types'
 import { say, speak, unsayAs } from './ui'
 
@@ -91,9 +91,6 @@ export const toTool = (q: Question, g: Given) => {
 }
 /// A card that just came up doesn't take an answer for a moment, so a key that was meant for something else never decides.
 export const GUARD = 600
-
-/// Text with `code` in it, as the agent wrote it. Plan steps and what you said about them.
-export const inline = (t: string) => t.split(/(`[^`]+`)/).map((x, i) => (x.startsWith('`') && x.endsWith('`') && x.length > 2 ? <code key={i}>{shown(x.slice(1, -1))}</code> : shown(x)))
 
 /// The plan in the chat. As long as it waits for you, each step has Comment and Leave out.
 export const PlanRow = piece(() => import('./plan').then((m) => m.PlanRow))

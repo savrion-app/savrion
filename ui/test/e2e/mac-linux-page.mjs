@@ -49,6 +49,12 @@ export default windows ? [] : [
       await t.click('.side-l .nav', name); await sleep(500)
       for (const w of await strange(t)) wrong.push(`${name}: ${w}`)
       await t.shot(`settings, ${name}`)
+      // The pages inside this one, each opened from its own line.
+      for (const at of await t.run(`[...document.querySelectorAll('[data-into]')].map((e) => e.dataset.into)`)) {
+        await t.click('.side-l .nav', name); await t.click(`[data-into=${str(at)}]`); await t.until(`!document.querySelector(${str(`[data-into=${str(at)}]`)})`, `${at} is open`); await sleep(500)
+        for (const w of await strange(t)) wrong.push(`${name}, ${at}: ${w}`)
+        await t.shot(`settings, ${name}, ${at}`)
+      }
     }
     assert.deepEqual(wrong, [], 'words of another system in the settings')
   }],

@@ -12,6 +12,7 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     let mut c = Command::new(program);
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut c, NO_TERMINAL);
+    computer::equip(&mut c);
     c
 }
 

@@ -1,6 +1,6 @@
 import type { AgentInfo, AgentKind } from './types'
 
-/// The agents that Savrion shows up front, in this order: in the model menu, at the first start and in Settings, Agents.
+/// The agents that Savrion shows up front, in this order: in the model menu, at the first start and in Settings, Agents and models.
 /// Any other agent shows too once it is installed and on; the rest stay one search away, under Add another agent. Not removed.
 export const curated: AgentKind[] = ['claude', 'codex', 'acp:gemini', 'acp:antigravity', 'acp:copilot', 'acp:cursor', 'opencode']
 /// The same agents as the ids of the ones Savrion knows how to start, in the order they are shown.

@@ -166,7 +166,7 @@ impl Trouble {
                 "No safe connection to {name} could be made. Something between this computer and {name} may be reading along."
             ),
             Self::WrongKey => format!(
-                "{name} doesn’t accept this key. Make a new one there and replace it in Settings, Connections."
+                "{name} doesn’t accept this key. Make a new one there and replace it under Plugins."
             ),
             Self::MayNot(why) if why.is_empty() => {
                 format!("This {name} key isn’t allowed to do that.")

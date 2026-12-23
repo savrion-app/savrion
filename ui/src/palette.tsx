@@ -1,12 +1,15 @@
 import './palette.css'
 import { openFeedback, repo } from './feedback-open'
+import { openSetup } from './setup-open'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { tell } from './ask'
+import { openChecks } from './checks-open'
 import { fromSearch } from './composer'
 import { keysOpen } from './frame'
 import { B, clock, count, cx, Dialog, Icon, Mark, signOf } from './kit/kit'
 import { change, keyOf } from './theme'
 import type { IconName } from './kit/icons'
+import { askLook, canAsk } from './ai-review'
 import { asked, fold, hold, OwnIcon, type Recent, search, sSearch, toggle, toOverview, useAnswers, when } from './nav'
 import { askedFor, isTerm, stepsOf } from './plain'
 import { shown, shownText } from './shown'
@@ -125,7 +128,7 @@ const says = (t: Task) => {
   if (t.put?.archived) return 'in the archive'
   const q = t.question
   if (q) return q.kind === 'plan' ? 'has a plan for you' : q.kind === 'choice' ? 'asks you something' : q.step?.kind === 'command' ? 'wants to run a command' : q.step?.kind === 'edit' ? stepsOf(q).length > 1 ? `wants to change ${stepsOf(q).length} files` : 'wants to change a file' : q.step?.kind === 'page' ? (isTerm(q.step) ? 'wants to read your terminal' : 'wants to use the page') : 'asks if it may go on'
-  return { starting: 'is starting', working: 'is working', question: 'asks you something', stopped: 'stopped', failed: 'failed', ready: 'ready to review', answered: 'answered', done: 'done', merging: 'is merging', merged: `merged ${clock(t.since)}` }[t.state]
+  return { starting: 'is starting', working: 'is working', question: 'asks you something', stopped: 'stopped', failed: 'failed', ready: 'has changes to read', answered: 'answered', done: 'done', merging: 'is merging', merged: `merged ${clock(t.since)}` }[t.state]
 }
 const tasks = new Finder<Task>(), known = new WeakMap<Task, { name: string; e: Entry<Task> }>()
 let fresh = false
@@ -136,7 +139,7 @@ export function taskFinder() {
   tasks.list = [...world.tasks.values()].map((t) => {
     const name = placeName(t), was = known.get(t)
     if (was?.name === name) return was.e
-    const e = tasks.entry(t, t.title, `${name} ${agentName(t.agent)} ${says(t)}`, t.since, t.deleted ? -30 : needsYou(t) ? 12 : t.state === 'merged' ? -8 : 0); known.set(t, { name, e })
+    const e = tasks.entry(t, t.title, `${name} ${agentName(t.agent)} ${says(t)}${t.state === 'ready' ? ' review' : ''}`, t.since, t.deleted ? -30 : needsYou(t) ? 12 : t.state === 'merged' ? -8 : 0); known.set(t, { name, e })
     return e
   })
   fresh = true
@@ -148,11 +151,18 @@ function actions(): Action[] {
   const v = view(), t = 'task' in v && v.task ? world.tasks.get(v.task) : undefined, p = here(), dark = document.documentElement.dataset.theme !== 'light'
   return [
     ...(p ? [{ t: `New task in ${p.name}`, icon: 'square-pen', keys: keyOf('new'), also: 'start create chat', first: true, do: () => go({ at: 'new', project: p.id }) } as const] : []),
+    // What you set once isn't in the menu of the project. It is on its page, and here by the name it had there.
+    ...(p ? [
+      { t: `Checks for ${p.name}`, icon: 'list-checks', also: 'tests commands before merging own', do: () => openChecks(p.id) } as const,
+      { t: `Getting copies ready for ${p.name}`, icon: 'package', also: 'setup set up install copy worktree env files first', do: () => openSetup(p.id) } as const,
+      { t: `Find the folder of ${p.name}`, icon: 'search', also: 'moved renamed project missing path', do: () => void import('./computer').then((m) => m.findFolder(p)) } as const,
+    ] : []),
     { t: 'New chat without a folder', icon: 'message-square', keys: p ? undefined : keyOf('new'), also: 'start task ask question', first: !p, do: () => go({ at: 'new', project: '' }) },
     ...(waitingTasks().length ? [{ t: 'Next that needs you', icon: 'arrow-down', keys: keyOf('next'), also: 'question waiting answer', first: true, do: nextTask } as const] : []),
     { t: 'Overview', icon: 'overview', also: 'all tasks home list', first: (v.at as string) !== 'overview', do: toOverview },
     ...(t ? [
       ...(t.lines.files ? [{ t: 'Read the changes', icon: 'eye', also: 'review diff files merge', first: true, do: () => go({ at: 'review', task: t.id }) } as const] : []),
+      ...(canAsk(t) ? [{ t: 'Get a second opinion', icon: 'bot', also: 'review another agent look check changes mistakes', do: () => askLook(t) } as const] : []),
       { t: 'Rename this task', icon: 'pencil', keys: keyOf('rename'), also: 'title name', do: () => rename(t) } as const,
       { t: allPinned([t]) ? 'Take this task off the top' : 'Pin this task', icon: 'pin', keys: keyOf('pin'), also: 'pinned star favourite favorite top', do: () => void pin([t]) } as const,
       ...(shelved(t) ? [{ t: 'Bring this task back', icon: 'undo-2', also: 'later archive unarchive put away snooze', do: () => void comeBack([t]) } as const] : []),
@@ -228,7 +238,7 @@ function useFiles(q: string, project: Id | undefined, task: Id | null) {
 
 /// Every setting by its name. Read once, when the window is idle after Search's file came, so that neither opening Search nor the
 /// first letter waits for it.
-type SetRow = { page: SetPage; t: string; where: string; words: string }
+type SetRow = { page: SetPage; t: string; where: string; words: string; plug?: string }
 let index: Finder<SetRow> | null = null, reading: Promise<Finder<SetRow>> | null = null
 const readIndex = () => (reading ??= import('./settings').then((m) => { const f = new Finder<SetRow>(); f.list = m.settingsIndex().map((x) => f.entry(x, x.t, `${x.where} ${x.words}`)); return (index = f) }, (e) => { reading = null; throw e }))
 if (typeof requestIdleCallback === 'function') requestIdleCallback(() => void readIndex().catch(() => {}), { timeout: 5000 })
@@ -292,7 +302,7 @@ function Window({ close }: { close: () => void }) {
     return mine ? { key: 'file ' + path, lead, name, sub, go: 'Open', do: () => { openTab('files'); showFile(mine.id, path) }, alt: { t: 'Open in editor', do: () => void shell()?.openEditor({ task: mine.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the file', { bad: true })) } }
       : { key: ':put file ' + path, lead, name, sub, go: 'Ask about it', do: put(`@${path} `) }
   }
-  const setting = (x: SetRow): Hit => ({ key: `set ${x.page} ${x.t}`, lead: <Icon n="settings" z={16} />, name: x.t, sub: x.where === x.t ? 'Settings' : `Settings, ${x.where}`, go: 'Open', do: () => go({ at: 'settings', page: x.page }) })
+  const setting = (x: SetRow): Hit => ({ key: `set ${x.page} ${x.t}`, lead: <Icon n="settings" z={16} />, name: x.t, sub: x.where === 'Plugins' ? x.t === 'Plugins' ? undefined : 'Plugins' : x.where === x.t ? 'Settings' : `Settings, ${x.where}`, go: 'Open', do: () => go(x.page === 'plugins' ? { at: 'plugins', ...(x.plug && { item: x.plug }) } : { at: 'settings', page: x.page }) })
   const start: Hit = { key: ':start', lead: <Icon n="square-pen" z={16} />, name: `Start a task about ${q}`, go: 'Start a task', do: put(q) }
 
   const line = (s: SaidLine): Hit[] => {

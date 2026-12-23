@@ -11,7 +11,7 @@ await withEdge(async p => {
   await p.open('?full&still&forecast')
   await see('document.querySelector(".side-b .nav")')
   await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click())
-  for (const name of ['Usage', 'Resources']) {
+  for (const name of ['Usage', 'Storage and memory']) {
     await see(`[...document.querySelectorAll('.side-l .nav')].some(b => b.innerText.trim() === '${name}')`)
     await p.run(t => [...document.querySelectorAll('.side-l .nav')].find(b => b.innerText.trim() === t).click(), name)
     await see(name === 'Usage' ? 'document.querySelector(".days .bars")' : 'document.querySelector(".res .tab-r")')

@@ -216,6 +216,23 @@ fn plist_value<'a>(plist: &'a str, key: &str) -> Option<&'a str> {
     (start <= end).then(|| after[start..end].trim())
 }
 
+/// Why a bundle with this Info.plist can't start on the macOS `has`. None: it can, or one of the two isn't known.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn too_old(plist: &str, has: &str) -> Option<String> {
+    let numbers = |v: &str| {
+        let mut n = v
+            .split('.')
+            .map(|p| p.parse::<u32>().ok())
+            .collect::<Option<Vec<_>>>()?;
+        n.resize(3, 0);
+        Some(n)
+    };
+    let needs = plist_value(plist, "LSMinimumSystemVersion")?;
+    (numbers(has)? < numbers(needs)?).then(|| {
+        format!("It needs macOS {needs} or newer, and this Mac has {has}. You keep the version you have.")
+    })
+}
+
 /// Unpacks and checks the new copy next to the old one. Nothing of the old one changes. `untar(archive, into)`, and
 /// `check(new copy)` for what only the system can check (the code signature on macOS).
 pub fn prepare(
@@ -403,6 +420,12 @@ mod system {
     /// As packaging/mac/install.sh: the quarantine flag goes from this copy only, and the ad-hoc signature must hold.
     #[cfg(target_os = "macos")]
     pub fn check(app: &Path) -> io::Result<()> {
+        // macOS itself would only say so once the old version is gone.
+        let plist = fs::read_to_string(app.join("Contents/Info.plist")).unwrap_or_default();
+        let has = crate::mac_profile::product_version();
+        if let Some(why) = has.and_then(|has| too_old(&plist, &has)) {
+            return Err(said(why));
+        }
         let flag = "com.apple.quarantine";
         let mut find = hidden::command("/usr/bin/find");
         find.arg(app).args([
@@ -737,6 +760,24 @@ mod tests {
             Some("0.2.0")
         );
         assert_eq!(plist_value(PLIST, "CFBundleName"), None);
+    }
+
+    #[test]
+    fn a_mac_that_is_too_old_keeps_its_version_and_hears_why() {
+        let needs = |v: &str| {
+            format!("<dict><key>LSMinimumSystemVersion</key>\n<string>{v}</string></dict>")
+        };
+        for has in ["11.7.10", "13.2.1", "13", "10.15"] {
+            let why = too_old(&needs("13.3.0"), has).unwrap();
+            assert!(why.contains("macOS 13.3.0") && why.contains(has), "{why}");
+        }
+        for has in ["13.3", "13.3.0", "13.3.1", "13.10", "14", "26.1"] {
+            assert_eq!(too_old(&needs("13.3.0"), has), None, "{has}");
+        }
+        // What can't be read stops nothing.
+        assert_eq!(too_old(&needs("new"), "11.0"), None);
+        assert_eq!(too_old(&needs("13.3"), ""), None);
+        assert_eq!(too_old(PLIST, "11.0"), None);
     }
 
     /// Stands in for tar: copies a prepared folder.

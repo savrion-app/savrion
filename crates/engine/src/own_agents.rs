@@ -182,7 +182,7 @@ impl OwnAgents {
         match on {
             Some(true) => None,
             Some(false) => Some(problem(
-                &format!("{name} is switched off. Switch it on in Settings, Agents."),
+                &format!("{name} is switched off. Switch it on in Settings, Agents and models."),
                 None,
             )),
             None => Some(problem(

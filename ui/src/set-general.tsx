@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Block, Line, Seg, Select, Switch } from './setkit'
+import { Block, Into, Line, Seg, Select, Switch } from './setkit'
 import { B, count, Icon } from './kit/kit'
 import { bytes, useAsk } from './setdata'
 import { keep, shell } from './store'
@@ -31,6 +31,10 @@ export function General() {
     <Block t="Code"><Editor /><Copies /></Block>
     <Speaking />
     <NotificationSounds />
+    <Block t="More">
+      <Into page="old" t="Bring chats over" note="From Claude Code and Codex on this computer" />
+      <Into page="support" t="Help and support" note="The guide, questions and reporting a problem" />
+    </Block>
   </div>
 }
 

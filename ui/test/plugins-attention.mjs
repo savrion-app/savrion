@@ -3,19 +3,19 @@ import { until, withEdge } from './edge.mjs'
 
 await withEdge(async p => {
   const click = s => p.run(s => document.querySelector(s).click(), s)
-  const rows = (s = '.pl-screen') => p.run(s => [...document.querySelectorAll(s + ' [data-key]')].map(e => e.dataset.plug), s)
+  const rows = (s = '.pl-screen') => p.run(s => [...document.querySelectorAll(s + ' [data-plug]')].map(e => e.dataset.plug), s)
   const first = '[aria-label="Needs attention"]'
   const search = '[aria-label="Search plugins"]'
   await p.size(1366, 768)
   await p.open('?full&still')
   await until(p, 'document.querySelector(".side-plugins")', 'Plugins')
   await click('.side-plugins')
-  await until(p, 'document.querySelector("[data-plug]")', 'tool servers')
+  await until(p, 'document.querySelector("[data-plug]")', 'the list')
   const all = await rows()
   assert.deepEqual(all.slice(0, 2), ['server:postgres', 'server:sentry'])
   assert.deepEqual(await rows(first), all.slice(0, 2))
   assert.equal(new Set(all).size, all.length)
-  assert.ok((await rows('[aria-label="MCP servers"]')).includes('server:playwright'))
+  assert.ok((await rows('[aria-label="Apps"]')).includes('server:playwright'))
   assert.match(await p.run(() => document.querySelector('[data-plug="server:sentry"]').innerText), /Not connected[\s\S]*Connect/, 'the way to sign in on the card')
   await click('[data-plug="server:postgres"] .pl-card-r .b')
   await until(p, 'document.querySelector("[data-plug=\\"server:postgres\\"]")?.innerText.includes("Checking")', 'checking just the broken server')
@@ -40,7 +40,7 @@ await withEdge(async p => {
   await p.run(() => document.querySelectorAll('.menu .mi')[1].click())
   await until(p, 'document.querySelector(\'[data-plug="server:shop-db"]\')', 'project server')
   assert.deepEqual(await rows(first), ['server:sentry'])
-  assert.ok((await rows('[aria-label="MCP servers"]')).includes('server:shop-db'))
+  assert.ok((await rows('[aria-label="Apps"]')).includes('server:shop-db'))
   assert.deepEqual(p.errors, [])
   console.log('ok connections needing attention, check, sign-in help, off, search and project scope')
 })

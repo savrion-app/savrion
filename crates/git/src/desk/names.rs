@@ -15,6 +15,10 @@ pub struct Named {
     pub online: bool,
     /// 0: this disk has none.
     pub id: u64,
+    /// As in [`Stamp`].
+    pub change: u64,
+    /// See [`crate::sys::is_program`].
+    pub program: bool,
 }
 
 /// Reads folders one after the other.
@@ -43,6 +47,8 @@ impl Names {
                     size: m.len(),
                     online: super::look::online(&m),
                     id: number(&m),
+                    change: changed(&m),
+                    program: kind.is_file() && crate::sys::is_program(&m),
                 });
             }
         }
@@ -88,13 +94,14 @@ impl Names {
                 }
                 // SAFETY: Windows wrote an entry here, aligned to 8 bytes. Only its fixed fields are read, and those are in the
                 // room. The name behind it is taken from the room itself.
-                let (next, attributes, kind, written, length, id, letters) = unsafe {
+                let (next, attributes, kind, written, changed, length, id, letters) = unsafe {
                     let e = self.room.as_ptr().cast::<u8>().add(at).cast::<FILE_ID_BOTH_DIR_INFO>();
                     (
                         (*e).NextEntryOffset,
                         (*e).FileAttributes,
                         (*e).EaSize,
                         (*e).LastWriteTime,
+                        (*e).ChangeTime,
                         (*e).EndOfFile,
                         (*e).FileId,
                         (*e).FileNameLength as usize / 2,
@@ -114,8 +121,7 @@ impl Names {
                     && name != "."
                     && name != ".."
                 {
-                    // From the year 1601 in steps of 100 nanoseconds, to 1970.
-                    let time = u64::try_from(written - 116_444_736_000_000_000).unwrap_or(0).wrapping_mul(100);
+                    let time = since_1970(written);
                     each(Named {
                         name,
                         folder: attributes & FILE_ATTRIBUTE_DIRECTORY != 0,
@@ -123,6 +129,8 @@ impl Names {
                         size: length as u64,
                         online: super::look::says_online(attributes),
                         id: id as u64,
+                        change: since_1970(changed),
+                        program: false,
                     });
                 }
                 if next == 0 {
@@ -144,54 +152,38 @@ fn number(_: &fs::Metadata) -> u64 {
     0
 }
 
-/// The number of one file, 0 when nobody knows. Doesn't follow a link and doesn't download anything.
-pub fn number_of(file: &Path) -> u64 {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::Storage::FileSystem::{
-            BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-            GetFileInformationByHandle,
-        };
-        let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
-        let Ok(f) = fs::OpenOptions::new().access_mode(0).custom_flags(flags).open(file) else { return 0 };
-        let mut is = BY_HANDLE_FILE_INFORMATION::default();
-        // SAFETY: the file is open, and `is` is what Windows fills.
-        match unsafe { GetFileInformationByHandle(f.as_raw_handle(), &mut is) } {
-            0 => 0,
-            _ => u64::from(is.nFileIndexHigh) << 32 | u64::from(is.nFileIndexLow),
-        }
-    }
-    #[cfg(not(windows))]
-    fs::symlink_metadata(file).map_or(0, |m| number(&m))
-}
-
-/// One state of a file of our own. When it was changed or replaced since, at least one of these is different, also when
-/// somebody put its old time back.
+/// One state of a file. When it was changed or replaced since, at least one of these is different, also when somebody put its
+/// old time back. Times are nanoseconds since 1970.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stamp {
     pub size: u64,
-    id: u64,
-    time: u64,
-    /// When anything of it changed last, also its name or its time. Programs can't choose this one.
-    change: u64,
+    /// 0: this disk has none.
+    pub id: u64,
+    pub time: u64,
+    /// When anything of it changed last, also its name or its time. Programs can't choose this one. 0: not known.
+    pub change: u64,
 }
 
 impl Stamp {
-    /// If this is that file, maybe with another name.
+    /// If it's the same file and nobody wrote in it, as far as the size and the time say.
     pub fn is_file(&self, other: &Stamp) -> bool {
         (self.size, self.id, self.time) == (other.size, other.id, other.time)
     }
 }
 
-/// None: there is no such file.
+/// None: there is no such file. Doesn't follow a link and doesn't download anything.
 pub fn stamp(file: &Path) -> std::io::Result<Option<Stamp>> {
     match state(file) {
         Ok(is) => Ok(Some(is)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => Ok(None),
         Err(e) => Err(e),
     }
+}
+
+/// Windows counts from the year 1601 in steps of 100 nanoseconds.
+#[cfg(windows)]
+fn since_1970(time: i64) -> u64 {
+    u64::try_from(time.saturating_sub(116_444_736_000_000_000)).unwrap_or(0).wrapping_mul(100)
 }
 
 #[cfg(windows)]
@@ -199,11 +191,12 @@ fn state(file: &Path) -> std::io::Result<Stamp> {
     use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
-        BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO, FileBasicInfo, GetFileInformationByHandle,
-        GetFileInformationByHandleEx,
+        BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        FileBasicInfo, GetFileInformationByHandle, GetFileInformationByHandleEx,
     };
     const READ_ATTRIBUTES: u32 = 0x80;
-    let f = fs::OpenOptions::new().access_mode(READ_ATTRIBUTES).open(file)?;
+    let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
+    let f = fs::OpenOptions::new().access_mode(READ_ATTRIBUTES).custom_flags(flags).open(file)?;
     let (mut is, mut times) = (BY_HANDLE_FILE_INFORMATION::default(), FILE_BASIC_INFO::default());
     let room = size_of::<FILE_BASIC_INFO>() as u32;
     // SAFETY: the file is open, and both are what Windows fills, with their right size.
@@ -217,22 +210,27 @@ fn state(file: &Path) -> std::io::Result<Stamp> {
     Ok(Stamp {
         size: u64::from(is.nFileSizeHigh) << 32 | u64::from(is.nFileSizeLow),
         id: u64::from(is.nFileIndexHigh) << 32 | u64::from(is.nFileIndexLow),
-        time: times.LastWriteTime as u64,
-        change: times.ChangeTime as u64,
+        time: since_1970(times.LastWriteTime),
+        change: since_1970(times.ChangeTime),
     })
 }
 
-#[cfg(unix)]
+#[cfg(not(windows))]
 fn state(file: &Path) -> std::io::Result<Stamp> {
-    use std::os::unix::fs::MetadataExt;
     let m = fs::symlink_metadata(file)?;
-    let nanos = |s: i64, n: i64| (s as u64).wrapping_mul(1_000_000_000).wrapping_add(n as u64);
-    Ok(Stamp {
-        size: m.len(),
-        id: m.ino(),
-        time: nanos(m.mtime(), m.mtime_nsec()),
-        change: nanos(m.ctime(), m.ctime_nsec()),
-    })
+    Ok(Stamp { size: m.len(), id: number(&m), time: m.modified().map_or(0, nanos), change: changed(&m) })
+}
+
+/// See [`Stamp`].
+#[cfg(unix)]
+fn changed(m: &fs::Metadata) -> u64 {
+    use std::os::unix::fs::MetadataExt;
+    (m.ctime().max(0) as u64).wrapping_mul(1_000_000_000).wrapping_add(m.ctime_nsec() as u64)
+}
+
+#[cfg(not(unix))]
+fn changed(_: &fs::Metadata) -> u64 {
+    0
 }
 
 #[cfg(test)]
@@ -258,8 +256,10 @@ mod tests {
             let m = fs::metadata(top.join(&n.name)).unwrap();
             assert_eq!((n.folder, n.online), (m.is_dir(), false), "{}", n.name);
             if !n.folder {
-                let is = (m.modified().map_or(0, nanos), m.len(), number_of(&top.join(&n.name)));
-                assert_eq!((n.time, n.size, n.id), is, "{}", n.name);
+                let is = stamp(&top.join(&n.name)).unwrap().unwrap();
+                assert_eq!((is.time, is.size), (m.modified().map_or(0, nanos), m.len()), "{}", n.name);
+                assert_eq!((n.time, n.size, n.id), (is.time, is.size, is.id), "{}", n.name);
+                assert!(n.change > 0, "{}", n.name);
             }
         }
         let ids: std::collections::HashSet<u64> = ours.iter().map(|n| n.id).collect();

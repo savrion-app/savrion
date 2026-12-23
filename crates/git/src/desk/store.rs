@@ -7,7 +7,7 @@ use super::worth::Spare;
 use crate::merge::blobs;
 use crate::{other, run};
 use protocol::Problem;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -186,6 +186,38 @@ impl Room<'_> {
             Ok(())
         })?;
         Ok(got)
+    }
+
+    /// Which of these Git can't give anymore, such as after a fault of the disk. One of them ends Git, so then it starts again
+    /// for the ones that come after it.
+    pub fn damaged<'i>(&self, ids: impl Iterator<Item = &'i str>) -> Result<HashSet<String>, Problem> {
+        let mut ids: Vec<&str> = ids.collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let (mut bad, mut from) = (HashSet::new(), 0);
+        while from < ids.len() {
+            let mut at = 0;
+            let done = blobs(self.tree().look(), ids[from..].iter().copied(), |i, blob| {
+                at = i;
+                let Some(blob) = blob else {
+                    bad.insert(ids[from + i].to_string());
+                    return Ok(());
+                };
+                io::copy(blob, &mut io::sink())?;
+                Ok(())
+            });
+            if done.is_ok() {
+                break;
+            }
+            // When Git can't use the store at all, that says nothing about one of them.
+            self.tree().look().args(["rev-parse", "--git-dir"]).ok()?;
+            let one = ids[from + at];
+            if self.tree().look().args(["cat-file", "blob", one]).run()?.code != 0 {
+                bad.insert(one.to_string());
+            }
+            from += at + 1;
+        }
+        Ok(bad)
     }
 
     /// The bytes of these objects of our store.

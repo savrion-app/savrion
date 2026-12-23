@@ -34,8 +34,8 @@ await withEdge(async (p) => {
     const menu = async () => { if (!wide) { await p.run(`document.querySelector('.show-side')?.click()`); await wait(250) } }
     // ---------- ready, in the chat
     await menu(); const before = await side(), i = before.findIndex((t) => t.startsWith('Fix double'))
-    await toChat('Fix double'); await until(p, `[...document.querySelectorAll('.b.to-main')].some((b) => b.getAttribute('aria-disabled') !== 'true')`, 'Merge next to Review')
-    assert.ok(await p.run(`[...document.querySelectorAll('.b')].filter((b) => b.offsetParent && /^Merge/.test(b.innerText)).length === 1 && [...document.querySelectorAll('.b')].some((b) => b.innerText.trim() === 'Review')`), 'one Merge, next to Review')
+    await toChat('Fix double'); await until(p, `[...document.querySelectorAll('.b.to-main')].some((b) => b.getAttribute('aria-disabled') !== 'true')`, 'Merge next to Read the changes')
+    assert.ok(await p.run(`[...document.querySelectorAll('.b')].filter((b) => b.offsetParent && /^Merge/.test(b.innerText)).length === 1 && [...document.querySelectorAll('.b')].some((b) => b.innerText.trim() === 'Read the changes')`), 'one Merge, next to Read the changes')
     await shot(`ready-${at}`)
     await press('.b.to-main', 'Merge'); await sees('Nothing is merged yet'); assert.ok(await chat(), 'you stay in the chat'); await shot(`counting-${at}`)
     await p.key('z', { ctrl: true }); await until(p, `!${has('Nothing is merged yet')}`, 'Undo'); assert.ok(await p.run(has('You took back the merge before it began')))
@@ -52,7 +52,7 @@ await withEdge(async (p) => {
     await say('Also keep it in the log'); await sees('Only this file changed since the merge'); // Nothing but a new round takes this line away, so waiting a moment for the next drawing is as strict as looking once.
     await until(p, `!${has('Go on here whenever')}`, 'the line of the merge is gone', 2000)
     assert.equal(await p.run(`[...document.querySelectorAll('.bubble')].filter((b) => b.innerText.includes('Also keep it in the log')).length`), 1, 'the message is there once'); await until(p, `document.querySelector('.b.to-main')`, 'ready again'); await shot(`round-two-${at}`)
-    await press('.b', 'Review'); await there('.review .sect'); assert.equal(await p.run(`document.querySelectorAll('.review .sect').length`), 1, 'only the second round')
+    await press('.b', 'Read the changes'); await there('.review .sect'); assert.equal(await p.run(`document.querySelectorAll('.review .sect').length`), 1, 'only the second round')
     assert.ok(!(await p.run(has('since you looked'))))
     // ---------- from Review you come back to the chat
     await press('.review .bar .b', 'Merge into'); await sees('Nothing is merged yet'); await press('.macts .b', 'Merge now'); await until(p, `document.querySelector('.chat') && !document.querySelector('.review')`, 'back in the chat')

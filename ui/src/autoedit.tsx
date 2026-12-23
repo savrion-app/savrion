@@ -12,6 +12,7 @@ import { SendButton } from './kit/planet'
 import { icons, ModeMenu } from './mode'
 import { type Picture, Pic } from './colour'
 import { Seg, Switch } from './setkit'
+import { Linked } from './linked'
 import { shown, shownName } from './shown'
 import { addProject } from './start'
 import { agentName, agentPrefs, autos, keep, modelShort, modelOf, settingName, useWorld, world, startEffort } from './store'
@@ -156,7 +157,7 @@ function Command({ p, set }: { p: AutoPlan; set: (p: Partial<AutoPlan>) => void 
   return <div className="au-c"><div className="au-x"><input aria-label="The command that looks first" spellCheck={false} autoComplete="off" autoFocus={!p.first} placeholder="npm outdated" value={p.first ?? ''} onChange={(e) => { setGot(null); set({ first: e.target.value }) }} onKeyDown={(e) => { if (e.key === 'Enter') void run() }} />
     {runs ? <B h={38} icon="x" onClick={stop}>Stop</B> : <B h={38} icon="play" off={!p.first?.trim()} onClick={() => void run()}>Try it</B>}</div>
     {runs && <div className="out-b" role="status"><b><Mark s="work" />Looking…</b></div>}
-    {got && <div className="out-b" role="status"><b>{got.ok ? out ? <><Mark s="ready" />It found work. {agentName(p.agent)} would start with this</> : <><Mark s="ready" />It printed nothing, so no agent would start</> : <><Mark s="fail" />It failed, so you would get a message</>}</b>{out && <pre tabIndex={0}>{shown(got.output.trimEnd())}</pre>}</div>}
+    {got && <div className="out-b" role="status"><b>{got.ok ? out ? <><Mark s="ready" />It found work. {agentName(p.agent)} would start with this</> : <><Mark s="ready" />It printed nothing, so no agent would start</> : <><Mark s="fail" />It failed, so you would get a message</>}</b>{out && <pre tabIndex={0}><Linked text={shown(got.output.trimEnd())} /></pre>}</div>}
     <p>If it prints nothing, no agent starts and it costs nothing. If it fails, you get a message. It runs in your own project folder, with your rights. $LAST_RUN becomes the time of the run before.</p></div>
 }
 

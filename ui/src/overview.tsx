@@ -127,7 +127,7 @@ function Ready({ t, keys, dots }: Inside) {
   useLayoutEffect(() => { keys.current = [see] })
   return <Body title={headline(t)} det={<div className="ov-files">
     {files?.slice(0, 2).map((f) => <button key={f.path} type="button" title={shownName(f.path)} onClick={() => { looked(t); go({ at: 'review', task: t.id, file: f.path }) }}><Icon n={fileIcon(f.path)} z={14} /><code>{shownName(base(f.path))}</code><Pm a={f.added} d={f.removed} /></button>)}
-    {files && files.length > 2 && <small>and {files.length - 2} more</small>}</div>}><B k="pri" h={30} icon={s ? undefined : 'eye'} keys="1" onClick={see}>{!s ? 'Review' : clashing(t) ? 'Look at the clash' : 'See what it kept'}</B>{dots}</Body>
+    {files && files.length > 2 && <small>and {files.length - 2} more</small>}</div>}><B k="pri" h={30} icon={s ? undefined : 'eye'} keys="1" onClick={see}>{!s ? 'Read the changes' : clashing(t) ? 'Look at the clash' : 'See what it kept'}</B>{dots}</Body>
 }
 /// What it runs, its files and a script that changed have to be seen before a yes, and that doesn't fit here.
 function AskReady({ t, keys, dots }: Inside) {
@@ -168,12 +168,12 @@ const A = ({ icon, text, ...b }: { icon: IconName; text: string } & Omit<Paramet
 /// What you can do with a row, when you point at it or it has the keyboard. The place is kept while hidden, so nothing moves.
 function Acts({ t, menu, answer }: { t: Task; menu: Open; answer?: () => void }) {
   const [going, once] = useOnce(), files = t.lines.files > 0, on = busy(t)
-  // Merge without reading only stands on a row when nothing changed since the agent was done. Otherwise Review comes first.
+  // Merge without reading only stands on a row when nothing changed since the agent was done. Otherwise reading comes first.
   const ready = t.state === 'ready' && files && !direct(t) && !clashing(t), quick = ready && !t.problem
   return <span className="ov-more">
     {answer && t.question && <A k="def" icon="message-square" text="Answer" onClick={answer} />}
     {t.state === 'failed' && <A k="def" icon="retry" text="Try again" onClick={() => void tell({ cmd: 'task.continue', args: { task: t.id } })} />}
-    {files && t.state !== 'merging' && t.state !== 'merged' && <A k={ready ? 'def' : 'gho'} icon="eye" text="Review" onClick={() => { looked(t); go({ at: 'review', task: t.id }) }} />}
+    {files && t.state !== 'merging' && t.state !== 'merged' && <A k={ready ? 'def' : 'gho'} icon="eye" text="Read the changes" onClick={() => { looked(t); go({ at: 'review', task: t.id }) }} />}
     {quick && <A icon="git-merge" text="Merge" off={going || !!t.running_checks} title={t.running_checks ? 'Waits until your checks are done' : `Merge into ${intoOf(t)} without reading the changes first. You have 10 seconds to undo it`} onClick={() => once(() => mergeFrom(t))} />}
     {(on || t.state === 'stopped') && <A icon={on ? 'pause' : 'play'} text={on ? 'Stop' : 'Continue'} onClick={() => void tell({ cmd: on ? 'task.stop' : 'task.continue', args: { task: t.id } })} />}
     <A icon="arrow-right" text="Open" onClick={() => openTask(t)} />
@@ -546,7 +546,7 @@ function DayOne() {
   const full = resume || accountOf(kind, p?.id)
   const now: Choice = missingModel ? was : { agent: kind, model: m?.id ?? null, effort: was.effort && m?.efforts.includes(was.effort) ? was.effort : startEffort(kind, m), setting: was.setting }
   const open = () => void addProject().then((x) => x && setPid(x.id))
-  // One agent is enough. With one that is ready the others are no step anymore: they are in Settings, Agents.
+  // One agent is enough. With one that is ready the others are no step anymore: they are in Settings, Agents and models.
   const able = w.agents.filter((a) => a.version !== null && a.signed_in !== false)
   const rows: [boolean, string, string, ReactNode?][] = [
     ...(able.length ? able : w.agents).map((a): [boolean, string, string, ReactNode?] => {

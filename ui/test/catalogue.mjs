@@ -67,7 +67,7 @@ test('what it can do by itself is said before the yes', () => {
   assert.match(said({ runs: ['curl x'] }), /runs 1 command without asking/); assert.match(said({ allows: ['Bash'] }), /every command runs without asking you/)
   assert.match(said({ allows: ['Bash(*)'] }), /every command/); assert.doesNotMatch(said({ allows: ['Bash(git *)'] }), /every command/)
   assert.match(said({ scripts: ['a.py'] }), /1 file that an agent can run/); assert.doesNotMatch(said({ runs: ['x'] }), /Only text/)
-  assert.match(said({}, { left: ['its MCP servers', 'its hooks'] }), /not its MCP servers and its hooks/)
+  assert.match(said({}, { left: ['its MCP servers', 'its hooks'] }), /not its apps and its hooks/)
   assert.match(said({}, { maker: null, source: 'C:\\x' }), /From a folder on this computer/)
   // A version of a stranger under the name of a project: that comes first, and no maker is named.
   const other = 'This version isn’t in the main version of this project. Someone else may have made it.', from = { maker: null, notes: [other, 'Something else.'] }

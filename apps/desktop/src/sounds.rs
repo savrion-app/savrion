@@ -130,7 +130,7 @@ fn edit_locked(
 
 #[tauri::command]
 pub fn notification_sounds(edit: Option<Edit>) -> Result<Option<Choices>, String> {
-    if !cfg!(windows) {
+    if !cfg!(any(windows, target_os = "macos", target_os = "linux")) {
         return Ok(None);
     }
     let data = crate::place::data();
@@ -142,7 +142,7 @@ pub fn notification_sounds(edit: Option<Edit>) -> Result<Option<Choices>, String
 }
 
 /// Whether the user turned the sound of this on.
-fn wanted(data: &Path, key: Key) -> bool {
+pub fn wanted(data: &Path, key: Key) -> bool {
     FAILED.lock().is_ok_and(|failed| {
         if failed.as_ref().is_some_and(|p| p.profile == data) {
             return false;
@@ -186,7 +186,43 @@ fn play() {
     }
 }
 
-#[cfg(not(windows))]
+/// The alert sound that the user chose for this Mac.
+#[cfg(target_os = "macos")]
+pub fn play() {
+    #[link(name = "AppKit", kind = "framework")]
+    unsafe extern "C" {
+        fn NSBeep();
+    }
+    // SAFETY: it takes nothing, and any thread may call it.
+    unsafe { NSBeep() };
+}
+
+/// The same sound as a notification, through what this desktop has for it. Without any of these it stays quiet.
+#[cfg(target_os = "linux")]
+pub fn play() {
+    use crate::linux_notify::SOUND;
+    std::thread::spawn(|| {
+        let file = format!("/usr/share/sounds/freedesktop/stereo/{SOUND}.oga");
+        let ways: [(&str, &[&str]); 3] = [
+            ("canberra-gtk-play", &["--id", SOUND]),
+            ("pw-play", &[&file]),
+            ("paplay", &[&file]),
+        ];
+        for (program, args) in ways {
+            let played = crate::hidden::command(program)
+                .args(args)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+            if played.is_ok_and(|s| s.success()) {
+                return;
+            }
+        }
+    });
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 fn play() {}
 
 /// Both the real notification and the silent test log use the same XML.

@@ -81,6 +81,10 @@ mod tests {
     fn versions_are_three_numbers() {
         assert_eq!(version("0.10.2"), Some((0, 10, 2)));
         assert!(version("0.10.0") > version("0.9.9"));
+        // `version` is the same in all three that are out.
+        for out in ["0.1.0", "0.1.1", "0.1.2"] {
+            assert!(version("0.2.0") > version(out), "{out}");
+        }
         for bad in [
             "",
             "1",

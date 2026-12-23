@@ -1,5 +1,5 @@
-// A web address you can press: in your own message, and one that waits, by the rules of an answer.
-// With SHOTS=<folder> it saves pictures, dark and light.
+// A web address you can press: in your own message, one that waits, what a command said, what went wrong and a side question, by
+// the rules of an answer. With SHOTS=<folder> it saves pictures, dark and light.
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,6 +20,8 @@ await withEdge(async (p) => {
   const look = (js) => p.run(`(() => { const s = getComputedStyle(${js}); return { color: s.color, line: s.textDecorationColor, kind: s.textDecorationLine } })()`)
   const open = async (title, { w = 1366, h = 820, theme = 'dark', q = '' } = {}) => {
     await p.size(w, h); await p.media({ 'prefers-color-scheme': theme }); await p.open(`?full&still${q}`); await until(p, `document.querySelector('.nav.task, .show-side')`, 'the window'); await wait(300)
+    // What a command said gets an address in it.
+    await p.run(() => { const copy = window.structuredClone; window.structuredClone = (v, o) => { const r = copy(v, o), ok = r?.result?.ok; if (ok?.is === 'events') for (const e of ok.events) if (e.type === 'step.done' && e.data.step.kind === 'command') e.data.output = 'npm error network https://registry.example.org/react failed\n  Local: http://localhost:5173/\n' + (e.data.output ?? ''); return r } })
     if (!await p.run(`!!document.querySelector('.nav.task')`)) await p.run(() => document.querySelector('.show-side').click())
     await until(p, `[...document.querySelectorAll('.nav.task')].some((b) => b.title.startsWith(${str(title)}))`, title); await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), title)
     await until(p, `document.querySelector('.review .bar, .dock .box textarea')`, 'the task'); await wait(300)
@@ -65,6 +67,20 @@ await withEdge(async (p) => {
   await part('a message that waits, with a quote', async () => {
     await open('Upgrade to Vite'); await p.run(() => document.querySelector('.dock .box textarea').focus()); await p.type('First read https://docs.example.com/later.'); await p.key('Enter'); await until(p, link('.waits .bubble', 'https://docs.example.com/later'), 'the link in it')
     assert.equal(await p.run(`${link('.waits .bubble', 'https://docs.example.com/later')}.getAttribute('href')`), 'https://docs.example.com/later'); await press(link('.waits .bubble', 'https://docs')); await there(asks); await p.key('Escape'); await shot('waits')
+  })
+  await part('what a command said, what went wrong and a side question', async () => {
+    await open('Fix double'); await p.run(() => { for (const b of document.querySelectorAll('.work-in > button, .work > button, .line[aria-expanded=false]')) if (b.getAttribute('aria-expanded') === 'false') b.click() }); await wait(300)
+    await p.run(() => { for (const b of document.querySelectorAll('.step .line[aria-expanded=false]')) b.click() }); await until(p, link('.out', 'https://registry'), 'the address in the output')
+    await press(link('.out', 'https://registry')); await there(asks); await p.key('Escape'); await shot('output')
+    await p.run(() => window.failed('Fix double', { kind: 'other', text: 'The service is down. See https://status.example.com/now', detail: 'HTTP 503 from https://api.example.com/v1/messages' }))
+    await until(p, link('.halt-r', 'https://status'), 'the address in the error'); await press(button('.halt-a .b', 'Details')); await until(p, link('.halt-r pre', 'https://api'), 'the address in the details'); await shot('error')
+    await press(`document.querySelector('.title [aria-label="More for this task"]')`); await press(button('.menu .mi', 'Ask on the side')); await there('.as-b textarea'); await p.run(() => document.querySelector('.as-b textarea').focus()); await p.type('Is https://docs.example.com/side right?'); await p.key('Enter'); await until(p, link('.as-q', 'https://docs.example.com/side'), 'the address in the question')
+  })
+  await part('comments on a pull request', async () => {
+    await p.size(1366, 820); await p.open('?full&still'); await until(p, `[...document.querySelectorAll('.nav.task')].length`, 'tasks')
+    await p.run(() => { const copy = window.structuredClone; window.structuredClone = (v, o) => { const r = copy(v, o), ok = r?.result?.ok; if (ok?.is === 'pull') for (const c of ok.page?.comments ?? ok.pull?.comments ?? []) c.text += ' See https://docs.example.com/comment.'; return r } })
+    await p.run(() => [...document.querySelectorAll('.side .nav')].find((b) => b.innerText.startsWith('Overview')).click()); await press(button('.title button, .title [role=tab]', 'Pull requests')); await there('.ov-need.open .ov-n'); await p.run(() => document.querySelector('.ov-need.open .ov-n').click()); await there('.gh-p')
+    await until(p, `document.querySelector('.gh-said .md, .gh-p .md')`, 'what someone wrote'); const a = await p.run(`document.querySelectorAll('.gh-p .md a[href]').length`); console.log(`     ${a} addresses in it`)
   })
   for (const [w, big] of [[480, false], [480, true], [1366, false]]) await part(`a very long address, ${w} wide${big ? ', text 200%' : ''}`, async () => {
     await open('Where do we round', { w, h: 800 }); if (big) await p.run(() => { const s = document.createElement('style'); s.textContent = ':root { font-size: 12.5% !important }'; document.head.append(s); dispatchEvent(new Event('resize')) }); await wait(200)

@@ -345,7 +345,7 @@ await withEdge(async (p) => {
     assert.equal(m.length, 2, JSON.stringify(m)); assert.match(m[0].head, /^Claude/); assert.deepEqual(m[0].models, ['Opus 5.5', 'Sonnet 5.5']); assert.doesNotMatch(m[0].how, /Takes over/)
     assert.match(m[1].head, /^Codex.*not signed in/i); assert.deepEqual(m[1].models, []); assert.doesNotMatch(m[1].how, /Takes over/); await shut()
     assert.match(m[0].head, /39%/)
-    // Settings: the menu of an agent has only its models, and one that isn't ready has none.
+    // Settings: the menu of an agent has only its models and how hard it thinks, and one that isn't ready has none.
     await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click())
     await until(p, `document.querySelectorAll('.side-l .nav')[3]?.innerText.includes('Agents')`, 'Agents settings')
     await click('.side-l .nav', 3)
@@ -353,7 +353,7 @@ await withEdge(async (p) => {
     assert.equal(await p.run(() => document.querySelectorAll('.set-page [data-subagent-model]').length), 0, 'real agents have no separate subagent model picker')
     await click('[aria-label^="Model for new tasks"]')
     await until(p, `document.querySelector('[role=menuitemradio]')`, 'the settings model menu')
-    assert.deepEqual(await p.run(() => [...document.querySelectorAll('[role=menuitemradio]')].map((x) => x.textContent.trim())), ['Opus 5.5', 'Sonnet 5.5']); await shut()
+    assert.deepEqual(await p.run(() => [...document.querySelectorAll('[role=menuitemradio]')].map((x) => x.textContent.trim())), ['Opus 5.5', 'Sonnet 5.5', 'Low effort', 'Medium effort', 'High effort', 'Extra effort', 'Max effort']); await shut()
     await until(p, `document.querySelectorAll('[aria-label^="Model for new tasks"]').length === 1`, 'signed-out Codex has no model menu')
     await until(p, `[...document.querySelectorAll('.set-page .b')].some((b) => b.innerText.trim().startsWith('Sign in'))`, 'the button to sign in')
   })
@@ -566,14 +566,15 @@ await withEdge(async (p) => {
     await p.run(() => [...document.querySelectorAll('.review .bar .b')].find((b) => b.innerText === 'Chat').click()); await until(p, `document.querySelector('.own-checks')`, 'in the chat')
     assert.match(await p.run(() => document.querySelector('.own-checks').innerText), /1 of 2 checks failed[\s\S]*run by you[\s\S]*Tests pnpm test --run[\s\S]*passed[\s\S]*Lint pnpm lint[\s\S]*failed/)
   })
-  await test('Stop ends your checks, the rest doesn’t run, and the list is in the project menu too', async () => {
+  await test('Stop ends your checks, the rest doesn’t run, and the list is on the page of the project too', async () => {
     await open('?full&slowchecks', 'Fix double'); await until(p, `document.querySelector('.review-l .checks > .nav')`, 'the checks'); await click('.review-l .checks > .nav'); await until(p, `document.querySelector('.review-l .own-acts .b')`, 'Run checks')
     await click('.review-l .own-acts .b'); await until(p, `document.querySelector('.review-l .checks.running')`, 'running')
     await p.run(() => [...document.querySelectorAll('.review .bar .b')].find((b) => b.innerText === 'Stop checks').click()); await until(p, `!document.querySelector('.review-l .checks.running')`, 'stopped')
     await p.run(() => [...document.querySelectorAll('.review .bar .b')].find((b) => b.innerText === 'Chat').click()); await until(p, `document.querySelector('.own-checks')`, 'in the chat')
     const c = await p.run(() => document.querySelector('.own-checks').innerText); assert.match(c, /You stopped your checks[\s\S]*You stopped it/); assert.ok(!c.includes('typecheck'), 'the rest didn’t run')
-    await p.run(() => document.querySelector('.side h2 [aria-label^="More for"]').click()); await p.run(() => [...document.querySelectorAll('.mi')].find((x) => x.innerText.startsWith('Checks')).click())
-    await until(p, `document.querySelector('.own-set input[data-line]')`, 'from the menu'); assert.equal((await p.run(() => document.querySelectorAll('.own-set input[data-line]').length)), 3); await p.key('Escape')
+    await p.run(() => document.querySelector('.side h2 [aria-label^="More for"]').click()); await p.run(() => [...document.querySelectorAll('.mi')].find((x) => x.innerText.startsWith('Project settings')).click())
+    const line = `[...document.querySelectorAll('.pro-page *')].filter((x) => x.innerText?.startsWith('Checks before merging') && x.querySelector('.b')).at(-1)?.querySelector('.b')`; await until(p, line, 'its line on the page'); await p.run(`${line}.click()`)
+    await until(p, `document.querySelector('.own-set input[data-line]')`, 'from the page of the project'); assert.equal((await p.run(() => document.querySelectorAll('.own-set input[data-line]').length)), 3); await p.key('Escape')
   })
   await test('the effort says how long a turn usually takes, only when it is known', async () => {
     await open('?full&still', 'Fix broken'); await click('[aria-label^=Model]'); await until(p, `document.querySelector('.effort')`, 'the effort')

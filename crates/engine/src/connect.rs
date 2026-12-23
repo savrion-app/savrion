@@ -131,7 +131,7 @@ impl One {
             "month"
         };
         Some(format!(
-            "Your limit of {amount} a {per} for {} is reached. You can change it in Settings, Connections.",
+            "Your limit of {amount} a {per} for {} is reached. You can change it under Plugins.",
             service.name()
         ))
     }
@@ -238,7 +238,7 @@ impl Connect {
         let one = self.one(service);
         if one.since.is_none() {
             return Err(format!(
-                "{} isn’t connected anymore. Add it in Settings, Connections.",
+                "{} isn’t connected anymore. Add it under Plugins.",
                 service.name()
             ));
         }
@@ -248,7 +248,7 @@ impl Connect {
         let key = self.keys.get(service)?;
         let key = key.ok_or_else(|| {
             format!(
-                "The key for {} isn’t in {} anymore. Add it again in Settings, Connections.",
+                "The key for {} isn’t in {} anymore. Add it again under Plugins.",
                 service.name(),
                 connect::keys::PLACE
             )
@@ -341,6 +341,12 @@ impl Connect {
                 .collect(),
             models: kept.models.iter().map(choice_of).collect(),
         }
+    }
+
+    /// The task that a picture or a sound is being made for now. Somebody pays for it, and it can take minutes, also after the
+    /// agent is done.
+    pub fn is_making(&self) -> Option<Id> {
+        lock(&self.going).values().next().map(|g| g.task.clone())
     }
 
     fn making(&self, id: &Id) -> Reply {
@@ -526,6 +532,7 @@ pub struct Made {
 /// A request on its way, for the window: see `connect.making`.
 #[derive(Default)]
 struct Going {
+    task: Id,
     draft: Option<PathBuf>,
     stop: Arc<tokio::sync::Notify>,
 }
@@ -802,6 +809,7 @@ async fn make(
     };
     let stop = Arc::new(tokio::sync::Notify::new());
     let going = Going {
+        task: task.clone(),
         draft: None,
         stop: stop.clone(),
     };

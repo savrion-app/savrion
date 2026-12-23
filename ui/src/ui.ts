@@ -6,7 +6,7 @@ import { busy, chatOf, elsewhere, isEarly, keep, mine, needsYou, sAny, seen, she
 
 /// What is on the screen: which view, and how the window is set up. Nothing here knows the engine.
 
-export type SetPage = 'general' | 'look' | 'layout' | 'keys' | 'agents' | 'computers' | 'models' | 'allowed' | 'connections' | 'rules' | 'usage' | 'resources' | 'privacy' | 'old' | 'plugins' | 'support' | 'project'
+export type SetPage = 'general' | 'look' | 'layout' | 'keys' | 'agents' | 'computers' | 'models' | 'allowed' | 'rules' | 'usage' | 'resources' | 'privacy' | 'old' | 'plugins' | 'support' | 'project'
 export type View = { at: 'new'; project?: Id } | { at: 'overview' } | { at: 'autos' } | { at: 'plugins'; /** One of them, by the key of its row. */ item?: string } | { at: 'auto'; /** None: a new one. */ id?: Id } | { at: 'chat'; task: Id } | { at: 'review'; task: Id; file?: string } | { at: 'pulls' } | { at: 'issues' } | { at: 'pull'; project: Id; number: number } | { at: 'send'; task: Id } | { at: 'settings'; page: SetPage; project?: Id; /** On the page Plugins: one of them. */ item?: string }
 export const sView = new Signal()
 
@@ -284,6 +284,8 @@ export const act: {
   comment?: (file: string, a: number, b: number) => void
   /// Opens what the task changed in this file.
   change?: (path: string) => void
+  /// Opens the list of changed files, each in your own editor.
+  editor?: () => void
   /// Asks for files of this computer, to go with your message.
   files?: () => void
   /// Starts to listen to your message, or stops. Only when this computer has a microphone.

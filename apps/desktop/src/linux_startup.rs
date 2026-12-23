@@ -1,4 +1,4 @@
-//! Per-user XDG autostart for a normally installed Linux binary.
+//! Per-user XDG autostart for a normally installed Linux binary, or for the file of an AppImage.
 //! https://specifications.freedesktop.org/autostart/latest/
 //! https://specifications.freedesktop.org/desktop-entry/latest/exec-variables.html
 
@@ -15,7 +15,9 @@ const HEAD: &str = concat!(
 const OTHER: &str = "Check your desktop’s Startup Applications. Another entry is already there.";
 const UNSAFE: &str = "Savrion can’t safely use this folder for sign-in.";
 
-struct Entry(PathBuf);
+/// The folder with the settings of the user, and whether this is an AppImage. That one is a file that people move, so its entry
+/// follows it.
+struct Entry(PathBuf, bool);
 
 #[derive(Clone, Copy)]
 enum Use {
@@ -29,6 +31,14 @@ fn current_user() -> u32 {
     unsafe { libc::geteuid() }
 }
 
+/// Ubuntu gives each user a group of their own with the same number, and lets that group write in new files: also in an
+/// AppImage that was just downloaded, and in its folder. Nobody else is in that group. Only for where an AppImage is: our own
+/// entry and an installed program stay stricter.
+fn mode_of(m: &fs::Metadata, image: bool) -> u32 {
+    let own = image && m.uid() == m.gid() && m.uid() == current_user() && m.uid() != 0;
+    if own { m.mode() & !0o020 } else { m.mode() }
+}
+
 fn trusted(user: u32, owner: u32, mode: u32, usage: Use) -> bool {
     // A sticky system directory such as /tmp protects its users' entries.
     // Check the owner of the next component before going any further.
@@ -37,7 +47,7 @@ fn trusted(user: u32, owner: u32, mode: u32, usage: Use) -> bool {
     (owner == user || system) && (mode & 0o022 == 0 || sticky)
 }
 
-fn folders(path: &Path, config: Option<&Path>, create: bool) -> io::Result<()> {
+fn folders(path: &Path, config: Option<&Path>, create: bool, image: bool) -> io::Result<()> {
     if !path.is_absolute() || path.components().any(|c| c == Component::ParentDir) {
         return Err(io::Error::other(UNSAFE));
     }
@@ -57,7 +67,7 @@ fn folders(path: &Path, config: Option<&Path>, create: bool) -> io::Result<()> {
             }
             other => other?,
         };
-        if !m.is_dir() || !trusted(user, m.uid(), m.mode(), usage) {
+        if !m.is_dir() || !trusted(user, m.uid(), mode_of(&m, image), usage) {
             return Err(io::Error::other(UNSAFE));
         }
     }
@@ -70,18 +80,32 @@ fn config(xdg: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
 }
 
 pub(super) fn user() -> Option<Box<dyn Kept>> {
-    // A temporary mount disappears at exit. Sandboxed installations need a portal.
-    if ["APPIMAGE", "FLATPAK_ID", "SNAP"]
+    // Sandboxed installations need a portal.
+    if ["FLATPAK_ID", "SNAP"]
         .iter()
         .any(|key| std::env::var_os(key).is_some())
     {
         return None;
     }
     let var = |key: &str| std::env::var_os(key).map(PathBuf::from);
-    Some(Box::new(Entry(config(
-        var("XDG_CONFIG_HOME"),
-        var("HOME"),
-    )?)))
+    let folder = config(var("XDG_CONFIG_HOME"), var("HOME"))?;
+    Some(Box::new(Entry(folder, appimage().is_some())))
+}
+
+/// The file of the AppImage that this program runs from.
+pub(super) fn appimage() -> Option<PathBuf> {
+    let var = |key: &str| std::env::var_os(key).map(PathBuf::from);
+    image(
+        &std::env::current_exe().ok()?,
+        var("APPIMAGE")?,
+        &var("APPDIR")?,
+    )
+}
+
+/// Only when this program is in its mount: a terminal that is an AppImage itself gives these words to all it starts.
+fn image(exe: &Path, file: PathBuf, mount: &Path) -> Option<PathBuf> {
+    (file.is_absolute() && file.is_file() && mount.is_absolute() && exe.starts_with(mount))
+        .then_some(file)
 }
 
 // Only our exact quoted absolute command. Refuse paths needing a second layer of
@@ -97,16 +121,16 @@ fn executable(line: &str) -> Option<&Path> {
     .then(|| Path::new(path))
 }
 
-fn check_program(line: &str) -> io::Result<()> {
+fn check_program(line: &str, image: bool) -> io::Result<()> {
     let path = executable(line).ok_or_else(|| {
         io::Error::other("Choose a permanent program folder with a simpler name.")
     })?;
     let parent = path.parent().ok_or_else(|| io::Error::other(UNSAFE))?;
-    folders(parent, None, false)?;
+    folders(parent, None, false, image)?;
     let m = fs::symlink_metadata(path)?;
     if !m.is_file()
         || m.mode() & 0o111 == 0
-        || !trusted(current_user(), m.uid(), m.mode(), Use::Program)
+        || !trusted(current_user(), m.uid(), mode_of(&m, image), Use::Program)
     {
         return Err(io::Error::other(UNSAFE));
     }
@@ -119,7 +143,7 @@ impl Entry {
     }
 
     fn folder(&self, create: bool) -> io::Result<()> {
-        folders(&self.0.join("autostart"), Some(&self.0), create)
+        folders(&self.0.join("autostart"), Some(&self.0), create, false)
     }
 
     fn read(&self) -> io::Result<String> {
@@ -153,11 +177,15 @@ impl Entry {
 
     fn write(&self, line: Option<&str>) -> io::Result<()> {
         if let Some(line) = line {
-            check_program(line)?;
+            check_program(line, self.1)?;
         }
         match self.read() {
             Ok(old) => match line {
                 Some(s) if s == old => return Ok(()),
+                // The AppImage was moved or has another name now. One that is still there keeps its entry.
+                Some(_) if self.1 && executable(&old).is_some_and(|p| !p.exists()) => {
+                    fs::remove_file(self.path())?;
+                }
                 Some(_) => return Err(io::Error::other(OTHER)),
                 None => return fs::remove_file(self.path()),
             },
@@ -197,9 +225,9 @@ impl Kept for Entry {
 
     fn allow(&self) {}
 
-    // A second copy or moved binary may not silently change a login entry.
+    // A second copy or moved binary may not silently change a login entry. Only an AppImage follows its own file.
     fn follows_moves(&self) -> bool {
-        false
+        self.1
     }
 }
 
@@ -245,7 +273,7 @@ mod tests {
     #[test]
     fn writable_folders_and_entry_are_refused_in_place() {
         let dir = tempfile::tempdir().unwrap();
-        let k = Entry(dir.path().join("config"));
+        let k = Entry(dir.path().join("config"), false);
         let exe = program(dir.path());
         set(&k, &exe, true).unwrap();
         let bytes = fs::read(k.path()).unwrap();
@@ -266,7 +294,7 @@ mod tests {
     #[test]
     fn login_cannot_target_a_replaceable_program() {
         let dir = tempfile::tempdir().unwrap();
-        let k = Entry(dir.path().join("config"));
+        let k = Entry(dir.path().join("config"), false);
         let exe = program(dir.path());
         let link = dir.path().join("link");
         symlink(&exe, &link).unwrap();
@@ -298,13 +326,58 @@ mod tests {
         symlink(&shared, &link).unwrap();
         let backtrack = home.join("missing/../elsewhere");
         for path in [shared.clone(), link, backtrack] {
-            let entry = Entry(config(Some(path), Some(home.into())).unwrap());
+            let entry = Entry(config(Some(path), Some(home.into())).unwrap(), false);
             assert!(set(&entry, &exe, true).is_err());
             assert!(set(&entry, &exe, false).is_err());
         }
         assert_eq!(fs::read_dir(shared).unwrap().count(), 0);
         assert!(!home.join(".config").exists());
         assert!(!home.join("missing").exists());
+    }
+
+    #[test]
+    fn an_appimage_starts_by_its_own_file_and_is_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let k = Entry(dir.path().join("config"), true);
+        let first = program(dir.path());
+        // As a download has it on Ubuntu.
+        fs::set_permissions(&first, fs::Permissions::from_mode(0o775)).unwrap();
+        let m = fs::metadata(&first).unwrap();
+        if m.uid() == m.gid() && m.uid() != 0 {
+            assert!(set(&Entry(k.0.clone(), false), &first, true).is_err());
+        } else {
+            fs::set_permissions(&first, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        set(&k, &first, true).unwrap();
+        assert_eq!(k.line().unwrap(), line(&first));
+        // Another one leaves it alone while this one is there. When it was moved, the entry follows.
+        let moved = dir.path().join("Savrion.AppImage");
+        fs::copy(&first, &moved).unwrap();
+        follow(&k, &moved);
+        assert_eq!(k.line().unwrap(), line(&first));
+        assert!(set(&k, &moved, true).is_err());
+        fs::remove_file(&first).unwrap();
+        follow(&k, &moved);
+        assert_eq!(k.line().unwrap(), line(&moved));
+        // Everybody can write in it: never.
+        fs::set_permissions(&moved, fs::Permissions::from_mode(0o777)).unwrap();
+        set(&k, &moved, false).unwrap();
+        assert!(set(&k, &moved, true).is_err());
+    }
+
+    #[test]
+    fn only_the_appimage_that_this_program_runs_from_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Savrion.AppImage");
+        fs::write(&file, "").unwrap();
+        let mount = Path::new("/tmp/.mount_Savrio1");
+        let inside = mount.join("usr/lib/savrion/savrion");
+        let of = |exe: &Path, file: &Path| image(exe, file.into(), mount);
+        assert_eq!(of(&inside, &file), Some(file.clone()));
+        // A terminal that is an AppImage started an installed Savrion.
+        assert_eq!(of(Path::new("/opt/savrion/savrion"), &file), None);
+        assert_eq!(of(&inside, Path::new("Savrion.AppImage")), None);
+        assert_eq!(of(&inside, &dir.path().join("gone")), None);
     }
 
     #[test]
@@ -325,7 +398,7 @@ mod tests {
     #[test]
     fn an_explicit_choice_only_and_a_single_quoted_program() {
         let dir = tempfile::tempdir().unwrap();
-        let k = Entry(dir.path().join("config"));
+        let k = Entry(dir.path().join("config"), false);
         let exe = program(dir.path());
         follow(&k, &exe);
         assert!(!on(&k));
@@ -356,7 +429,7 @@ mod tests {
     #[test]
     fn paths_cannot_add_fields_arguments_or_replacements() {
         let dir = tempfile::tempdir().unwrap();
-        let k = Entry(dir.path().join("config"));
+        let k = Entry(dir.path().join("config"), false);
         for bad in [
             "relative",
             "/a\nExec=/other",
@@ -380,7 +453,7 @@ mod tests {
     #[test]
     fn interrupted_publish_and_stale_temporary_file() {
         let dir = tempfile::tempdir().unwrap();
-        let k = Entry(dir.path().join("config"));
+        let k = Entry(dir.path().join("config"), false);
         let exe = program(dir.path());
         set(&k, &exe, true).unwrap();
         let saved = fs::read(k.path()).unwrap();
@@ -399,7 +472,7 @@ mod tests {
     #[test]
     fn desktop_overrides_and_foreign_files_survive() {
         let dir = tempfile::tempdir().unwrap();
-        let k = Entry(dir.path().join("config"));
+        let k = Entry(dir.path().join("config"), false);
         let exe = program(dir.path());
         set(&k, &exe, true).unwrap();
         let line = fs::read_to_string(k.path()).unwrap();
@@ -422,7 +495,7 @@ mod tests {
     #[test]
     fn no_redirected_writes_or_deletion_of_a_link() {
         let dir = tempfile::tempdir().unwrap();
-        let k = Entry(dir.path().join("config"));
+        let k = Entry(dir.path().join("config"), false);
         let exe = program(dir.path());
         let target = dir.path().join("elsewhere");
         fs::create_dir(&target).unwrap();

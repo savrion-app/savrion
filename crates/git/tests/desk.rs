@@ -903,6 +903,7 @@ fn files_from_elsewhere_never_overwrite() {
         path: path.into(),
         before: b.map(|b| b.as_bytes().to_vec()),
         after: Some(a.as_bytes().to_vec()),
+        program: false,
     };
     let files = || {
         vec![
@@ -1127,4 +1128,42 @@ fn a_link_with_a_slash_is_what_is_behind_it() {
     let got = rescue("link/");
     assert!(got.went.len() == 1 && got.went[0].ends_with("films/mine.mov"), "{got:?}");
     assert!(outside.exists() && !outside.join("mine.mov").exists());
+}
+
+/// On a Mac and Linux a script only starts with a mark on its file. It gets that again when it comes back.
+#[cfg(unix)]
+#[test]
+fn a_script_still_starts_after_an_undo() {
+    use std::os::unix::fs::PermissionsExt;
+    let w = World::new();
+    let mark = |path: &str| fs::set_permissions(w.user.join(path), fs::Permissions::from_mode(0o755)).unwrap();
+    let text = "#!/bin/sh\necho it runs\n";
+    // One that Git knows, and one that nobody added yet.
+    for path in ["known.sh", "own.sh", "plain.txt"] {
+        write(&w.user, path, text);
+    }
+    mark("known.sh");
+    sh(&w.user, &["add", "known.sh", "plain.txt"]);
+    commit_all(&w.user, "scripts");
+    write(&w.user, "own.sh", text);
+    mark("own.sh");
+    let r = Room::new(w);
+    let first = r.message(A);
+    r.command(A, |top| {
+        fs::remove_file(top.join("known.sh")).unwrap();
+        fs::rename(top.join("own.sh"), top.join("moved.sh")).unwrap();
+        fs::remove_file(top.join("plain.txt")).unwrap();
+    });
+    let runs = |path: &str| fs::metadata(r.w.user.join(path)).unwrap().permissions().mode() & 0o111 != 0;
+    let (undo, back) = r.undo(A, Some(&first), None);
+    assert!(undo.left.is_empty(), "{:?}", undo.left);
+    for path in ["known.sh", "own.sh"] {
+        assert!(runs(path), "{path}");
+        let said = program(r.w.user.join(path)).output().unwrap();
+        assert_eq!(said.stdout, b"it runs\n", "{path}");
+    }
+    assert!(!runs("plain.txt"));
+    // And when the Undo itself is taken back.
+    r.undo(A, Some(&back), None);
+    assert!(runs("moved.sh"));
 }

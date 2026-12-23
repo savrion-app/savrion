@@ -58,7 +58,7 @@ impl Computers {
         let one = all.all.iter().find(|c| c.id == id).cloned();
         one.ok_or_else(|| {
             problem(
-                "This computer isn't in your list anymore. Add it again in Settings, Computers, with the same address.",
+                "This computer isn't in your list anymore. Add it again in Settings, Agents and models, Other computers, with the same address.",
                 None,
             )
         })
@@ -183,7 +183,7 @@ fn way(of: &Computer) -> Result<Way, Problem> {
     };
     way.ok_or_else(|| {
         let text = format!(
-            "The address of {} isn't right. Change it in Settings, Computers.",
+            "The address of {} isn't right. Change it in Settings, Agents and models, Other computers.",
             of.name
         );
         problem(&text, None)

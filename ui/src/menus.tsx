@@ -88,7 +88,7 @@ function itemsFor(e: MouseEvent): MenuItem[] {
     const i = +line.dataset.l!, text = line.querySelector('span')?.textContent ?? ''
     out.push([...(act.comment && path && at('.sect') ? [{ t: 'Comment on this line', icon: 'pencil', do: () => act.comment!(path, i, i) } as const] : []), { t: 'Copy this line', icon: 'copy', do: () => copy(text) }])
   }
-  if (path) out.push([...(v.at !== 'review' && chat ? [{ t: 'Open in Review', icon: 'eye', do: () => go({ at: 'review', task: chat.id, file: path }) } as const] : []), { t: 'Copy path', icon: 'copy', do: () => copy(path) }])
+  if (path) out.push([...(v.at !== 'review' && chat ? [{ t: 'Read the changes', icon: 'eye', do: () => go({ at: 'review', task: chat.id, file: path }) } as const] : []), { t: 'Copy path', icon: 'copy', do: () => copy(path) }])
   const code = at('.codebox')?.querySelector('pre'), row = at('.row[data-i]'), r = row && chat ? chatOf(chat).rows.list[+row.dataset.i!] : undefined
   if (code && r) {
     const i = [...row!.querySelectorAll('.codebox pre, [data-drawn]')].indexOf(code), all = () => codeAt(r.k === 'say' || r.k === 'plan' ? r.text : '', i) ?? code.innerText
@@ -102,18 +102,16 @@ function itemsFor(e: MouseEvent): MenuItem[] {
     out.push([...(run ? [{ t: 'Copy the command', icon: 'copy', do: () => copy(run) } as const] : []), ...(text ? [{ t: 'Copy what it said', icon: 'copy', do: () => copy(text) } as const] : []), ...(note ? [{ t: 'Copy this text', icon: 'copy', do: () => copy(note.textContent!) } as const] : [])])
   }
   const i = row ? +row.dataset.i! : -1, main = !!chat && !chat.deleted && !openOf(chat.id).chat
-  // Your own message: copy it, go back to it, or take its words along. Each says what it does, and a new chat starts from this message.
+  // Your own message: copy it, go back to it, and start a new chat from it. Its words as a new message is a button in the field where
+  // you edit it (editme.tsx), and stands here only when that field can't open.
   const fork = chat?.spot ? null : r?.k === 'me' ? (main && canGoBack(chat, r) ? r.id : null) : (r?.k === 'say' || r?.k === 'foot') && main ? answerAt(chatOf(chat!).rows, i) : null
-  if (r?.k === 'me') out.push([{ t: 'Copy your message', icon: 'copy', do: () => copy(r.text) }])
+  if (r?.k === 'me') out.push([{ t: 'Copy your message', icon: 'copy', do: () => copy(r.text) }, ...(putText.f && !fork ? [{ t: 'Edit as a new message', icon: 'square-pen', do: () => putText.f!(r.text, r.files) } as const] : [])])
   if (r?.k === 'say' || r?.k === 'plan') out.push([{ t: r.k === 'plan' ? 'Copy the plan' : 'Copy this answer', icon: 'copy', do: () => copy(r.text, true) }, ...(act.quote ? [{ t: 'Ask about this answer', icon: 'message-square', do: () => { act.quote!(r.text); act.focus?.() } } as const] : [])])
-  if (r?.k === 'me') out.push([
-    ...(fork ? [{ t: 'Edit and send again', icon: 'pencil', // The chat is open here. Naming its file above would load it before the first message box.
-      do: () => void import('./chat').then((m) => editMe(chat!, r, m.finds.chat?.open)) } as const, { t: 'Go back to this message…', icon: 'undo-2', do: () => goBack(chat!, r) } as const] : []),
-    ...(putText.f ? [{ t: 'Edit as a new message', icon: 'square-pen', do: () => putText.f!(r.text, r.files) } as const] : []),
-  ])
+  if (r?.k === 'me' && fork) out.push([{ t: 'Edit and send again', icon: 'pencil', // The chat is open here. Naming its file above would load it before the first message box.
+    do: () => void import('./chat').then((m) => editMe(chat!, r, m.finds.chat?.open)) }, { t: 'Go back to this message…', icon: 'undo-2', do: () => goBack(chat!, r) }])
   if (r?.k === 'line' && r.raw) out.push([{ t: 'Copy the details', icon: 'copy', do: () => copy(r.raw!) }])
-  // Going on elsewhere: from this message, or with the whole chat. Also where nothing stands.
-  out.push([...(fork ? [{ t: 'New chat from here', icon: 'git-branch', do: () => void branch(chat!, fork, r?.k === 'me' ? r : undefined) } as const] : []), ...(chat && v.at === 'chat' && at('[data-chat]') ? goItems(chat, !fork) : [])])
+  // On a message only what is about that message. Everywhere else in the chat, also where nothing stands, what is about all of it.
+  out.push(fork ? [{ t: 'New chat from here', icon: 'git-branch', do: () => void branch(chat!, fork, r?.k === 'me' ? r : undefined) }] : chat && v.at === 'chat' && at('[data-chat]') && !(r && ['me', 'say', 'plan'].includes(r.k)) ? goItems(chat) : [])
   return out.filter((l) => l.length).flatMap((l, i) => (i ? [null, ...l] : l))
 }
 /// Every table in the order it's drawn, also inside a list or a quote.

@@ -11,7 +11,8 @@ import { ask, type Chat, useSignal, world } from './store'
 import type { StepKind } from './types'
 import { settings, useSettings } from './theme'
 import { ui } from './ui'
-import { canUndo, inline, PlanRow, sLately, undoAnswer } from './ask'
+import { inline, Linked } from './linked'
+import { canUndo, PlanRow, sLately, undoAnswer } from './ask'
 import { UndoTurn } from './ask-more'
 import { putText } from './composer'
 import { MORE, offline, Waiting } from './queue'
@@ -65,10 +66,10 @@ export function StepLine({ it, chat, live, n, openAt }: { it: Extract<Item, { k:
         {run ? <Mark s="work" /> : <Icon n={state === 'cut' ? 'pause' : state === 'not' ? 'x' : c ? 'list-checks' : isTerm(s) ? 'square-terminal' : kinds[s.kind]} z={16} className="wide" />}<span className="line-t">{name}</span>{it.free && state !== 'not' && <span className="line-f" title={`You allowed this ${it.free === 'task' ? 'in this task' : 'in this project'}. It’s in Settings, Permissions`}><Icon n="shield-check" z={12} />Allowed before</span>}<span className="line-r">{info}</span>
       </button>
       {seen(it) && <Shots of={[it]} chat={chat} />}
-      {open && (s.diff && (!out || state === 'not') ? <>{state === 'not' && out && <p className="step-n">{out}</p>}<DiffBox raw={s.diff} name={file ?? ''} /></> : (
+      {open && (s.diff && (!out || state === 'not') ? <>{state === 'not' && out && <p className="step-n"><Linked text={out} /></p>}<DiffBox raw={s.diff} name={file ?? ''} /></> : (
         <div className={cx('out', run && 'live')}>
           {s.kind === 'command' && !c && <div className="out-c"><i>$ </i>{shown(s.title)}</div>}
-          {out && <pre>{out}{run && <i className="cursor" />}</pre>}
+          {out && <pre><Linked text={out} />{run && <i className="cursor" />}</pre>}
           {state === 'fail' && <div className="out-e"><Mark s="fail" z={12} />{c?.ended ?? (c ? 'It failed' : 'It didn’t work')}</div>}
           {it.full && !full && <button type="button" className="more" disabled={busy} onClick={() => void all()}>Show all of it</button>}
         </div>))}
@@ -209,8 +210,8 @@ export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; la
     case 'plan': return <WithPictures chat={chat} of={r.key}><PlanRow title={r.title} text={r.text} chat={chat} /></WithPictures>
     case 'line': {
       if (r.made) return <Suspense fallback={null}><Made m={r.made} at={r.at} chat={chat} /></Suspense>
-      const open = chat.open.get(r.key) ?? false, back = brought.has(r.after), redo = r.undone && !back && <span><Redo chat={chat} id={r.key} one={/^1 /.test(r.text)} /></span>, inner = <>{r.icon === 'fail' ? <Mark s="fail" /> : <Icon n={lineIcon[r.icon]} z={16} className={cx('wide', r.icon === 'yes' && 'grn', r.icon === 'merge' && 'vio')} />}<span>{(back || r.soft) && <i>{back ? 'Brought back' : r.soft} </i>}<bdi>{r.code ? inline(r.text) : shown(r.text)}</bdi></span><small>{clock(r.at)}</small></>
-      return r.raw || r.left ? <div className={cx('info', r.icon)}><button type="button" aria-expanded={open} onClick={() => openAt(() => chat.open.set(r.key, !open))}>{inner}<Icon n="chevron-right" z={14} className="tw" /></button>{redo}{r.kept && <BringPart task={chat.task} kept={r.kept} />}{r.away && <span><PutBack task={chat.task} paths={r.away} /></span>}{open && (r.left ? <ul className="why-l">{r.left.map((x) => <li key={x.path}>{x.path && <Icon n={fileIcon(x.path)} z={14} />}<span>{x.path && <Path p={x.path} />}{x.why && <small>{shown(x.why)}</small>}</span></li>)}</ul> : <pre className="raw" tabIndex={0}>{r.raw}</pre>)}</div>
+      const open = chat.open.get(r.key) ?? false, back = brought.has(r.after), redo = r.undone && !back && <span><Redo chat={chat} id={r.key} one={/^1 /.test(r.text)} /></span>, inner = <>{r.icon === 'fail' ? <Mark s="fail" /> : <Icon n={lineIcon[r.icon]} z={16} className={cx('wide', r.icon === 'yes' && 'grn', r.icon === 'merge' && 'vio')} />}<span>{(back || r.soft) && <i>{back ? 'Brought back' : r.soft} </i>}<bdi>{r.code ? inline(r.text, !r.raw && !r.left) : shown(r.text)}</bdi></span><small>{clock(r.at)}</small></>
+      return r.raw || r.left ? <div className={cx('info', r.icon)}><button type="button" aria-expanded={open} onClick={() => openAt(() => chat.open.set(r.key, !open))}>{inner}<Icon n="chevron-right" z={14} className="tw" /></button>{redo}{r.kept && <BringPart task={chat.task} kept={r.kept} />}{r.away && <span><PutBack task={chat.task} paths={r.away} /></span>}{open && (r.left ? <ul className="why-l">{r.left.map((x) => <li key={x.path}>{x.path && <Icon n={fileIcon(x.path)} z={14} />}<span>{x.path && <Path p={x.path} />}{x.why && <small>{shown(x.why)}</small>}</span></li>)}</ul> : <pre className="raw" tabIndex={0}><Linked text={r.raw ?? ''} /></pre>)}</div>
         : <div className={cx('info', r.icon)}>{inner}{r.q && <span className="take"><TakeBack q={r.q} chose={r.chose} alone={r.alone} /></span>}{redo}{r.kept && <BringPart task={chat.task} kept={r.kept} />}{r.from && <FromChat id={r.from} task={chat.task} />}{r.away && <span><PutBack task={chat.task} paths={r.away} /></span>}</div>
     }
     case 'foot': {

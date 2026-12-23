@@ -42,8 +42,8 @@ await withEdge(async (p) => {
   await part('left', async () => {
     await open('?full&clash&unfinished&speed=4'); await toTask('Fix double'); await sees('Let Claude combine both'); await wait(700); await p.key('1', { alt: true }); await sees('Not everything is put together yet', 9000)
     assert.match(await text('.card'), /Two places still have both versions/); await wait(700); await press('Let Claude finish it', '.card'); await sees('It fits on main again', 9000)
-    // In Review the button says why there is no merge, and brings you to the card.
-    await open('?full&clash&still'); await toTask('Fix double'); await press('Review', '.app'); await there('.review .bar .b.pri'); assert.equal(await text('.review .bar .b.pri'), 'Clashes with main'); await click('.review .bar .b.pri'); await sees('Let Claude combine both changes?')
+    // Beside the changes the button says why there is no merge, and brings you to the card.
+    await open('?full&clash&still'); await toTask('Fix double'); await press('Read the changes', '.app'); await there('.review .bar .b.pri'); assert.equal(await text('.review .bar .b.pri'), 'Clashes with main'); await click('.review .bar .b.pri'); await sees('Let Claude combine both changes?')
   })
   await part('stop', async () => {
     await open('?full&clash&speed=2'); await toTask('Fix double'); await sees('Let Claude combine both'); await wait(700); await press('Let Claude combine them', '.card'); await sees('Putting 3 files')

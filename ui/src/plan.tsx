@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { inline } from './ask'
 import { planOf, usePlanEdit } from './ask-more'
 import { B, base, cx } from './kit/kit'
+import { inline, Linked } from './linked'
 import { Markdown } from './md'
 import { shown, shownName } from './shown'
 import { type Chat, useTask } from './store'
@@ -22,7 +22,7 @@ export function PlanRow({ title, text, chat }: { title: string; text: string; ch
           {live && <span className="pa">{!out && <B k="gho" h={26} icon="message-square" onClick={() => edit((x) => { x.editing = i })}>{note.trim() ? 'Edit comment' : 'Comment'}</B>}
             <B k="gho" h={26} aria-pressed={!!out} onClick={() => edit((x) => { if (!x.out.delete(i)) x.out.add(i) })}>{out ? 'Put back' : 'Leave out'}</B></span>}</span>
         {writing ? <PlanNote text={note} title={s.title} done={(t) => edit((x) => { if (t.trim()) x.notes.set(i, t); else x.notes.delete(i); x.editing = null })} />
-          : note.trim() && !out ? <div className="pnote"><i>You</i><span dir="auto">{note}</span><B k="gho" h={24} icon="pencil" lab="Edit the comment" onClick={() => edit((x) => { x.editing = i })} /><B k="gho" h={24} icon="x" lab="Remove the comment" onClick={() => edit((x) => { x.notes.delete(i) })} /></div> : null}
+          : note.trim() && !out ? <div className="pnote"><i>You</i><span dir="auto"><Linked text={note} /></span><B k="gho" h={24} icon="pencil" lab="Edit the comment" onClick={() => edit((x) => { x.editing = i })} /><B k="gho" h={24} icon="x" lab="Remove the comment" onClick={() => edit((x) => { x.notes.delete(i) })} /></div> : null}
       </li>
     })}</ol>
     {plan.outro && <Markdown text={plan.outro} />}

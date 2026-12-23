@@ -73,13 +73,13 @@ await withEdge(async (p) => {
     await wait(5500); assert.ok(!(await text()).includes('We found'), 'it doesn’t come back')
   })
   await test('in the settings: numbers, twice brings nothing twice, and a problem in words', async () => {
-    await open('full&old&oldslow'); await p.key(',', { ctrl: true }); await until(p, `document.querySelector('.set-page')`, 'the settings'); await by('.side-l .nav', 'Bring chats over'); await until(p, has('Looking for chats'), 'it looks'); await until(p, has('14 of 14 chosen'), 'the list')
+    await open('full&old&oldslow'); await p.key(',', { ctrl: true }); await until(p, `document.querySelector('.set-page')`, 'the settings'); await by('.side-l .nav', 'General'); await until(p, `document.querySelector('[data-into=old]')`, 'its line'); await p.run(() => document.querySelector('[data-into=old]').click()); await until(p, has('Looking for chats'), 'it looks'); await until(p, has('14 of 14 chosen'), 'the list')
     await p.run(() => document.querySelector('.set-in .set-more summary').click()) // what was left out is one click away
     assert.match(await text(), /Left out: 12 chats where nothing was said, 340 files of subagents, 3 copies of the same chat and 1 file that can’t be read/)
     assert.match(await text(), /Agents can run anything on this computer without asking/)
     await asks(); await p.run(() => { const b = [...document.querySelectorAll('.b.pri')].find((x) => x.innerText.startsWith('Bring 14')); b.click(); b.click() }); await until(p, has('still to copy'), 'the rest comes'); await until(p, `!${has('still to copy')}`, 'done', 15000); await until(p, has('642 already here'), 'all here', 15000)
     assert.equal((await asked('old.bring')).length, 1, 'a second click does nothing'); assert.ok(!await p.run(() => [...document.querySelectorAll('.b.pri')].some((x) => x.innerText.startsWith('Bring'))))
-    await open('full&oldbad'); await p.key(',', { ctrl: true }); await until(p, `document.querySelector('.set-page')`, 'the settings'); await by('.side-l .nav', 'Bring chats over'); await until(p, has('can’t open the folder of Claude Code'), 'why'); await until(p, has('Try again'), 'and a way on')
+    await open('full&oldbad'); await p.key(',', { ctrl: true }); await until(p, `document.querySelector('.set-page')`, 'the settings'); await by('.side-l .nav', 'General'); await until(p, `document.querySelector('[data-into=old]')`, 'its line'); await p.run(() => document.querySelector('[data-into=old]').click()); await until(p, has('can’t open the folder of Claude Code'), 'why'); await until(p, has('Try again'), 'and a way on')
   })
   await test('a chat that was brought over opens, says where it is from, and goes on', async () => {
     await open('empty&old&speed=20'); await until(p, has('We found 14'), 'found'); await by('.b', 'Bring them over'); await until(p, has('642 chats'), 'here')

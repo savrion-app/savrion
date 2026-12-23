@@ -111,6 +111,11 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some(agents::bridge::ARGUMENT) {
         return agents::bridge::pass_on();
     }
+    // Started by the engine on a Mac, to end its agents when it's gone.
+    #[cfg(target_os = "macos")]
+    if std::env::args().nth(1).as_deref() == Some(agents::leftovers::GUARD) {
+        return agents::leftovers::guard();
+    }
     // Started by Claude Code in its own terminal, to say which chat is open there.
     if let [_, what, file] = &std::env::args_os().collect::<Vec<_>>()[..]
         && what == agents::TELLS
@@ -222,6 +227,8 @@ fn run(data: &Path) -> Result<(), String> {
         eprintln!("The engine is already running.");
         return Ok(());
     }
+    // Takes a while on a Mac and Linux, so it goes on beside the rest.
+    computer::begin();
     // An agent of an engine that crashed can still write in a project. Only with the lock: then that engine is gone.
     if let Some(said) = agents::leftovers::start(data) {
         note(data, &said);

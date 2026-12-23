@@ -41,7 +41,8 @@ fn check(version: Option<&str>) -> io::Result<()> {
     ))
 }
 
-fn product_version() -> Option<String> {
+/// Of macOS, such as `14.2.1`.
+pub fn product_version() -> Option<String> {
     let mut bytes = [0u8; 64];
     let mut len = bytes.len();
     // SAFETY: the name is terminated, the output fits len bytes and no new value is supplied.

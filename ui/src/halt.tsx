@@ -7,6 +7,7 @@ import { B, Card, count, Icon, Mark } from './kit/kit'
 import { canUpdate, UpdateIt } from './agent-update'
 import { SignB, SignHow, SignMore } from './signin'
 import { limited } from './goopen'
+import { Linked } from './linked'
 import { LimitActs, LimitResetWords, limitWords } from './goopen-chat'
 import { agentName, world } from './store'
 import type { Task } from './types'
@@ -31,7 +32,7 @@ export function HaltCard({ task, undo, doing, why, said = [] }: { task: Task; un
   useEffect(() => speak(fail ? p?.text ?? 'The task failed' : `${who} stopped`), [])
   const keeps = n ? `${count(n, 'changed file')} ${n === 1 ? 'is' : 'are'} kept.` : 'No files were changed.'
   const title = fail ? p?.text ?? `${who} couldn’t go on` : halt(who, doing, why, p)
-  const acts = <>{out && <SignB a={out} then={on} />}{old && <UpdateIt a={old} h={26} words={`Update ${who}`} then={() => void tell({ cmd: 'task.continue', args: { task: task.id } })} />}{get && <B onClick={() => go({ at: 'settings', page: 'agents' })}>Open Agents</B>}{limited(task) && <LimitActs task={task} />}<B k="gho" icon={out ? undefined : 'play'} keys="Alt 1" off={going} onClick={on}>{fail ? 'Try again' : 'Continue'}</B>
+  const acts = <>{out && <SignB a={out} then={on} />}{old && <UpdateIt a={old} h={26} words={`Update ${who}`} then={() => void tell({ cmd: 'task.continue', args: { task: task.id } })} />}{get && <B onClick={() => go({ at: 'settings', page: 'agents' })}>Open Agents and models</B>}{limited(task) && <LimitActs task={task} />}<B k="gho" icon={out ? undefined : 'play'} keys="Alt 1" off={going} onClick={on}>{fail ? 'Try again' : 'Continue'}</B>
     {fail && p && (p.kind === 'folder_gone' || p.kind === 'git_missing') && <B k="gho" icon={p.kind === 'folder_gone' ? 'folder' : 'external-link'} aria-haspopup="dialog" onClick={() => outOf(p, task)}>{p.kind === 'folder_gone' ? 'Find the folder' : 'Get Git'}</B>}
     {undo && n > 0 && <span className="drop"><B k="gho" icon="undo-2" keys="Alt 2" data-opens={sure ? 'on' : undefined} aria-haspopup="menu" onClick={back}>Undo this turn</B>{sure && <UndoTurn task={task} commit={undo} files={n} close={() => setSure(false)} />}</span>}
     {fail && p?.detail && <B k="gho" aria-expanded={raw} onClick={() => setRaw(!raw)} after={<Icon n={raw ? 'chevron-down' : 'chevron-right'} z={14} />}>Details</B>}</>
@@ -49,9 +50,9 @@ export function HaltCard({ task, undo, doing, why, said = [] }: { task: Task; un
     <div ref={el} className="strip halt-r" role="group" aria-label={title}>
       {fail ? <Mark s="fail" z={15} /> : <Icon n="pause" z={15} />}
       {/* Why it failed is often also the way out, so it's never cut off. */}
-      <span className={fail ? 'halt-t why' : 'halt-t'}><b title={title}>{title}</b><small>{limited(task) && <LimitResetWords task={task} />}{words}</small></span>
+      <span className={fail ? 'halt-t why' : 'halt-t'}><b title={title}><Linked text={title} /></b><small>{limited(task) && <LimitResetWords task={task} />}{words}</small></span>
       <span className="halt-a">{acts}</span>
-      {raw && <pre className="raw" tabIndex={0}>{p?.detail}</pre>}
+      {raw && <pre className="raw" tabIndex={0}><Linked text={p?.detail ?? ''} /></pre>}
     </div>
   )
 }

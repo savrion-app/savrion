@@ -37,16 +37,15 @@ export function aside(t: Task, text = '') {
   if (text) void import('./aside').then((m) => m.askAside(t, text))
 }
 
-/// For the menu of a task, the three dots and the right click in a chat.
-/// `fork`: false where the menu already has a new chat from one message.
-export function goItems(t: Task, fork = true): MenuItem[] {
+/// For the menu of a task, the three dots and the right click in a chat next to its messages.
+export function goItems(t: Task): MenuItem[] {
   // None of these work for a task on another computer or in the cloud.
   if (t.deleted || t.spot || t.state === 'merging') return []
   const said = t.seq > 0
   return [
-    ...(said ? [{ t: 'Hand over to another agent…', icon: 'bot', do: () => going.set({ is: 'hand', task: t.id }) } as const] : []),
     ...(canAside(t) ? [{ t: 'Ask on the side', icon: 'message-square', do: () => aside(t) } as const] : []),
-    ...(said && fork ? [{ t: 'Continue in a new chat', icon: 'git-branch', do: () => void branch(t, null) } as const] : []),
+    ...(said ? [{ t: 'Hand over to another agent…', icon: 'bot', do: () => going.set({ is: 'hand', task: t.id }) } as const] : []),
+    ...(said ? [{ t: 'Continue in a new chat', icon: 'git-branch', do: () => void branch(t, null) } as const] : []),
     ...(t.kept?.length ? [{ t: 'Earlier versions of this chat', icon: 'history', r: t.kept.length, do: () => going.set({ is: 'kept', task: t.id }) } as const] : []),
     ...(busy(t) || t.state === 'question' || t.state === 'stopped' || limited(t) ? [{ t: 'Continue after a usage limit', icon: t.goes_on ? 'check' : 'clock', on: !!t.goes_on, do: () => void setGoesOn(t, !t.goes_on).then((r) => r && say(t.goes_on ? 'After a limit it waits for you' : 'When a limit starts again, it goes on by itself')) } as const] : []),
   ]

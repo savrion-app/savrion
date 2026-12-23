@@ -1,6 +1,6 @@
 # What changes after the Windows 0.1.0 beta?
 
-**0.1.1 is out since 22 December 2026.** The Windows installer now gives you 0.1.1. [Release notes](../RELEASE-NOTES-0.1.1.md).
+**0.1.1 is out since 22 December 2026**, and [0.1.2](https://github.com/savrion-app/savrion/releases/tag/v0.1.2) since the same evening: it repairs the size of the window on Mac and Linux. Everything on this page is true for both. [Release notes of 0.1.1](../RELEASE-NOTES-0.1.1.md).
 
 **Back up before installing 0.1.1.** The installer selects **Start Savrion** by default. Opening 0.1.1 updates the data format even if you don’t schedule anything. The first beta won’t open the updated folder.
 
@@ -23,7 +23,7 @@ A large backup can take a while. A screen shows how far it is, and Savrion opens
 3. Rename the newest `Savrion-backup-…` folder to `Savrion`.
 4. Move the folders `copies`, `snaps`, `mirrors`, `aside`, `webview` and `browser` from `Savrion-0.1.1` into `Savrion`, if they’re there. Copies of your projects need `mirrors` to work.
 5. Install 0.1.0. Setup asks before it installs an older version.
-6. Open Savrion and turn off **Settings → General → Look for new versions** right away. Otherwise 0.1.0 updates itself to 0.1.1 again.
+6. Open Savrion and turn off **Settings → General → Look for new versions** right away. Otherwise 0.1.0 updates itself to the newest version again.
 7. The backup has no sign-ins. Sign in to each of your agent accounts again in Savrion.
 
 Chats and messages from after the backup are only in `Savrion-0.1.1`. Keep that folder: to use them again, quit Savrion, rename the folders back and install 0.1.1. Don’t edit `format.json` to make 0.1.0 open newer data. It can lose scheduled messages that way.
@@ -64,14 +64,15 @@ You land on the message box. If your agent needs something, one line on the box 
 - If a folder’s path is too long for Windows, Savrion says so. Move the project to a folder with a shorter path.
 - Code in answers has a file name, line numbers, **Copy** and **Open in your editor**. Changes show added and removed lines. Long blocks fold.
 - Select words in an answer and choose **Ask about this** to quote them above the message box.
-- The title shows the project and branch, with **Open in editor**. The side panel shows the task’s **Done when** points, its changes and whether it clashes with your other tasks.
+- The title shows the project and branch, with **Open in editor** once files changed (**Ctrl Shift E**), and how many tasks need you. The side panel shows the task’s **Done when** points, its changes and whether it clashes with your other tasks.
 
-## Review and Overview
+## Reading the changes, and Overview
 
-- In **Review**, comment on lines (**C**). The comments collect under the files. **Send back** gives them to the agent as one message. **See the message** shows the exact text first. A comment marked **Only an answer** asks the agent not to change code.
+- In **Read the changes**, comment on lines (**C**). The comments collect under the files. **Send back** gives them to the agent as one message. **See the message** shows the exact text first. A comment marked **Only an answer** asks the agent not to change code.
+- **Get a second opinion** lets an agent of your choice look for mistakes in the changes. It gives a list and changes nothing.
 - **Run it** opens the page of a program the task started, in the browser next to the chat.
-- Review has keys for files (**J**, **K**), changes (**N**, **P**) and comments (**Shift N**). Change them in **Settings → Shortcuts**.
-- In **Overview**, point at a finished task to **Review**, **Merge** or **Open** it. A task with a question offers **Answer**. A task that clashes with main has no **Merge** on its row.
+- That page has keys for files (**J**, **K**), changes (**N**, **P**) and comments (**Shift N**). Change them in **Settings → Shortcuts**.
+- In **Overview**, point at a finished task to **Read the changes**, **Merge** or **Open** it. A task with a question offers **Answer**. A task that clashes with main has no **Merge** on its row.
 
 ## If a send isn’t confirmed
 
@@ -94,7 +95,7 @@ To include attachments, choose **Don’t wait** and send the message yourself. R
 ## Follow the work
 
 - **Subagents** have individual planets. **Needs you** appears first when a question is waiting. The group labels tell you the status without relying on colour. Only the simulated agent lets you choose a separate model for subagents.
-- **Changes** shows reported checks above the files. Select the result to open **Review**. An earlier check ran before the latest edit.
+- **Changes** shows reported checks above the files. Select the result to read the changes. An earlier check ran before the latest edit.
 - **Automations** shows the agent, what it’s allowed to do and the project for each automation. Each run has its own shape, so a failure doesn’t rely on colour.
 - Usage meters show how much of a plan is used and when it starts again, with the same words in the sidebar, **Settings → Agents** and **Usage**.
 - **Settings → Usage** draws where your plan goes at this pace, with a rough prediction from the start. If your Codex plan has a saved limit reset, you can use it there. For Claude there is a link to claude.ai. To set a limit of your own, choose **Add a limit** beside **Accounts**. Once you have one, that button stands beside **Your limits**.

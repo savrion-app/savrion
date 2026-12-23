@@ -116,7 +116,6 @@ fn places(path: Vec<PathBuf>, var: impl Fn(&str) -> Option<PathBuf>) -> Places {
         add("folders", global, &["node_modules/.bin"]);
         add("packages", global, &["node_modules"]);
     }
-    // npm with a folder of its own (`npm config set prefix`) only shows in PATH, and so does nvm.
     let volta = var("VOLTA_HOME").or_else(|| local.as_ref().map(|l| l.join("Volta")));
     // OpenCode's own installer.
     add("folders", &home, &[".opencode/bin"]);
@@ -135,6 +134,11 @@ fn places(path: Vec<PathBuf>, var: impl Fn(&str) -> Option<PathBuf>) -> Places {
         &["install/global/node_modules"],
     );
     packages.extend(pnpm.iter().flatten().flat_map(|p| pnpm_packages(p)));
+    // npm with a folder of its own (`npm config set prefix`) only shows in PATH. nvm, fnm, mise and asdf too, but on a Mac and
+    // Linux their usual places are here, for when the shell doesn't tell its PATH.
+    if let Some(home) = &home {
+        folders.extend(computer::managed(home));
+    }
     Places { folders, packages }
 }
 
@@ -295,21 +299,15 @@ fn in_package(top: &Path, exe: &str) -> Option<PathBuf> {
 /// Skip unfinished installations early in PATH. Windows app execution aliases are reparse
 /// points and can have no readable executable header of their own.
 fn direct_program(file: &Path) -> bool {
-    let Ok(meta) = file.metadata() else {
-        return false;
-    };
-    if !meta.is_file() || !computer::allowed(file) {
-        return false;
-    }
-    #[cfg(target_os = "macos")]
-    if !crate::mac_node::executable(file) {
+    if !computer::runs(file) || !computer::allowed(file) {
         return false;
     }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
+        let plain = |m: std::fs::Metadata| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0;
+        if file.metadata().is_ok_and(plain) {
             return has_header(file);
         }
     }
@@ -318,11 +316,7 @@ fn direct_program(file: &Path) -> bool {
 
 /// Not the text that Claude's package has in the place of its program until its own script ran.
 fn is_program(file: &Path) -> bool {
-    #[cfg(target_os = "macos")]
-    if !crate::mac_node::executable(file) {
-        return false;
-    }
-    has_header(file) && computer::allowed(file)
+    computer::runs(file) && has_header(file) && computer::allowed(file)
 }
 
 fn has_header(file: &Path) -> bool {
@@ -537,9 +531,10 @@ mod tests {
         h.is(Codex, &[], &cli);
     }
 
-    #[cfg(target_os = "macos")]
+    /// Such as one that came out of an archive without its marks.
+    #[cfg(unix)]
     #[test]
-    fn mac_agent_skips_a_non_executable_first_copy() {
+    fn an_agent_skips_a_non_executable_first_copy() {
         use std::os::unix::fs::PermissionsExt;
         let h = home();
         let stale = h.put("stale/codex", "unfinished");
@@ -550,6 +545,25 @@ mod tests {
             h.find(Codex, &["stale", "tools"]),
             Some(valid.canonicalize().unwrap())
         );
+    }
+
+    /// Where nvm, fnm, mise and asdf put commands, when nothing says it in PATH.
+    #[cfg(unix)]
+    #[test]
+    fn the_folders_of_version_managers() {
+        for place in [
+            ".nvm/versions/node/v20.1.0/bin",
+            ".local/share/fnm/aliases/default/bin",
+            ".local/share/mise/shims",
+            ".asdf/shims",
+            ".npm-global/bin",
+        ] {
+            let h = home();
+            for (kind, name) in [(Claude, "claude"), (Codex, "codex")] {
+                let real = h.program(&format!("{place}/{name}")).canonicalize();
+                assert_eq!(h.find(kind, &[]), real.ok(), "{place}");
+            }
+        }
     }
 
     #[test]

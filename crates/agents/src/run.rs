@@ -69,6 +69,7 @@ async fn run(
 ) -> Ran {
     let began = Instant::now();
     let ms = |b: Instant| b.elapsed().as_millis() as u64;
+    crate::ready().await;
     let mut c = job::shell(line);
     if quiet {
         job::after_others(&mut c);
