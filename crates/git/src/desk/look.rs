@@ -28,6 +28,7 @@ struct Found {
     online: bool,
     /// The project leaves it out.
     out: bool,
+    program: bool,
     /// Why it's only in the table with its time and size, and never read.
     only: Option<Why>,
 }
@@ -81,9 +82,13 @@ impl Room<'_> {
         }
         let found = self.walk(&table)?;
         let mut learned = false;
-        for f in found.iter().filter(|f| f.id != 0) {
-            if let Some(k) = table.get_mut(&f.path).filter(|k| k.id == 0 && f.is(k)) {
+        for f in &found {
+            let Some(k) = table.get_mut(&f.path).filter(|k| f.is(k)) else { continue };
+            if k.id == 0 && f.id != 0 {
                 (k.id, learned) = (f.id, true);
+            }
+            if k.program != f.program {
+                (k.program, learned) = (f.program, true);
             }
         }
         let later = |k: &Known| matches!(k.has, Has::Not(Why::Later | Why::Full));
@@ -151,16 +156,20 @@ impl Room<'_> {
                 }
                 _ => Side::Not(Why::Online),
             };
+            let program =
+                [d.before.as_ref().map(|k| k.program), d.found.as_ref().map(|f| f.program)].contains(&Some(true));
             match (&d.found, &after) {
                 (None, _) => drop(table.remove(&d.path)),
                 (Some(f), Side::Blob(id)) => {
                     let time = new.map_or(f.time, |n| kept[n].time);
                     let size = new.map_or(f.size, |n| kept[n].size);
-                    table.insert(d.path.clone(), Known { time, size, id: f.id, has: Has::Own(id.clone()), out: d.out });
+                    let has = Has::Own(id.clone());
+                    table.insert(d.path.clone(), Known { time, size, id: f.id, has, out: d.out, program: f.program });
                 }
                 (Some(f), Side::Not(why)) => {
                     let (time, size, id) = (f.time, f.size, f.id);
-                    table.insert(d.path.clone(), Known { time, size, id, has: Has::Not(*why), out: d.out });
+                    let has = Has::Not(*why);
+                    table.insert(d.path.clone(), Known { time, size, id, has, out: d.out, program: f.program });
                 }
                 (Some(_), Side::Gone) => {}
             }
@@ -169,7 +178,7 @@ impl Room<'_> {
                 false => d.by,
             };
             if !tasks.is_empty() && (before != after || matches!(before, Side::Not(_)) && !d.fill) {
-                dids.push(One { path: d.path, before, after, tasks, maybe, ran, out: d.out });
+                dids.push(One { path: d.path, before, after, tasks, maybe, ran, out: d.out, program });
             }
         }
         for (path, known) in early {
@@ -281,6 +290,9 @@ impl Room<'_> {
         let mut kept = self.keep(read)?.into_iter();
         for (path, known, By { tasks, maybe, ran }, out) in want {
             let new = known.is_none();
+            let is =
+                fs::symlink_metadata(self.top.join(&path)).is_ok_and(|m| m.is_file() && crate::sys::is_program(&m));
+            let program = is || known.as_ref().is_some_and(|k| k.program);
             let mut side = || kept.next().map_or(Side::Gone, |k| k.has.map_or_else(Side::Not, Side::Blob));
             let before = match known {
                 Some(Known { has: Has::Theirs(_), .. }) => side(),
@@ -294,7 +306,7 @@ impl Room<'_> {
             }
             // A file that can't be read now is for the next look.
             if before != after && (!matches!(after, Side::Not(_)) || new && who.is_none()) {
-                dids.push(One { path, before, after, tasks, maybe, ran, out });
+                dids.push(One { path, before, after, tasks, maybe, ran, out, program });
             }
         }
         if dids.is_empty() {
@@ -447,11 +459,11 @@ impl Room<'_> {
         let text = String::from_utf8_lossy(&out);
         // `<mode> <object> <stage>\t<name>\0` and then lines with numbers, the last one ending in `flags: ...`.
         let mut table = Table::new();
-        let mut head: Option<(String, String)> = None;
+        let mut head: Option<(String, String, bool)> = None;
         for part in text.split('\0') {
             let next = part.rfind("flags: ").and_then(|i| Some(i + part[i..].find('\n')? + 1)).unwrap_or(0);
             let (numbers, entry) = part.split_at(next);
-            if let Some((path, id)) = head.take() {
+            if let Some((path, id, program)) = head.take() {
                 let after =
                     |name: &str| numbers.split_once(name).map(|(_, r)| r.split_whitespace().next().unwrap_or(""));
                 let time = after("mtime: ").and_then(|t| {
@@ -462,14 +474,14 @@ impl Room<'_> {
                 if let (Some(time), Some(size)) = (time, size) {
                     // Written at the moment of the list or later: then the same time doesn't say that it's the same file.
                     let time = if time >= saved { 0 } else { time };
-                    table.insert(path, Known { time, size, id: 0, has: Has::Theirs(id), out: false });
+                    table.insert(path, Known { time, size, id: 0, has: Has::Theirs(id), out: false, program });
                 }
             }
             if let Some((info, path)) = entry.split_once('\t') {
                 let mut info = info.split(' ');
                 let (mode, id, stage) = (info.next(), info.next(), info.next());
                 if mode.is_some_and(|m| m.starts_with("100")) && stage == Some("0") {
-                    head = Some((path.to_string(), id.unwrap_or_default().to_string()));
+                    head = Some((path.to_string(), id.unwrap_or_default().to_string(), mode == Some("100755")));
                 }
             }
         }
@@ -500,6 +512,7 @@ impl Room<'_> {
                     size: m.len(),
                     id: number_of(Path::new(path)),
                     online: online(&m),
+                    program: crate::sys::is_program(&m),
                     out: false,
                     only: None,
                 });
@@ -673,7 +686,10 @@ fn read(
             Some(Has::Not(Why::Ignored)) if out => Some(Why::Ignored),
             _ => None,
         };
-        each(path.clone(), Some(Found { path, time: n.time, size: n.size, id: n.id, online: n.online, out, only }));
+        each(
+            path.clone(),
+            Some(Found { path, time: n.time, size: n.size, id: n.id, online: n.online, program: n.program, out, only }),
+        );
     });
 }
 

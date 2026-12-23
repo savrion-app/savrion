@@ -64,7 +64,7 @@ Install the agents you want separately. [Setup steps per agent](docs/guide/agent
 | System | Status | Needs |
 | --- | --- | --- |
 | Windows 10 1809 or newer, x64 | Beta | Microsoft Edge WebView2 |
-| macOS 11 or newer, Apple Silicon or Intel | **Preview** | – |
+| macOS 13.3 or newer, Apple Silicon or Intel | **Preview** | – |
 | Linux x64 | **Preview** | Ubuntu 24.04+ or Fedora 40+ (glibc 2.39), WebKitGTK 4.1 |
 
 Mac and Linux builds were tested in a real window on GitHub’s Macs (Apple Silicon and Intel) and on Ubuntu, but nobody has reported on their own Mac or Linux PC yet. Expect rough edges and please [report what you find](CONTRIBUTING.md).

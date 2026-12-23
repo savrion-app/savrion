@@ -4,11 +4,16 @@
 /// The folder with the list and the setup programs, with `/` at the end. On GitHub:
 /// `https://github.com/<owner>/<repository>/releases/latest/download/`
 const RELEASES: &str = "https://github.com/savrion-app/savrion/releases/latest/download/";
-/// The public half of every key that may sign a new version, as `node packaging/release.mjs key` prints it. Two at once only
-/// while one takes over from the other.
+/// The public half of the key that signs new versions, as `node packaging/release.mjs key` prints it. One key only: a new key
+/// comes with a new name for its lists, see LIST. `node packaging/release.mjs trust <public half>` changes both.
 const KEYS: &[&str] = &[
     "20a426e4cae15747d32d6e1c4aa6a00cb0c5d7bda60b4605ef152925721c856192d57911afe1bc5e414a97ab1ccbbf2f8b1d604ab9c3807eb558141da73e5399",
 ];
+
+/// How the name of the list ends that this key signs. The copies up to 0.1.2 read `.txt` and know only the first key, so a
+/// release also has those lists, signed with that key, and those copies can always go to the newest version. A copy with the
+/// second key reads `.2.txt` and trusts nothing of the first key. packaging/release.mjs reads both lines.
+const LIST: &str = ".txt";
 
 /// The keys inside this program, for the part of an update that runs as root.
 #[cfg(unix)]
@@ -30,7 +35,7 @@ pub struct Source {
 impl Source {
     /// The list, next to the files of the release.
     pub fn list(&self) -> String {
-        format!("{}.txt", self.platform)
+        format!("{}{LIST}", self.platform)
     }
 }
 
@@ -89,7 +94,11 @@ fn tests(platform: &'static str) -> Option<Source> {
 
 #[cfg(test)]
 mod tests {
-    use super::platform;
+    use super::super::portable::tests::{sign, test_key};
+    use super::super::release::{self, Version};
+    use super::super::{deb, here};
+    use super::*;
+    use p256::ecdsa::SigningKey;
 
     #[test]
     fn a_deb_reads_its_own_list() {
@@ -101,5 +110,98 @@ mod tests {
             // Only Linux has a .deb.
             assert_eq!(platform(false, true), platform(false, false));
         }
+    }
+
+    /// A wrong letter in the key would leave every copy without updates for good, and it is seen too late.
+    #[test]
+    fn this_program_trusts_one_real_key() {
+        let [key] = KEYS else {
+            panic!("one key, or the one before it still counts")
+        };
+        assert!(key.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+        let bytes: Vec<u8> = (0..key.len() / 2)
+            .map(|i| u8::from_str_radix(&key[2 * i..2 * i + 2], 16).unwrap())
+            .collect();
+        // Nearly every mistake gives a point that isn't on the curve.
+        assert!(
+            p256::ecdsa::VerifyingKey::from_sec1_bytes(&[&[4], &bytes[..]].concat()).is_ok(),
+            "not a key: {key}"
+        );
+    }
+
+    const DEB: &[u8] = b"!<arch>\ndebian-binary and the rest";
+
+    fn list(key: &SigningKey, version: &str) -> Vec<u8> {
+        let mut sum = here::Sum::new().unwrap();
+        sum.add(DEB);
+        let json = format!(
+            r#"{{"what":"savrion linux-x64-deb","version":"{version}","file":"Savrion-linux-x64.deb","size":{},"sha256":"{}"}}"#,
+            DEB.len(),
+            here::hex(&sum.done().unwrap())
+        );
+        format!("{}\n{json}", sign(key, json.as_bytes())).into_bytes()
+    }
+
+    /// The list counts for a copy with these keys, as the window reads it.
+    fn reads(list: &[u8], keys: &[String]) -> bool {
+        release::read(list, "linux-x64-deb", keys, here::signed).is_some()
+    }
+
+    /// The whole way that ends in an install: the signature, a newer version, and the sum.
+    fn installs(list: &[u8], keys: &[String], mine: Version) -> bool {
+        let (d, mut sent) = (tempfile::tempdir().unwrap(), vec![]);
+        deb::send(&mut sent, list, &mut &DEB[..]).unwrap();
+        deb::receive(&mut &sent[..], d.path(), keys, mine).is_ok()
+    }
+
+    // 0.2.0 is the first version with the new key here. All keys are made in these tests.
+
+    #[test]
+    fn an_old_copy_goes_to_any_newer_version_with_the_old_key_only() {
+        let ((old, old_public), (new, _)) = (test_key(), test_key());
+        let released = [old_public];
+        for mine in [(0, 1, 1), (0, 1, 2)] {
+            for v in ["0.2.0", "0.2.1", "0.10.0"] {
+                assert!(installs(&list(&old, v), &released, mine), "{v}");
+                assert!(!reads(&list(&new, v), &released), "{v}");
+            }
+        }
+    }
+
+    /// Whatever the other key signs, and under whatever name it comes in.
+    #[test]
+    fn a_new_copy_takes_only_what_the_new_key_signed() {
+        let ((old, _), (new, new_public), (stranger, _)) = (test_key(), test_key(), test_key());
+        let (next, mine) = ([new_public], (0, 2, 0));
+        assert!(installs(&list(&new, "0.2.1"), &next, mine));
+        for v in ["0.1.2", "0.2.0", "0.2.1", "9.0.0", "999999.0.0"] {
+            for key in [&old, &stranger] {
+                assert!(!reads(&list(key, v), &next), "{v}");
+                assert!(!installs(&list(key, v), &next, mine), "{v}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_same_or_an_older_version_installs_nothing() {
+        let (key, public) = test_key();
+        for v in ["0.2.0", "0.1.99", "0.1.2"] {
+            assert!(reads(&list(&key, v), std::slice::from_ref(&public)), "{v}");
+            assert!(
+                !installs(&list(&key, v), std::slice::from_ref(&public), (0, 2, 0)),
+                "{v}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_changed_list_counts_for_nothing() {
+        let ((old, _), (new, new_public)) = (test_key(), test_key());
+        let next = [new_public];
+        let text = String::from_utf8(list(&new, "0.2.0")).unwrap();
+        assert!(!reads(text.replace("0.2.0", "0.2.1").as_bytes(), &next));
+        // The signature of the old list over the text of the new one.
+        let (a, b) = (list(&old, "0.2.1"), list(&new, "0.2.1"));
+        assert!(!reads(&[&a[..129], &b[129..]].concat(), &next));
     }
 }

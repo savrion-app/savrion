@@ -59,7 +59,7 @@ const preload = async () => {
   // A slow history file should not hold up the composer or unrelated screens.
   const history = History.read().then(() => true, () => false)
   const chat = await Promise.allSettled(pieces.map(p => p.wait()))
-  const rest = [...(mine ? [] : [Settings, Overview, OverviewBar, ProjectFilter, Automations, Plugins, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }, { read: projectMenu }]), Menu, Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, DiffBox, colours, ...inPlace, { read: readLists }]
+  const rest = [...(mine ? [] : [Settings, Overview, OverviewBar, ProjectFilter, Automations, Plugins, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }, { read: () => import('./agents-new').then((m) => m.begin()) }, { read: projectMenu }]), Menu, Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, DiffBox, colours, ...inPlace, { read: readLists }]
   // The rest waits for a quiet moment: read at once, all of it stands between a first click and its chat on a slow computer.
   await new Promise((r) => requestIdleCallback(r, { timeout: 2000 }))
   const screens = await Promise.allSettled(rest.map(p => p.read()))
@@ -118,6 +118,7 @@ begin()
 try { recall(); reopen() } catch (e) { console.warn(e) }
 afterStart(document.getElementById('root')!, () => view().at === 'new', preload,
   mine ? undefined : () => void import('./appicon').then((m) => m.follow()), warmChat)
+if (!CSS.supports('field-sizing', 'content')) void import('./growing').then((m) => m.grow())
 requestIdleCallback(() => void import('./motion').then((m) => m.beginMotion()), { timeout: 1000 })
 // Whether this computer has a microphone. That only counts them, and opens none.
 requestIdleCallback(() => void import('./dictation').then((m) => m.begin(), () => {}), { timeout: 3000 })

@@ -17,7 +17,7 @@ export default [
     await t.click('.nav', 'Automations')
     await t.until(`!!document.querySelector('[aria-label="What should happen by itself?"]')`, 'the first question')
     await t.run(`document.querySelector('[aria-label="What should happen by itself?"]').focus()`)
-    await t.w.main.send('Input.insertText', { text: 'fix the total' }); await t.key('Enter')
+    await t.main.type('fix the total'); await t.key('Enter')
     await t.until(`!!document.querySelector('.au-e')`, 'the editor')
     const when = await t.run(`document.querySelector('[aria-label^="When it starts:"]')?.ariaLabel`)
     assert.match(when ?? '', /8(:00| AM)/, 'weekdays at 8 by default: ' + when)

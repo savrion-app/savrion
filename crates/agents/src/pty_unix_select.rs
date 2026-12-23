@@ -74,11 +74,14 @@ pub fn open<T>(
                 "No matching system shell is available.",
             )
         })?;
+    // The settings that a terminal of this system reads too. On a Mac that includes those of a login shell, and there
+    // Homebrew adds its folder. On Linux the session of the user has read those already.
+    let arguments: &[&str] = match host {
+        Host::Mac => &["-l", "-i"],
+        Host::Linux => &["-i"],
+    };
     // Once an attachment is attempted it cannot safely be retried with another shell.
-    pty.attach(Shell {
-        program,
-        arguments: &["-i"],
-    })
+    pty.attach(Shell { program, arguments })
 }
 
 #[cfg(test)]
@@ -118,12 +121,15 @@ mod tests {
 
     #[test]
     fn defaults_use_a_direct_interactive_shell_without_a_command() {
-        for (host, expected) in [(Host::Mac, "/bin/zsh"), (Host::Linux, "/bin/bash")] {
+        for (host, expected, arguments) in [
+            (Host::Mac, "/bin/zsh", &["-l", "-i"][..]),
+            (Host::Linux, "/bin/bash", &["-i"]),
+        ] {
             let mut fake = inventory();
             open(host, "", None, Some(&mut fake)).unwrap();
             assert_eq!(fake.attached.len(), 1);
             assert_eq!(fake.attached[0].program, expected);
-            assert_eq!(fake.attached[0].arguments, &["-i"]);
+            assert_eq!(fake.attached[0].arguments, arguments);
         }
     }
 
@@ -134,7 +140,7 @@ mod tests {
         open(Host::Mac, "sh", Some("/bin/bash"), Some(&mut fake)).unwrap();
         assert_eq!(fake.attached[0].program, "/usr/bin/bash");
         assert_eq!(fake.attached[1].program, "/bin/sh");
-        assert_eq!(fake.attached[1].arguments, &["-i"]);
+        assert_eq!(fake.attached[1].arguments, &["-l", "-i"]);
     }
 
     #[test]

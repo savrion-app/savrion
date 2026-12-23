@@ -38,6 +38,7 @@ const Computers = part(() => import('./set-computers').then((m) => m.Computers))
 const Accounts = part(() => import('./set-accounts').then((m) => m.Accounts))
 const PayRow = part(() => import('./pays').then((m) => m.PayRow))
 const More = part(() => import('./set-agents').then((m) => m.More))
+const AgentsNewRow = part(() => import('./agents-new').then((m) => m.AgentsNewRow))
 // A screen of its own beside your work, and here a page of the settings.
 const Plugins = part(() => import('./plugins').then((m) => m.Plugins))
 const CheckB = part(() => import('./set-agents').then((m) => m.CheckB))
@@ -104,7 +105,7 @@ function Shortcut({ s, q }: { s: Short; q?: string }) {
       if (now === 'Esc') return close()
       if (now === 'Backspace' || now === 'Delete') { put(s, ''); return close() }
       const keys = asKeys(s, now)
-      if (!keys) return setWhy('Press them with a number, such as Alt Shift 1')
+      if (!keys) return setWhy(`Press them with a number, such as ${/^Mac/i.test(navigator.platform) ? 'Cmd Shift 1' : 'Alt Shift 1'}`)
       const no = keys === s.k ? null : refused(s, now)
       if (no) return setWhy(no)
       put(s, keys); close()
@@ -196,6 +197,7 @@ function Agents() {
     {good.length > 0 && <Block t="Ready to work" note={next} act={act}>
       {good.map((a) => <Mine key={a.kind} a={a} check={() => void check()} />)}
       <OwnStarts />
+      <AgentsNewRow />
       <Into page="models" t="How each model did in your projects" />
     </Block>}
     {(bad.length > 0 || !good.length) && <Block t="Not ready yet" act={!good.length && act}>{bad.length ? bad.map((a) => <Agent key={a.kind} a={a} check={check} />) : <p className="nothing-s">No agent was found on this computer. Install Claude Code or Codex, then check again.</p>}</Block>}
@@ -217,7 +219,7 @@ type Nav = { page: Page; t: string; icon?: ReactNode; gap?: boolean; in?: Page; 
 const nav: Nav[] = [
   { page: 'general', t: 'General', icon: <Icon n="settings" z={18} />, finds: [[startupLabel(), 'autostart startup boot sign in login tray background automations restart'], ['Notification sounds', 'mute quiet alerts silent'], ['Go on with work after a restart', 'continue resume crash update restart by itself again'], ['Look for new versions', 'update upgrade newer version check release automatic'], ['Open files in', 'editor vs code cursor visual studio webstorm jetbrains sublime zed notepad program'], ['Enter while an agent works', 'send message queue steer line up wait after step until done default'], ['Copies of the code', 'worktree disk space drive free storage folder size']] },
   { page: 'look', t: 'Appearance', icon: <PaletteIcon /> }, { page: 'keys', t: 'Shortcuts', icon: <Icon n="keyboard" z={18} /> },
-  { page: 'agents', t: 'Agents and models', icon: <Icon n="bot" z={18} />, gap: true, finds: [['Model and effort of new tasks', 'models default what new tasks start with opus gpt sonnet low medium high max subagent'], ['What each agent needs', 'agents install sign in pay plan key subscription compare']] },
+  { page: 'agents', t: 'Agents and models', icon: <Icon n="bot" z={18} />, gap: true, finds: [['Model and effort of new tasks', 'models default what new tasks start with opus gpt sonnet low medium high max subagent'], ['What each agent needs', 'agents install sign in pay plan key subscription compare'], ['Keep Claude Code and Codex up to date', 'automatic update upgrade newest version by itself']] },
   { page: 'allowed', t: 'Permissions', icon: <Icon n="shield-check" z={18} />, finds: [['How much an agent may decide', 'full access automatic ask me plan first mode setting approvals yolo default new tasks'], ['What runs without asking', 'always allow allowed commands permission remove sites edits']] },
   { page: 'rules', t: 'Rules', icon: <Icon n="list-checks" z={18} />, finds: [['Rules for every agent', 'instructions custom prompt always never language memory'], ['CLAUDE.md and AGENTS.md of your projects', 'claude.md agents.md project files instructions read']] },
   { page: 'usage', t: 'Usage', icon: <Line18 n="usage" />, gap: true, finds: [['How full your plans are', 'limits 5 hours week percent left runs out reset subscription plan'], ['What used your plans', 'tokens tasks cost per day chart history answers']] },
@@ -280,11 +282,11 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
     const el = up === from ? '.set-up' : nav.find((x) => x.page === from)?.in === page ? `[data-into=${from}]` : null
     if (el) box.current?.querySelector<HTMLElement>(el)?.focus()
   }, [page])
+  // It has its own title and buttons in the bar of the window. A search shows what it found instead.
+  const now = view(), plugins = !hit && page === 'plugins'
   // The title stands on the page, in the column, with what belongs to the whole page on its right.
   const tabs = !hit && look && <Tabs page={page} open={open} />, back = !hit && look && <Reset icon="undo-2" to={usual(page)}>Back to default</Reset>
   const go = (p: Page) => <B k="gho" h={26} after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => to(p)}>Open page</B>
-  // It has its own title and buttons in the bar of the window. A search shows what it found instead.
-  const now = view(), plugins = !hit && page === 'plugins'
   // On the right the sidebar also comes last in the page, so that Tab goes the way you see.
   const side = (over ? u.over === 'side' : u.side) && <>{over && <div className="scrim side" onPointerDown={() => set('over', null)} />}
       <aside className={cx('side', over && 'over')} aria-label="Settings" data-part="side">

@@ -125,6 +125,7 @@ pub async fn in_terminal(
     version: Option<&str>,
     ours: &Ours,
 ) -> Result<InTerminal, Problem> {
+    crate::ready().await;
     let no = |text: &str| problem(ProblemKind::Other, text, None);
     let session = how.resume.as_deref().unwrap_or_default();
     let cwd =

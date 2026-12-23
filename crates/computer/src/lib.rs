@@ -3,6 +3,8 @@
 
 mod files;
 mod link;
+#[cfg(unix)]
+mod login;
 mod programs;
 pub mod reach;
 
@@ -18,4 +20,8 @@ pub const GIT_PROGRAMS: &str = concat!(
 
 pub use files::{load, rename, rename_for, save};
 pub use link::{leads_to, link_folder, unlink_folder};
-pub use programs::{allowed, find, folders, git, keep_out, refresh, var};
+#[cfg(unix)]
+pub use programs::shell;
+pub use programs::{
+    allowed, begin, equip, find, folders, git, ignores_case, keep_out, managed, refresh, runs, settle, turn, var,
+};

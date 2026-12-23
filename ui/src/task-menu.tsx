@@ -10,6 +10,7 @@ import { allPinned, archive, comeBack, laterBox, pin } from './putaway'
 import { deleteWord, remove, rename } from './tasks'
 import { giveAny } from './works'
 import { cols, fits, go, markUnread, openTask, readTo, say, unread, view } from './ui'
+import { folderApp, inFolders } from './startup-label'
 
 /// The menu of a task, the same from the title, the sidebar, the overview and a right click. In a file of its own, because only
 /// a click needs it: the sidebar reads it after the first screen.
@@ -64,12 +65,12 @@ export function taskItems(ts: Task[], editor?: () => void): MenuItem[] {
     one && [
       ...placeRow(t),
       // What a chat without a folder made is only there, so that stays one click away.
-      ...(t.works === 'alone' && t.folder ? [{ t: 'Show its files in Explorer', icon: 'folder', do: () => show(t) } as const] : []),
+      ...(t.works === 'alone' && t.folder ? [{ t: `Show its files ${inFolders()}`, icon: 'folder', do: () => show(t) } as const] : []),
       ...few('Open in', 'external-link', [
         ...(live && shell()?.windows ? [{ t: 'Open in its own window', short: 'Its own window', icon: 'external-link', r: keyOf('own'), do: () => void import('./windows').then((m) => m.popOut(t.id)) } as const] : []),
         ...(canTerm(t) ? [{ t: 'Open in its terminal', short: `${t.agent === 'claude' ? 'Claude Code' : agentName(t.agent)}, in the terminal`, icon: 'square-terminal', do: () => toTerm(t) } as const] : []),
         ...(editor ? [{ t: 'Open in editor', short: 'Editor', icon: 'file-text', r: keyOf('editor'), do: editor } as const] : []),
-        ...(t.works === 'alone' ? [] : [{ t: t.works === 'folder' ? 'Show the folder in Explorer' : 'Show its copy in Explorer', short: 'Explorer', icon: 'folder', do: () => show(t) } as const]),
+        ...(t.works === 'alone' ? [] : [{ t: `Show ${t.works === 'folder' ? 'the folder' : 'its copy'} ${inFolders()}`, short: folderApp(), icon: 'folder', do: () => show(t) } as const]),
       ]),
       ...few('Copy or save', 'copy', [
         { t: 'Copy the title', short: 'Copy the title', icon: 'copy', do: () => copy(t.title) },

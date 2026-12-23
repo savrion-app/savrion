@@ -8,6 +8,7 @@ import type { Extras, Problem, Project } from './types'
 import { Timer } from './row-tools'
 import { say } from './ui'
 import { toastPlace } from './frame'
+import { onWindows } from './startup-label'
 
 /// What this computer lacks, and what you can do about it: Git, a folder that Git doesn't trust, a project whose folder
 /// moved, and work that doesn't end. Only loaded when one of them is there.
@@ -62,7 +63,7 @@ export function Trouble() {
     <p>{there ? 'Savrion found it. You can go on now.' : `${p.text} Savrion uses it to know what changed and to undo it. It’s free. Come back after you installed it. Until then you can chat and make files without a project.`}</p>
     <div className="acts"><B h={34} k="gho" onClick={close}>Not now</B>{there ? <B data-first k="pri" h={34} onClick={go}>Go on</B> : <><B h={34} off={busy} onClick={() => once(looks)}>{busy ? 'Looking' : 'Check again'}</B><B data-first k="pri" h={34} icon="external-link" onClick={getGit}>Get Git</B></>}</div></Dialog>
   if (p.kind === 'git_untrusted') return <Dialog label="Git doesn’t trust this folder" close={close} className="ask"><h2>Do you trust this folder?</h2>
-    <p><b className="path">{t.folder || folder}</b></p><p>Another Windows account owns it, so Git doesn’t work there. A project can start programs on your computer. Only trust it when you know where it comes from.</p>
+    <p><b className="path">{t.folder || folder}</b></p><p>Another {onWindows() ? 'Windows account' : 'account on this computer'} owns it, so Git doesn’t work there. A project can start programs on your computer. Only trust it when you know where it comes from.</p>
     {err && <p role="alert">{err}</p>}
     <div className="acts"><B data-first h={34} onClick={close}>Don’t trust it</B><B h={34} off={busy} onClick={() => once(async () => { try { await ask({ cmd: 'git.trust', args: { folder: t.folder } }); go() } catch (e) { setErr(said(e)) } })}>{busy ? 'One moment' : 'Trust this folder'}</B></div></Dialog>
   const mine = t.project

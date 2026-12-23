@@ -23,6 +23,18 @@ test('a picture is read back, and its colours are found', () => {
   assert.equal(line, 12)
 })
 
+test('a picture with few colours is read too', () => {
+  const part = (is, d) => { const o = Buffer.alloc(d.length + 12); o.writeUInt32BE(d.length); o.write(is, 4); d.copy(o, 8); return o }
+  // Five points of one line, in the kinds that a black screen and an empty window get on Linux.
+  const read = (deep, kind, line, palette) => { const head = Buffer.alloc(13); head.writeUInt32BE(5); head.writeUInt32BE(1, 4); head.set([deep, kind], 8); const png = readPng(Buffer.concat([Buffer.alloc(8), part('IHDR', head), ...(palette ? [part('PLTE', Buffer.from(palette))] : []), part('IDAT', deflateSync(Buffer.from([0, ...line]))), part('IEND', Buffer.alloc(0))])); return [0, 1, 2, 3, 4].map((x) => png.at(x, 0).join()) }
+  const black = '0,0,0', white = '255,255,255', three = [1, 2, 3, 40, 50, 60, 250, 251, 252]
+  assert.deepEqual(read(1, 0, [0b10110000]), [white, black, white, white, black])
+  assert.deepEqual(read(2, 0, [0b00011011, 0b11000000]), [black, '85,85,85', '170,170,170', white, white])
+  assert.deepEqual(read(8, 0, [0, 9, 80, 200, 255]), [black, '9,9,9', '80,80,80', '200,200,200', white])
+  assert.deepEqual(read(8, 4, [7, 255, 8, 255, 9, 0, 10, 1, 11, 2]), ['7,7,7', '8,8,8', '9,9,9', '10,10,10', '11,11,11'])
+  for (const [deep, line] of [[2, [0b00011010, 0b01000000]], [4, [0x01, 0x22, 0x10]], [8, [0, 1, 2, 2, 1]]]) assert.deepEqual(read(deep, 3, line, three), ['1,2,3', '40,50,60', '250,251,252', '250,251,252', '40,50,60'], `a palette of ${deep} bits`)
+})
+
 test('the made-up files are what they say', () => {
   const wav = makeWav(2); assert.equal(wav.length, 44 + 16000); assert.equal(wav.readUInt32LE(4), wav.length - 8); assert.ok(Math.max(...wav.subarray(44)) > 180)
   const word = makeWord('Lessons', 'Monday'); assert.equal(word.readUInt32LE(0), 0x04034b50); assert.equal(word.readUInt16LE(word.length - 12), 5); assert.ok(word.includes('<w:t>Lessons</w:t>'))
@@ -59,7 +71,7 @@ test('Linux: a session of WebDriver, its frames, keys and what goes wrong', asyn
   const both = await Promise.all([p.frame('/page/', () => document.title), p.run('document.title')]); assert.deepEqual(both, ['The frame', 'Made up'], 'the page isn\'t asked while it looks in a frame')
   await assert.rejects(p.run(() => { throw new Error('went wrong') }), /went wrong/); await assert.rejects(p.frame('elsewhere', '1'), /no frame at elsewhere/)
   await p.key('s', { ctrl: true }); assert.deepEqual(asked.at(-1)[2].actions[0].actions.map((x) => [x.type, x.value]), [['keyDown', '\uE009'], ['keyDown', 's'], ['keyUp', 's'], ['keyUp', '\uE009']])
-  await p.key('Enter'); assert.equal(asked.at(-1)[2].actions[0].actions[0].value, '\uE007'); await p.mouse(10.4, 20); assert.deepEqual(asked.at(-1)[2].actions[0].actions.map((x) => x.type), ['pointerMove', 'pointerDown', 'pointerUp'])
+  await p.key('Enter'); assert.equal(asked.at(-1)[2].actions[0].actions[0].value, '\uE006'); await p.mouse(10.4, 20); assert.deepEqual(asked.at(-1)[2].actions[0].actions.map((x) => x.type), ['pointerMove', 'pointerDown', 'pointerUp'])
   const top = mkdtempSync(join(tmpdir(), 'savrion-things-')); try { await p.shot(join(top, 'a.png')); assert.equal(readFileSync(join(top, 'a.png'), 'utf8'), 'a picture') } finally { rmSync(top, { recursive: true }) }
   server.close(); server.closeAllConnections()
 })
@@ -80,5 +92,6 @@ test('Mac: questions and answers over a socket, also in pieces', async () => {
   assert.deepEqual(await Promise.all([p.run('document.title'), p.run((x) => ({ x }), 'é')]), ['Made up', { x: 'é' }])
   await assert.rejects(p.run(() => { throw new Error('went wrong') }), /went wrong/); await assert.rejects(p.frame('/pdf/', '1'), /no frame/)
   await p.type('Hello'); assert.equal(main.window.typed, 'Hello'); await p.shot('/tmp/a.png'); assert.deepEqual({ ...asked.at(-1), id: 0 }, { id: 0, do: 'shot', file: '/tmp/a.png' })
-  p.close(); server.close()
+  // A window that is gone says so at once, and not after the 30 seconds of a slow answer.
+  const gone = new Promise((r) => socket.once('close', r)); p.close(); await gone; server.close(); const from = Date.now(); await assert.rejects(p.run('1'), /the window closed/); assert.ok(Date.now() - from < 2000)
 })

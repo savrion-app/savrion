@@ -49,6 +49,16 @@ cleanup() {
 main() {
     [ "$(uname -s)" = "Darwin" ] || fail "this script is for macOS. For Windows, see https://github.com/${REPO}/releases"
 
+    # The first macOS whose WebKit can show Savrion.
+    system="$(sw_vers -productVersion)"
+    major="${system%%.*}"
+    minor="${system#*.}"
+    [ "$minor" != "$system" ] || minor=0
+    minor="${minor%%.*}"
+    if [ "$major" -lt 13 ] || { [ "$major" -eq 13 ] && [ "$minor" -lt 3 ]; }; then
+        fail "Savrion needs macOS 13.3 or newer. This Mac has $system. Nothing was installed."
+    fi
+
     case "$(uname -m)" in
         arm64) arch="arm64" ;;
         x86_64)

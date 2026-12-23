@@ -1,6 +1,7 @@
 import { type CSSProperties, type KeyboardEvent as KeyEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { useLayer } from '../ui'
 import { cx, Icon, type MenuItem, usePop } from './kit'
+import { shortcutLabel } from '../command'
 
 /// A menu that opens next to what you pressed. Arrows move, Enter takes, Esc closes, and a letter goes to the next item that starts with it.
 /// An item with `into` opens its own few in the same place: Enter or the right arrow goes in, Esc, the left arrow or the line on top back.
@@ -39,11 +40,11 @@ export function Menu({ items, close, label, className, style, head, foot }: { it
     <div ref={box} className={cx('menu', className)} style={inner ? { ...style, minWidth: at!.w } : style} role="menu" aria-label={inner ? at!.name : label} onKeyDown={letter}>
       {inner ? <button type="button" role="menuitem" aria-label={`Back from ${at!.name}`} tabIndex={-1} className="menu-h back" onClick={back}><Icon n="arrow-left" z={14} />{at!.name}</button> : head}
       {shown.map((m, i) => m === null ? <hr key={i} role="separator" /> : (
-        <button key={i} type="button" role={m.radio ? 'menuitemradio' : 'menuitem'} aria-checked={m.radio ? !!m.on : undefined} aria-disabled={m.off || undefined} aria-keyshortcuts={typeof m.r === 'string' && /^(Ctrl|Alt|Shift|F\d|Del|Enter)/.test(m.r) ? m.r.replace('Del', 'Delete').replace(/ /g, '+') : undefined} tabIndex={-1} aria-haspopup={m.into ? 'menu' : undefined} data-into={m.into ? String(m.t) : undefined}
+        <button key={i} type="button" role={m.radio ? 'menuitemradio' : 'menuitem'} aria-checked={m.radio ? !!m.on : undefined} aria-disabled={m.off || undefined} aria-keyshortcuts={typeof m.r === 'string' && /^(Ctrl|Alt|Shift|F\d|Del|Enter)/.test(m.r) ? shortcutLabel(m.r).replace('Del', 'Delete').replace('Cmd', 'Meta').replace('Option', 'Alt').replace(/ /g, '+') : undefined} tabIndex={-1} aria-haspopup={m.into ? 'menu' : undefined} data-into={m.into ? String(m.t) : undefined}
           className={cx('mi', !!m.sub && 'two', m.on && 'on', m.red && 'red')} onClick={(e) => { if (e.detail > 1 && just()) return; if (m.into) return open(m); if (m.off && !m.do) return; close(); m.do?.() }}>
           {m.lead ?? (m.icon && <Icon n={m.icon} z={m.sub ? 18 : 16} />)}
           <span className="mi-t"><b title={typeof m.t === 'string' ? m.t : undefined}>{m.t}</b>{m.sub && <small title={typeof m.sub === 'string' ? m.sub : undefined}>{m.sub}</small>}</span>
-          {m.r && <span className="mi-r">{m.r}</span>}{m.into && <Icon n="chevron-right" z={14} className="mi-in" />}{m.radio && <span className="mi-c">{m.on && <Icon n="check" z={15} />}</span>}
+          {m.r && <span className="mi-r">{typeof m.r === 'string' ? shortcutLabel(m.r) : m.r}</span>}{m.into && <Icon n="chevron-right" z={14} className="mi-in" />}{m.radio && <span className="mi-c">{m.on && <Icon n="check" z={15} />}</span>}
         </button>
       ))}
       {!inner && foot}

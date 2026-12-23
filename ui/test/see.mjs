@@ -32,7 +32,14 @@ const wav = () => { const n = 8000 * 6, b = Buffer.alloc(44 + n); b.write('RIFF'
 const docs = join(import.meta.dirname, '../../crates/documents/tests/files'), KINDS = { mp4: 'video/mp4', wav: 'audio/wav', mp3: 'audio/mpeg' }
 const FILES = { 'Offer.pdf': () => readFileSync(join(docs, 'offer.pdf')), 'Locked.pdf': () => readFileSync(join(docs, 'locked.pdf')), 'Long.pdf': () => makePdf(40, version), 'Broken.pdf': () => Buffer.from('%PDF-1.7\nnothing that makes sense'), 'Clip.mp4': () => readFileSync(join(import.meta.dirname, 'files/clip.mp4')), 'Sea.wav': wav, 'Bad.mp3': () => Buffer.from('this is not sound at all, only words') }
 const says = { 'Empty.pdf': 'This file is empty.', 'Not.pdf': 'This isn\'t a PDF, whatever its name says.' }
-const { answer, ranges } = fromHere({ pages: PAGES, files: FILES, kinds: KINDS, says })
+const { answer: here, ranges } = fromHere({ pages: PAGES, files: FILES, kinds: KINDS, says })
+// With `refuses` the frame of a PDF can't start a worker. The frame can have a process of its own, so only its own script reaches it.
+let refuses = false
+const answer = (q, a, url) => {
+  if (!refuses || url.pathname !== '/pdf/frame.js') return here(q, a, url)
+  a.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end(`window.Worker = class { constructor() { throw new DOMException('refused', 'SecurityError') } };\n${readFileSync(join(process.env.SAVRION_DEMO ?? join(import.meta.dirname, '../node_modules/.demo'), 'pdf/frame.js'), 'utf8')}`)
+  return true
+}
 
 await withEdge(async (p) => {
   const send = (type, x, y, o) => p.cdp('Input.dispatchMouseEvent', { type, x, y, ...o })
@@ -88,6 +95,12 @@ await withEdge(async (p) => {
     // A password, wrong and right.
     await file('Locked.pdf'); await sees('has a password'); await p.type('nope'); await p.key('Enter'); await sees('isn’t the password'); await shot('pdf-password-dark'); await p.type('geheim 12'); await p.key('Enter'); await drawn(); assert.ok(!(await p.run(`JSON.stringify({ ...localStorage })`)).includes('geheim'))
     for (const [f, t] of [['Broken.pdf', 'damaged'], ['Empty.pdf', 'is empty'], ['Not.pdf', 'isn\'t a PDF']]) { await file(f); await sees(t); await own('files/' + f) }
+  })
+
+  await part('pdf-no-worker', async () => {
+    // A browser that lets a frame without an origin start no worker. It says so at once, not after 25 seconds.
+    refuses = true
+    try { await kinds(); await file('Offer.pdf'); await until(p, `document.querySelector('.fp').innerText.includes('can’t be shown here')`, 'that it can’t be shown', 8000); await own('files/Offer.pdf') } finally { refuses = false }
   })
 
   await part('pdf-again', async () => {

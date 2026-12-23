@@ -14,6 +14,7 @@ import type { CommitDraft, FileChange, LeftAlone, Problem, Project, Task, Undo, 
 import { act, go, openTab, openTask, say, showFile, told, unsay } from './ui'
 import { treeOf } from './tree'
 import { asked, brought, direct, openCommit, undoWork } from './works'
+import { inFolders } from './startup-label'
 import './folder.css'
 
 /// What you can do with work that is already in your own folder, or in a chat without one. Read when you first need it.
@@ -265,7 +266,7 @@ export function WhereMenu({ task, close }: { task: Task; close: () => void }) {
   if (!p) return <Menu className="projects" label="Give this chat a folder" close={close} head={<div className="menu-h">Give this chat a folder</div>}
     items={[...list.map((q) => x({ t: shownName(q.name), sub: shownName(q.folder), icon: 'folder', do: () => void give(task, q, bring) })), ...(list.length ? [null] : []), x({ t: 'Choose a folder', icon: 'folder', do: () => choose(task, bring) })]}
     foot={wait || (n > 0 ? <button type="button" role="menuitemcheckbox" aria-checked={bring} className="mi bring" onClick={() => setBring(!bring)}><span className={cx('tick', bring && 'on')}>{bring && <Icon n="check" z={12} />}</span><span className="mi-t"><b>Bring its {count(n, 'file')}</b></span></button> : undefined)} />
-  return <Menu className="projects" label="Where this works" close={close} items={[{ t: 'Show in Explorer', icon: 'folder', do: () => fails(shell()?.showFolder({ task: task.id }), 'Couldn’t open the folder') }, null,
+  return <Menu className="projects" label="Where this works" close={close} items={[{ t: `Show ${inFolders()}`, icon: 'folder', do: () => fails(shell()?.showFolder({ task: task.id }), 'Couldn’t open the folder') }, null,
     x({ t: 'Go on in its own copy', sub: n ? 'Its changes move there, until you merge them' : 'Nothing changes in the folder until you merge', icon: 'layers', do: () => void place(task, p, 'copy', true, 'This task now has its own copy') }),
     x({ t: 'Go on in another folder', sub: n ? `What it changed stays in ${shownName(p.name)}` : undefined, icon: 'arrow-right', do: () => choose(task, false) }),
     x({ t: 'Take the folder away', sub: 'The chat goes on without one. Your files stay', icon: 'x', do: () => void place(task, null, 'alone', false, 'This chat has no folder anymore') })]} foot={wait || undefined} />

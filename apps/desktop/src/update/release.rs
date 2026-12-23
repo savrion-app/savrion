@@ -32,7 +32,7 @@ pub struct Release {
 #[cfg(test)]
 pub const WHAT: &str = "savrion windows-x64";
 
-/// Every platform with a list of its own, `<platform>.txt`, and how its file ends.
+/// Every platform with a list of its own (`Source::list`), and how its file ends.
 pub const PLATFORMS: [(&str, &str); 6] = [
     ("windows-x64", ".exe"),
     ("macos-arm64", ".tar.gz"),
@@ -81,6 +81,10 @@ mod tests {
     fn versions_are_three_numbers() {
         assert_eq!(version("0.10.2"), Some((0, 10, 2)));
         assert!(version("0.10.0") > version("0.9.9"));
+        // `version` is the same in all three that are out.
+        for out in ["0.1.0", "0.1.1", "0.1.2"] {
+            assert!(version("0.2.0") > version(out), "{out}");
+        }
         for bad in [
             "",
             "1",

@@ -39,7 +39,7 @@ impl Watched {
                 .ok()
                 .and_then(|b| serde_json::from_slice(&b).ok()),
         };
-        let hints = Hints::of(e, Path::new(&project.folder));
+        let hints = Hints::of(e, project);
         let files = match saved {
             Some(f) => f,
             None => read(e, project)?,
@@ -119,10 +119,10 @@ pub fn read(e: &Engine, project: &Project) -> Result<Files, Problem> {
     Ok(files.collect())
 }
 
-/// `only` as in `Starts::Files`. Windows doesn't tell large letters from small ones.
-pub fn counts(only: Option<&str>, name: &str) -> bool {
+/// `only` as in `Starts::Files`. `any_case`: see `computer::ignores_case`.
+pub fn counts(only: Option<&str>, name: &str, any_case: bool) -> bool {
     let Some(only) = only else { return true };
-    let (only, name) = match cfg!(windows) {
+    let (only, name) = match any_case {
         true => (only.trim().to_lowercase(), name.to_lowercase()),
         false => (only.trim().to_string(), name.to_string()),
     };
@@ -140,8 +140,17 @@ pub fn counts(only: Option<&str>, name: &str) -> bool {
 struct Hints(Arc<AtomicBool>);
 
 impl Hints {
-    fn of(e: &Arc<Engine>, folder: &Path) -> Self {
-        let (hint, folder) = (Arc::new(AtomicBool::new(false)), folder.to_path_buf());
+    fn of(e: &Arc<Engine>, project: &Project) -> Self {
+        let hint = Arc::new(AtomicBool::new(false));
+        let folder = PathBuf::from(&project.folder);
+        #[cfg(unix)]
+        let folders = {
+            let (engine, project) = (Arc::downgrade(e), project.clone());
+            move || {
+                let names = engine.upgrade().and_then(|e| e.git.listed(&project).ok());
+                folders_of(Path::new(&project.folder), &names.unwrap_or_default())
+            }
+        };
         let (mine, engine) = (Arc::downgrade(&hint), Arc::downgrade(e));
         let heard = move || {
             let (Some(hint), Some(e)) = (mine.upgrade(), engine.upgrade()) else {
@@ -156,7 +165,13 @@ impl Hints {
         let _ = std::thread::Builder::new()
             .name("watch".into())
             .stack_size(128 << 10)
-            .spawn(move || wait(&folder, || here.strong_count() > 0, heard));
+            .spawn(move || {
+                let on = || here.strong_count() > 0;
+                #[cfg(unix)]
+                super::hears::wait(&folder, folders, on, heard);
+                #[cfg(not(unix))]
+                wait(&folder, on, heard);
+            });
         Self(hint)
     }
 }
@@ -193,22 +208,44 @@ fn wait(folder: &Path, on: impl Fn() -> bool, heard: impl Fn() -> bool) {
     }
 }
 
-#[cfg(not(windows))]
-fn wait(_: &Path, on: impl Fn() -> bool, heard: impl Fn() -> bool) {
-    while on() {
-        std::thread::sleep(Duration::from_secs(10));
-        if !heard() {
-            return;
+/// Every folder that has one of these files somewhere in it.
+#[cfg(any(test, unix))]
+fn folders_of(top: &Path, names: &[String]) -> Vec<PathBuf> {
+    let mut all = std::collections::BTreeSet::new();
+    for name in names {
+        for (i, _) in name.rmatch_indices('/') {
+            if !all.insert(&name[..i]) {
+                break;
+            }
         }
     }
+    all.into_iter().map(|f| top.join(f)).collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::counts;
+    use super::{counts, folders_of};
+    use std::path::Path;
+
+    #[test]
+    fn capitals_count_only_where_the_disk_says_so() {
+        assert!(
+            counts(Some("Docs"), "docs/a.md", true) && !counts(Some("Docs"), "docs/a.md", false)
+        );
+        assert!(counts(Some("*.MD"), "a.md", true) && !counts(Some("*.MD"), "a.md", false));
+    }
+
+    #[test]
+    fn the_folders_that_have_files() {
+        let names = ["a.txt", "x/b.txt", "x/y/z/c.txt", "x/y/z/d.txt"].map(String::from);
+        let top = Path::new("top");
+        let all = ["x", "x/y", "x/y/z"].map(|f| top.join(f));
+        assert_eq!(folders_of(top, &names), all);
+    }
 
     #[test]
     fn a_folder_a_file_or_an_ending() {
+        let counts = |only, name| counts(only, name, false);
         assert!(counts(None, "a/b.ts"));
         assert!(counts(Some("docs"), "docs/a.md") && counts(Some("docs/"), "docs/x/a.md"));
         assert!(!counts(Some("docs"), "docs2/a.md") && !counts(Some("docs"), "src/docs/a.md"));

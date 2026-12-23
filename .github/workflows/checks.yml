@@ -30,7 +30,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, macos-26, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
+    # MAC_RUNNER names another Mac when this kind has none free. The name of the job stays the same.
+    runs-on: ${{ matrix.os == 'macos-26' && vars.MAC_RUNNER || matrix.os }}
     # A cold Windows build and tests took 57 minutes before the cache upload.
     timeout-minutes: ${{ matrix.os == 'windows-2025' && 90 || 60 }}
     env:
@@ -82,7 +83,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, macos-26, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
+    # MAC_RUNNER names another Mac when this kind has none free. The name of the job stays the same.
+    runs-on: ${{ matrix.os == 'macos-26' && vars.MAC_RUNNER || matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -234,6 +236,8 @@ jobs:
           node packaging/test-migration.mjs --self-test
           node packaging/test-window-migration.mjs --self-test
           node packaging/test-update.mjs --self-test
+          node packaging/test-check-release.mjs
+          node packaging/test-release-day.mjs
       # Fails above 40 MB.
       - name: Build it
         run: node packaging/build.mjs

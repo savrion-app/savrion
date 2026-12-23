@@ -520,6 +520,13 @@ test('your own checks are one quiet row of steps between the turns, with the wor
 })
 
 const { writes, plainly, brief, stepsOf, askedFor } = await load('plain.ts'), { StepLine } = await load('rowview.tsx')
+test('agents that were updated by themselves are said once', async () => {
+  const { news } = await load('agents-new.tsx'), at = (h) => `2026-12-22T${h}:00:00.000Z`, a = (agent, to, h) => ({ agent, updated: { from: '1.0.0', to, at: at(h) }, trouble: null })
+  const both = { on: true, agents: [a('claude', '2.1.355', '19'), a('codex', '0.179.0', '18')] }
+  assert.deepEqual(news(both, ''), { text: 'Claude Code is 2.1.355 and Codex is 0.179.0 now', at: at('19') })
+  assert.deepEqual(news(both, at('18')), { text: 'Claude Code is 2.1.355 now', at: at('19') })
+  assert.equal(news(both, at('19')), null); assert.equal(news({ on: true, agents: [{ agent: 'codex', updated: null, trouble: 'x' }] }, ''), null)
+})
 test('how an update of an agent went', async () => {
   const { went, behind } = await load('agent-update.tsx'), r = { before: '1.0', after: '1.1', ended: null, said: ' ok\n' }
   const cl = (version, ...names) => ({ kind: 'claude', version, old: null, models: names.map((name) => ({ id: name, name })) })
@@ -1006,7 +1013,8 @@ test('recovered drafts retain a revision written at the instant an older entry i
     const reopened = await load('start-recovery.tsx?revision=after')
     assert.deepEqual(reopened.recoveryList().map(c => c.text), ['Newer words'])
     reopened.removeCopy(reopened.recoveryList()[0])
-    assert.equal(data.size, 0)
+    // Only the drafts: a timer of the store can write the last known list of chats in the meantime.
+    assert.deepEqual([...data.keys()].filter(k => k.startsWith('draft:')), [])
   } finally { globalThis.localStorage = saved }
 })
 
@@ -1445,6 +1453,13 @@ test('a new task begins at the branch you picked, only in its own copy and only 
     setBegins('b1', null); assert.equal('from' in atBranch(a({ works: 'copy' })), false)
     assert.deepEqual([baseOf({ project: 'b1' }), baseOf({ project: 'b1', from: 'release' }), baseOf({ project: 'b2', from: 'release' }), baseOf({ project: 'gone' })], ['main', 'release', null, null])
   } finally { world.projects.delete('b1'); world.projects.delete('b2'); setBegins('b1', null) }
+})
+
+test('every package of ours has the version of the app in Cargo.lock', async () => {
+  // A merge can leave one behind, and then nothing builds, but only minutes later and on every system.
+  const { readFileSync } = await import('node:fs'), read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replaceAll('\r', '')
+  const version = /^version = "([^"]+)"/m.exec(read('Cargo.toml'))[1], ours = read('Cargo.lock').split('\n\n').filter((p) => p.startsWith('[[package]]') && !/^source = /m.test(p))
+  assert.ok(ours.length > 5); assert.deepEqual(ours.filter((p) => !p.includes(`\nversion = "${version}"`)).map((p) => /^name = "(.*)"/m.exec(p)[1]), [], `not ${version}`)
 })
 
 test('the test server closes', () => vite.close())

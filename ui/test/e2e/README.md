@@ -32,9 +32,13 @@ Every flow has its own time limit (`limit`, else 5 minutes). A failed one leaves
 | | merge, then undo | Undo during the 10 seconds before a merge leaves the repository alone. Merge now commits the change. |
 | `autos.mjs` | automation fires | An automation made in the window, with the engine's pretend clock (`SAVRION_FAKE_CLOCK`) moved past 08:00. It starts one task, which finishes, and the run is kept. |
 
-### The first update, on Windows, Mac and Linux
+### On Mac and Linux too
 
-These run with `--only`, and only in the workflow **Real window** (`.github/workflows/real-window.yml`): by hand on the default branch, or with a push to `test/next`. On Mac and Linux they refuse to run anywhere else, because WebKit draws nothing in a window that nobody can see, so there the window is on the screen of the runner.
+The workflow **Real window** (`.github/workflows/real-window.yml`) runs by hand on the default branch, or with a push to `test/next`. Its part `core` runs everything above on a Mac and on Linux. Its part `systems` is for what only those two have: `mac-linux-page.mjs`, `mac-linux-desktop.mjs`, `mac-linux-engine.mjs` and `browser.mjs`. A file of these that isn't there yet is passed over. Its part `features` has the flows below, on all three systems.
+
+With `E2E_KEEP=1`, as there, a flow that goes well leaves its picture (`<flow>.png`), its text (`<flow>.txt`) and on Mac and Linux the whole screen (`<flow>.screen.png`) too. They are the files `real-window-<part>-<system>-<attempt>` of the run.
+
+These run with `--only`. On Mac and Linux they refuse to run anywhere else, because WebKit draws nothing in a window that nobody can see, so there the window is on the screen of the runner.
 
 | File | Flow | What it proves |
 | --- | --- | --- |
@@ -51,9 +55,21 @@ These run with `--only`, and only in the workflow **Real window** (`.github/work
 | | a paid request asks first | The made-up key goes to the real key store and nowhere else, the pretend service hears nothing before the yes or after a no, and the key is gone at the end. |
 | `speak.mjs` | no button to speak without its program | |
 | | speak a message | From a made-up microphone to words in the box, with a pretend recogniser. On Windows the test tells the page that there is a microphone, because the runner has none. |
+| `mac-linux-desktop.mjs` | the buttons of a Mac, 1100 and 620 wide | Three native buttons in the middle of our bar, nothing of the page under them, also with the sidebar away, zoomed and in a chat. Keeps pictures of the whole screen. |
+| | dragging by the bar, a double click on it, and full screen on a Mac | Three flows. The first two use the real mouse of the machine. Not passed yet, see docs/GAPS.md. |
+| | a page that crashes comes back with its draft | The program of WebKit is ended: the page is back with the text. The fourth time within two minutes the plain page says so. |
+| | quitting at once keeps the draft | Mac: what Quit in the Dock sends. Linux: an ordinary start, where closing the last window without a tray quits. |
+| | Quit in the Dock asks when an agent works | Mac only. The window stays, and quits when the agent is done. |
+| | a data folder that others can write in says why | |
+| `mac-linux-engine.mjs` | programs of the user's own shell are found | Mac and Linux. Savrion starts with the short PATH of the Dock, and a home folder whose shell settings add a folder. The agent's command stands only there. |
+| | a shell that never ends doesn't hold up the window | The same with settings that hang. |
+| | awake while an agent works | A Mac: `pmset` lists it during the turn and not after. Linux: a pretend `systemd-inhibit` writes it down. |
 | `update.mjs` | an update keeps chats, settings and drafts | The programs of 0.1.1 make them, and those of this version find them. `SAVRION_OLD` names the folder with the old ones. |
 
-They need `pretend-services` and `pretend-dictation` next to `savrion`. How the page is driven: WebView2's debugging port on Windows, `WebKitWebDriver` on Linux, and on a Mac a small library that is loaded into our own copy of the program (`ui/test/window/mac-drive.m`), because WKWebView has nothing for it. So on a Mac clicks and keys are events in the page and not those of the system, and what a page keeps stands in a store of its own for each flow. `things.test.mjs` tries the drivers and the tools without a window.
+| `mac-linux-page.mjs` | the page in WebKit | Mac and Linux only. The box grows with ten lines and becomes small again; buttons can't be selected and an answer can; no text says Ctrl on a Mac or Explorer anywhere; a right click in a chat opens our menu, once. |
+| | the menu of a text box | A right click in the box opens no menu of the page. On Linux WebKit's own one is on the picture of the screen. |
+
+They need `pretend-services` and `pretend-dictation` next to `savrion`. How the page is driven: WebView2's debugging port on Windows, `WebKitWebDriver` on Linux, and on a Mac a small library that is loaded into our own copy of the program (`ui/test/window/mac-drive.m`), because WKWebView has nothing for it. Both give the window the focus first. When a Mac doesn't, the test tells the page that it has it and says so. On a Mac clicks and keys are events in the page and not those of the system, and what a page keeps stands in a store of its own for each flow. `things.test.mjs` tries the drivers and the tools without a window.
 
 Not covered: one message to two agents at once. Savrion has no such feature on 21 December 2026 (`task.start` takes one agent), so "two agents at once" runs two tasks side by side instead.
 

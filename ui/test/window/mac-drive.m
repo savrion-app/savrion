@@ -3,7 +3,8 @@
 //   clang -fobjc-arc -dynamiclib -framework WebKit -framework AppKit -o drive.dylib ui/test/window/mac-drive.m
 //   DYLD_INSERT_LIBRARIES=drive.dylib SAVRION_DRIVE=<socket> savrion --fake
 // It listens on a socket that only this user can reach. A line {"id":1,"do":"run","code":"return 1","frame":"doc:"} runs in the page,
-// or in the frame whose address has these words, and {"id":2,"do":"shot","file":"a.png"} draws the page. Each gets a line back.
+// or in the frame whose address has these words, {"id":2,"do":"shot","file":"a.png"} draws the page, and {"id":3,"do":"front"} gives
+// the window the focus. Each gets a line back.
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
 #import <objc/message.h>
@@ -78,6 +79,29 @@ static void draw(int to, NSNumber *number, NSString *file) {
                     }];
 }
 
+static BOOL yes(id window, SEL name) { return YES; }
+
+/// The window as it is for a user who works in it. A program that nobody clicked on doesn't always get the focus from macOS. Then only
+/// the page is told that it has it, because WebKit asks the window for that.
+static void front(int to, NSNumber *number) {
+  NSWindow *window = page.window;
+  if (window == nil) return answer(to, number, nil, @"the page has no window");
+  // Nothing of the runner that comes to stand over it may stop the page from drawing.
+  SEL covered = NSSelectorFromString(@"_setWindowOcclusionDetectionEnabled:");
+  if ([page respondsToSelector:covered]) ((void (*)(id, SEL, BOOL))objc_msgSend)(page, covered, NO);
+  [NSApp activateIgnoringOtherApps:YES];
+  [window makeKeyAndOrderFront:nil];
+  [window orderFrontRegardless];
+  [window makeFirstResponder:page];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 700 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    if (window.isKeyWindow) return answer(to, number, @"real", nil);
+    Method was = class_getInstanceMethod(window.class, @selector(isKeyWindow));
+    if (!class_addMethod(window.class, @selector(isKeyWindow), (IMP)yes, method_getTypeEncoding(was))) method_setImplementation(was, (IMP)yes);
+    [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidBecomeKeyNotification object:window];
+    answer(to, number, @"told", nil);
+  });
+}
+
 static void hear(int from) {
   NSMutableData *rest = [NSMutableData data];
   char part[65536];
@@ -90,6 +114,7 @@ static void hear(int from) {
       dispatch_async(dispatch_get_main_queue(), ^{
         if (page == nil) return answer(from, asked[@"id"], nil, @"there is no page");
         if ([asked[@"do"] isEqual:@"shot"]) return draw(from, asked[@"id"], asked[@"file"]);
+        if ([asked[@"do"] isEqual:@"front"]) return front(from, asked[@"id"]);
         run(from, asked[@"id"], asked);
       });
     }

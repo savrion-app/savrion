@@ -162,8 +162,45 @@ fn documents() -> Option<PathBuf> {
 
 #[cfg(not(windows))]
 fn documents() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").filter(|h| !h.is_empty())?;
-    Some(PathBuf::from(home).join("Documents"))
+    let var = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    let home = var("HOME")?;
+    if cfg!(target_os = "macos") {
+        // The Finder only shows it in another language.
+        return Some(home.join("Documents"));
+    }
+    let settings = var("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
+    let said = fs::read_to_string(settings.join("user-dirs.dirs")).unwrap_or_default();
+    Some(said_documents(&said, &home).unwrap_or_else(|| home.join("Documents")))
+}
+
+/// What a Linux says about it: `XDG_DOCUMENTS_DIR="$HOME/Documenten"`, or a whole path. None: nothing, or the home folder
+/// itself, which means that there is none. https://www.freedesktop.org/wiki/Software/xdg-user-dirs/
+#[cfg(any(test, not(windows)))]
+fn said_documents(text: &str, home: &Path) -> Option<PathBuf> {
+    let line = |l: &str| {
+        Some(
+            l.trim()
+                .strip_prefix("XDG_DOCUMENTS_DIR=")?
+                .trim()
+                .to_string(),
+        )
+    };
+    let said = text.lines().filter_map(line).next_back()?;
+    let mut said = said.strip_prefix('"')?.strip_suffix('"')?.to_string();
+    for sign in ['"', '$', '`', '\\'] {
+        said = said.replace(&format!("\\{sign}"), &sign.to_string());
+    }
+    let folder = match said.strip_prefix("$HOME") {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => home.join(rest.trim_matches('/')),
+        _ if said.starts_with('/') => PathBuf::from(said.trim_end_matches('/')),
+        _ => return None,
+    };
+    let same = folder.components().eq(home.components());
+    (!same && !folder.as_os_str().is_empty()).then_some(folder)
 }
 
 #[cfg(test)]
@@ -186,6 +223,38 @@ mod tests {
         }
         assert!(named(&"word ".repeat(40)).chars().count() <= 41);
         assert_eq!(named(&"x".repeat(300)).len(), 40);
+    }
+
+    #[test]
+    fn a_linux_says_where_the_documents_are() {
+        let home = Path::new("/home/me");
+        for (text, is) in [
+            (
+                "# a line\nXDG_DOCUMENTS_DIR=\"$HOME/Documenten\"\n",
+                Some("/home/me/Documenten"),
+            ),
+            (
+                "XDG_DOCUMENTS_DIR=\"/data/My \\\"own\\\" files/\"",
+                Some("/data/My \"own\" files"),
+            ),
+            (
+                "XDG_DOCUMENTS_DIR=\"$HOME/A\"\nXDG_DOCUMENTS_DIR=\"$HOME/B\"",
+                Some("/home/me/B"),
+            ),
+            (
+                "#XDG_DOCUMENTS_DIR=\"$HOME/Nee\"\nXDG_MUSIC_DIR=\"$HOME/Muziek\"",
+                None,
+            ),
+            // Switched off, not whole, or from another user.
+            ("XDG_DOCUMENTS_DIR=\"$HOME/\"", None),
+            ("XDG_DOCUMENTS_DIR=\"$HOME\"", None),
+            ("XDG_DOCUMENTS_DIR=\"Documenten\"", None),
+            ("XDG_DOCUMENTS_DIR=\"$HOMES/x\"", None),
+            ("XDG_DOCUMENTS_DIR=$HOME/x", None),
+            ("", None),
+        ] {
+            assert_eq!(said_documents(text, home), is.map(PathBuf::from), "{text}");
+        }
     }
 
     #[cfg(windows)]

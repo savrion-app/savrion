@@ -1,7 +1,7 @@
 //! The connection of the page with the engine. Messages go through as they are.
 
 use crate::news::{News, Outside};
-use crate::{frame, hidden, place};
+use crate::{frame, hidden, old_engine, place};
 use protocol::{Call, Change, Id, Outcome, Problem, ProblemKind, Push, Request};
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -294,7 +294,11 @@ pub fn attach(
                 },
                 None => connect(&app).await,
             };
-            talk(&app, pipe, &ch, &mut from_page, Some(&own)).await;
+            let data = place::data();
+            tokio::select! {
+                () = talk(&app, pipe, &ch, &mut from_page, Some(&own)) => {}
+                () = old_engine::later(&data) => {}
+            }
             // Nobody will answer these anymore.
             lock(&own.waiting).clear();
         }
@@ -455,7 +459,7 @@ async fn talk(
 }
 
 /// Without reading the whole message, which can be large.
-fn reply_id(json: &str) -> Option<u64> {
+pub(crate) fn reply_id(json: &str) -> Option<u64> {
     let rest = json.strip_prefix(r#"{"t":"reply","id":"#)?;
     rest[..rest.find(',')?].parse().ok()
 }
@@ -468,7 +472,7 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
     let mut quiet = Instant::now();
     let mut started: Option<Instant> = None;
     let mut first_start: Option<std::time::SystemTime> = None;
-    let mut told = false;
+    let (mut told, mut asked) = (false, false);
     let mut backup = Backup::default();
     // A newer Savrion kept the chats, and this one can't do anything with them.
     if let Some(text) =
@@ -508,15 +512,24 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
         crate::shell::wait_for_quit_decision().await;
         let problem = match open(&data).await {
             Ok(Ok(pipe)) => {
+                // After an update it can be the one of the version before.
+                if !std::mem::replace(&mut asked, true) && old_engine::made_room(&data).await {
+                    (quiet, started) = (Instant::now(), None);
+                    continue;
+                }
                 // The page leaves the backup screen when the list comes.
                 if let Some(how) = backup.next(false, || None) {
                     let _ = app.emit_to("main", "backing-up", how);
                 }
                 return pipe;
             }
-            // An engine that still works with an older version goes away when its tasks are done.
+            // An engine that speaks another way goes away when its tasks are done.
             Ok(Err(text)) => Some(text),
-            Err(_) if started.is_none_or(|s| s.elapsed() > Duration::from_secs(3)) => {
+            // One that is ending still has the data, and a new one would give up at once.
+            Err(_)
+                if started.is_none_or(|s| s.elapsed() > Duration::from_secs(3))
+                    && !old_engine::lives(&data) =>
+            {
                 started = Some(Instant::now());
                 first_start.get_or_insert_with(std::time::SystemTime::now);
                 start(&data)
@@ -625,7 +638,7 @@ fn say(
 }
 
 /// Only an outer error prompts connect to start an engine.
-async fn open(data: &Path) -> io::Result<Result<Pipe, String>> {
+pub(crate) async fn open(data: &Path) -> io::Result<Result<Pipe, String>> {
     let text = std::fs::read_to_string(place::address(data))?;
     let (name, secret) = text
         .trim()

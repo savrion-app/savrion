@@ -140,6 +140,9 @@ impl Saved {
 
 /// What the window shows of a project. Reads its files, and runs nothing but Git, which only looks.
 pub fn look(e: &Engine, project: &Project) -> Result<ProjectSetup, Problem> {
+    // It says which programs are missing.
+    computer::refresh();
+    computer::settle();
     let top = Path::new(&project.folder);
     let saved = saved(&e.data, &project.id);
     // What a copy will have, wherever the last task worked.
@@ -211,12 +214,11 @@ pub fn on_path(program: &str) -> Option<PathBuf> {
     } else {
         vec![String::new()]
     };
-    let path = std::env::var_os("PATH")?;
     let file = |d: PathBuf| {
         let names = ends.iter().map(|e| d.join(format!("{program}{e}")));
-        names.into_iter().find(|f| f.is_file())
+        names
+            .into_iter()
+            .find(|f| computer::runs(f) && computer::allowed(f))
     };
-    std::env::split_paths(&path)
-        .filter(|d| d.is_absolute())
-        .find_map(file)
+    computer::folders().into_iter().find_map(file)
 }

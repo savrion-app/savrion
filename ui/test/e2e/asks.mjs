@@ -1,11 +1,11 @@
 // Ask me: a question for every step, answered yes and no. And an agent that can't be made to ask is never sent a message.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { assert, shop, sleep, str } from './lib.mjs'
+import { assert, exe, shop, sleep, str } from './lib.mjs'
 
 const card = (title) => `[...document.querySelectorAll('section.card h2')].find((h) => h.checkVisibility() && h.innerText.startsWith(${str(title)}))`
-/// The pretend agent that speaks ACP, next to savrion.exe or in its examples folder.
-const acp = () => [join(process.argv[2], 'pretend-acp.exe'), join(process.argv[2], 'examples/pretend-acp.exe')].find(existsSync)
+/// The pretend agent that speaks ACP, next to savrion or in its examples folder.
+const acp = () => [join(process.argv[2], 'pretend-acp' + exe), join(process.argv[2], 'examples/pretend-acp' + exe)].find(existsSync)
 
 export default [
   ['approval under Ask me, accept and deny', async (t) => {
@@ -61,9 +61,9 @@ export default [
     await t.wait(() => t.events().some((e) => e.type === 'message.agent' && /again/.test(e.data.text)), 'it answers with Full access', 30_000)
   }, {
     seed: ({ top }) => {
-      const exe = acp(); assert.ok(exe, 'pretend-acp.exe is next to savrion.exe (cargo build --release -p agents --example pretend-acp)')
-      mkdirSync(join(top, 'acp')); copyFileSync(exe, join(top, 'acp/pretend-acp.exe')); mkdirSync(join(top, 'acp-chats'))
-      writeFileSync(join(top, 'data/agents.json'), str({ own: [{ id: 'pretend', name: 'Pretend', command: `"${join(top, 'acp/pretend-acp.exe')}" --stubborn --chats "${join(top, 'acp-chats')}"`, on: true }] }))
+      const from = acp(), to = join(top, 'acp/pretend-acp' + exe); assert.ok(from, 'pretend-acp is next to savrion (cargo build --release -p agents --example pretend-acp)')
+      mkdirSync(join(top, 'acp')); copyFileSync(from, to); chmodSync(to, 0o755); mkdirSync(join(top, 'acp-chats'))
+      writeFileSync(join(top, 'data/agents.json'), str({ own: [{ id: 'pretend', name: 'Pretend', command: `"${to}" --stubborn --chats "${join(top, 'acp-chats')}"`, on: true }] }))
     },
   }],
 ]

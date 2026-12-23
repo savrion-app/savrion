@@ -1,6 +1,8 @@
-//! The app window can work without a Linux indicator library.
-use std::ffi::{CStr, c_void};
+//! The app window can work without a Linux indicator library, and without a panel that shows icons.
+use std::ffi::{CStr, c_char, c_int, c_ulong, c_void};
 use std::ptr::NonNull;
+use std::time::Duration;
+use zbus::blocking::{Connection, connection};
 
 // Keep in sync with libappindicator-sys 0.10.0, including backcompat.
 const NAMES: [&CStr; 4] = [
@@ -51,9 +53,99 @@ impl Drop for Provider {
     }
 }
 
+/// Whether something shows our icon now, so that a window that hides can be found again. GNOME has no place for icons of its
+/// own. Asked each time, because a panel can come later than Savrion, or go away. It can take a moment, so not on the main thread.
+pub(super) fn shown() -> bool {
+    let bus = connection::Builder::session()
+        .ok()
+        .and_then(|b| b.method_timeout(Duration::from_secs(2)).build().ok());
+    bus.is_some_and(|b| panel(&b)) || old_tray()
+}
+
+/// A panel that shows the icons of today (StatusNotifierItem): KDE, Xfce, Ubuntu's own extension of GNOME.
+fn panel(bus: &Connection) -> bool {
+    const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+    let asked = bus.call_method(
+        Some(WATCHER),
+        "/StatusNotifierWatcher",
+        Some("org.freedesktop.DBus.Properties"),
+        "Get",
+        &(WATCHER, "IsStatusNotifierHostRegistered"),
+    );
+    let there = asked.ok().and_then(|m| {
+        let value = m.body().deserialize::<zbus::zvariant::OwnedValue>().ok()?;
+        bool::try_from(value).ok()
+    });
+    there == Some(true)
+}
+
+/// Where no panel knows those, the library puts our icon in an X11 tray, such as the one of i3 or tint2: whoever has the
+/// selection `_NET_SYSTEM_TRAY_S0` shows it.
+fn old_tray() -> bool {
+    // SAFETY: the functions of libX11 with the types of its headers. The display is ours alone and closed again. An X11 that is
+    // gone gives no display.
+    unsafe {
+        let x = libc::dlopen(c"libX11.so.6".as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL);
+        if x.is_null() {
+            return false;
+        }
+        let find = |name: &CStr| NonNull::new(libc::dlsym(x, name.as_ptr()));
+        let there = (|| {
+            type Open = unsafe extern "C" fn(*const c_char) -> *mut c_void;
+            type Atom = unsafe extern "C" fn(*mut c_void, *const c_char, c_int) -> c_ulong;
+            type Owner = unsafe extern "C" fn(*mut c_void, c_ulong) -> c_ulong;
+            type Close = unsafe extern "C" fn(*mut c_void) -> c_int;
+            let open: Open = std::mem::transmute(find(c"XOpenDisplay")?);
+            let atom: Atom = std::mem::transmute(find(c"XInternAtom")?);
+            let owner: Owner = std::mem::transmute(find(c"XGetSelectionOwner")?);
+            let close: Close = std::mem::transmute(find(c"XCloseDisplay")?);
+            let display = open(std::ptr::null());
+            if display.is_null() {
+                return None;
+            }
+            let tray = atom(display, c"_NET_SYSTEM_TRAY_S0".as_ptr(), 1);
+            let has = tray != 0 && owner(display, tray) != 0;
+            close(display);
+            Some(has)
+        })();
+        libc::dlclose(x);
+        there == Some(true)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::linux_desktop::bus::Bus;
+
+    struct Watcher(bool);
+
+    #[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
+    impl Watcher {
+        #[zbus(property)]
+        fn is_status_notifier_host_registered(&self) -> bool {
+            self.0
+        }
+    }
+
+    #[test]
+    fn a_window_only_hides_where_a_panel_shows_the_icon() {
+        let Some(bus) = Bus::new() else { return };
+        let ours = bus.connect();
+        assert!(!panel(&ours), "nobody watches, as on plain GNOME");
+        for there in [false, true] {
+            let desktop = bus
+                .builder()
+                .name("org.kde.StatusNotifierWatcher")
+                .unwrap()
+                .serve_at("/StatusNotifierWatcher", Watcher(there))
+                .unwrap()
+                .build()
+                .unwrap();
+            assert_eq!(panel(&ours), there);
+            desktop.close().unwrap();
+        }
+    }
 
     #[test]
     fn missing_providers_skip_the_tray_without_querying_symbols() {

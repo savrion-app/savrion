@@ -41,7 +41,7 @@ impl Git {
                     ids.push(id.as_str());
                 }
             }
-            puts.push((c.path.clone(), file(&c.old_mode), file(&c.new_mode)));
+            puts.push((c.path.clone(), file(&c.old_mode), file(&c.new_mode), c.new_mode == "100755"));
         }
         let mut bytes = vec![];
         blobs(tree.look(), ids.into_iter(), |_, blob| {
@@ -52,7 +52,8 @@ impl Git {
         })?;
         let mut bytes = bytes.into_iter();
         let mut next = |there: bool| if there { bytes.next() } else { None };
-        let puts = puts.into_iter().map(|(path, was, is)| Put { path, before: next(was), after: next(is) }).collect();
+        let put = |(path, was, is, program)| Put { path, before: next(was), after: next(is), program };
+        let puts = puts.into_iter().map(put).collect();
         Ok((puts, left))
     }
 
@@ -89,7 +90,7 @@ impl Git {
                 continue;
             }
             if is == before {
-                goals.push((f.path, after));
+                goals.push((f.path, after, f.program));
                 continue;
             }
             let mixed = match (&is, &before, &after) {
@@ -97,19 +98,22 @@ impl Git {
                 _ => None,
             };
             match mixed {
-                Some(m) => goals.push((f.path, Some(m))),
+                Some(m) => goals.push((f.path, Some(m), f.program)),
                 None => no(OTHER),
             }
         }
         if look || !left.is_empty() {
             return Ok(left);
         }
-        for (path, goal) in goals {
+        for (path, goal, program) in goals {
             let full = t.copy.join(&path);
             match goal {
                 Some(bytes) => {
                     fs::create_dir_all(full.parent().unwrap_or(&full)).map_err(failed)?;
                     fs::write(&full, bytes).map_err(failed)?;
+                    if program {
+                        fs::File::open(&full).and_then(|f| crate::sys::set_program(&f, true)).map_err(failed)?;
+                    }
                 }
                 None => fs::remove_file(&full).map_err(failed)?,
             }

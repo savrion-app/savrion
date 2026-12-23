@@ -3,6 +3,7 @@ import { B, Dialog } from './kit/kit'
 import { shownName } from './shown'
 import { ask } from './store'
 import type { Problem } from './types'
+import { onWindows } from './startup-label'
 import './folder-trust.css'
 
 type Details = { folder: string; stamp: string; programs: string[] }
@@ -20,7 +21,7 @@ function choose({ folder, programs }: Details) {
     root.render(<Dialog className="folder-trust" label={title} close={() => finish()}>
       <h2>{title}</h2>
       <p className="addr" dir="ltr">{shownName(folder)}</p>
-      <p>Git can run these programs with your Windows permissions. Only trust them if you know who put them here.</p>
+      <p>Git can run these programs with your {onWindows() ? 'Windows ' : ''}permissions. Only trust them if you know who put them here.</p>
       <ul aria-label="Programs Git can run">{programs.map((program, i) => <li key={i} dir="ltr">{shownName(program)}</li>)}</ul>
       <p>Restricting Git keeps these programs off. An agent with Full access can still run commands and change files outside this folder.</p>
       <div className="acts">

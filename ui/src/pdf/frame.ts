@@ -38,16 +38,17 @@ new ResizeObserver(() => { if (whole && viewer.pagesCount) fit() }).observe($('c
 
 let answer: ((text: string) => void) | null = null
 async function open(data: ArrayBuffer) {
-  // A frame without an origin may only start a worker that it made itself, and no browser lets that one be a module.
-  const port = new Worker(URL.createObjectURL(new Blob([worker], { type: 'text/javascript' })))
-  port.onerror = () => say({ is: 'bad', why: 'other' })
-  const at = (folder: string) => new URL(folder + '/', location.href).href
-  const task = pdf.getDocument({
-    data: new Uint8Array(data), worker: pdf.PDFWorker.create({ port }), cMapUrl: at('cmaps'), cMapPacked: true, standardFontDataUrl: at('fonts'), wasmUrl: at('wasm'), iccUrl: at('wasm'),
-    useWorkerFetch: false, enableXfa: false, verbosity: 0, maxImageSize: 1 << 27, disableAutoFetch: true, BinaryDataFactory: Parts,
-  })
-  task.onPassword = (next: (text: string) => void, why: number) => { answer = next; say({ is: 'locked', wrong: why === pdf.PasswordResponses.INCORRECT_PASSWORD }) }
+  // Also around the start of the worker: a browser that refuses one throws there, and then nobody heard of it.
   try {
+    // A frame without an origin may only start a worker that it made itself, and no browser lets that one be a module.
+    const port = new Worker(URL.createObjectURL(new Blob([worker], { type: 'text/javascript' })))
+    port.onerror = () => say({ is: 'bad', why: 'other' })
+    const at = (folder: string) => new URL(folder + '/', location.href).href
+    const task = pdf.getDocument({
+      data: new Uint8Array(data), worker: pdf.PDFWorker.create({ port }), cMapUrl: at('cmaps'), cMapPacked: true, standardFontDataUrl: at('fonts'), wasmUrl: at('wasm'), iccUrl: at('wasm'),
+      useWorkerFetch: false, enableXfa: false, verbosity: 0, maxImageSize: 1 << 27, disableAutoFetch: true, BinaryDataFactory: Parts,
+    })
+    task.onPassword = (next: (text: string) => void, why: number) => { answer = next; say({ is: 'locked', wrong: why === pdf.PasswordResponses.INCORRECT_PASSWORD }) }
     const doc = await task.promise
     if (!doc.numPages) throw new pdf.InvalidPDFException('empty')
     say({ is: 'open', pages: doc.numPages }); viewer.setDocument(doc); links.setDocument(doc, null); finder.setDocument(doc)

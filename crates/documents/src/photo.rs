@@ -1,20 +1,231 @@
 //! Photos of an iPhone (HEIC) as a JPEG that agents and the window can use.
 //!
 //! Windows only opens these with an extra part that Microsoft sells in its store, and most computers don't have it. So we
-//! decode them ourselves. Nothing but the pixels goes into the JPEG: not where it was taken, not when, not with what.
+//! decode them ourselves. A Mac opens them by itself. Nothing but the pixels goes into the JPEG: not where it was taken, not
+//! when, not with what.
 
 use crate::hand::{Made, Order};
 
 pub const UNAVAILABLE: &str =
     "Savrion can’t open HEIC. Sending shares the file path. Remove this photo and add a JPEG.";
 
-#[cfg(not(all(windows, feature = "heic")))]
+#[cfg(not(any(target_os = "macos", all(windows, feature = "heic"))))]
 pub fn make(_: &Order, _: &[u8]) -> Result<Made, String> {
     Err(UNAVAILABLE.into())
 }
 
 #[cfg(all(windows, feature = "heic"))]
 pub use heic::make;
+
+#[cfg(target_os = "macos")]
+pub use mac::make;
+
+/// With ImageIO of macOS itself: https://developer.apple.com/documentation/imageio
+#[cfg(target_os = "macos")]
+mod mac {
+    use super::*;
+    use crate::hand::{DAMAGED, save};
+    use std::ffi::c_void;
+    use std::ptr::{null, null_mut};
+
+    /// As on Windows, below.
+    const LONG: i32 = 2000;
+    const MOST: i64 = 80_000_000;
+
+    type Ref = *const c_void;
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Rect {
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        static kCFTypeDictionaryKeyCallBacks: c_void;
+        static kCFTypeDictionaryValueCallBacks: c_void;
+        static kCFBooleanTrue: Ref;
+        fn CFDataCreate(a: Ref, bytes: *const u8, n: isize) -> Ref;
+        fn CFDataCreateMutable(a: Ref, most: isize) -> *mut c_void;
+        fn CFDataGetBytePtr(data: Ref) -> *const u8;
+        fn CFDataGetLength(data: Ref) -> isize;
+        fn CFNumberCreate(a: Ref, kind: isize, value: Ref) -> Ref;
+        fn CFNumberGetValue(number: Ref, kind: isize, value: *mut c_void) -> u8;
+        fn CFDictionaryCreate(
+            a: Ref,
+            keys: *const Ref,
+            values: *const Ref,
+            n: isize,
+            k: Ref,
+            v: Ref,
+        ) -> Ref;
+        fn CFDictionaryGetValue(all: Ref, key: Ref) -> Ref;
+        fn CFStringCreateWithCString(a: Ref, text: *const std::ffi::c_char, encoding: u32) -> Ref;
+        fn CFRelease(it: Ref);
+    }
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        static kCGColorSpaceSRGB: Ref;
+        fn CGColorSpaceCreateWithName(name: Ref) -> Ref;
+        fn CGBitmapContextCreate(
+            at: *mut c_void,
+            w: usize,
+            h: usize,
+            bits: usize,
+            row: usize,
+            space: Ref,
+            how: u32,
+        ) -> *mut c_void;
+        fn CGBitmapContextCreateImage(context: *mut c_void) -> Ref;
+        fn CGContextDrawImage(context: *mut c_void, to: Rect, image: Ref);
+        fn CGContextSetRGBFillColor(context: *mut c_void, r: f64, g: f64, b: f64, a: f64);
+        fn CGContextFillRect(context: *mut c_void, to: Rect);
+        fn CGImageGetWidth(image: Ref) -> usize;
+        fn CGImageGetHeight(image: Ref) -> usize;
+    }
+    #[link(name = "ImageIO", kind = "framework")]
+    unsafe extern "C" {
+        static kCGImageSourceCreateThumbnailFromImageAlways: Ref;
+        static kCGImageSourceCreateThumbnailWithTransform: Ref;
+        static kCGImageSourceThumbnailMaxPixelSize: Ref;
+        static kCGImagePropertyPixelWidth: Ref;
+        static kCGImagePropertyPixelHeight: Ref;
+        static kCGImageDestinationLossyCompressionQuality: Ref;
+        fn CGImageSourceCreateWithData(data: Ref, how: Ref) -> Ref;
+        fn CGImageSourceGetPrimaryImageIndex(source: Ref) -> usize;
+        fn CGImageSourceCopyPropertiesAtIndex(source: Ref, i: usize, how: Ref) -> Ref;
+        fn CGImageSourceCreateThumbnailAtIndex(source: Ref, i: usize, how: Ref) -> Ref;
+        fn CGImageDestinationCreateWithData(to: *mut c_void, kind: Ref, n: usize, how: Ref) -> Ref;
+        fn CGImageDestinationAddImage(to: Ref, image: Ref, how: Ref);
+        fn CGImageDestinationFinalize(to: Ref) -> u8;
+    }
+    const UTF8: u32 = 0x0800_0100;
+    const INT32: isize = 3;
+    const INT64: isize = 4;
+    const FLOAT64: isize = 6;
+    /// Four bytes a pixel, of which the last doesn't count.
+    const NO_ALPHA: u32 = 5;
+
+    /// Something that the system made for us. It goes back when this goes.
+    struct Own(Ref);
+    impl Own {
+        fn of(it: Ref) -> Option<Own> {
+            (!it.is_null()).then_some(Own(it))
+        }
+    }
+    impl Drop for Own {
+        fn drop(&mut self) {
+            // SAFETY: ours, and given back once.
+            unsafe { CFRelease(self.0) };
+        }
+    }
+
+    pub fn make(o: &Order, bytes: &[u8]) -> Result<Made, String> {
+        // SAFETY: every reference is kept in an `Own` for as long as it's used, and `bytes` lives longer than that.
+        let jpeg = unsafe { convert(bytes) }?;
+        let stem = o.name.rsplit_once('.').map_or(&o.name[..], |n| n.0);
+        let name = format!("{stem}.jpg");
+        save(o, &name, &jpeg)?;
+        Ok(Made {
+            made: Some(name),
+            ..Made::default()
+        })
+    }
+
+    unsafe fn table(all: &[(Ref, Ref)]) -> Option<Own> {
+        let (keys, values): (Vec<Ref>, Vec<Ref>) = all.iter().copied().unzip();
+        // SAFETY: both lists have `n` references, and the table keeps them itself.
+        Own::of(unsafe {
+            CFDictionaryCreate(
+                null(),
+                keys.as_ptr(),
+                values.as_ptr(),
+                all.len() as isize,
+                &raw const kCFTypeDictionaryKeyCallBacks,
+                &raw const kCFTypeDictionaryValueCallBacks,
+            )
+        })
+    }
+
+    unsafe fn convert(bytes: &[u8]) -> Result<Vec<u8>, String> {
+        let bad = || DAMAGED.to_string();
+        // SAFETY: as in `make`.
+        unsafe {
+            let data = Own::of(CFDataCreate(null(), bytes.as_ptr(), bytes.len() as isize));
+            let data = data.ok_or_else(bad)?;
+            let source = Own::of(CGImageSourceCreateWithData(data.0, null())).ok_or_else(bad)?;
+            let first = CGImageSourceGetPrimaryImageIndex(source.0);
+            let about = Own::of(CGImageSourceCopyPropertiesAtIndex(source.0, first, null()));
+            let about = about.ok_or_else(bad)?;
+            let side = |name: Ref| -> i64 {
+                let (number, mut is) = (CFDictionaryGetValue(about.0, name), 0i64);
+                if !number.is_null() {
+                    CFNumberGetValue(number, INT64, (&raw mut is).cast());
+                }
+                is
+            };
+            let (w, h) = (
+                side(kCGImagePropertyPixelWidth),
+                side(kCGImagePropertyPixelHeight),
+            );
+            if w <= 0 || h <= 0 {
+                return Err(bad());
+            }
+            if w.saturating_mul(h) > MOST {
+                return Err(
+                    "This photo is too big to read here. Save it as JPEG and add that one.".into(),
+                );
+            }
+            // Turned as the file says, and never larger than it is.
+            let most = LONG;
+            let long = Own::of(CFNumberCreate(null(), INT32, (&raw const most).cast()));
+            let long = long.ok_or_else(bad)?;
+            let how = table(&[
+                (kCGImageSourceCreateThumbnailFromImageAlways, kCFBooleanTrue),
+                (kCGImageSourceCreateThumbnailWithTransform, kCFBooleanTrue),
+                (kCGImageSourceThumbnailMaxPixelSize, long.0),
+            ]);
+            let how = how.ok_or_else(bad)?;
+            let image = CGImageSourceCreateThumbnailAtIndex(source.0, first, how.0);
+            let image = Own::of(image).ok_or_else(bad)?;
+            let (w, h) = (CGImageGetWidth(image.0), CGImageGetHeight(image.0));
+            // Drawn anew: in the usual colours, and without anything else that the photo says.
+            let space = Own::of(CGColorSpaceCreateWithName(kCGColorSpaceSRGB)).ok_or_else(bad)?;
+            let context = CGBitmapContextCreate(null_mut(), w, h, 8, 0, space.0, NO_ALPHA);
+            let _context = Own::of(context).ok_or_else(bad)?;
+            let all = Rect {
+                x: 0.0,
+                y: 0.0,
+                w: w as f64,
+                h: h as f64,
+            };
+            CGContextSetRGBFillColor(context, 1.0, 1.0, 1.0, 1.0);
+            CGContextFillRect(context, all);
+            CGContextDrawImage(context, all, image.0);
+            let drawn = Own::of(CGBitmapContextCreateImage(context)).ok_or_else(bad)?;
+
+            let out = CFDataCreateMutable(null(), 0);
+            let _out = Own::of(out).ok_or_else(bad)?;
+            let kind = CFStringCreateWithCString(null(), c"public.jpeg".as_ptr(), UTF8);
+            let kind = Own::of(kind).ok_or_else(bad)?;
+            let to = CGImageDestinationCreateWithData(out, kind.0, 1, null());
+            let to = Own::of(to).ok_or_else(bad)?;
+            let good = 0.9f64;
+            let good = Own::of(CFNumberCreate(null(), FLOAT64, (&raw const good).cast()));
+            let good = good.ok_or_else(bad)?;
+            let how = table(&[(kCGImageDestinationLossyCompressionQuality, good.0)]);
+            let how = how.ok_or_else(bad)?;
+            CGImageDestinationAddImage(to.0, drawn.0, how.0);
+            if CGImageDestinationFinalize(to.0) == 0 {
+                return Err("This Mac can’t make a JPEG of this photo.".into());
+            }
+            let n = usize::try_from(CFDataGetLength(out)).unwrap_or(0);
+            Ok(std::slice::from_raw_parts(CFDataGetBytePtr(out), n).to_vec())
+        }
+    }
+}
 
 #[cfg(all(windows, feature = "heic"))]
 mod heic {

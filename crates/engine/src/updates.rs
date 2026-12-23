@@ -1,12 +1,18 @@
-//! Updates an agent from the window: only after a click on the command itself, and never while that agent works. A message
-//! that comes meanwhile waits, and starts the new program.
+//! Updates an agent: from the window, after a click on the command itself, or by itself (self_update.rs). Never while that
+//! agent works, and one at a time. A message that comes meanwhile waits, and starts the new program.
+//!
+//! Before the command runs, the agent as it is goes into a folder of ours (`agents::before`). When the new one doesn't answer
+//! afterwards, the old one comes back. That folder is only there during an update, so one that is there when the engine starts
+//! is of an update that was cut off.
 
-use crate::engine::{Asker, Engine, nobody};
+use crate::engine::{Asker, Engine, blocking, disk, job, nobody};
 use crate::hub::lock;
 use crate::{problem, terms};
-use agents::run::Ended;
+use agents::before::{self, Parts};
+use agents::run::{Ended, Ran};
 use protocol::*;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{Notify, watch};
@@ -14,6 +20,8 @@ use tokio::time::sleep;
 
 /// This long the programs of quiet chats have to close.
 const CLOSES: Duration = Duration::from_secs(20);
+/// Messages to the agent wait meanwhile, so a command that hangs while nobody looks has to end.
+const MOST: Duration = Duration::from_secs(15 * 60);
 /// The end of what the command said. More doesn't help anybody.
 const SAID: usize = 4000;
 
@@ -36,7 +44,7 @@ impl Default for Updates {
 }
 
 /// It goes on as long as this lives.
-struct Running(Arc<Engine>);
+pub struct Running(Arc<Engine>);
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -63,7 +71,7 @@ impl Updates {
         }
     }
 
-    fn begin(e: &Arc<Engine>, agent: AgentKind) -> Result<Running, Problem> {
+    pub fn begin(e: &Arc<Engine>, agent: AgentKind) -> Result<Running, Problem> {
         let mine = e.updates.now.send_if_modified(|now| {
             let free = now.is_none();
             if free {
@@ -119,18 +127,17 @@ async fn update(e: &Arc<Engine>, agent: AgentKind, command: &str) -> Result<Repl
     let running = Updates::begin(e, agent)?;
     // From here on nothing of it starts. What already works goes first.
     free(e, agent).await?;
-    let stop = lock(&e.updates.stop).clone();
-    let ran = agents::update::run(&e.data, command, &stop).await;
+    // Without a copy it goes on all the same: the user asked for it.
+    let parts = match e.fake {
+        true => None,
+        false => blocking(move || Ok(before::parts(agent))).await?,
+    };
+    let (ran, _) = change(e, agent, command, parts, false).await?;
     drop(running);
     let agents = e.check_agents().await;
-    let ended = match (&ran.ended, ran.code) {
-        (Some(Ended::Stopped), _) => Some("You stopped it.".into()),
-        (Some(Ended::NotStarted(why)), _) => Some(format!("It couldn’t start: {why}")),
-        (Some(Ended::TooLong), _) => Some("It took too long.".into()),
-        (None, Some(0)) => None,
-        (None, Some(code)) => Some(format!("It ended with code {code}.")),
-        (None, None) => Some("It ended halfway.".into()),
-    };
+    // What Settings says about it may not be true anymore.
+    e.renews.look_now();
+    let ended = ended(&ran);
     // As wide as a line can be, so nothing is folded.
     let said = terms::plain(&ran.output, (1000, 100));
     let skip = said.chars().count().saturating_sub(SAID);
@@ -143,9 +150,130 @@ async fn update(e: &Arc<Engine>, agent: AgentKind, command: &str) -> Result<Repl
     })
 }
 
+/// How the command ended, unless it ended well.
+pub fn ended(ran: &Ran) -> Option<String> {
+    match (&ran.ended, ran.code) {
+        (Some(Ended::Stopped), _) => Some("You stopped it.".into()),
+        (Some(Ended::NotStarted(why)), _) => Some(format!("It couldn’t start: {why}")),
+        (Some(Ended::TooLong), _) => Some("It took too long.".into()),
+        (None, Some(0)) => None,
+        (None, Some(code)) => Some(format!("It ended with code {code}.")),
+        (None, None) => Some("It ended halfway.".into()),
+    }
+}
+
+/// The old one is back in its place, or nothing had to come back.
+pub type Back = Result<bool, String>;
+
+/// Runs the command, for somebody who holds `Running` and freed the agent. The engine stays until the agent is whole again.
+/// `alone`: nobody asked for it now. Then it only runs with a way back, and has to end. An error: it didn't run.
+pub async fn change(
+    e: &Arc<Engine>,
+    agent: AgentKind,
+    command: &str,
+    parts: Option<Parts>,
+    alone: bool,
+) -> Result<(Ran, Back), Problem> {
+    let _stays = job();
+    let folder = copy_of(e, agent);
+    // A copy that couldn't be put back earlier can be the only one that works, so a new one never takes its place.
+    let lost = folder.exists() && settle(e, agent, true).await.is_err();
+    if lost && alone {
+        return Err(problem(
+            "The old version isn't back in its place yet.",
+            None,
+        ));
+    }
+    let safe = match parts {
+        _ if lost => true,
+        Some(parts) => {
+            let work = move || before::keep(&folder, &parts).map_err(disk);
+            match blocking(work).await {
+                Err(p) if alone => return Err(p),
+                kept => kept.is_ok(),
+            }
+        }
+        None => false,
+    };
+    let stop = lock(&e.updates.stop).clone();
+    let run = agents::update::run(&e.data, command, &stop);
+    tokio::pin!(run);
+    let mut ran = tokio::select! {
+        ran = &mut run => ran,
+        () = sleep(if alone { MOST } else { Duration::MAX }) => {
+            stop.notify_one();
+            let ran = run.await;
+            Ran { ended: ran.ended.map(|_| Ended::TooLong), ..ran }
+        }
+    };
+    let bad = ended(&ran).is_some();
+    let back = match safe {
+        true => settle(e, agent, bad).await,
+        false => Ok(false),
+    };
+    if back == Ok(true) && ran.ended.is_none() && ran.code == Some(0) {
+        // It said that all went well, but what it left doesn't start.
+        ran.code = None;
+    }
+    Ok((ran, back))
+}
+
+/// Where the agent is kept during an update.
+pub fn copy_of(e: &Engine, agent: AgentKind) -> PathBuf {
+    let name = agents::update::word(agent).unwrap_or("agent");
+    e.data.join("before-update").join(name)
+}
+
+/// After an update: the old one comes back if the new one doesn't answer. `bad`: the command failed or was cut off, so a
+/// part that is gone counts too.
+pub async fn settle(e: &Arc<Engine>, agent: AgentKind, bad: bool) -> Back {
+    let folder = copy_of(e, agent);
+    let at = folder.clone();
+    let Ok(Some(parts)) = blocking(move || Ok(before::kept(&at))).await else {
+        let _ = blocking(move || before::forget(&folder).map_err(disk)).await;
+        return Ok(false);
+    };
+    let whole = !bad || before::all_there(&parts);
+    let mut answers = false;
+    // A virus scanner can hold a new program for a while.
+    for n in 0..if whole { 3 } else { 0 } {
+        if n > 0 && !e.fake {
+            sleep(Duration::from_secs(5)).await;
+        }
+        if version_now(e, agent).await.is_some() {
+            answers = true;
+            break;
+        }
+    }
+    blocking(move || {
+        let back = match answers {
+            true => Ok(false),
+            false => before::put_back(&folder)
+                .map(|()| true)
+                .map_err(|e| e.to_string()),
+        };
+        // What couldn't be put back is tried again when the engine starts.
+        if back.is_ok() {
+            let _ = before::forget(&folder);
+        }
+        Ok(back)
+    })
+    .await
+    .unwrap_or_else(|p| Err(p.text))
+}
+
+/// What the program itself says. `check_agents` keeps the last answer of one that is silent.
+pub async fn version_now(e: &Engine, agent: AgentKind) -> Option<String> {
+    if e.fake {
+        let text = std::fs::read_to_string(e.data.join("updated")).ok()?;
+        return Some(text.trim().to_owned()).filter(|t| !t.is_empty());
+    }
+    agents::update::version(agent).await
+}
+
 /// Closes the programs of this agent that wait for the next message: Windows can't replace a program that runs. An error when
 /// one of them works.
-async fn free(e: &Arc<Engine>, agent: AgentKind) -> Result<(), Problem> {
+pub async fn free(e: &Arc<Engine>, agent: AgentKind) -> Result<(), Problem> {
     let name = agents::name(agent);
     let works = |title: &str| {
         Err(problem(

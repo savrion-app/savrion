@@ -51,6 +51,7 @@ mod lost;
 mod many;
 mod moved;
 mod net;
+mod outside;
 mod own_agents;
 mod own_data;
 mod page;
@@ -66,6 +67,7 @@ mod resets;
 mod rules;
 mod schedule_clock;
 mod search;
+mod self_update;
 mod setup;
 mod spare;
 mod spot;
@@ -108,6 +110,11 @@ fn main() {
     // Started by an agent, as the tool server that passes on to the engine that works. It has a secret, so nothing is logged.
     if std::env::args().nth(1).as_deref() == Some(agents::bridge::ARGUMENT) {
         return agents::bridge::pass_on();
+    }
+    // Started by the engine on a Mac, to end its agents when it's gone.
+    #[cfg(target_os = "macos")]
+    if std::env::args().nth(1).as_deref() == Some(agents::leftovers::GUARD) {
+        return agents::leftovers::guard();
     }
     // Started by Claude Code in its own terminal, to say which chat is open there.
     if let [_, what, file] = &std::env::args_os().collect::<Vec<_>>()[..]
@@ -220,6 +227,8 @@ fn run(data: &Path) -> Result<(), String> {
         eprintln!("The engine is already running.");
         return Ok(());
     }
+    // Takes a while on a Mac and Linux, so it goes on beside the rest.
+    computer::begin();
     // An agent of an engine that crashed can still write in a project. Only with the lock: then that engine is gone.
     if let Some(said) = agents::leftovers::start(data) {
         note(data, &said);
@@ -252,6 +261,8 @@ fn run(data: &Path) -> Result<(), String> {
         tokio::spawn(known::run(e.clone()));
         tokio::spawn(gitless::run(e.clone()));
         tokio::spawn(waits::run(e.clone()));
+        // First of all: an agent that an update left broken comes back before a task starts it.
+        self_update::start(&e);
         e.wake();
         tokio::spawn(auto::run(e.clone()));
         tokio::spawn(auto::ask(e.clone()));

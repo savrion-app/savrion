@@ -9,9 +9,10 @@ Nothing below has run on a Linux desktop yet. The workflow and scripts were writ
 | File | For |
 | --- | --- |
 | `Savrion-linux-x64.AppImage` | Ubuntu and Fedora: one file, no install |
-| `savrion_<version>_amd64.deb` | Ubuntu 24.04 or newer, Debian 13 or newer |
-| `Savrion-linux-x64.tar.gz` | any x86-64 system with glibc 2.39 or newer: unpack and run |
-| `SHA256SUMS.txt` | the sums of those three |
+| `savrion_<version>_amd64.deb` | Ubuntu 22.04 or newer, Debian 12 or newer |
+| `savrion-<version>-1.x86_64.rpm` | Fedora |
+| `Savrion-linux-x64.tar.gz` | any x86-64 system with glibc 2.35 or newer: unpack and run |
+| `SHA256SUMS.txt` | the sums of those four |
 | `linux-x64.unsigned.json` | the unsigned update list body (`what`, `version`, `file`, `size`, `sha256`, `news`). Not read by Savrion yet. |
 
 The same run has a job **Rust and interface tests on Linux**. Check that it passed before you test the files.

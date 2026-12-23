@@ -19,6 +19,7 @@ import { shown, shownName } from './shown'
 import { ask, shell, useSignal, useWorld } from './store'
 import type { AgentKind, ConnectService, Id, Plug, PlugKind, PlugPage, PlugPlan, Problem, SkillFrom } from './types'
 import { before, go, say, step, useLayer, view, type View } from './ui'
+import { onWindows } from './startup-label'
 
 /// Plugins: everything agents can use. The skills, apps (MCP servers) and plugins that Claude Code and Codex have, with a switch for
 /// each, and the apps with a key of your own (plugservice.tsx). One list, and a page for each. Beside your work, or as a page of Settings after a search there. Opening it only reads files. Names and descriptions were written by somebody else, so they're shown as plain text.
@@ -290,7 +291,7 @@ const back = () => { const b = before(); if (b && (inSettings() ? inSettings(b) 
 
 // ---------- adding one
 
-const Keys = ({ plan }: { plan: PlugPlan }) => plan.names.length > 0 ? <div className="pl-keys"><p>It gets these from the environment variables of this computer. Savrion keeps only the names.</p>{plan.names.map((n) => <span key={n.name}><Mark s={n.there ? 'ready' : 'warn'} /><code>{shownName(n.name)}</code>{n.there ? 'is set' : 'isn’t set yet. Set it in Windows and start Savrion again'}</span>)}</div> : null
+const Keys = ({ plan }: { plan: PlugPlan }) => plan.names.length > 0 ? <div className="pl-keys"><p>It gets these from the environment variables of this computer. Savrion keeps only the names.</p>{plan.names.map((n) => <span key={n.name}><Mark s={n.there ? 'ready' : 'warn'} /><code>{shownName(n.name)}</code>{n.there ? 'is set' : `isn’t set yet. Set it ${onWindows() ? 'in Windows ' : ''}and start Savrion again`}</span>)}</div> : null
 const dayOf = (at: string) => new Date(`${at}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 
 /// One from the catalogue: what an agent can do with it, who sees what and what comes next. The address is there to look at, and what
@@ -473,7 +474,7 @@ export function Plugins({ item }: { item?: string }) {
   const more2 = useMemo(() => [...fromReady(page?.ready ?? []), ...offers], [page?.ready, offers]), keys2 = useMemo(() => new Set(items.map((x) => x.key)), [items])
   const have = (o: Offer): Have => {
     if (o.kind === 'server') return keys2.has(`server:${m.nameFor(o as m.Known)}`) ? 'yours' : ''
-    const mine = page?.skills.find((s) => s.item === o.id), of = 'own' in o.add ? [o.add.own.claude, o.add.own.codex] : []
+    const mine = page?.skills?.find((s) => s.item === o.id), of = 'own' in o.add ? [o.add.own.claude, o.add.own.codex] : []
     return mine ? (mine.newer ? 'update' : 'yours') : of.some((p) => p && keys2.has(`plugin:${p.plugin.split('@')[0].toLowerCase()}`)) ? 'yours' : ''
   }
   const offer = async (o: Offer) => {
@@ -486,7 +487,7 @@ export function Plugins({ item }: { item?: string }) {
   }
   /// What is known of one that was added here.
   const moreOf = (x: m.Item): m.More | undefined => {
-    const s = page?.skills.find((s) => x.parts.some((p) => p.id === s.id)); if (!s) return more[x.key]
+    const s = page?.skills?.find((s) => x.parts.some((p) => p.id === s.id)); if (!s) return more[x.key]
     const from = s.newer ? offers.find((o) => o.id === s.item) ?? more2.find((o) => o.id === s.item) : undefined
     return { ...more[x.key], maker: s.maker ?? undefined, version: s.version ?? undefined, licence: s.licence ?? undefined, from: s.source === 'Savrion' ? undefined : s.source, page: /^https:\/\//.test(s.source) ? s.source : undefined, yours: s.changed, update: from && !s.changed ? () => void offer(from) : undefined }
   }

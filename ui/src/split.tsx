@@ -7,6 +7,7 @@ import { B, cx } from './kit/kit'
 import { Safe } from './safe'
 import { drop, useSignal, wins, world } from './store'
 import { cols, OnCol, turnTo, useUi, useView } from './ui'
+import { shortcutLabel } from './command'
 
 /// Two or more chats next to each other. One of them is the one you work in: it's a little lighter, and the keys go there.
 
@@ -26,4 +27,4 @@ export function Split() {
   return <main className="cols">{ids.map((id, i) => <Col key={id} id={id} on={'task' in v && v.task === id} first={!i} last={i === ids.length - 1} />)}</main>
 }
 /// At the end of the title of each one.
-export const ColActs = ({ id }: { id: string }) => <span data-col-x><B k="gho" icon="x" lab="Close this side, Ctrl W. The chat stays in the sidebar" onClick={() => remove(id)} /></span>
+export const ColActs = ({ id }: { id: string }) => <span data-col-x><B k="gho" icon="x" lab={`Close this side, ${shortcutLabel('Ctrl W')}. The chat stays in the sidebar`} onClick={() => remove(id)} /></span>

@@ -27,7 +27,13 @@ impl Room<'_> {
             let (mode, id) = on.as_deref().and_then(|o| o.split_once(' ')).unwrap_or(("100644", ""));
             (mode.to_string(), id.to_string())
         };
-        let ons: Vec<(String, String)> = wants.iter().map(|w| parts(&w.on)).collect();
+        let mut ons: Vec<(String, String)> = wants.iter().map(|w| parts(&w.on)).collect();
+        // A new file that is a program in the folder is one in the commit too.
+        for (on, w) in ons.iter_mut().zip(wants).filter(|(_, w)| w.on.is_none()) {
+            if self.book.table.get(w.path).is_some_and(|k| k.program) {
+                on.0 = "100755".into();
+            }
+        }
         let plain = |i: usize| ons[i].0.starts_with("100");
         let have: Vec<usize> = (0..wants.len()).filter(|i| plain(*i) && !ons[*i].1.is_empty()).collect();
         let above = self.above()?;

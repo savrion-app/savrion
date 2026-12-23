@@ -402,17 +402,18 @@ impl Room<'_> {
             let gone = net.parts.last().is_some_and(|p| p.1 == Side::Gone && !matches!(p.0, Side::Not(_)));
             let size = fs::symlink_metadata(self.top.join(&file)).ok().filter(|m| m.is_file()).map(|m| m.len());
             if let (true, Some(size)) = (gone && (file == path || file.starts_with(&under)), size) {
-                files.push((file, size, net.out));
+                files.push((file, size, net.out, net.program));
             }
         }
-        let from = files.iter().map(|(f, size, _)| From::File(self.top.join(f), *size, Rank::Touched)).collect();
+        let from = files.iter().map(|(f, size, ..)| From::File(self.top.join(f), *size, Rank::Touched)).collect();
         let kept = self.keep(from)?;
-        let one = |((path, _, out), k): ((String, u64, bool), Kept)| One {
+        let one = |((path, _, out, program), k): ((String, u64, bool, bool), Kept)| One {
             path,
             before: Side::Gone,
             after: k.has.map_or_else(Side::Not, Side::Blob),
             tasks: vec![task.clone()],
             out,
+            program,
             ..One::default()
         };
         let dids: Vec<One> = files.into_iter().zip(kept).map(one).collect();

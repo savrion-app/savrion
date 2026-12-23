@@ -1,4 +1,5 @@
-//! No shell, external terminal, startup files or commands. The child is this test binary.
+//! No external terminal, and no startup files of the user. The child is this test binary, or the shell of the system with a
+//! home folder of its own.
 
 use super::*;
 use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
@@ -490,4 +491,40 @@ fn the_program_of_an_agent_can_save_when_its_terminal_closes() {
     assert!(pty.programs().is_empty());
     let saved = std::fs::read_to_string(dir.path().join("saved.txt")).unwrap();
     assert_eq!(saved, "saved\n");
+}
+
+/// The settings that a terminal of this system reads, and letters with accents.
+#[test]
+fn the_shell_reads_the_settings_of_the_user() {
+    let (shell, file) = if cfg!(target_os = "macos") {
+        ("/bin/zsh", ".zprofile")
+    } else {
+        ("/bin/bash", ".bashrc")
+    };
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(home.path().join(file), "export WORD=café\n").unwrap();
+    let env = [
+        (
+            "HOME".to_string(),
+            home.path().to_string_lossy().into_owned(),
+        ),
+        (
+            "ZDOTDIR".to_string(),
+            home.path().to_string_lossy().into_owned(),
+        ),
+    ];
+    let terminal = Terminal {
+        cwd: home.path(),
+        env: &env,
+        size: (120, 30),
+    };
+    let (pty, output, mut input) = terminal.chosen(Path::new(shell)).unwrap();
+    assert_eq!(pty.shell, shell.rsplit('/').next().unwrap());
+    // What it's asked comes back on the screen too, so the answer has to differ from it.
+    input
+        .write_all(b"echo \"<$WORD> $(printf %s \"$WORD\" | wc -m | tr -d ' ')\"\n")
+        .unwrap();
+    // Four letters, though the word is five bytes.
+    until(&mut BufReader::new(output), "<café> 4");
+    pty.end();
 }

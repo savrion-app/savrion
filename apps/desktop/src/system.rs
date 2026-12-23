@@ -331,6 +331,22 @@ mod here {
 
     pub fn own_menu(_: &WebviewWindow) {}
 
+    /// Says when the program of WebKit that draws the page crashed, or was stopped for its memory.
+    #[cfg(target_os = "linux")]
+    pub fn on_gone(window: &WebviewWindow, tell: impl Fn(crate::crash::Gone) + Send + 'static) {
+        use webkit2gtk::{WebProcessTerminationReason, WebViewExt};
+        let _ = window.with_webview(move |v| {
+            v.inner().connect_web_process_terminated(move |_, why| {
+                // `TerminatedByApi`: this program ended it itself.
+                if why != WebProcessTerminationReason::TerminatedByApi {
+                    tell(crate::crash::Gone::Page);
+                }
+            });
+        });
+    }
+
+    /// A Mac says it once for all windows: `on_web_content_process_terminate` in main.rs.
+    #[cfg(not(target_os = "linux"))]
     pub fn on_gone(_: &WebviewWindow, _: impl Fn(crate::crash::Gone) + Send + 'static) {}
 
     pub fn snap_area(_: &WebviewWindow) {}

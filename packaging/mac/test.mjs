@@ -87,6 +87,8 @@ test('assembles a Finder bundle with its engine and speech program beside the de
     CFBundleVersion: '0.12.3', LSMinimumSystemVersion: '12.1.2', CFBundleIconFile: 'Savrion.icns',
   })) assert.ok(plist.includes('<key>' + k + '</key><string>' + v + '</string>'), k)
   assert.match(plist, /<key>NSMicrophoneUsageDescription<\/key><string>[^<]+<\/string>/)
+  for (const place of ['DocumentsFolder', 'DesktopFolder', 'DownloadsFolder', 'RemovableVolumes', 'NetworkVolumes'])
+    assert.match(plist, new RegExp('<key>NS' + place + 'UsageDescription</key><string>So agents can [^<&]+</string>'), place)
   assert.ok(!plist.includes(f.root))
   assert.deepEqual(readdirSync(f.file('MacOS')).sort(), ['savrion', 'savrion-dictation', 'savrion-engine'])
   for (const program of ['savrion', 'savrion-engine', 'savrion-dictation']) {
@@ -102,6 +104,16 @@ test('assembles a Finder bundle with its engine and speech program beside the de
   assert.deepEqual(icon.subarray(16), png())
   assert.equal(readFileSync(f.file('Resources/LICENSE.txt'), 'utf8'), 'Synthetic licence')
   assert.equal(readFileSync(f.file('Resources/third-party.txt'), 'utf8'), 'Synthetic notices')
+})
+
+test('the oldest macOS is the same in the build, the page, the install script and what people read', () => {
+  const read = (path) => readFileSync(join(import.meta.dirname, '../..', path), 'utf8')
+  const [, oldest] = /^      MACOSX_DEPLOYMENT_TARGET: '(\d+\.\d+)'$/m.exec(read('.github/workflows/mac-build.yml'))
+  // Which Safari a macOS came with. The page is built for that one, because its WebKit shows it.
+  const safari = { '13.3': '16.4', '14.0': '17.0', '15.0': '18.0' }[oldest]
+  assert.ok(safari, 'say here which Safari macOS ' + oldest + ' came with')
+  assert.match(read('ui/vite.config.ts'), new RegExp("target: \\['chrome\\d+', 'safari" + safari.replace('.0', '(\\.0)?').replace('.4', '\\.4') + "'\\]"))
+  for (const path of ['README.md', 'docs/guide/faq.md', 'packaging/mac/install.sh']) assert.ok(read(path).includes('macOS ' + oldest + ' or newer'), path)
 })
 
 test('a permissive umask cannot make the app or its directories writable by others', { skip: process.platform === 'win32' }, t => {

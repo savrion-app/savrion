@@ -10,6 +10,7 @@ import { agentName, shell } from './store'
 import type { Given, Question, Task } from './types'
 import { act, DUR, go, move, nextTask, speak, useCol, waitingTasks } from './ui'
 import { FromNowOn, MoreLines, useSeen, Wants } from './wants'
+import { shortcutLabel } from './command'
 
 /// The card in which an agent asks something: a permission, a choice or a plan.
 
@@ -110,7 +111,7 @@ export function QuestionCard({ task, q, details, api }: { task: Task; q: Questio
           <button key={a.id} type="button" role={!p.many ? 'radio' : alone(a.id) ? undefined : 'checkbox'} aria-checked={!p.many ? i === pick : alone(a.id) ? undefined : many.has(a.id)} className={cx('answer', i === pick && 'on')} onPointerEnter={() => setPick(i)} onFocus={() => setPick(i)} onClick={() => answer(i)}>
             {drawn && <span className={cx('apic', !pics[i] && a.preview && 'txt')} aria-hidden={(!a.preview || !!pics[i]) || undefined}>{pics[i] ? <img src={pics[i]!} alt="" draggable={false} /> : a.preview ? <pre dir="ltr">{shown(a.preview)}</pre> : <i>No picture</i>}</span>}
             {p.many && !alone(a.id) && <i className={cx('tick', many.has(a.id) && 'in')}>{many.has(a.id) && <Icon n="check" z={12} />}</i>}
-            <span><b>{a.label}{a.main && <em>{agentName(task.agent)} suggests this</em>}</b>{a.line && <small>{a.line}</small>}</span><kbd>{i === pick && !p.many ? 'Enter' : i < 9 ? `Alt ${i + 1}` : ''}</kbd>
+            <span><b>{a.label}{a.main && <em>{agentName(task.agent)} suggests this</em>}</b>{a.line && <small>{a.line}</small>}</span><kbd>{i === pick && !p.many ? 'Enter' : i < 9 ? shortcutLabel(`Alt ${i + 1}`) : ''}</kbd>
           </button>))}</div>}
         {q.kind === 'choice' && task.setting === 'on_its_own' && !task.capped && <Suspense><Countdown task={task} q={q} /></Suspense>}
       </Card>

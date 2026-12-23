@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
-import { exe, hosted, sleep, windows, withWindow } from '../window/kit.mjs'
+import { exe, hosted, screen, sleep, windows, withWindow } from '../window/kit.mjs'
 
 export { assert, exe, hosted, sleep, windows }
 export const root = join(import.meta.dirname, '../../..')
@@ -30,38 +30,55 @@ export function fact(text) {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${process.platform}: ${text}\n`)
 }
 
-/// Runs one flow in a fresh window. `env` adds to its surroundings, `seed({ data, top, bin })` runs before it starts, `limit` is
-/// how many seconds it may take, and `programs` is another folder to begin with.
-export async function flow(name, body, { env = {}, seed, web, limit = 300, programs } = {}) {
+/// How a flow ended, on the page of the run at GitHub.
+export function told(name, good, seconds) {
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${good ? 'ok' : '**failed**'} on ${process.platform}: ${name} (${seconds} s)\n`)
+}
+
+/// Runs one flow in a fresh window. With `E2E_KEEP=1` a good one leaves its picture and text too, to look at. `env` adds to its surroundings, `seed({ data, top, bin })` runs before it starts, `limit` is
+/// how many seconds it may take, `programs` is another folder to begin with, and `old` says that those are a released version, whose page may have the wrong size.
+export async function flow(name, body, { env = {}, seed, web, limit = 300, programs, old = false } = {}) {
   const started = Date.now(), out = (end) => { mkdirSync(OUT, { recursive: true }); return join(OUT, fileName(name) + end) }
   /// What the window, its engine and its test seams wrote, also when there never was a page.
   const keep = (logs) => { for (const [f, from] of Object.entries(logs)) try { copyFileSync(from, out(`.${f}`)) } catch { /* it wrote nothing */ } }
   try {
     await withWindow(web ?? (() => '<!doctype html><h1>Nothing here</h1>'), async (w) => {
       const t = helpers(w); let clock
+      /// The window as it is now: the page, its text, and on Mac and Linux the whole screen. Gives what couldn't be made.
+      const look = async () => {
+        const missed = [], tries = async (f) => { try { await f() } catch (e) { missed.push(e.message.split('\n')[0]) } }
+        await tries(() => w.shot(out('.png')))
+        await tries(async () => writeFileSync(out('.txt'), `${await t.main.run('document.body.innerText')}\n\nErrors in the page:\n${(await t.main.wrong()).join('\n') || 'none'}`))
+        await tries(() => w.screen(out('.screen.png')))
+        return missed
+      }
       try {
         await Promise.race([
-          (async () => { await body(t); assert.deepEqual(await t.main.wrong(), [], 'errors in the page') })(),
+          (async () => { if (old) await t.fix(); else await t.sized(); await body(t); assert.deepEqual(await t.main.wrong(), [], 'errors in the page') })(),
           new Promise((_, no) => { clock = setTimeout(() => no(new Error(`It took longer than its ${limit} seconds`)), limit * 1000) }),
         ])
       } catch (e) {
-        const file = out('.png')
-        try { await w.shot(file); e.message += `\n  picture of the window: ${file}` } catch (x) { e.message += `\n  (no picture: ${x.message.split('\n')[0]})` }
-        try { writeFileSync(out('.txt'), `${await t.main.run('document.body.innerText')}\n\nErrors in the page:\n${(await t.main.wrong()).join('\n') || 'none'}`) } catch { /* the page is gone */ }
+        const missed = await look()
+        e.message += `\n  picture of the window: ${out('.png')}${missed.length ? `\n  (missing: ${missed.join('; ')})` : ''}`
         keep(w.logs)
         throw e
       } finally { clearTimeout(clock) }
-    }, { SAVRION_FAKE_SPEED: '20', ...env }, seed, { programs, lost: keep })
-    console.log(`ok   ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)`)
+      // A moment later, so the picture shows the page at rest and not a screen on its way out. What still shows an old one then is stuck.
+      if (process.env.E2E_KEEP === '1') await sleep(1500)
+      if (process.env.E2E_KEEP === '1') for (const m of await look()) console.log(`     Not kept: ${m}`)
+    }, { SAVRION_FAKE_SPEED: '20', ...env }, seed, { programs, lost: (logs) => { keep(logs); if (!windows) try { mkdirSync(OUT, { recursive: true }); screen(out('.screen.png')) } catch { /* then only the words */ } } })
+    const took = ((Date.now() - started) / 1000).toFixed(1)
+    console.log(`ok   ${name} (${took} s)`); told(name, true, took)
     return true
   } catch (e) {
     console.log(`FAIL ${name}: ${e.stack?.includes(e.message) ? e.stack : `${e.message}\n${e.stack}`}`)
-    process.exitCode = 1
+    told(name, false, ((Date.now() - started) / 1000).toFixed(1)); process.exitCode = 1
     return false
   }
 }
 
-function helpers(w) {
+/// What a flow can do in a window. `w`: its page as `main`, its `data` and its `top` folder.
+export function helpers(w) {
   const t = {
     w, get main() { return w.main }, data: w.data, top: w.top,
     run: (...a) => w.main.run(...a),
@@ -76,8 +93,8 @@ function helpers(w) {
       try { for (const l of readFileSync(join(w.data, 'list.jsonl'), 'utf8').split('\n').filter(Boolean)) walk(JSON.parse(l)) } catch { /* none yet */ }
       return all
     },
-    /// The first visible element for a selector whose label or text starts with `text`.
-    find: (s, text = '') => `[...document.querySelectorAll(${str(s)})].find((e) => e.checkVisibility() && (e.ariaLabel || e.title || e.innerText || '').trim().startsWith(${str(text)}))`,
+    /// The first visible element for a selector whose label, text or title starts with `text`. A title can say more than the button does.
+    find: (s, text = '') => `[...document.querySelectorAll(${str(s)})].find((e) => e.checkVisibility() && [e.ariaLabel, e.innerText, e.title].some((x) => (x ?? '').trim().startsWith(${str(text)})))`,
     /// A real click of the mouse in the middle of it.
     click: async (s, text = '', ms) => {
       await w.main.until(`!!${t.find(s, text)}`, `${s} “${text}”`, ms)
@@ -117,6 +134,18 @@ function helpers(w) {
     /// The open task, from the sidebar.
     task: () => w.main.run(`document.querySelector('.nav.task.on')?.dataset.key`),
     text: () => w.main.run('document.body.innerText'),
+    /// 0.1.1 draws its page 9 times too large in WebKit. Puts that right from outside, for a test of something else, and says so.
+    fix: async () => {
+      try { await t.sized() } catch (e) {
+        fact(`The old version can't be used as it is: ${e.message}. This test corrects that page from outside`)
+        await w.main.run(() => { const s = document.createElement('style'); s.textContent = ':root { font-size: 1px !important }'; document.head.append(s) }); await sleep(500); await t.sized()
+      }
+    },
+    /// The page has the size it is drawn for. In WebKit it was once 9 times too large, with every word of it still there.
+    sized: async () => {
+      const [rem, side, wide] = await w.main.run(`(() => { const e = document.createElement('i'); e.style.cssText = 'position:absolute;width:100rem'; document.body.append(e); const r = e.getBoundingClientRect().width; e.remove(); return [r / 100, document.querySelector('.side')?.getBoundingClientRect().width ?? 0, innerWidth] })()`)
+      assert.ok(rem > 0.8 && rem < 1.6 && side < wide * 0.7, `the page has the wrong size: 1rem is ${rem} px, and the sidebar ${side} of ${wide} px`)
+    },
     shot: async (name) => { mkdirSync(OUT, { recursive: true }); await w.shot(join(OUT, fileName(name) + '.png')) },
   }
   return t

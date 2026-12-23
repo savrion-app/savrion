@@ -83,6 +83,7 @@ struct Net {
     maybe: bool,
     ran: bool,
     out: bool,
+    program: bool,
 }
 
 impl Git {
@@ -323,6 +324,7 @@ impl Room<'_> {
             net.maybe |= one.maybe;
             net.ran |= one.ran;
             net.out |= one.out;
+            net.program |= one.program;
             match net.parts.last_mut() {
                 Some(last) if last.1 == one.before => last.1 = one.after.clone(),
                 _ => net.parts.push((one.before.clone(), one.after.clone())),
