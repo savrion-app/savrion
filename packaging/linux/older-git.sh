@@ -133,7 +133,7 @@ red first traps-first 'the question to Git, with the Git from before the update'
 red half traps-half 'the question to Git, with 2.45.0' "$offline" $traps
 git checkout -- "$run"
 
-without "$run" 's/\["pack-objects", "--stdout", "-q"\]/["cat-file", "--batch-check"]/; s/said.code != 0 \&\& said.err.lines().any(.*$/!said.err.contains("not allowed"))/'
+without "$run" 's/\["pack-objects", "--stdout", "-q"\]/["cat-file", "--batch-check"]/; s/^        0 => None,$/        0 => Some(true),/'
 red half easy 'the question through a command that goes around the first form' \
   'SAVRION_TEST_OLD_GIT=1 cargo test --locked -p git --lib run::tests' run::tests::git_itself_is_asked_if_it_stays_offline
 git checkout -- "$run"

@@ -155,8 +155,10 @@ fn not_updated(user: &Path, says: &str) -> Problem {
 /// (CVE-2024-32465) put it in the one place where every such fetch begins: 2.45.1, 2.44.1, 2.43.4, and the Git of Ubuntu
 /// 24.04, which kept the number 2.43.0. So Git itself is asked, with a partial clone of ours that misses an object, and
 /// through a command that goes around the first form. The sentence we look for is only said in that one place. A Git that
-/// doesn't listen goes looking for the remote, and it isn't allowed to reach that either. Every other answer counts as no.
-fn stays_offline(git: Run, user: &Path, home: &Path) -> Result<bool, Problem> {
+/// doesn't listen goes looking for the remote, and it isn't allowed to reach that either.
+///
+/// None: it said something else, such as when it was ended halfway. That counts as no, and is asked again.
+fn stays_offline(git: Run, user: &Path, home: &Path) -> Result<Option<bool>, Problem> {
     static ASKED: AtomicU64 = AtomicU64::new(0);
     // In the trash, so that what stays behind goes at the next start.
     let dir =
@@ -183,7 +185,13 @@ fn stays_offline(git: Run, user: &Path, home: &Path) -> Result<bool, Problem> {
     let _ = std::fs::remove_dir_all(&dir);
     let said = said?;
     // In English on every computer: `Run::new` says so.
-    Ok(said.code != 0 && said.err.lines().any(|l| l.starts_with("warning: lazy fetching disabled")))
+    let says = |start: &str, end: &str| said.err.lines().any(|l| l.starts_with(start) && l.ends_with(end));
+    Ok(match said.code {
+        0 => None,
+        _ if says("warning: lazy fetching disabled", "") => Some(true),
+        _ if says("fatal: transport 'file'", "not allowed") => Some(false),
+        _ => None,
+    })
 }
 
 impl Programs {
@@ -210,14 +218,26 @@ impl Programs {
     }
 
     /// `ask`: if it stays offline. That writes on the disk, and somebody without a good Git gets here every few seconds.
-    fn updated(&self, user: &Path, says: &str, ask: impl FnOnce() -> Result<bool, Problem>) -> Result<(), Problem> {
+    fn updated(
+        &self,
+        user: &Path,
+        says: &str,
+        ask: impl FnOnce() -> Result<Option<bool>, Problem>,
+    ) -> Result<(), Problem> {
         let mut refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
         let this = (user.to_path_buf(), stamp(user), says.to_string());
         if refused.as_ref() != Some(&this) {
-            if ask()? {
-                return Ok(());
+            match ask()? {
+                Some(true) => return Ok(()),
+                Some(false) => *refused = Some(this),
+                None => {
+                    let text = format!(
+                        "Savrion couldn't try out Git in {}. Check again, or install Git 2.45.1 or newer.",
+                        user.display()
+                    );
+                    return Err(problem(ProblemKind::GitMissing, &text, None));
+                }
             }
-            *refused = Some(this);
         }
         Err(not_updated(user, says))
     }
@@ -232,7 +252,9 @@ impl Programs {
         let home = self.empty.parent().unwrap_or(&self.empty);
         let says = Run::new(Ok(&user), home, &self.empty).args(["version"]).text()?;
         if check_version(&user, &says)? == Offline::Ask {
-            let git = Run::new(Ok(&user), home, &self.empty);
+            // The answer doesn't depend on settings, but one that is too new for this Git would stop it.
+            let git = Run::new(Ok(&user), home, &self.empty).env("GIT_CONFIG_GLOBAL", &self.empty);
+            let git = git.env("GIT_CONFIG_NOSYSTEM", "1");
             self.updated(&user, &says, || stays_offline(git, &user, home))?;
         }
         let path = Run::new(Ok(&user), home, &self.empty).args(["--exec-path"]).text()?;
@@ -902,9 +924,13 @@ mod tests {
         let git = computer::git().unwrap();
         let ask = || Run::new(Ok(&git), dir.path(), &empty);
         let old = std::env::var_os("SAVRION_TEST_OLD_GIT").is_some();
-        assert_eq!(stays_offline(ask(), &git, dir.path()).unwrap(), !old);
+        assert_eq!(stays_offline(ask(), &git, dir.path()).unwrap(), Some(!old));
         // How every Git without the switch behaves.
-        assert!(!stays_offline(ask().env("GIT_NO_LAZY_FETCH", "0"), &git, dir.path()).unwrap());
+        let without = ask().env("GIT_NO_LAZY_FETCH", "0");
+        assert_eq!(stays_offline(without, &git, dir.path()).unwrap(), Some(false));
+        // It stops before it comes to the point, as at a setting of a newer Git.
+        let stops = ask().set("pack.allowPackReuse", "something newer");
+        assert_eq!(stays_offline(stops, &git, dir.path()).unwrap(), None);
         assert_eq!(std::fs::read_dir(dir.path().join("trash")).unwrap().count(), 0, "nothing is left behind");
         assert_eq!(Programs::new(empty).ready().map_err(|p| p.kind).err(), old.then_some(ProblemKind::GitMissing));
     }
@@ -931,20 +957,22 @@ mod tests {
         }
         let programs = Programs::new(dir.path().join("empty"));
         let asked = std::cell::Cell::new(0);
-        let look = |git: &Path, says: &str, good: bool| {
+        let look = |git: &Path, says: &str, good: Option<bool>| {
             let said = programs.updated(git, says, || {
                 asked.set(asked.get() + 1);
                 Ok(good)
             });
             (said.is_ok(), asked.take())
         };
-        assert_eq!(look(&git, "2.43.0", false), (false, 1));
-        assert_eq!(look(&git, "2.43.0", true), (false, 0));
-        assert_eq!(look(&other, "2.43.0", false), (false, 1));
-        assert_eq!(look(&other, "2.44.0", false), (false, 1));
+        // An answer that says nothing isn't remembered.
+        assert_eq!(look(&git, "2.43.0", None), (false, 1));
+        assert_eq!(look(&git, "2.43.0", Some(false)), (false, 1));
+        assert_eq!(look(&git, "2.43.0", Some(true)), (false, 0));
+        assert_eq!(look(&other, "2.43.0", Some(false)), (false, 1));
+        assert_eq!(look(&other, "2.44.0", Some(false)), (false, 1));
         // An update that keeps the number.
         std::fs::write(&other, "repaired").unwrap();
-        assert_eq!(look(&other, "2.44.0", true), (true, 1));
+        assert_eq!(look(&other, "2.44.0", Some(true)), (true, 1));
     }
 
     #[test]
