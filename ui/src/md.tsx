@@ -140,7 +140,8 @@ const Block = memo(({ t }: { t: Token }): ReactNode => {
     case 'paragraph': case 'text': return <p dir="auto">{inline(t.tokens ?? [t])}</p>
     default: return <p dir="auto">{t.raw}</p>
   }
-}, (a, b) => a.t.raw === b.t.raw && a.t.type === b.t.type)
+  // The address of [a link][1] can stand below it, and come later than the words of this block. Code has no links.
+}, (a, b) => a.t.raw === b.t.raw && a.t.type === b.t.type && (a.t === b.t || a.t.type === 'code' || !a.t.raw.includes('[') || JSON.stringify(a.t) === JSON.stringify(b.t)))
 
 // The Markdown reader comes in a file of its own, asked for right at the start. A chat only arrives after the engine answers,
 // so it's almost always there first. If not, the text shows as plain paragraphs for a moment.

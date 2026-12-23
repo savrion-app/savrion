@@ -167,6 +167,15 @@ await withEdge(async (p) => {
     const c = await p.run('window.copied'); assert.equal(c.at(-1).trim(), 'sourcemap: true,', 'selected code is copied without its number')
   })
 
+  await part('a link whose address stands below it, while the answer comes in', async () => {
+    await open('', 'Code in answers')
+    await p.run((t) => savrionDemo.stream('Code in answers', t, 6, 16), 'See [the guide][1] for more.\n\nSome other words here.\n\nAnd a last part.\n\n[1]: https://example.com/guide/start\n')
+    // The chat isn't opened again: that always drew it right.
+    const guide = `[...document.querySelectorAll('[data-chat] .md p')].findLast((e) => e.innerText.startsWith('See '))`
+    await until(p, guide, 'the answer'); await wait(500)
+    assert.deepEqual(await p.run(`(() => { const e = ${guide}; return [e.innerText.includes('['), e.querySelector('a')?.getAttribute('href') ?? ''] })()`), [false, 'https://example.com/guide/start'])
+  })
+
   for (const theme of ['dark', 'light']) for (const w of [1366, 900]) {
     await part(`pictures, ${theme} ${w}`, async () => {
       await open('', 'Code in answers', { w, theme })
