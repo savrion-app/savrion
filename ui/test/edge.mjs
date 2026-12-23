@@ -171,6 +171,15 @@ async function drive(use, how) {
       /// How this computer writes times and dates, from the next page on. Without a name: British, so a test reads the same on every computer.
       locale: async (locale = 'en-GB') => { await ask('Emulation.setLocaleOverride'); await ask('Emulation.setLocaleOverride', { locale }) },
       media: (f) => ask('Emulation.setEmulatedMedia', { features: Object.entries(f).map(([name, value]) => ({ name, value })) }),
+      /// Waits until everything that moves has arrived, by the end of each animation itself. What moves without end doesn't count.
+      settled: () => run(async () => {
+        const frame = () => new Promise((f) => requestAnimationFrame(f))
+        for (await frame(); ; await frame()) {
+          const moves = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity)
+          if (!moves.length) return
+          await Promise.allSettled(moves.map((a) => a.finished))
+        }
+      }),
       /// Every page starts like on a new computer. `keep`: with what the last one saved.
       open: async (query, keep = false) => {
         if (!keep || site < 0) site = (site + 1) % 4

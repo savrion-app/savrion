@@ -97,8 +97,8 @@ function enter(o: NonNullable<typeof was>) {
     settle('.set-in', tab ? 8 * d : 0, tab ? 0 : 6 * d, ms)
     if (!tab) fade(title, ms)
   } else if (a.at === 'new' && b.at === 'new') {
-    // Only the project changed, so the sun doesn't rise again.
-    one('.sky')?.getAnimations({ subtree: true }).forEach((x) => x.finish())
+    // Only the project changed, so the sun doesn't rise again. While an agent works it glows without end, and that can't be finished.
+    one('.sky')?.getAnimations({ subtree: true }).forEach((x) => { if (x.effect?.getComputedTiming().endTime !== Infinity) x.finish() })
   } else if (task && 'task' in a) {
     if (a.task === task) return all('.body > *').forEach((x) => fade(x, ms))
     const A = world.tasks.get(a.task), B = world.tasks.get(task), to = row()
