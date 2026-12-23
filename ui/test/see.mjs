@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { until, wait, withEdge } from './edge.mjs'
-import { fromHere, makePdf } from './see-files.mjs'
+import { DOCUMENTS, fromHere, makePdf } from './see-files.mjs'
 
 const only = process.argv[2], SHOTS = process.env.SHOTS; if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 // Where a document from outside would like to go. Whoever knocks is counted, also when it isn't let in.
@@ -185,6 +185,18 @@ await withEdge(async (p) => {
     await file('Budget.xlsx'); await there('.do-x'); await shot('sheet-dark'); await p.run(`document.querySelector('.do-g').focus()`); await p.key('ArrowDown'); await p.key('ArrowRight'); await p.key('ArrowRight'); await until(p, `document.querySelector('.do-b b')?.innerText === 'C2'`, 'the cell'); assert.match(await text('.do-b'), /=B2\*2/); await p.key('End', { ctrl: true }); await until(p, `document.querySelector('.do-b b').innerText === 'F20000'`, 'the last one'); assert.ok(await p.run(`document.querySelectorAll('.do-x').length`) < 700, 'only what is in view'); await sees('first part')
     await p.run(`document.querySelectorAll('.do-n button')[1].click()`); await until(p, `document.querySelector('.do-x')?.innerText === 'Second'`, 'the other sheet')
     await file('Talk.pptx'); await until(p, `document.querySelectorAll('.do-s').length === 3`, 'the slides'); await sees('hidden in the show'); await shot('slides-dark'); await file('Broken.docx'); await sees('damaged'); await own('files/Broken.docx'); await file('Orders.csv'); await there('.do-x'); await click('.fp [aria-label="Show the text itself"]'); await not('.do-g')
+  })
+
+  await part('fewer-sheets', async () => {
+    // The agent writes the workbook again with fewer sheets while the last one is open: the last that is left shows, and the chat stays.
+    const all = DOCUMENTS['Budget.xlsx'], { sheets } = all.document, tabs = () => p.run(`[...document.querySelectorAll('.do-n button')].map((b) => [b.innerText, b.ariaSelected])`)
+    const write = (list) => { DOCUMENTS['Budget.xlsx'] = { ...all, document: { ...all.document, sheets: list } }; return p.run(`savrionDemo.touch('Fix double', 'files/Budget.xlsx')`) }, one = (name) => ({ name, rows: 1, cols: 1, cells: [{ row: 1, col: 1, shown: `In ${name}` }] })
+    try {
+      DOCUMENTS['Budget.xlsx'] = { ...all, document: { ...all.document, sheets: ['A', 'B', 'C'].map(one) } }
+      await kinds(); await file('Budget.xlsx'); await there('.do-n button'); await p.run(`document.querySelectorAll('.do-n button')[2].click()`); await until(p, `document.querySelector('.do-x')?.innerText === 'In C'`, 'the third sheet')
+      await write(['A', 'B'].map(one)); await until(p, `document.querySelector('.do-x')?.innerText === 'In B' || !document.querySelector('.fp')`, 'the last one that is left'); assert.deepEqual(await tabs(), [['A', 'false'], ['B', 'true']]); assert.equal(await p.run(`!!document.querySelector('.chat .box textarea')`), true, 'the chat is still there')
+      await write([one('A')]); await until(p, `document.querySelector('.do-x')?.innerText === 'In A'`, 'the only one'); assert.deepEqual(await tabs(), [])
+    } finally { DOCUMENTS['Budget.xlsx'] = { ...all, document: { ...all.document, sheets } } }
   })
 
   await part('looks', async () => {

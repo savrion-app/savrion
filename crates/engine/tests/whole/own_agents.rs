@@ -636,3 +636,82 @@ async fn pictures_of_an_agent_stay_as_long_as_a_chat_that_shows_them() {
     assert_eq!(pictures(&w.chat(&branch.id).await), files);
     assert!(!std::path::Path::new(&own[0]).exists());
 }
+
+#[cfg(target_os = "linux")]
+fn with_shell(p: &Place, settings: &str) -> (std::path::PathBuf, Engine) {
+    let home = p.data().with_file_name("home");
+    std::fs::create_dir_all(home.join("mine")).unwrap();
+    // Both: bash is asked in two ways at once, and each reads only one of these. One answer is enough.
+    for file in [".bashrc", ".bash_profile"] {
+        std::fs::write(home.join(file), settings).unwrap();
+    }
+    // Without --fake: the pretend engine never asks the shell for Claude Code.
+    let mut c = p.command("50", &[]);
+    c.env("HOME", &home)
+        .env("SHELL", "/bin/bash")
+        .env("PATH", "/usr/bin:/bin");
+    (home, Engine(c.spawn().unwrap()))
+}
+
+#[cfg(target_os = "linux")]
+fn claude(all: &[AgentInfo]) -> Option<bool> {
+    all.iter()
+        .find(|a| a.kind == AgentKind::Claude)
+        .map(|a| a.found)
+}
+
+/// Slower than anybody waits: it's never called missing, and it's there once the shell answered.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_slow_shell_never_makes_claude_code_missing() {
+    use std::os::unix::fs::PermissionsExt;
+    let p = Place::new();
+    let (home, _engine) = with_shell(&p, "sleep 8\nexport PATH=\"$HOME/mine:$PATH\"\n");
+    let exe = home.join("mine/claude");
+    std::fs::write(&exe, "#!/bin/sh\necho '2.1.355 (Claude Code)'\n").unwrap();
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut w = p.window().await;
+    let began = std::time::Instant::now();
+    while claude(&w.agents) != Some(true) {
+        assert_ne!(claude(&w.agents), Some(false), "called missing too soon");
+        assert!(began.elapsed().as_secs() < 60 && w.hear().await);
+    }
+}
+
+/// A shell that never answers. The agent is missing in the end, also after a second look while the shell is asked again.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_shell_that_never_answers_leaves_nobody_waiting() {
+    let p = Place::new();
+    let (home, _engine) = with_shell(&p, "sleep 100\n");
+    let mut w = p.window().await;
+    w.until("Claude Code is missing", |w| {
+        claude(&w.agents) == Some(false)
+    })
+    .await;
+    // As an installer does.
+    std::fs::write(home.join(".bashrc"), "sleep 101\n").unwrap();
+    let all = agents(&mut w, Call::AgentsCheck {}).await;
+    assert_eq!(claude(&all), None, "it's asked again, so nobody knows yet");
+    w.until("missing again", |w| claude(&w.agents) == Some(false))
+        .await;
+}
+
+/// A name that only the shell of the user knows, added before that shell answered.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn adding_an_agent_waits_for_the_shell_of_the_user() {
+    let p = Place::new();
+    let (home, _engine) = with_shell(&p, "sleep 3\nexport PATH=\"$HOME/mine:$PATH\"\n");
+    std::fs::copy(pretend().trim_matches('"'), home.join("mine/my-agent")).unwrap();
+    let mut w = p.window().await;
+    let add = Call::AgentAdd {
+        name: "Mine".into(),
+        command: "my-agent".into(),
+    };
+    let all = agents(&mut w, add).await;
+    assert!(
+        all.iter()
+            .any(|a| a.found && matches!(a.kind, AgentKind::Acp(_)))
+    );
+}

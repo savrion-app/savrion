@@ -1,4 +1,5 @@
 import { savingDraft } from './composer'
+import { editing, inView } from './editkept'
 import type { Calm } from './protocol'
 import { recentInput } from './link'
 import { mine, Signal, useSignal, withShell } from './store'
@@ -13,6 +14,7 @@ export type Updates = {
   /** Which problem `problem` is. `uninstalled` also comes alone, with `can: false`: there is a place to look, but this copy wasn't installed.
    * Null: no problem. Missing: a desktop window older than this field. */ kind?: Kind | null
   /** Installing asks for the computer's password (a Linux .deb), so it waits for a restart you start. */ admin?: boolean
+  /** This copy can't replace itself, such as an .rpm: it only tells. Missing: a desktop window older than this field. */ manual?: boolean
 }
 /// The kinds of apps/desktop/src/update.rs `Kind`.
 export type Kind = 'offline' | 'pending' | 'unlisted' | 'broken' | 'unsigned' | 'room' | 'save' | 'install' | 'drafts' | 'engine' | 'quitting' | 'gone' | 'changed' | 'start' | 'uninstalled' | 'manual'
@@ -23,7 +25,8 @@ const s = new Signal(), hear = (u: Updates) => { now = u; s.fire() }
 /// Text that isn't sent yet, in any chat. All windows keep it in the same place.
 export const unsentText = (of: Pick<Storage, 'length' | 'key' | 'getItem'> = localStorage) => Array.from({ length: of.length }, (_, i) => of.key(i) ?? '').some((k) => {
   if (!k.startsWith('draft:') || /:(texts|born)$/.test(k)) return false
-  const v = of.getItem(k); return !!v && v !== 'null' && v !== '[]' && v.replace(/\\[nt]|["\s]/g, '') !== ''
+  const v = of.getItem(k); if (k.endsWith(':edit')) return inView(v)
+  return !!v && v !== 'null' && v !== '[]' && v.replace(/\\[nt]|["\s]/g, '') !== ''
 })
 export const update = (what: UpdateDo) => new Promise<void>((y) => withShell((l) => void (l.updates?.(what) ?? Promise.reject()).then(hear).catch(() => {}).then(() => y())))
 export function begin() {
@@ -32,7 +35,7 @@ export function begin() {
   withShell((l) => l.onUpdates?.((u, probe) => {
     if (u) return hear(u)
     // Flush debounced changes before checking storage. Files can still be arriving without a keystroke.
-    const saving = savingDraft()
+    const saving = savingDraft() || !editing.saved()
     void l.updates?.({ do: 'typed', probe, any: unsentText(), now: recentInput(), saving: saving || undefined })
   }))
   if (!mine) void update({ do: 'state' })
@@ -113,6 +116,14 @@ export function phaseOf(u: Updates): Phase {
   if (!u.on) return 'off'
   return u.looked ? 'current' : 'unknown'
 }
+
+/// Beside Look for new versions, while it's on. A .deb installs only after a click on Restart. A copy that can't replace itself, such as an
+/// .rpm, only tells. A desktop window older than `manual` says that only while a newer version is out, with `kind`.
+export const looksWords = (u: Pick<Updates, 'admin' | 'manual' | 'kind'>): { note: string; hint?: string } =>
+  u.manual || u.kind === 'manual' ? { note: 'Once a day from GitHub. Savrion only tells you, and you install it yourself' }
+    : { note: `Once a day from GitHub. ${u.admin ? 'You install it with the Restart button' : 'It can install when you quit or when Savrion is idle in the tray'}`, hint: 'It downloads in the background' }
+/// During a download. An .rpm never downloads one.
+export const untilWords = (u: Pick<Updates, 'admin'>) => `Nothing changes until you ${u.admin ? 'install it with the Restart button' : 'restart or quit Savrion'}.`
 
 /// Somebody here asked to look, so the sidebar may show the download. A download Savrion starts by itself stays out of sight.
 export const looking = { asked: false }

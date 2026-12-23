@@ -3,7 +3,7 @@ import './update.css'
 import { Savrion, B, Dialog, Icon, Ring, cx } from './kit/kit'
 import type { Task } from './protocol'
 import { busy, shell, useSignal, useWorld } from './store'
-import { asked, installNow, looking, lookNow, notesOf, openNew, phaseOf, seenProblem, update, type Updates, useUpdates, whyOf, type Why } from './updates'
+import { asked, installNow, looking, lookNow, notesOf, openNew, phaseOf, seenProblem, untilWords, update, type Updates, useUpdates, whyOf, type Why } from './updates'
 
 /// The one quiet line in the sidebar, and what is new when you click on it. It never opens by itself.
 /// A check or a download Savrion starts by itself stays out of sight, and so does a failure that only has to wait.
@@ -83,7 +83,7 @@ function WhatsNew({ u, close }: { u: Updates; close: () => void }) {
     return <Dialog label={label} close={close} className="upd-d">
       <header><Orb z={44} p={getting ? u.part : undefined} spin={u.doing === 'looking'} bad={!getting} /><div><h2>{label}</h2><p>You have {u.version}</p></div></header>
       {getting ? <><Bar p={u.doing === 'getting' ? u.part : undefined} label="How much of the new version is downloaded" />
-        <p className="upd-n" role="status">{u.doing === 'getting' ? `${u.part}% downloaded. ` : 'Asking GitHub for the newest version. '}Nothing changes until you restart or quit Savrion. You can keep working.</p></>
+        <p className="upd-n" role="status">{u.doing === 'getting' ? `${u.part}% downloaded. ` : 'Asking GitHub for the newest version. '}{untilWords(u)} You can keep working.</p></>
         : <Problem why={why!} u={u} first />}
       <div className="acts"><B k={getting ? 'pri' : 'gho'} h={34} data-first={getting || undefined} onClick={close}>Close</B></div>
     </Dialog>

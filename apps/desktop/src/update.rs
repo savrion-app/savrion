@@ -123,6 +123,9 @@ pub struct Says {
     done: Option<New>,
     /// Installing asks for the computer's password (a .deb), so it happens only when the user clicks.
     admin: bool,
+    /// This copy can't replace itself (such as an .rpm): it only tells about a new version. From the start, not only when
+    /// one is out, as `Kind::Manual`.
+    manual: bool,
 }
 
 /// Which problem `problem` describes. The page picks icon, tone and next step from this, not from the words.
@@ -686,9 +689,11 @@ pub fn at_work(data: &Path) -> bool {
 
 impl Updates {
     pub fn new(data: &Path) -> Arc<Updates> {
+        Self::of(data, manual(), admin())
+    }
+
+    fn of(data: &Path, manual: bool, admin: bool) -> Arc<Updates> {
         let place = source::source(appimage(), from_deb());
-        let manual = manual();
-        let admin = admin();
         let source = place.clone().filter(|_| manual || installed().is_some());
         let folder = data.join("update");
         let kept: Kept = computer::load(&folder.join("state.json")).unwrap_or_default();
@@ -705,6 +710,7 @@ impl Updates {
                 Problem::default()
             },
             admin,
+            manual,
             ..Says::default()
         };
         Arc::new(Updates {
@@ -2137,6 +2143,23 @@ mod tests {
         // ui/src/updates.ts knows these names.
         for (kind, name) in names {
             assert_eq!(serde_json::to_value(kind).unwrap(), name);
+        }
+    }
+
+    #[test]
+    fn the_page_hears_from_the_start_how_this_copy_installs() {
+        // One that replaces itself, a .deb and an .rpm. ui/src/updates.ts reads both names.
+        for (manual, admin) in [(false, false), (false, true), (true, false)] {
+            let data = tempfile::tempdir().unwrap();
+            let u = Updates::of(data.path(), manual, admin);
+            let says = serde_json::to_value(&u.inner().says).unwrap();
+            assert_eq!(says["manual"], manual);
+            assert_eq!(says["admin"], admin);
+            assert_eq!(
+                says["problem"],
+                serde_json::Value::Null,
+                "nothing is out yet"
+            );
         }
     }
 

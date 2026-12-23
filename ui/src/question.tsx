@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { asked } from './answers'
 import { allOf, alone, type Asking, GUARD, partOf, tell, toTool, useGiven } from './ask'
 import { AskedBy, type PlanEdit, planEdits, planOf, type PlanStep, sPlan, usePlanEdit } from './ask-more'
 import { going } from './going'
@@ -93,13 +94,13 @@ export function QuestionCard({ task, q, details, api }: { task: Task; q: Questio
     </>
   })() : isPlan && edits ? <><B k="pri" icon="message-square" keys="Alt 1" onClick={() => answer(0)}>Send {count(edits, 'change')}</B><B icon="play" keys="Alt 2" onClick={() => answer(1)}>Start as it is</B></>
     : list ? (p.many || part > 0 ? <>{p.many && <B k="pri" off={!many.size} onClick={go2} keys="Enter">{many.size ? `Choose ${many.size === 1 ? 'this one' : `these ${many.size}`}` : 'Choose at least one'}</B>}{part > 0 ? <Back /> : more2}</> : more2 || null)
-    : <>{p.answers.map((a, i) => <span key={a.id} className="pick2"><B k={a.main ? 'pri' : 'def'} icon={a.main && q.kind === 'plan' ? 'play' : undefined} keys={`Alt ${i + 1}`} onClick={() => answer(i)}>{a.label}</B>
+    : <>{p.answers.map((a, i) => <span key={a.id} className="pick2"><B k={a.main ? 'pri' : 'def'} icon={a.id === 'start' && q.kind === 'plan' ? 'play' : undefined} keys={`Alt ${i + 1}`} onClick={() => answer(i)}>{a.label}</B>
         {!isPlan && (a.main || a.line) && <small>{a.main ? `${who} suggests this` : shown(a.line!)}</small>}</span>)}
       {isPlan && <B keys={`Alt ${p.answers.length + 1}`} title="The plan waits here. You go on with what else needs you" onClick={notYet}>Not yet</B>}
       {part > 0 ? <Back /> : more2}</>
   function Back() { return <><span className="gap" /><B k="gho" icon="arrow-left" onClick={() => setGiven(given.slice(0, -1))}>Back</B></> }
 
-  const title = q.kind === 'plan' ? 'Start with this plan?' : p.title
+  const title = q.kind === 'plan' ? asked(q) : p.title
   return (
     <div ref={el} className={sent ? 'sent' : undefined}>
       <Card mark={<Mark s="ask" z={15} />} title={title} n={q.parts.length > 1 ? `${part + 1} of ${q.parts.length}` : undefined} acts={acts}>

@@ -96,6 +96,20 @@ await withEdge(async (p) => {
     assert.equal(await p.run(() => document.querySelector('.start .box textarea')?.value), '')
   })
 
+  // "Edit and send again" with its two buttons. The words don't come back in the box, where Enter would send them a second time.
+  for (const button of ['Send', 'Send as a new message']) for (const how of ['saved', 'lost']) await part(`a changed message, ${button}, ${how}: never sent twice`, async () => {
+    const T = 'Where do we round prices?', words = T + ' And the tax too?', box = () => p.run(() => document.querySelector('.chat .box:not(.waits) textarea').value)
+    await chat('&restart' + how, T)
+    await p.run(() => document.querySelector('[data-chat] [aria-label^="Edit and send again"]').click()); await until(p, () => document.querySelector('.me-ed .pri:not([aria-disabled=true]):not([disabled])'), 'the field')
+    await p.run(() => { const e = document.querySelector('.me-ed textarea'); e.focus(); e.setSelectionRange(e.value.length, e.value.length) }); await p.type(' And the tax too?'); await press('.me-ed button', button)
+    await until(p, () => window.starts.length === 1 && !document.querySelector('.me-ed'), 'sent')
+    if (how === 'lost') {
+      await until(p, () => document.querySelector('.ns')?.ariaLabel === 'Not confirmed as sent', 'the card'); assert.equal(await box(), ''); await press('.ns .b', 'Retry'); await until(p, () => !document.querySelector('.ns') && window.starts.length === 2, 'the card goes')
+    } else await wait(1500)
+    await wait(300); assert.equal(await box(), ''); assert.equal(await p.run(() => document.querySelector('.ns')?.innerText ?? ''), '', 'no card'); assert.equal(await bubbles(words), 1)
+    assert.deepEqual(await p.run(() => window.starts), how === 'lost' ? ['task.send', 'task.send'] : ['task.send'])
+  })
+
   await part('Search your chats fills Search when it is open already', async () => {
     await p.open('?full&still')
     await until(p, () => document.querySelector('.start .box'), 'New task')
