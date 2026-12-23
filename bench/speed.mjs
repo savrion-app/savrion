@@ -19,6 +19,7 @@
 //   one, five   that many agents write: processor, memory and typing meanwhile
 //   five-flat   the same without the layers of WebKitGTK (Linux): how much of it is drawing by the processor for want of a graphics card
 //          -late there: with an engine that begins half a second later, to see whether it's in the way of the page
+//          -bare there: with an empty home folder, so that the shell of the user has no settings to read (the engine asks it for its PATH)
 //   looks  pictures of the same screens with the layers of WebKitGTK and without, and how many frames the movements get (Linux)
 //   many   memory after 5, 20 and 35 chats
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
@@ -131,11 +132,12 @@ function kinds_of(mine) {
 const plain = (v) => /^(empty|box)/.test(v), place = (v) => join(programs, plain(v) ? 'empty' : v.endsWith('-late') ? v : v.split('-')[0]), program = (v) => (mac && !plain(v) ? join(place(v), 'Savrion.app/Contents/MacOS/savrion') : join(place(v), 'savrion' + exe))
 const engineOf = (v) => program(v).replace(/(\.exe)?$/, `-engine${v.endsWith('-late') ? '-late' : ''}${exe}`)
 const running = (path) => [...every().values()].filter((p) => same(p.path, path)).map((p) => p.pid), stop = (pid) => { try { process.kill(pid, 'SIGKILL') } catch { /* gone */ } }
+const bare = join(top, 'bare'); mkdirSync(bare)
 let n = 0
 async function open(v, data, meter, front = 0) {
   const lines = join(top, `lines-${++n}`), page = join(top, `page-${n}.js`), said = openSync(join(out, 'windows', 'said.txt'), 'a'), engine = engineOf(v), before = new Set([...every().values()].filter(webkit).map((p) => p.pid))
   writeFileSync(page, `const METER = ${str(meter)};\n${readFileSync(join(here, 'meter-page.js'), 'utf8')}`); writeFileSync(lines, '')
-  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(v.endsWith('-nomic') && { SAVRION_METER_NO_MIC: '1' }), ...((what === 'mic' || (what === 'start' && process.env.METER_VERSIONS)) && !win && !mac && { SAVRION_METER_LATE: '1' }), ...(win && { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), ...(!win && { [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }) }
+  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(v.endsWith('-nomic') && { SAVRION_METER_NO_MIC: '1' }), ...(v.endsWith('-bare') && { HOME: bare }), ...((what === 'mic' || (what === 'start' && process.env.METER_VERSIONS)) && !win && !mac && { SAVRION_METER_LATE: '1' }), ...(win && { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), ...(!win && { [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }) }
   const from = Date.now(), child = spawn(program(v), ['--fake'], { stdio: ['ignore', said, said], env }); closeSync(said); let ended = null; child.once('exit', (c, s) => { ended = c ?? s }); child.once('error', (e) => { ended = e.message })
   const all = () => Object.assign({}, ...text(lines).split('\n').filter((l) => l.endsWith('}')).map((l) => JSON.parse(l)))
   // No library on Windows: WebView2 has a port, for all windows of the zero line alike. Nobody is connected while it is measured.
@@ -401,7 +403,7 @@ const ASKS = { box: {}, 'box-blur': { blur: true }, new: {}, 'new-blur': { blur:
 const BOX = '.start textarea { will-change: transform }', BEHIND = '.start > .sky, .behind, .horizon { will-change: transform !important }'
 const LAYERS = { new: {}, 'new-box': { css: BOX }, 'new-behind': { css: BEHIND }, 'new-both': { css: BOX + BEHIND } }, ALL_ASKS = { ...ASKS, ...LAYERS }
 /// Opening again as in `start`, with the microphone switched off from outside too. Linux only.
-const MIC = ['old', 'new', 'new-nomic', 'old-late', 'new-late']
+const MIC = ['old', 'new', 'old-late', 'new-late', 'old-bare', 'new-bare']
 const OURS = ['new', ...Object.keys(OFF)]
 const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), asks, layers: asks, mic: (v) => starts(v, false), use, word, 'word-flat': word, looks, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
 const ZERO = ['empty', 'box', 'old', 'new', ...(mac || win ? [] : ['empty-flat', 'new-flat'])]
@@ -425,7 +427,7 @@ const between = (k, x, y) => {
   const d = [...Array(2000)].map(() => med(draw(b)) - med(draw(a))).sort((p, q) => p - q); return `${r(med(b) - med(a), 2)} (${r(d[50], 2)} to ${r(d[1949], 2)})`
 }
 // The size of the windows is a must for the zero line.
-const cols = SETS[what] ? SETS[what] : what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = MORE ? MORE.slice(1).map((v) => [MORE[0], v]) : what === 'asks' ? [['new', 'new-blur'], ['box', 'new'], ['box', 'box-blur'], ['new', 'new-nosky'], ['new', 'new-noglass']] : what === 'layers' ? [['new', 'new-box'], ['new', 'new-behind'], ['new', 'new-both']] : what === 'mic' ? [['old', 'new'], ['new', 'new-nomic'], ['old-late', 'new-late']] : what === 'looks' ? [['new', 'new-flat']] : what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
+const cols = SETS[what] ? SETS[what] : what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = MORE ? MORE.slice(1).map((v) => [MORE[0], v]) : what === 'asks' ? [['new', 'new-blur'], ['box', 'new'], ['box', 'box-blur'], ['new', 'new-nosky'], ['new', 'new-noglass']] : what === 'layers' ? [['new', 'new-box'], ['new', 'new-behind'], ['new', 'new-both']] : what === 'mic' ? [['old', 'new'], ['new', 'new-late'], ['old-late', 'new-late'], ['new', 'new-bare'], ['old-bare', 'new-bare']] : what === 'looks' ? [['new', 'new-flat']] : what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
 if (what === 'zero') console.log('sizes: ' + [...new Set(rows.filter((x) => x.facts?.wide).map((x) => `${x.v} ${x.facts.wide}x${x.facts.high} focus ${x.facts.focus}`))].join(', '))
 const lines = kinds.map((k) => `| ${[k, ...cols.map((v) => say(of(v, k))), ...pairs.map((p) => between(k, ...p))].join(' | ')} |`)
 const table = [`## ${process.env.METER_SYSTEM}: ${what}${short ? ', short trial' : ''}`, '', process.env.METER_PAIR, '', 'Median of the windows (lowest to highest, how many). Last: the difference, and where it lies in 95 of 100 draws.', '', `| ${['', ...cols, ...pairs.map(([a, b]) => `${b} minus ${a}`)].join(' | ')} |`, `|${' --- |'.repeat(1 + cols.length + pairs.length)}`, ...lines, '', failed ? `**${failed} turns failed.**` : 'No turn failed.', ''].join('\n')

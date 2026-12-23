@@ -104,6 +104,11 @@ if mac; then
   ps -Aceo pcpu,comm -r | head -8 | tee -a "$OUT/calm.txt" || true
   [ "$idle" -ge 88 ] || echo 'THIS MAC NEVER BECAME CALM' | tee -a "$OUT/calm.txt"
 fi
+# What the shell of the user costs, as the engine asks it (crates/computer/src/login.rs). Three times each, in seconds.
+if [ "$(uname -s)" != Darwin ] && ! win; then sh=bash; two='-l -i -c|-i -c'; elif mac; then sh=zsh; two='-l -i -c'; else sh=; two=; fi
+if [ -n "$sh" ]; then
+  { echo "SHELL is ${SHELL:-not set}"; TIMEFORMAT='%R s, processor %U + %S'; IFS='|'; for how in $two; do IFS=' '; for i in 1 2 3; do echo "$sh $how:"; time $sh $how true < /dev/null > /dev/null 2>&1; done; done; unset IFS; } > "$OUT/shell.txt" 2>&1 || true
+fi
 # ---------- The parts, one after the other
 cat > "$WORK/parts.sh" <<'PARTS'
 end=0
