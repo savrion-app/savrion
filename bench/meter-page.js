@@ -2,6 +2,8 @@
 // It says when things happened, in milliseconds of the clock of the computer, so nothing has to connect first.
 (() => {
   if (window !== window.top) return
+  // The empty page that can come before that of Savrion. The windows of the zero line have such an address themselves.
+  if (!METER.plain && location.protocol === 'about:') return
   const now = () => performance.timeOrigin + performance.now(), tell = (o) => webkit.messageHandlers.savrionMeter.postMessage(JSON.stringify(o)), wrong = []
   addEventListener('error', (e) => wrong.push(String(e.message))); addEventListener('unhandledrejection', (e) => wrong.push(String(e.reason)))
   tell({ page: performance.timeOrigin, script: now() })

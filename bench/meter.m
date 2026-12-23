@@ -1,6 +1,7 @@
 // Says when the window of Savrion on a Mac shows and what its page tells, for speed.mjs. Only on a machine of GitHub: it isn't part of
 // Savrion, and goes into our own unsigned copy of the program with DYLD_INSERT_LIBRARIES, as ui/test/window/mac-drive.m does.
 //   SAVRION_METER=<file for the lines>  SAVRION_METER_PAGE=<script for the page>  SAVRION_METER_FRONT=<ms until it gets the focus>
+//   SAVRION_METER_STORE=<UUID of what the page keeps>
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
 #import <objc/message.h>
@@ -70,6 +71,9 @@ static id begun(id view, SEL name, CGRect box, WKWebViewConfiguration *how) {
   had = YES;
   [how.userContentController addScriptMessageHandler:[SavrionMeter new] name:@"savrionMeter"];
   [how.userContentController addUserScript:[[WKUserScript alloc] initWithSource:script injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
+  // What a page keeps doesn't stand in the data folder on a Mac. Without this the old and the new version would read each other's.
+  const char *store = getenv("SAVRION_METER_STORE");
+  if (store != NULL) how.websiteDataStore = [WKWebsiteDataStore dataStoreForIdentifier:[[NSUUID alloc] initWithUUIDString:@(store)]];
   put([NSString stringWithFormat:@"{\"view\":%.1f}", now()]);
   WKWebView *page = begin(view, name, box, how);
   SEL covered = NSSelectorFromString(@"_setWindowOcclusionDetectionEnabled:");

@@ -24,6 +24,7 @@
 //   looks  pictures of the same screens with the layers of WebKitGTK and without, and how many frames the movements get (Linux)
 //   many   memory after 5, 20 and 35 chats
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { appendFileSync, chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { cpus, loadavg, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -138,7 +139,7 @@ let n = 0
 async function open(v, data, meter, front = 0) {
   const lines = join(top, `lines-${++n}`), page = join(top, `page-${n}.js`), said = openSync(join(out, 'windows', 'said.txt'), 'a'), engine = engineOf(v), before = new Set([...every().values()].filter(webkit).map((p) => p.pid))
   writeFileSync(page, `const METER = ${str(meter)}, STILL = ${meter.still ? STILL : null};\n${readFileSync(join(here, 'meter-page.js'), 'utf8')}`); writeFileSync(lines, '')
-  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(v.endsWith('-nomic') && { SAVRION_METER_NO_MIC: '1' }), ...(v.endsWith('-bare') && { HOME: bare }), ...((what === 'mic' || (what === 'start' && process.env.METER_VERSIONS)) && !win && !mac && { SAVRION_METER_LATE: '1' }), ...(win && { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), ...(!win && { [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }) }
+  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(v.endsWith('-nomic') && { SAVRION_METER_NO_MIC: '1' }), ...(v.endsWith('-bare') && { HOME: bare }), ...((what === 'mic' || (what === 'start' && process.env.METER_VERSIONS)) && !win && !mac && { SAVRION_METER_LATE: '1' }), ...(win && { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(mac && stores[data] && { SAVRION_METER_STORE: stores[data] }), ...(front && { SAVRION_METER_FRONT: String(front) }), ...(!win && { [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }) }
   // The number of the port that the window before it had, in the same folder, leads nowhere.
   if (win) { const f = join(data, 'webview/EBWebView/DevToolsActivePort'); for (let i = 0; ; i++) { try { rmSync(f, { force: true }); break } catch (e) { if (i > 40) throw e; await sleep(250) } } }
   const from = Date.now(), child = spawn(program(v), ['--fake'], { stdio: ['ignore', said, said], env }); closeSync(said); let ended = null; child.once('exit', (c, s) => { ended = c ?? s }); child.once('error', (e) => { ended = e.message })
@@ -180,7 +181,8 @@ async function open(v, data, meter, front = 0) {
   let had = []; const keep = () => { had = running(engine) }
   return { pid: child.pid, engine, before, from, until, all, end, keep, port: () => +text(join(data, 'webview/EBWebView/DevToolsActivePort')).split('\n')[0] }
 }
-const fresh = (name) => { const d = join(top, name); rmSync(d, { recursive: true, force: true }); cpSync(saved, d, { recursive: true }); chmodSync(d, 0o700); return d }
+/// What the page keeps, by the folder it belongs to: a new folder has nothing yet. Elsewhere it stands in that folder itself.
+const stores = {}, fresh = (name) => { const d = join(top, name); stores[d] = randomUUID().toUpperCase(); rmSync(d, { recursive: true, force: true }); cpSync(saved, d, { recursive: true }); chmodSync(d, 0o700); return d }
 /// Nothing is corrected: a page of another size would draw something else than the version it is compared with.
 const sized = (a) => { if (!process.env.METER_VERSIONS && !(a.facts.rem > 0.8 && a.facts.rem < 1.6)) throw new Error(`the page has the wrong size: 1rem is ${a.facts.rem} px`); return a }
 const homes = {}
