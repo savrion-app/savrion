@@ -639,9 +639,14 @@ fn a_branch_whose_files_arent_downloaded_waits_and_a_sparse_one_opens() {
     let before = all(&small);
     let p = open(&small, &here("side")).unwrap_err();
     assert!(p.text.contains("hasn't downloaded") && p.text.contains("git switch side"), "{p:?}");
-    let names = p.detail.unwrap();
-    assert_eq!(names.lines().collect::<Vec<_>>(), ["far/more.txt", "far/new.txt", "src/a.ts"]);
+    assert_eq!(p.detail.as_deref(), Some("far/more.txt"));
     assert_eq!(before, all(&small));
+    // Nobody should copy a command with such a name in it.
+    for name in ["side;echo", "side$(echo)", "side&echo"] {
+        sh(&small.user, &["branch", "-q", name, "origin/side"]);
+        let p = open(&small, &here(name)).unwrap_err();
+        assert!(p.text.contains("hasn't downloaded") && !p.text.contains("git switch"), "{p:?}");
+    }
 
     // Only `src/a.ts` is written here, and Git gets that one as the text says.
     sh(&small.user, &["sparse-checkout", "set", "src"]);

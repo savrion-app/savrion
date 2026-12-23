@@ -429,6 +429,8 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - A choice of where the next task begins isn't kept when Savrion closes. An automation and a task from GitHub can't choose.
 - Two branches can't be opened because Git reads their names as something else: `-` and `@`. Savrion says so. A commit from the folder (`desk/commit.rs`) still asks for the short name of the branch, so with a tag of the same name it can see `heads/<name>`.
 - A name with é that two branches spell in two ways is one file on a Mac. Git is asked about it, so nothing should get lost, but it hasn't run on a Mac.
+- In a clone without all its files (`--filter=blob:none`), Savrion opens a branch only when its files are on this computer. In a sparse one it looks only at the files that are there now, so for a new file that is missing Git stops by itself and says so less clearly.
+- A project without a commit can't start a task when its Git settings name a folder that isn't there.
 - When the power goes while another branch opens, some files can be of the new branch and some of the old one, as with Git itself. What wasn't committed is untouched.
 
 ## Going back in a chat, and branches
