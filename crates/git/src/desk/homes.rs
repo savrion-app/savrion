@@ -162,7 +162,7 @@ impl Room<'_> {
         // One that went away, and nobody can say what was in it.
         let mut unknown = None;
         for (path, net) in nets.iter().filter(|(_, n)| n.lost().is_none()) {
-            if self.has_damage(net) {
+            if self.wrong_in(net).is_some() {
                 if net.parts.last().is_some_and(|p| p.1 == Side::Gone) {
                     unknown = Some(path);
                 }

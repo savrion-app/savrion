@@ -6,7 +6,7 @@
 use super::blend::{There, Want, by_name, conflicts, taken, under_another};
 use super::book::Side;
 use super::look::outside;
-use super::{DAMAGED, Desk, Did, Room};
+use super::{Desk, Did, Room};
 use crate::merge::who;
 use crate::push::{key_file, new_key};
 use crate::run::Run;
@@ -260,13 +260,12 @@ impl Room<'_> {
         let (mut left, mut sides) = (vec![], vec![]);
         for (path, net) in nets.iter().filter(|(p, _)| !leave.contains(p)) {
             let name = path.rsplit('/').next().unwrap_or(path).to_lowercase();
-            let why = match net.lost() {
+            let why = match net.why().or_else(|| self.wrong_in(net)) {
                 _ if outside(path) => Some(ELSEWHERE),
                 _ if self.in_another(path) => Some(INSIDE),
                 _ if is_env(&name) || key_file(&name) => Some(KEYS),
                 _ if net.out => Some(OUT),
-                Some(why) => Some(why.words()),
-                None if self.has_damage(net) => Some(DAMAGED),
+                Some(why) => Some(why),
                 None => net.maybe.then_some(MAYBE),
             };
             if let Some(why) = why {

@@ -850,10 +850,13 @@ How it's built:
   learns from each edit if that is the same as ours; the word stays in `clock` in the folder of the desk. When our own clock goes back,
   `steps` gets a line that says so, and which steps ran since a look follows from the order of the lines. In all those cases a change that
   can be of a command is `maybe`, so an Undo of everything leaves it and says so. An older Savrion skips the new lines and that file.
-- **An old time that is put back**: the table also has when anything of a file changed last, which programs can't choose. When only that is
-  new, a look reads the bytes. It's behind everything else in `table`, and an older Savrion skips it.
+- **An old time that is put back**: the table also has when anything of a file changed last, which ordinary programs don't set. When only
+  that is new, a look compares the bytes with their number (`sum.rs`), without Git and without keeping them. It's behind everything else
+  in `table`, and an older Savrion skips it.
 - **A damaged copy** in `store.git` keeps only its own file from an Undo, with the reason. `Room::check` reads the copies before an Undo
-  writes anything; the list of changes and the commit only do that after Git fails.
+  writes anything, and compares them with their number; the list of changes and the commit only do that after Git fails. A copy that
+  another program holds isn't damaged: that is tried again. After a crash in an Undo with a damaged copy no text in the folder is
+  deleted or written over (`Room::finish`), and what nobody can judge gets `cut` in the log, so the list of changes names it.
 - `undo.rs` there is the only file that writes in the folder, and only where the bytes are still what the task left, or where a merge of
   three versions fits. The log records the plan before any write so the engine can attempt recovery after a crash.
 - In the engine `Ground` (`ground.rs`) is either the copy or the desk. New code asks `self.ground()` and never `e.git.files` itself.

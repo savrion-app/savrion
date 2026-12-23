@@ -9,7 +9,7 @@ use super::book::{Has, Known, Line, One, Side, Table, Why, nanos, now};
 use super::clock::{self, Clock};
 use super::names::{Names, Stamp, stamp};
 use super::steps::{self, BEHIND, Busy};
-use super::store::{From, Kept, Rank};
+use super::store::{BIG, From, Kept, NEXT, Rank, is_same};
 use super::worth::{made, small_out, whole};
 use crate::push::key_file;
 use crate::scan::{can_save, is_env};
@@ -19,6 +19,7 @@ use protocol::{Id, Problem};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 /// A file in the folder. What's in it wasn't read.
 struct Found {
@@ -139,6 +140,7 @@ impl Room<'_> {
         let spare = if table.values().any(later) { self.spare().wide } else { 0 };
         let mut differs = self.differs(&table, found, fresh, spare);
         differs.retain(|d| !early.contains_key(&d.path));
+        learned |= self.only_touched(&mut table, &mut differs)?;
         let line = |dids| Line::Look { at, snap: snap.cloned(), full: true, dids };
         if differs.is_empty() && !fresh && learned {
             self.book.looked(line(vec![]), table)?;
@@ -228,7 +230,17 @@ impl Room<'_> {
                 false => d.by,
             };
             if !tasks.is_empty() && (before != after || matches!(before, Side::Not(_)) && !d.fill) {
-                dids.push(One { path: d.path, before, after, tasks, maybe, ran, out: d.out, program });
+                dids.push(One {
+                    path: d.path,
+                    before,
+                    after,
+                    tasks,
+                    maybe,
+                    ran,
+                    out: d.out,
+                    program,
+                    ..One::default()
+                });
             }
         }
         for (path, known) in early {
@@ -237,6 +249,49 @@ impl Room<'_> {
         self.book.looked(line(dids), table)?;
         steps::shorten(&self.dir, at);
         Ok(self.number())
+    }
+
+    /// Takes out the files that somebody touched and that still have the same in them. That can be all of them at once, such as
+    /// after a backup, so no Git is asked and nothing is kept for it. True: the table changed.
+    fn only_touched(&self, table: &mut Table, differs: &mut Vec<Differs>) -> Result<bool, Problem> {
+        let until = Instant::now() + NEXT;
+        let (mut same, mut theirs) = (vec![], vec![]);
+        differs.retain(|d| {
+            let (true, Some(k), Some(f)) = (d.touched, &d.before, &d.found) else { return true };
+            // Without a copy there is nothing to compare it with.
+            if f.size > BIG {
+                same.push((d.path.clone(), f.change));
+                return false;
+            }
+            // Nobody waits for these: the next look goes on with them.
+            if d.by.tasks.is_empty() && Instant::now() > until {
+                return false;
+            }
+            if fs::read(self.top.join(&d.path)).is_ok_and(|b| is_same(&b, &k.has)) {
+                same.push((d.path.clone(), f.change));
+                return false;
+            }
+            if let Has::Theirs(id) = &k.has {
+                theirs.push((d.path.clone(), f.change, From::Theirs(id.clone(), k.size)));
+            }
+            true
+        });
+        // The user's own Git can have only a note about a file, as with Git LFS. Then its size and time have to be enough.
+        if !theirs.is_empty() {
+            let (names, from): (Vec<_>, Vec<_>) =
+                theirs.into_iter().map(|(path, change, from)| ((path, change), from)).unzip();
+            let unknown: Vec<(String, u64)> =
+                names.into_iter().zip(self.keep(from)?).filter(|(_, k)| k.has.is_err()).map(|(n, _)| n).collect();
+            let gone: HashSet<&str> = unknown.iter().map(|u| u.0.as_str()).collect();
+            differs.retain(|d| !gone.contains(d.path.as_str()));
+            same.extend(unknown);
+        }
+        for (path, change) in &same {
+            if let Some(k) = table.get_mut(path) {
+                k.change = *change;
+            }
+        }
+        Ok(!same.is_empty())
     }
 
     /// Of a file that we couldn't keep before: maybe a task changed it then. In that case this is how it became.
@@ -265,6 +320,8 @@ impl Room<'_> {
         // What each edit says about the clock of the disk: the file, its time, and since when it could be written.
         let mut times: Vec<(String, u64, u64)> = vec![];
         let mut want: Vec<Want> = vec![];
+        // Only touched, as far as we know.
+        let mut unsure: Vec<String> = vec![];
         let mut dids = vec![];
         let mut without = |path: &String, why: Why, out: bool, book: &super::Book| {
             let Some(task) = who else { return };
@@ -319,6 +376,14 @@ impl Room<'_> {
             if there.as_ref().is_some_and(online) {
                 continue;
             }
+            // Something of it changed, but not what is in it.
+            let touched = has(Known::looks_like) && !fill;
+            let small = is.as_ref().is_some_and(|i| i.size <= BIG);
+            if let (true, true, Some(k)) = (touched, small, &known)
+                && fs::read(&full).is_ok_and(|b| is_same(&b, &k.has))
+            {
+                continue;
+            }
             let out = match &known {
                 Some(k) => k.out,
                 None if elsewhere => false,
@@ -340,11 +405,14 @@ impl Room<'_> {
                     Some(task) => By { tasks: vec![task.clone()], ..By::default() },
                     None if fill => self.whose(path, known.as_ref()),
                     None if out || elsewhere => By::default(),
-                    None if has(Known::looks_like) => by(&past, path, When::Touched(is.map_or(0, |i| i.change)), false),
+                    None if touched => by(&past, path, When::Touched(is.map_or(0, |i| i.change)), false),
                     None => by(&past, path, When::Wrote(time), false),
                 };
                 if let (Some(from), true, false) = (began, there.is_some(), elsewhere || past.back) {
                     times.push((path.clone(), time, from));
+                }
+                if touched && who.is_none() {
+                    unsure.push(path.clone());
                 }
                 want.push((path.clone(), known, by, out));
             }
@@ -380,12 +448,16 @@ impl Room<'_> {
             if fs::symlink_metadata(self.top.join(&path)).is_err() || self.missing(&path) {
                 after = Side::Gone;
             }
+            // There is nothing to compare it with. See [`Room::only_touched`].
+            if matches!(before, Side::Not(_)) && unsure.contains(&path) {
+                continue;
+            }
             // A file that can't be read now is for the next look.
             if before != after && (!matches!(after, Side::Not(_)) || new && who.is_none()) {
                 if let (Some(ended), Some((_, time, from))) = (&ended, times.iter().find(|t| t.0 == path)) {
                     clock::learn(&self.dir, &self.top, *time, *from, ended.at);
                 }
-                dids.push(One { path, before, after, tasks, maybe, ran, out, program });
+                dids.push(One { path, before, after, tasks, maybe, ran, out, program, ..One::default() });
             }
         }
         if dids.is_empty() {

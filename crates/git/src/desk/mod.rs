@@ -26,6 +26,7 @@ mod ready;
 mod send;
 mod steps;
 mod store;
+mod sum;
 mod undo;
 mod worth;
 
@@ -37,7 +38,7 @@ use names::{Stamp, stamp};
 use protocol::{AlsoChanged, FileChange, FileState, Id, LeftAlone, Problem};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub use aside::{Held, held_delete_in, held_in};
@@ -78,8 +79,8 @@ struct Room<'a> {
     part: Option<std::time::Duration>,
     /// A look found something to read or to write down.
     read: bool,
-    /// Copies in our store that can't be read anymore, as far as we looked.
-    bad: RefCell<HashSet<String>>,
+    /// Copies in our store that can't be used now, as far as we looked, and why.
+    bad: RefCell<HashMap<String, &'static str>>,
 }
 
 /// What one task did to one file, oldest first. Pieces that follow on each other are one.
@@ -91,6 +92,7 @@ struct Net {
     ran: bool,
     out: bool,
     program: bool,
+    cut: bool,
 }
 
 impl Git {
@@ -335,6 +337,7 @@ impl Room<'_> {
             net.ran |= one.ran;
             net.out |= one.out;
             net.program |= one.program;
+            net.cut |= one.cut;
             match net.parts.last_mut() {
                 Some(last) if last.1 == one.before => last.1 = one.after.clone(),
                 _ => net.parts.push((one.before.clone(), one.after.clone())),
@@ -367,7 +370,7 @@ impl Room<'_> {
         self.did_of(task, from, &nets)
     }
 
-    /// Looks if our copies of these can still be read. True: one can't, and we didn't know that yet.
+    /// Looks if our copies of these can be used. True: one can't, and we didn't know that yet.
     fn check<'s>(&self, sides: impl Iterator<Item = &'s Side>) -> Result<bool, Problem> {
         let ids = sides.filter_map(|s| if let Side::Blob(id) = s { Some(id.as_str()) } else { None });
         let (more, mut all) = (self.damaged(ids)?, self.bad.borrow_mut());
@@ -376,29 +379,24 @@ impl Room<'_> {
         Ok(all.len() > had)
     }
 
-    /// See [`Room::check`].
-    fn is_damaged(&self, side: &Side) -> bool {
-        matches!(side, Side::Blob(id) if self.bad.borrow().contains(id))
+    /// Why our copy of this can't be used, as [`Room::check`] found.
+    fn wrong(&self, side: &Side) -> Option<&'static str> {
+        let Side::Blob(id) = side else { return None };
+        self.bad.borrow().get(id).copied()
     }
 
     /// Then [`Room::ends`] can't say what this task did in it.
-    fn has_damage(&self, net: &Net) -> bool {
-        net.sides().any(|s| self.is_damaged(s))
+    fn wrong_in(&self, net: &Net) -> Option<&'static str> {
+        net.sides().find_map(|s| self.wrong(s))
     }
 
     fn did_of(&self, task: &Id, from: Option<&str>, nets: &BTreeMap<String, Net>) -> Result<Did, Problem> {
         let (mut was, mut now) = (vec![], vec![]);
         let (mut did, mut lost) = (Did::default(), vec![]);
         for (path, net) in nets {
-            if let Some(why) = net.lost() {
+            if let Some(why) = net.why().or_else(|| self.wrong_in(net)) {
                 let after = net.parts.last().map_or(Side::Gone, |p| p.1.clone());
-                did.no_undo.push(LeftAlone { path: path.clone(), why: why.words().into() });
-                lost.push((path, net, after));
-                continue;
-            }
-            if self.has_damage(net) {
-                let after = net.parts.last().map_or(Side::Gone, |p| p.1.clone());
-                did.no_undo.push(LeftAlone { path: path.clone(), why: DAMAGED.into() });
+                did.no_undo.push(LeftAlone { path: path.clone(), why: why.into() });
                 lost.push((path, net, after));
                 continue;
             }
@@ -528,6 +526,9 @@ impl Room<'_> {
 
 /// Why a file has no Undo when our own copy of it is no good anymore.
 const DAMAGED: &str = "Savrion's own copy of this file is damaged.";
+/// Or only for a moment, such as when a virus scanner looks at it.
+const HELD: &str = "Savrion can't open its own copy of this file now. Try again in a moment.";
+const CUT: &str = "An Undo of it was cut off, and Savrion's own copy is damaged. Look if it's still right: it can be written halfway.";
 /// More files than this that nobody has a copy of are one line for their folder.
 const MANY: usize = 100;
 /// In a Git tree every name is from the top, so a file somewhere else is in a folder with this name there.

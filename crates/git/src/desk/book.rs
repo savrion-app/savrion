@@ -64,6 +64,9 @@ pub struct One {
     /// It has the mark of a program, on a Mac and Linux. So it gets that again when it comes back.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub program: bool,
+    /// An Undo of it was cut off, and nobody can say what is in it now. An older Savrion only sees that it has no version of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut: bool,
 }
 
 /// Times are nanoseconds since 1970, as Windows gives them for files.
@@ -111,7 +114,7 @@ pub struct Known {
     /// The number that the disk gave this file, so another one with this name shows. 0: not known.
     pub id: u64,
     /// When anything of it changed last, see [`Stamp`]. A program can write in a file and put its old time back, and then
-    /// only this says so. 0: not known.
+    /// mostly only this says so. 0: not known.
     pub change: u64,
     pub has: Has,
     /// As in [`One`].
