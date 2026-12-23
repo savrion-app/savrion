@@ -309,9 +309,10 @@ export const shell = () => link
 export const withShell = (f: (l: Link) => void) => { if (link) f(link); else sooner.push(() => f(link!)) }
 
 /// A chat whose first message waits until its agent is ready. The engine doesn't have it yet, so early.tsx answers for it.
-/// `was`: the tasks such chats became, for a list that shouldn't show them as new.
+/// `was`: such chats and the tasks they became, for a list that shouldn't show one as new and the other as gone. `takes`: this new task is
+/// one of them. Then it gets its place there, and it's never in the list beside the chat that waited.
 export const isEarly = (id: Id) => id[0] === '~'
-export const early: { f?: (call: Call) => Promise<Reply> | undefined; was: Set<Id> } = { was: new Set() }
+export const early: { f?: (call: Call) => Promise<Reply> | undefined; takes?: (t: Task) => boolean; was: Set<Id> } = { was: new Set() }
 
 /// Asks the engine something. Throws a `Problem`.
 export function ask(call: Call): Promise<Reply> {
@@ -378,6 +379,7 @@ function change(c: Change) {
     case 'project': world.projects.set(c.project.id, c.project); touched.add(sWorld); break
     case 'project_gone': world.projects.delete(c.id); touched.add(sWorld); break
     case 'task': {
+      if (early.takes?.(c.task)) break
       const was = world.tasks.get(c.task.id)
       world.tasks.set(c.task.id, c.task)
       // Back in the chat: it's another one now, with numbers of its own. You did that yourself, so nothing in it is new.

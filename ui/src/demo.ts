@@ -124,6 +124,15 @@ const events = new Map<string, Event[]>(), outputs = new Map<string, string>()
 type File = FileChange & { diff: string }
 const files = new Map<string, File[]>()
 let send: (p: Push) => void = () => {}, ids = 1
+/// A new task comes twice: as the answer of `task.start` and as a change for everyone. ?replylate: the change is there 400 ms before the
+/// answer. ?replyfirst: the answer is there 400 ms before the change. Without these the two come right after each other.
+let late: Push[] | null = null
+async function inOrder<T>(r: Request, answer: Promise<T>): Promise<T> {
+  if (r.cmd !== 'task.start' || !(on('replylate') || on('replyfirst'))) return answer
+  if (on('replylate')) { const a = await answer; await wait(400); return a }
+  late = []
+  return answer.finally(() => setTimeout(() => { const l = late ?? []; late = null; for (const p of l) send(p) }, 400))
+}
 const id = (p: string) => p + ids++
 
 const changes = (...c: Change[]) => { if (!past) { send({ t: 'changes', changes: c }); if (c.some((x) => x.is === 'task' || x.is === 'task_files')) panel.look() } }
@@ -868,6 +877,8 @@ export function demo(): Link {
         files.set(t.id, files.get(t.id)!.map((f) => (f.path === path ? { ...f, added: f.added + 1, diff: f.diff.replace(/\n$/, '') + '\n+// added while you looked' } : f))); sneaked.set(t.id, [...(sneaked.get(t.id) ?? []), path])
       },
     },
+    // What the engine really has: its chats, and every message that an agent was given.
+    given: () => ({ chats: world.tasks.length, messages: [...events.values()].flat().flatMap((e) => (e.type === 'message.user' ? [e.data.text] : [])) }),
     restart: () => send({ t: 'snapshot', snapshot: world }), dropFiles: (f: string[]) => dropped(f, false), holdFiles: (x: number, y: number) => dropped(null, true, undefined, [x, y]), dropFolder: (f: string) => dropped([f], false, f),
     failed: (title: string, p: Problem) => { const t = world.tasks.find((x) => x.title.startsWith(title))!; ev(t, { type: 'turn.failed', data: { problem: p } }); set(t, { state: 'failed', problem: p }) },
     answered: (title: string, text: string) => says(world.tasks.find((t) => t.title.startsWith(title))!, text),
@@ -877,8 +888,8 @@ export function demo(): Link {
   return {
     ...(on('nobrowser') ? {} : { browser: web.do, onBrowser: web.on }),
     ...(on('backup') ? { onBackup: backup.onBackup } : {}),
-    attach(f) { send = (p) => queueMicrotask(() => f(structuredClone(p))); const first = () => send({ t: 'snapshot', snapshot: world }); if (on('backup')) void backup.ready.then(first); else first() },
-    send(r) { (window as { heard?: (r: Request) => void }).heard?.(r); void answer(r).then((ok) => send({ t: 'reply', id: r.id, result: { ok } }), (err: Problem) => send({ t: 'reply', id: r.id, result: { err } })) },
+    attach(f) { send = (p) => { if (late && p.t === 'changes') late.push(p); else queueMicrotask(() => f(structuredClone(p))) }; const first = () => send({ t: 'snapshot', snapshot: world }); if (on('backup')) void backup.ready.then(first); else first() },
+    send(r) { (window as { heard?: (r: Request) => void }).heard?.(r); void inOrder(r, answer(r)).then((ok) => send({ t: 'reply', id: r.id, result: { ok } }), (err: Problem) => send({ t: 'reply', id: r.id, result: { err } })) },
     ...windowsOf(), ...dictationOf(on), ...updatesOf(on, () => world.tasks.find((t) => t.state === 'working')?.title),
     appIcon: async (x) => { ((window as { icons?: Uint8Array[] }).icons ??= []).push(x) },
     pickFolder: async () => 'C:\\Projects\\tidepool', pickFiles: async () => ['C:\\Users\\sam\\Pictures\\screenshot.png'], showFolder: async (at) => { ((window as { shown?: object[] }).shown ??= []).push(at) }, openEditor: async (at) => { ((window as { edited?: object[] }).edited ??= []).push(at) }, see: on('seefiles') ? demoSee : undefined, picture: (p, task) => { const a = address(p, task); return a && (on('realpics') ? a : a.endsWith('.mp3') ? sound() : scene(a) ?? drawn(a) ?? a.replace('http://pic.localhost', location.origin + '/pic')) }, cameBack: async () => (on('cameback') ? 'page' : null), onSpelling: (f) => { (window as { spelled?: (w: string[]) => void }).spelled = f }, editors: async () => (on('noeditor') ? [] : [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['webstorm', 'WebStorm']]), openUrl: (u) => { ((window as { opened?: string[] }).opened ??= []).push(u) },
