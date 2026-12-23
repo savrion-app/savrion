@@ -33,30 +33,31 @@ export function useOnline() {
 }
 
 /// Coming back from an installer or a terminal is enough to look again. Not more often than that: a check starts the agents.
-/// True once it looked, so that the line can say that nothing changed.
+/// How often it looked, so that a line can say that nothing changed.
 function useBack(on: boolean) {
-  const [looked, setLooked] = useState(false)
+  const [looked, setLooked] = useState(0)
   useEffect(() => {
-    if (!on) return setLooked(false)
+    if (!on) return setLooked(0)
     let last = 0
-    const f = () => { if (Date.now() - last > 10_000) { last = Date.now(); ask({ cmd: 'agents.check', args: {} }).then(() => setLooked(true), () => {}) } }
+    const f = () => { if (Date.now() - last > 10_000) { last = Date.now(); ask({ cmd: 'agents.check', args: {} }).then(() => setLooked((n) => n + 1), () => {}) } }
     addEventListener('focus', f); return () => removeEventListener('focus', f)
   }, [on])
   return looked
 }
 
 /// The one thing to do, on the right of an agent. `main`: in the line above the box. `small`: in Other agents, quiet.
-function Fix({ a, s, main, small, signNow }: { a: Seen; s: Stand; main: boolean; small?: boolean; signNow?: (a: Seen) => void }) {
+function Fix({ a, s, main, small, signNow, went }: { a: Seen; s: Stand; main: boolean; small?: boolean; signNow?: (a: Seen) => void; went?: () => void }) {
   const [busy, once] = useOnce(), get = getIt[a.kind], h = small ? 26 : 30, k = small ? 'gho' : 'def'
   // In Other agents: starts the sign-in there, and the row gets the page and the code field.
   if (s === 'signin') return small && signNow ? <B k="gho" h={h} onClick={() => signNow(a)}>Sign in</B> : <SignB a={a} h={h} quiet={main} />
-  if (s === 'install' && get?.page) return <B k={main ? 'pri' : k} h={h} icon="external-link" title={`Open the guide for ${nameOf(a)} in your browser`} onClick={() => shell()?.openUrl(get.page!)}>{get.label}</B>
+  if (s === 'install' && get?.page) return <B k={main ? 'pri' : k} h={h} icon="external-link" title={`Open the guide for ${nameOf(a)} in your browser`} onClick={() => { shell()?.openUrl(get.page!); went?.() }}>{get.label}</B>
   if (s === 'install' && get?.command) return <B k={k} h={h} icon="copy" title={get.command} onClick={() => { copy(get.command!); say(`Copied. Paste it in ${onWindows() ? 'Command Prompt' : 'a terminal'}, then come back here`) }}>{get.label}</B>
   if (s === 'off') return <B k={k} h={h} off={busy} onClick={() => once(() => tell({ cmd: 'agent.switch', args: { agent: a.kind, on: true } }))}>{busy ? 'Turning on' : 'Turn on'}</B>
   if (s === 'silent' || s === 'trouble') return <B k={k} h={h} icon="refresh-cw" off={busy} onClick={() => once(() => tell({ cmd: 'agents.check', args: {} }))}>{busy ? 'Checking' : 'Check again'}</B>
   return null
 }
 
+const NOT_YET = 'It wasn’t found yet. Finish the install, then come back here.'
 /// The one line at the first start: the agent of the box, what it needs, and one button. Ready: nothing, unless it just became
 /// ready. Every other agent is one quiet step away, behind Other agents. `waiting`: your first message is in the chat above
 /// and goes by itself once the agent is ready.
@@ -93,12 +94,12 @@ export function AgentsAtStart({ chosen, account, waiting, use }: { chosen: Agent
   const name = nameOf(a)
   const head = s === 'ready' ? `${name} is ready` : waiting ? `Your message goes once ${s === 'signin' ? 'you’re signed in' : s === 'install' ? `${name} is ${outdated(a) ? 'updated' : 'installed'}` : s === 'off' ? `${name} is on` : `${name} answers`}`
     : s === 'signin' ? (signing ? `Signing in to ${name}` : `${name} isn’t signed in yet`) : s === 'install' ? `${name} ${wordOf(a, s)}` : s === 'off' ? `${name} is off` : `${name} doesn’t answer yet`
-  const how = s === 'ready' ? null : s === 'signin' ? <SignHow a={a} short /> : s === 'install' && looked && !outdated(a) ? 'It wasn’t found yet. Finish the install, then come back here.' : lineOf(a, s)
+  const how = s === 'ready' ? null : s === 'signin' ? <SignHow a={a} short /> : s === 'install' && looked && !outdated(a) ? NOT_YET : lineOf(a, s)
   return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready}>
     <div className={cx('fr-a', lit && 'now')} data-stand={s} data-agent={a.kind}>
       <span className="fr-l"><AgentLogo a={a.kind} z={20} />{signing ? <span className="fr-sp" aria-hidden><Mark s="work" z={11} /></span> : <i className="fr-dot" aria-hidden />}</span>
       <span className="fr-t"><b>{head}</b>{how && <small>{how}</small>}</span>
-      <span className="fr-x">{s !== 'ready' && <OtherAgents chosen={a.kind} use={use} />}<Fix a={a} s={s} main /></span>
+      <span className="fr-x">{s !== 'ready' && <OtherAgents chosen={a.kind} use={use} looked={looked} />}<Fix a={a} s={s} main /></span>
       {s === 'signin' && <SignMore a={a} />}
     </div>
   </section>
@@ -114,12 +115,12 @@ export function Removed({ agent, account, use }: { agent: AgentKind; account: bo
 
 /// One quiet step to the other agents, next to the button of an agent that isn't ready.
 /// `use`: gives them the message that waits. Without `chosen` that one is gone, so it shows all of them, each with its accounts.
-export function OtherAgents({ chosen, use }: { chosen?: AgentKind; use?: (k: AgentKind, account?: Id) => void }) {
+export function OtherAgents({ chosen, use, looked }: { chosen?: AgentKind; use?: (k: AgentKind, account?: Id) => void; looked?: number }) {
   const [open, setOpen] = useState(false), at = useRef<HTMLSpanElement>(null)
   // Back to the button also where a click doesn't give a button the keyboard (macOS).
   const close = () => { setOpen(false); setTimeout(() => { if (document.activeElement === document.body) (at.current?.querySelector('button') ?? null)?.focus() }) }
   return <span ref={at} className="fr-os"><B k={chosen ? 'gho' : 'pri'} h={30} className={chosen && 'fr-o'} aria-haspopup="dialog" onClick={() => setOpen(true)}>{chosen ? 'Other agents' : 'Choose another'}</B>
-    {open && createPortal(<Others close={close} chosen={chosen} use={use && ((k, x) => { setOpen(false); use(k, x) })} />, document.body)}</span>
+    {open && createPortal(<Others close={close} chosen={chosen} looked={looked} use={use && ((k, x) => { setOpen(false); use(k, x) })} />, document.body)}</span>
 }
 /// While this lies over the work, the start screen or the waiting chat steps aside, so nothing sticks out half from under it.
 /// It stands in the middle of that part of the window, next to the sidebar.
@@ -128,7 +129,9 @@ function useAside() {
   useLayoutEffect(() => { const r = document.documentElement; r.dataset.aside = side; return () => { delete r.dataset.aside } }, [side])
 }
 /// The other agents, each with where it stands and its one action, and what each needs. One step away from the first start.
-function Others({ close, chosen, use }: { close: () => void; chosen?: AgentKind; use?: (k: AgentKind, account?: Id) => void }) {
+function Others({ close, chosen, use, looked = 0 }: { close: () => void; chosen?: AgentKind; use?: (k: AgentKind, account?: Id) => void; looked?: number }) {
+  // What was open in the browser, and how often Savrion had looked by then.
+  const [went, setWent] = useState<Record<string, number>>({})
   const all = shownAgents(useWorld().all), list: Seen[] = chosen ? all.filter((a) => a.kind !== chosen) : all.flatMap(eachAccount), [compare, setCompare] = useState<boolean | null>(null)
   const keyOf = (a: Seen) => a.kind + ' ' + (a.account ?? ''), [open, setOpen] = useState<string[]>([]), signNow = (a: Seen) => { setOpen((o) => [...o, keyOf(a)]); void import('./signin').then((m) => m.signIn(a.kind, a.account)) }
   const title = chosen ? 'Other agents' : 'Choose an agent or account'
@@ -139,8 +142,8 @@ function Others({ close, chosen, use }: { close: () => void; chosen?: AgentKind;
     <p className="cmp-p">Each agent uses its own account and plan. {use ? 'Once one is ready, you can send your message with it.' : 'Once one is ready, pick it in the model menu.'}</p>
     <div className="fr-dl">{list.map((a) => { const s = standOf(a); return <div key={keyOf(a)} className="fr-a fr-dr" data-stand={s} data-agent={a.kind}>
       <span className="fr-l"><AgentLogo a={a.kind} z={20} /></span>
-      <span className="fr-t"><b>{nameOf(a)}{!chosen && !a.account && !!a.accounts?.length && `, ${accountName(a.kind, '')}`}</b><small>{s === 'signin' && open.includes(keyOf(a)) ? <SignHow a={a} /> : lineOf(a, s)}</small></span>
-      <span className="fr-x">{s !== 'ready' ? <Fix a={a} s={s} main={false} signNow={signNow} small /> : use ? <B h={30} onClick={() => use(a.kind, chosen ? undefined : a.account ?? '')}>Send with {agentName(a.kind)}</B> : <small className="fr-ok">Ready</small>}</span>
+      <span className="fr-t"><b>{nameOf(a)}{!chosen && !a.account && !!a.accounts?.length && `, ${accountName(a.kind, '')}`}</b><small>{s === 'signin' && open.includes(keyOf(a)) ? <SignHow a={a} /> : s === 'install' && looked > (went[a.kind] ?? looked) ? NOT_YET : lineOf(a, s)}</small></span>
+      <span className="fr-x">{s !== 'ready' ? <Fix a={a} s={s} main={false} signNow={signNow} went={() => setWent((o) => ({ ...o, [a.kind]: looked }))} small /> : use ? <B h={30} onClick={() => use(a.kind, chosen ? undefined : a.account ?? '')}>Send with {agentName(a.kind)}</B> : <small className="fr-ok">Ready</small>}</span>
       {s === 'signin' && <SignMore a={a} />}
     </div> })}</div>
     <div className="acts"><B k="gho" icon="layers" aria-haspopup="dialog" data-first={compare === false || undefined} onClick={() => setCompare(true)}>What each needs</B><span className="gap" /><B h={34} data-first={compare === null || undefined} onClick={close}>Done</B></div>

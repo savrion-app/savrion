@@ -74,6 +74,8 @@ await withEdge(async (p) => {
     await until(p, () => document.querySelector('.fr-ex'), 'the examples are back')
   })
 
+  // Back in the window after a while: it looks at most every ten seconds.
+  const later = () => p.run(() => { const now = Date.now.bind(Date); Date.now = () => now() + 11_000; window.dispatchEvent(new Event('focus')) })
   await test('nothing installed: one line with one button, the rest behind Other agents', async () => {
     await open('empty&noagent')
     // Coming back from the installer looks again.
@@ -86,8 +88,20 @@ await withEdge(async (p) => {
     assert.deepEqual(await p.run(() => [...document.querySelectorAll('.fr-d .fr-a')].map((r) => r.dataset.agent + ' ' + r.dataset.stand)), ['codex install', 'opencode install'], 'the agent of the box is in the line, not again here')
     assert.match(await p.run(() => document.querySelector('.fr-d .fr-a[data-agent=opencode]').innerText), /Optional/)
     await press('.fr-d .fr-a[data-agent=codex] button', 'Get Codex')
-    assert.deepEqual(await p.run(() => window.opened), ['https://code.claude.com/docs/en/setup', 'https://learn.chatgpt.com/docs/codex/cli'])
+    assert.deepEqual(await p.run(() => window.opened), ['https://code.claude.com/docs/en/setup#install-claude-code', 'https://learn.chatgpt.com/docs/codex/cli#getting-started'])
+    // Back without it: its own row says so, also behind Other agents. The other rows didn't change.
+    const codex = () => p.run(() => document.querySelector('.fr-d .fr-a[data-agent=codex]').innerText)
+    assert.doesNotMatch(await codex(), /wasn’t found yet/, 'not before you were away'); await later(); await until(p, () => /wasn’t found yet/.test(document.querySelector('.fr-d .fr-a[data-agent=codex]').innerText), 'it says that it looked')
+    assert.match(await p.run(() => document.querySelector('.fr-d .fr-a[data-agent=opencode]').innerText), /Optional/)
     await p.key('Escape'); await until(p, () => !document.querySelector('.fr-d'), 'closed')
+  })
+
+  await test('the model menu has the way to get each agent, and coming back from it looks again, wherever you are', async () => {
+    await open('empty&noagent'); await press('.start .box [data-shot=pick]', ''); await until(p, () => document.querySelectorAll('.pk .pk-st').length > 1, 'the menu')
+    const menu = await p.run(() => document.querySelector('.pk').innerText)
+    assert.match(menu, /Install Claude Code, then come back here/); assert.match(menu, /Get Claude Code/); assert.match(menu, /Install Codex CLI, then come back here/); assert.match(menu, /Get Codex CLI/)
+    await press('.pk .pk-st button', 'Get Codex CLI'); await p.key('Escape'); await press('.side .nav', 'Overview'); await until(p, () => !!document.querySelector('.ov') && !document.querySelector('.fr'), 'Overview'); await asks()
+    await later(); assert.equal((await asked('agents.check')).length, 1)
   })
 
   // A message sent before its agent is ready is a chat at once.

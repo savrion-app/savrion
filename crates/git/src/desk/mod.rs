@@ -15,6 +15,9 @@ mod aside;
 mod blend;
 pub(crate) mod book;
 mod cleans;
+mod clock;
+#[cfg(test)]
+mod clock_tests;
 mod commit;
 mod homes;
 mod look;
@@ -30,6 +33,7 @@ use crate::run::Hold;
 use crate::tree::{self, Tree};
 use crate::{Git, file_name, other, plain_path, text_file};
 use book::{Book, Line, One, Side, Why};
+use names::{Stamp, stamp};
 use protocol::{AlsoChanged, FileChange, FileState, Id, LeftAlone, Problem};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -131,17 +135,19 @@ impl Git {
     /// Before [`Git::desk_begin`] of an edit: keeps what is in these files now, so that the last thing the user typed in them
     /// is never taken for the task's.
     pub fn desk_before(&self, desk: &Desk, files: &[String]) -> Result<(), Problem> {
-        self.room(desk)?.note(None, files, 0)
+        self.room(desk)?.note(None, files)
     }
 
     /// That step is over. What is in the files it named is written down at once, before anyone else changes them.
     pub fn desk_end(&self, desk: &Desk, task: &Id, step: &str, files: &[String]) -> Result<(), Problem> {
         file_name(&desk.key)?;
         let dir = self.desk_dir(&desk.key);
+        // Before anything here waits: how the step left its files. What is different later is of somebody else.
+        let left: Vec<Option<Stamp>> = files.iter().map(|f| stamp(&desk.top.join(f)).ok().flatten()).collect();
         steps::add(&dir, &steps::end(task, step, false))?;
         let at = book::now();
         if !files.is_empty() {
-            return self.room(desk)?.note(Some(task), files, at);
+            return self.room(desk)?.note(Some(look::Ended { task, left: &left, at }), files);
         }
         // Of a command only the files it names: a look at the whole folder after each one takes too long in a large project.
         let mut names = steps::names(&steps::read(&dir), task, step);

@@ -7,7 +7,7 @@ import { flow } from './lib.mjs'
 
 /// Files that are named already and written later, each by whoever builds that part. Until then they are passed over.
 const LATER = ['mac-linux-engine', 'mac-linux-desktop', 'mac-linux-page', 'browser']
-const rest = process.argv.slice(3), only = rest.indexOf('--only'), files = only < 0 ? ['basics', 'asks', 'recovery', 'review', 'autos'] : rest.splice(only, 2)[1].split(',')
+const rest = process.argv.slice(3), only = rest.indexOf('--only'), files = only < 0 ? ['basics', 'stays', 'asks', 'recovery', 'review', 'autos'] : rest.splice(only, 2)[1].split(',')
 const words = rest.map((w) => w.toLowerCase()), all = []
 const missing = files.filter((f) => LATER.includes(f) && !existsSync(join(import.meta.dirname, `${f}.mjs`)))
 for (const f of missing) console.log(`skip ${f}: it has no flows yet`)

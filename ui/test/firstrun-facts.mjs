@@ -34,12 +34,17 @@ test('what a missing agent needs is one plain sentence, with one way to get it',
   assert.match(f.lineOf(codex, 'install', 'MacIntel'), /follow the instructions for macOS/); assert.match(f.lineOf(codex, 'install', 'Linux x86_64'), /for Linux/)
   for (const os of ['MacIntel', 'Linux x86_64', '']) { assert.doesNotMatch(f.lineOf(codex, 'install', os), /Windows/); assert.doesNotMatch(label.installHint(os), /Windows/) }
   assert.equal(label.installHint('Win32'), 'Choose Windows, then check again here.')
-  assert.equal(f.getIt.claude.label, 'Get Claude Code'); assert.match(f.getIt.claude.page, /^https:\/\//)
+  assert.equal(f.getIt.claude.label, 'Get Claude Code'); assert.match(f.getIt.claude.page, /^https:\/\/\S+#install-claude-code$/, 'the step itself: the page begins with what a computer needs')
   assert.equal(f.getIt.opencode.command, 'npm i -g opencode-ai@latest')
   assert.ok(f.optional(acp()) && f.optional(acp({ found: false })) && !f.optional(agent({ found: false, version: null })))
   for (const s of ['ready', 'signin', 'install', 'silent', 'trouble', 'off']) assert.ok(f.standWords[s])
   for (const k of ['claude', 'codex', 'opencode']) { const x = f.factsOf(agent({ kind: k })); assert.ok(x.install && x.signin && x.models && x.pays && x.offline, k) }
   assert.deepEqual(f.shownAgents([agent(), agent({ kind: 'fake' })]).map((a) => a.kind), ['claude'])
+})
+test('Claude Code says that it needs a paid plan before you install it or sign in', () => {
+  const none = agent({ found: false, version: null }), out = agent({ signed_in: false })
+  assert.match(f.lineOf(none), /paid Claude plan or an API account/); assert.match(f.lineOf(out), /free plan doesn’t include Claude Code/)
+  for (const s of ['install', 'signin']) assert.doesNotMatch(f.lineOf(agent({ kind: 'codex' }), s, 'Win32'), /paid|free plan/, 'nobody checked that for Codex')
 })
 test('an old Claude Code is not called missing', () => {
   const old = agent({ found: false, version: null, old: 'npm i -g @anthropic-ai/claude-code@latest' }), none = agent({ found: false, version: null })
