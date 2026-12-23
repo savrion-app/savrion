@@ -152,20 +152,16 @@ await withEdge(async (p) => {
   // The new chat comes twice from the engine: as the answer and as a change for everyone. Which one is first differs, so both are tried.
   // Counted apart: rows on the screen, also one that still fades, chats in the engine, times it was sent, and what the agent was given.
   await test('the waiting chat becomes the real one, whichever news comes first: one row, one chat, one message', async () => {
-    // Test computers often have motion off, and then a row that fades is never seen.
-    await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
-    try {
-      for (const order of ['', '&replylate', '&replyfirst']) for (const redrawn of [false, true]) {
-        const how = (order || 'as usual') + (redrawn ? ', and the sidebar is drawn all the time' : '')
-        await open('empty&signedout' + order); await asks(); await send('Make a page'); await waits(); await watch()
-        // The changes of a slow frame wait, while something else draws the list again.
-        if (redrawn) await p.run(() => { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => (String(f).includes('frames_') ? raf(f) : setTimeout(() => raf(f), 200)); setInterval(() => document.querySelector('.side-l .nav.task')?.click(), 15) })
-        await signsIn(); await started(); await until(p, () => !localStorage.early && document.querySelector('.chat .box:not(.waits) textarea'), 'the real chat'); await wait(1000)
-        const seen = [...new Set((await watched()).map((x) => x.split(',')[0]))], given = await p.run(() => window.given())
-        assert.deepEqual([(await asked('task.start')).length, given.chats, given.messages], [1, 1, ['Make a page']], `sent once, one chat, one message: ${how}`)
-        assert.deepEqual(seen, ['1'], `rows on the screen: ${how}`)
-      }
-    } finally { await p.cdp('Emulation.setEmulatedMedia', { features: [] }) }
+    for (const order of ['', '&replylate', '&replyfirst']) for (const redrawn of [false, true]) {
+      const how = (order || 'as usual') + (redrawn ? ', and the sidebar is drawn all the time' : '')
+      await open('empty&signedout' + order); await asks(); await send('Make a page'); await waits(); await watch()
+      // The changes of a slow frame wait, while something else draws the list again.
+      if (redrawn) await p.run(() => { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => (String(f).includes('frames_') ? raf(f) : setTimeout(() => raf(f), 200)); setInterval(() => document.querySelector('.side-l .nav.task')?.click(), 15) })
+      await signsIn(); await started(); await until(p, () => !localStorage.early && document.querySelector('.chat .box:not(.waits) textarea'), 'the real chat'); await wait(1000)
+      const seen = [...new Set((await watched()).map((x) => x.split(',')[0]))], given = await p.run(() => window.given())
+      assert.deepEqual([(await asked('task.start')).length, given.chats, given.messages], [1, 1, ['Make a page']], `sent once, one chat, one message: ${how}`)
+      assert.deepEqual(seen, ['1'], `rows on the screen: ${how}`)
+    }
   })
 
   await test('you can look elsewhere while it waits, and it still goes by itself', async () => {
