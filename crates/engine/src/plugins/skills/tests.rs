@@ -1147,7 +1147,8 @@ fn a_skill_that_is_in_use_stays_whole_when_it_is_taken_out() {
         .unwrap();
     add(&p, &plan, &[AgentKind::Claude]).unwrap();
     let folder = place.at("claude/skills/tool");
-    let before = all_of(&folder);
+    let beside = || fs::read_dir(place.at("claude/skills")).unwrap().count();
+    let before = (all_of(&folder), beside());
     let open = fs::OpenOptions::new()
         .read(true)
         .share_mode(1)
@@ -1156,9 +1157,8 @@ fn a_skill_that_is_in_use_stays_whole_when_it_is_taken_out() {
     let why = p.take_out("skill:tool").unwrap_err().text;
     assert!(why.contains("in use"), "{why}");
     drop(open);
-    assert_eq!(all_of(&folder), before);
-    // Nothing stays behind, and it still is the one that was added, so now it goes.
-    assert_eq!(fs::read_dir(place.at("claude/skills")).unwrap().count(), 1);
+    // Whole, with nothing left beside it. It still is the one that was added, so now it goes.
+    assert_eq!((all_of(&folder), beside()), before);
     p.take_out("skill:tool").unwrap();
     assert!(!folder.exists());
 }
