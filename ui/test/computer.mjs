@@ -36,6 +36,24 @@ await withEdge(async (p) => {
     await added()
   })
 
+  // The usual way can bring the same old one again, so each system has its own words, and none is about PATH. One that only misses
+  // its security update isn't called old: the updates of the system are enough.
+  await part('oldgit', async () => {
+    const old = 'Git 2.34.1 is too old for projects', behind = 'Git 2.43.0 misses a security update'
+    for (const [q, platform, title, words, type] of [
+      ['oldgit', 'Linux x86_64', old, 'On Ubuntu', 'ppa:git-core/ppa'], ['oldgit', 'MacIntel', old, 'With Homebrew', 'brew install git'], ['oldgit', 'Win32', old, 'run its setup', ''],
+      ['gitupdate', 'Linux x86_64', behind, 'The updates of your system repair that', 'sudo apt update && sudo apt install git'], ['gitupdate', 'MacIntel', behind, 'With Homebrew', 'brew install git'], ['gitupdate', 'Win32', behind, 'The newest one has it', ''],
+    ]) {
+      await p.cdp('Emulation.setNavigatorOverrides', { platform }); const as = `${q}-${platform.slice(0, 3)}`
+      await open(`?full&${q}&speed=8`); await press('.side > .nav', 'New task'); await sees(title); await sees(words); if (type) await sees(type); await shot(as)
+      await addFolder(); await until(p, `document.querySelector('.dialog.ask')?.innerText.includes('/usr/bin/git')`, 'which one was found'); await shot(`${as}-project`)
+      assert.equal(await p.run(`!!${one('.dialog .b', 'Copy the command')}`), !!type)
+      const all = await p.run('document.body.innerText'); assert.doesNotMatch(all, /PATH|isn’t installed/); if (q === 'gitupdate') assert.doesNotMatch(all, /too old|git-core/)
+      await press('.dialog .b', 'Check again'); await wait(300); await back(); await sees('Git is here'); await press('.dialog .b', 'Go on'); await added()
+    }
+    await p.cdp('Emulation.setNavigatorOverrides', { platform: 'Win32' })
+  })
+
   await part('trust', async () => {
     await open('?full&untrusted&speed=8'); await addFolder(); await sees('Do you trust this folder?'); assert.equal((await focus()).trim(), 'Don’t trust it', 'the safe answer has the keyboard'); await shot('trust')
     await p.key('Escape'); await not('Do you trust this folder?'); assert.equal((await cmds('git.trust')).length, 0)

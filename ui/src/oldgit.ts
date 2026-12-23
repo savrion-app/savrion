@@ -1,0 +1,18 @@
+import { systemName } from './startup-label'
+import type { Problem } from './types'
+
+/// A Git that is there, but that projects can't use: too old, or without a security update (crates/git/src/run.rs). Then "get Git"
+/// isn't enough: on Ubuntu before 24.04 and on a Mac the usual way brings the old one again.
+/// `how` is what to do, `type` a command for the terminal and `at` the program that was found. Null: there is no Git at all.
+/// The steps are those of Git's own pages (git-scm.com/install, read on 23 December 2026).
+export function oldGit(p: Problem | null, system = systemName()): { title: string; how: string; type?: string; at: string } | null {
+  const [, version, at = ''] = /^git version (\S+)[^\n]*(?:\n([^\n]+))?/.exec(p?.detail ?? '') ?? []
+  if (!version) return null
+  const short = /^\d+(\.\d+){0,2}/.exec(version)?.[0], name = short ? `Git ${short}` : 'This Git', safe = !p!.text.includes('security update')
+  const title = safe ? `${name} is too old for projects` : `${name} misses a security update`
+  // The system keeps the number and brings only the repair. `apt install` renews a package that is there, and nothing else.
+  if (system === 'Linux' && !safe) return { title, at, how: 'The updates of your system repair that, and so does Git 2.45 or newer. On Ubuntu and Debian, type this in a terminal:', type: 'sudo apt update && sudo apt install git' }
+  if (system === 'Linux') return { title, at, how: 'Get Git shows how to get a newer one. On Ubuntu, type this in a terminal:', type: 'sudo add-apt-repository ppa:git-core/ppa && sudo apt update && sudo apt install git' }
+  if (system === 'macOS') return { title, at, how: 'Get Git shows how to get a newer one. With Homebrew, type this in Terminal:', type: 'brew install git' }
+  return { title, at, how: `Choose Get Git and run its setup.${safe ? '' : ' The newest one has it.'} It’s free.` }
+}
