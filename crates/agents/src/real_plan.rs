@@ -1,0 +1,158 @@
+//! Plan first: the user sees the whole plan before the question about it, whatever Claude Code does with a plan. The words of the
+//! model are ours here. So this proves what Claude Code and Savrion do with a plan, not that a real model follows our note.
+
+use super::*;
+
+const PLAN: &str = "# My plan\n\nMARK-PLAN: paint the boat.\n\n1. Sand it\n2. Paint it";
+const NEW: &str = "# My new plan\n\nMARK-NEW: only wash the boat.";
+
+fn leaves(input: Value) -> Value {
+    tool("ExitPlanMode", input)
+}
+
+/// As our note asks: the plan as an answer, and then the question.
+fn plan(text: &str) -> Says {
+    says(vec![words(text), leaves(json!({}))])
+}
+
+fn answer(ask: Id, id: Option<&str>, text: Option<&str>) -> In {
+    let given = Given {
+        answers: id.into_iter().map(Into::into).collect(),
+        text: text.map(Into::into),
+    };
+    let given = vec![given];
+    In::Answer { ask, given }
+}
+
+fn shown(q: &Question) -> (QuestionKind, Option<&str>) {
+    (q.kind, q.parts[0].line.as_deref())
+}
+
+/// How often the model wrote this, by the last question that came in.
+fn written(api: &Api, what: &str) -> usize {
+    let asked = api.asked.lock().unwrap();
+    let all = asked.last().unwrap()["messages"].as_array().unwrap();
+    let own = all.iter().filter(|m| m["role"] == "assistant");
+    own.map(|m| m.to_string().matches(what).count()).sum()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn seen_before_the_start_and_after_a_change() {
+    let place = Place::new();
+    let file = place.project("yes.txt").display().to_string();
+    let write = tool("Write", json!({ "file_path": file, "content": "x" }));
+    let api = Api::start(vec![(
+        "plan",
+        vec![plan(PLAN), plan(NEW), says(vec![write])],
+    )])
+    .await;
+    let mut chat = place.chat(api.port, Setting::PlanFirst).await;
+    chat.send("m", "run:plan", When::WhenDone);
+    let (ask, q) = chat.question().await;
+    assert_eq!(shown(&q), (QuestionKind::Plan, Some(PLAN)));
+    chat.say(answer(ask, None, Some("Only wash it")));
+    let (ask, q) = chat.question().await;
+    assert_eq!(shown(&q), (QuestionKind::Plan, Some(NEW)));
+    assert!(api.heard("The user wants the plan changed: Only wash it"));
+    chat.say(answer(ask, Some("start"), None));
+    // It may work now, and asks for each step as before.
+    let (ask, step) = chat.step().await;
+    assert_eq!(step.file.as_deref(), Some("yes.txt"));
+    assert!(!place.has("yes.txt"));
+    chat.say(In::Allow { ask });
+    assert!(matches!(chat.allow_all().await, Body::TurnDone { .. }));
+    assert!(place.has("yes.txt"));
+    assert_eq!(
+        (written(&api, "MARK-PLAN"), written(&api, "MARK-NEW")),
+        (1, 1)
+    );
+}
+
+/// A model that does it the old way. Newer ones refuse that, and say to give the plan as an answer or in a file.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn seen_when_it_was_only_in_the_input() {
+    let place = Place::new();
+    let old = says(vec![leaves(json!({ "plan": PLAN }))]);
+    let api = Api::start(vec![("plan", vec![old, plan(PLAN)])]).await;
+    let mut chat = place.chat(api.port, Setting::PlanFirst).await;
+    chat.send("m", "run:plan", When::WhenDone);
+    let (_, q) = chat.question().await;
+    println!("ROW refused first: {}", api.asked.lock().unwrap().len() > 1);
+    assert_eq!(shown(&q), (QuestionKind::Plan, Some(PLAN)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn asked_for_again_when_there_is_none() {
+    let place = Place::new();
+    let none = says(vec![leaves(json!({}))]);
+    let api = Api::start(vec![("plan", vec![none, plan(PLAN)])]).await;
+    let mut chat = place.chat(api.port, Setting::PlanFirst).await;
+    chat.send("m", "run:plan", When::WhenDone);
+    let (ask, q) = chat.question().await;
+    assert_eq!(shown(&q), (QuestionKind::Choice, None), "{q:?}");
+    let again = q.parts[0].answers[0].id.clone();
+    chat.say(answer(ask, Some(&again), None));
+    let (_, q) = chat.question().await;
+    assert_eq!(shown(&q), (QuestionKind::Plan, Some(PLAN)));
+    assert!(api.heard("The user saw no plan"));
+}
+
+/// Claude ends while the question is open. In the next one the model still has its plan.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn known_after_a_restart() {
+    let place = Place::new();
+    let api = Api::start(vec![("plan", vec![plan(PLAN)])]).await;
+    let mut chat = place.chat(api.port, Setting::PlanFirst).await;
+    chat.send("m", "run:plan", When::WhenDone);
+    chat.question().await;
+    let session = chat.session();
+    // As the engine does it: what the user saw goes along, for when Claude didn't save it.
+    let said = chat.bodies().filter_map(|b| match b {
+        Body::Agent { text, .. } => Some(text.clone()),
+        _ => None,
+    });
+    let said: Vec<String> = said.collect();
+    assert_eq!(said, [PLAN]);
+    kill(chat.number).await;
+    chat.gone().await;
+    let before = api.asked.lock().unwrap().len();
+    let mut how = place.how(api.port, Setting::AskMe);
+    (how.resume, how.said) = (Some(session), said);
+    let mut chat = Chat::start(how).await;
+    chat.send("n", "The plan is good. Start with it.", When::WhenDone);
+    chat.allow_all().await;
+    let asked = api.asked.lock().unwrap();
+    assert!(asked.len() > before);
+    let all = asked.last().unwrap()["messages"].to_string();
+    assert_eq!(all.matches("MARK-PLAN").count(), 1, "{all}");
+}
+
+/// Says nothing about right or wrong: what a version does with a plan in the input.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn what_a_version_does() {
+    let place = Place::new();
+    let old = says(vec![leaves(json!({ "plan": PLAN }))]);
+    let api = Api::start(vec![("plan", vec![old])]).await;
+    let mut chat = place.chat(api.port, Setting::PlanFirst).await;
+    chat.send("m", "run:plan", When::WhenDone);
+    let what = loop {
+        match chat.next().await {
+            Out::Ask { question, .. } => {
+                let there = question.parts[0].line.as_deref() == Some(PLAN);
+                break if there {
+                    "asks with the plan"
+                } else {
+                    "asks WITHOUT the plan"
+                };
+            }
+            Out::Body { body, .. } if turn_ends(&body) => break "refuses it",
+            _ => {}
+        }
+    };
+    println!("ROW a plan in the input: {what}");
+}

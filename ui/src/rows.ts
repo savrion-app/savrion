@@ -207,7 +207,12 @@ export class Rows {
         const q = e.data.question
         this.asked.set(q.id, q); if (askedReady(q)) break
         this.close(e.at, 'done')
-        if (q.kind === 'plan') { this.list.push({ k: 'plan', key: 'p' + key, title: q.parts[0]?.title ?? 'Plan', text: q.parts[0]?.line ?? '' }); this.segAt = this.list.length }
+        if (q.kind === 'plan') {
+          // Claude writes its plan as an answer and then asks. It stands there once, as the plan.
+          const last = this.list.at(-1)
+          if (last?.k === 'say' && last.text.trim() === q.parts[0]?.line?.trim()) this.list.pop()
+          this.list.push({ k: 'plan', key: 'p' + key, title: q.parts[0]?.title ?? 'Plan', text: q.parts[0]?.line ?? '' }); this.segAt = this.list.length
+        }
         break
       }
       case 'question.answered': {

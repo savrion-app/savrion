@@ -260,6 +260,7 @@ What the engine can count on:
 - `Out::Gone` while a turn is open means that the turn ended there. No `turn.failed` comes before it.
 - `When::Now` ends the running step and its programs, and goes on in the same turn.
 - Plan first refuses every step that isn't reading or web by itself. Those never arrive as `Out::Step`.
+- A plan of Claude comes from its answer. Claude Code only takes a plan from a file of its own: it drops one in the input of `ExitPlanMode`, or refuses it (from 2.1.352). So our note asks for the plan as an answer, with `ExitPlanMode` right after it. `Chat::question` takes what Claude Code gives, else what Claude said last after its last step (`said_last`). It never reads a file. Without any plan the question is another one, with Ask for the plan again.
 - `Step::title` of a command is exactly the command. `Step::why` is only what the agent says. `Step::more` is ours: every other input, in plain words where we can ("Goes on in the background."), otherwise as `name: value`, also inputs we don't know.
 - An edit of a notebook shows each cell as `# [kind] id` with its text, before and after, also for deleting a cell.
 - Files in `In::Send` are sent by us, named: text up to 256 KB and pictures up to 5 MB whole, of anything else only the name. Claude itself attaches nothing, also not for `@path`.

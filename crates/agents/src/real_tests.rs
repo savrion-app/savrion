@@ -23,6 +23,8 @@ mod goes_on;
 mod makes;
 #[path = "real_page.rs"]
 mod page;
+#[path = "real_plan.rs"]
+mod plan;
 #[path = "real_plugs.rs"]
 mod plugs;
 
@@ -808,8 +810,8 @@ async fn plan_first_reads_asks_and_then_starts() {
             json!({ "file_path": path, "content": text }),
         )])
     };
-    // Claude doesn't tell the model where its plan file is anymore. Our note says to give the plan itself.
-    let plan = || says(vec![tool("ExitPlanMode", json!({ "plan": "# My plan" }))]);
+    // Claude doesn't tell the model where its plan file is anymore. Our note says to give the plan as an answer.
+    let plan = || says(vec![words("# My plan"), tool("ExitPlanMode", json!({}))]);
     let script = vec![
         write(&file("no.txt"), "x"),
         says(vec![bash("echo x > no.txt")]),

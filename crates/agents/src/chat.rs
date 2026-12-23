@@ -117,6 +117,8 @@ pub struct Chat {
     /// Those of them that go on after their turn.
     going: Vec<(String, Weak<crate::Kept>)>,
     leave: Option<Leave>,
+    /// What Claude said last in this turn, as long as it did nothing after it. That is its plan when it gives none.
+    said_last: String,
     /// Claude's own list of what it does. It tells one change at a time.
     pub todos: old::Tasks,
     /// It works on another computer, in this folder. Nothing of its steps is looked up on this one.
@@ -307,6 +309,7 @@ impl Chat {
             shells: vec![],
             going: vec![],
             leave: None,
+            said_last: String::new(),
             todos: Default::default(),
             there: None,
             needs_credit: false,
@@ -484,6 +487,7 @@ impl Chat {
 
     fn hand_over(&mut self, id: Id, mut message: Value) {
         self.sent.insert(text(&message["uuid"]).into(), id);
+        self.said_last.clear();
         let mut notes: Vec<String> = self.unsaved.take().into_iter().collect();
         if let Some(skills) = self.skills.take() {
             notes.push(skills.clone());
@@ -982,6 +986,11 @@ impl Chat {
                     let (id, name) = (text(&b["id"]), text(&b["name"]));
                     self.open_step(id, helper.clone());
                     self.todos.called(id, name, &b["input"]);
+                    // Claude Code leaves a plan out of its question when it isn't in its own file.
+                    let plan = text(&b["input"]["plan"]);
+                    if name == "ExitPlanMode" && helper.is_none() && !plan.trim().is_empty() {
+                        self.said_last = plan.into();
+                    }
                     // A whole list. A helper has one of its own, and that isn't the list of this chat.
                     if name == "TodoWrite" && helper.is_none() {
                         self.todo(old::todo(&b["input"]["todos"]));
@@ -1007,6 +1016,9 @@ impl Chat {
                     },
                 );
             } else if !text(&b["text"]).trim().is_empty() {
+                if helper.is_none() {
+                    self.said_last = text(&b["text"]).into();
+                }
                 self.body(
                     helper.clone(),
                     Body::Agent {
@@ -1396,6 +1408,9 @@ impl Chat {
             return self.pass(request, tool, input.clone(), false);
         }
         let helper = open.helper.clone();
+        if helper.is_none() {
+            self.said_last.clear();
+        }
         if self.setting == Setting::PlanFirst
             && !only_reads(step.kind)
             && !page::only_looks(&step, place)
@@ -1548,26 +1563,39 @@ impl Chat {
     }
 
     fn question(&mut self, request: &str, tool: &str, name: &str, input: &Value) {
+        let helper = self.steps.get(tool).and_then(|s| s.helper.clone());
         let (gate, kind, parts) = if name == "ExitPlanMode" {
-            let start = Answer {
-                id: "start".into(),
-                label: "Start with this plan".into(),
+            let mut plan = text(&input["plan"]).to_string();
+            if plan.trim().is_empty() && helper.is_none() {
+                plan = std::mem::take(&mut self.said_last);
+            }
+            // Nobody can say yes to a plan that isn't there.
+            let none = plan.trim().is_empty();
+            let (kind, id, label, title) = if none {
+                let title = "Claude says that its plan is ready, but it gave no plan.";
+                (QuestionKind::Choice, AGAIN, "Ask for the plan again", title)
+            } else {
+                let title = "Start with this plan?";
+                (QuestionKind::Plan, "start", "Start with this plan", title)
+            };
+            let only = Answer {
+                id: id.into(),
+                label: label.into(),
                 line: None,
                 main: true,
                 preview: None,
                 picture: None,
             };
-            let line = Some(text(&input["plan"]).to_string());
-            let title = "Start with this plan?".into();
             let part = Part {
-                title,
-                line,
-                answers: vec![start],
+                title: title.into(),
+                line: (!none).then_some(plan),
+                answers: vec![only],
                 many: false,
                 free: true,
             };
-            (Gate::Plan, QuestionKind::Plan, vec![part])
+            (Gate::Plan, kind, vec![part])
         } else {
+            self.said_last.clear();
             let option = |(i, o): (u32, &Value)| {
                 let preview = o["preview"].as_str().filter(|p| !p.trim().is_empty());
                 Answer {
@@ -1599,7 +1627,6 @@ impl Chat {
             (Gate::Choice, QuestionKind::Choice, parts)
         };
         let ask = new_id();
-        let helper = self.steps.get(tool).and_then(|s| s.helper.clone());
         let question = Question {
             id: ask.clone(),
             kind,
@@ -1628,8 +1655,10 @@ impl Chat {
         let mut input = ask.input;
         if ask.gate == Gate::Plan {
             if !given.iter().any(|g| g.answers.iter().any(|a| a == "start")) {
+                let again = given.iter().any(|g| g.answers.iter().any(|a| a == AGAIN));
                 let said: Vec<String> = given.into_iter().filter_map(|g| g.text).collect();
                 let why = match said.join("\n") {
+                    _ if again => NO_PLAN.into(),
                     s if s.trim().is_empty() => {
                         "The user doesn't want to start with this plan.".into()
                     }
@@ -1889,10 +1918,17 @@ impl Chat {
     }
 }
 
-/// Claude stops telling the model about plan mode when it may not attach files by itself.
+/// Claude stops telling the model about plan mode when it may not attach files by itself. The plan goes in the answer and not in
+/// the `plan` input: Claude Code drops that input, or refuses it (from 2.1.352), when the plan isn't in a file of its own.
 const PLAN_NOTE: &str = "Plan first is on for this message: the user wants a plan before anything changes. Only read and search. \
-Don't change files or run commands: those steps are refused. When the plan is ready, call ExitPlanMode with the whole plan \
-in its `plan` input, so the user can read it and start with it.";
+Don't change files or run commands: those steps are refused. When the plan is ready, write the whole plan as your answer, and \
+right after it call ExitPlanMode without input. The user then reads that answer as the plan and can start with it. Do the same \
+with the whole new plan when the user wants it changed.";
+
+/// The answer to a plan that wasn't there, and what Claude hears then.
+const AGAIN: &str = "plan-again";
+const NO_PLAN: &str = "The user saw no plan, because none came with this. Write the whole plan as your answer, and right after \
+it call ExitPlanMode again, without input.";
 
 const AT_NOTE: &str = "Nothing was attached for paths with an at sign in this message, and nothing was read. \
 Read a file with a tool if you need it.";

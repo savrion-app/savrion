@@ -290,6 +290,73 @@ fn plan_first_only_reads() {
     assert!(t.ask().is_some() && t.answers().is_empty());
 }
 
+/// Claude Code leaves out a plan that isn't in a file of its own. The user never gets that question without the plan.
+#[test]
+fn a_plan_is_shown_before_the_question_about_it() {
+    let block = |b: Value| json!({ "type": "assistant", "parent_tool_use_id": null, "message": { "content": [b] } });
+    let words = |t: &str| block(json!({ "type": "text", "text": t }));
+    let leaves = |id: &str, input: Value| {
+        block(json!({ "type": "tool_use", "id": id, "name": "ExitPlanMode", "input": input }))
+    };
+    let asks = |t: &mut Test, id: &str, input: Value| {
+        t.hook(id, "ExitPlanMode", input.clone());
+        t.permission(id, "ExitPlanMode", input);
+        let asked = t.told().into_iter().find_map(|o| match o {
+            Out::Ask { ask, question, .. } => Some((ask, question)),
+            _ => None,
+        });
+        let (ask, mut q) = asked.expect("nobody was asked");
+        (ask, q.kind, q.parts.remove(0).line)
+    };
+    let says = |t: &mut Test, ask: Id, id: Option<&str>, text: Option<&str>| {
+        t.heard();
+        let given = Given {
+            answers: id.into_iter().map(Into::into).collect(),
+            text: text.map(Into::into),
+        };
+        let given = vec![given];
+        t.chat.command(In::Answer { ask, given });
+        t.heard().remove(0)["response"]["response"].clone()
+    };
+    let plan = |t: &str| (QuestionKind::Plan, Some(t.to_string()));
+
+    // As our note asks: in the answer.
+    let mut t = Test::new(Setting::PlanFirst);
+    t.says(words("I looked around."));
+    t.says(words("# One"));
+    t.says(leaves("a", json!({})));
+    let (ask, kind, line) = asks(&mut t, "a", json!({}));
+    assert_eq!((kind, line), plan("# One"));
+    // The next one is never the old one.
+    let no = says(&mut t, ask, None, Some("shorter"));
+    assert_eq!(no["message"], "The user wants the plan changed: shorter");
+    let (ask, kind, line) = asks(&mut t, "b", json!({}));
+    assert_eq!((kind, line), (QuestionKind::Choice, None));
+    // There is none, so nobody can start with it.
+    let no = says(&mut t, ask, Some(AGAIN), None);
+    assert_eq!(
+        (&no["behavior"], &no["message"]),
+        (&json!("deny"), &json!(NO_PLAN))
+    );
+    assert_eq!(t.chat.setting, Setting::PlanFirst);
+    // In the input, which Claude Code left out of its question.
+    t.says(leaves("c", json!({ "plan": "# Two" })));
+    let (_, kind, line) = asks(&mut t, "c", json!({}));
+    assert_eq!((kind, line), plan("# Two"));
+    // From its own file.
+    t.says(words("It is in the file."));
+    let (ask, kind, line) = asks(&mut t, "d", json!({ "plan": "# Three" }));
+    assert_eq!((kind, line), plan("# Three"));
+    assert_eq!(says(&mut t, ask, Some("start"), None)["behavior"], "allow");
+
+    // What it said before it went on looking isn't the plan.
+    let mut t = Test::new(Setting::PlanFirst);
+    t.says(words("First I read a file."));
+    t.hook("e", "Read", json!({ "file_path": "a.txt" }));
+    t.told();
+    assert_eq!(asks(&mut t, "f", json!({})).1, QuestionKind::Choice);
+}
+
 #[test]
 fn switching_to_plan_first_shuts_what_is_open() {
     let mut t = Test::new(Setting::AskMe);
