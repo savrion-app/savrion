@@ -143,7 +143,7 @@ More in the [first task guide](docs/guide/start.md).
 
 Savrion keeps chats, attachments and settings on your computer without encrypting them. Your agent can send prompts, files and command output to its provider. GitHub features use the internet. See **Settings → Privacy**.
 
-Savrion checks GitHub once a day for a new version, signed with an offline key. On Windows and in a Mac app, AppImage or .tar.gz folder it installs the update when you restart, never while an agent works. A .deb copy does so after you click Restart and enter your computer’s password. Turn this off in **Settings → General → Look for new versions**.
+Savrion checks GitHub once a day for a new version, signed with an offline key. On Windows, on a Mac and in an AppImage or .tar.gz folder, it installs the update when you choose to restart, when you quit Savrion, or after its windows have been closed for about ten minutes. It never does so while an agent works. A .deb copy only installs it after you choose to restart and enter your computer’s password. An .rpm copy doesn’t update itself. Turn this off in **Settings → General → Look for new versions**.
 
 Savrion also keeps Claude Code and Codex up to date. It asks npm once a day which version is newest. This happens while Savrion is open and for about a minute after its last window closes, not after you quit it. [How it works](docs/guide/agents.md#staying-up-to-date).
 

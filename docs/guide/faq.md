@@ -71,6 +71,8 @@ Sign-in codes you type in Savrion, and passwords inside Git addresses, pass thro
 
 When a new version is ready, the bottom of the sidebar says **Restart to update**. Choose it to see what’s new and restart, or keep working. If agents are still busy, Savrion waits for them before it restarts. **Settings → General** shows the version, **Check now** and what went wrong if an update failed, with one step to fix it. On Linux, a .deb copy asks for your computer’s password first.
 
+If you don’t restart, the update is installed when you quit Savrion and no agent works. It’s also installed after all its windows have been closed for about ten minutes, if nothing is running and you have no unsent text. Savrion then stays in the background. A .deb copy does neither: it only installs an update when you choose to restart. An .rpm copy doesn’t update itself.
+
 ### Do Claude Code and Codex update by themselves?
 
 Yes, while Savrion is open and for about a minute after its last window closes. Not after you quit it. Savrion waits until nothing on your computer works with that agent. You can turn it off in **Settings → Agents and models**. [How it works](agents.md#staying-up-to-date).

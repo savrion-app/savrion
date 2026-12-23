@@ -135,7 +135,7 @@ If Savrion stops while you send a message, it keeps a copy as a card under the m
 
 ## Updates
 
-**Settings → General** shows each step of an update: checking, downloading, ready and installing. When a version is ready, the sidebar says **Restart to update**. If agents are still busy, **Restart when agents finish** waits for them, and **Don’t restart** cancels it. If an update fails, Settings says why and offers one step, such as **Try again** or **Check again**. **Check now** says when it couldn’t check, instead of saying you’re up to date.
+**Settings → General** shows each step of an update: checking, downloading, ready and installing. When a version is ready, the sidebar says **Restart to update**. If agents are still busy, **Restart when agents finish** waits for them, and **Don’t restart** cancels it. Without a restart, the update is installed when you quit, or after the windows have been closed for about ten minutes and nothing is running. A .deb copy only installs it when you choose to restart. If an update fails, Settings says why and offers one step, such as **Try again** or **Check again**. **Check now** says when it couldn’t check, instead of saying you’re up to date.
 
 ## Set a reminder for a new task
 
