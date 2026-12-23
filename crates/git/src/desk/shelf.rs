@@ -11,7 +11,8 @@ use protocol::Id;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-/// All lists together take no more memory than this, by our own count. About 110,000 files. A larger one is read each time.
+/// The lists that wait here for a next step take no more memory than this together, by our own count. About 110,000 files. A
+/// larger one is read each time. The list of a step that goes on isn't here, so it doesn't count.
 pub const MOST: usize = 32 << 20;
 
 /// Only for measuring: as it was before this file was there, and before `Room::is_kept`.

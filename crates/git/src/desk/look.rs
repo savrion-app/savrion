@@ -313,7 +313,8 @@ impl Room<'_> {
     }
 
     /// If this file has these bytes of our store now. It reads the file, so it doesn't matter when it changed. False when they
-    /// aren't there as a file of their own: then Git says it, and keeps them again.
+    /// aren't there as a file of their own: then Git says it, and keeps them again if it doesn't have them. Our copy itself
+    /// isn't read, so one that is damaged stays as it is, here and in Git.
     fn is_kept(&self, file: &Path, id: &str) -> bool {
         #[cfg(test)]
         if super::shelf::OLD_KEEP.load(std::sync::atomic::Ordering::Relaxed) {

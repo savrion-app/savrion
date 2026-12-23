@@ -824,7 +824,8 @@ How it's built:
 - **The list in memory** (`shelf.rs`): while an agent is awake in a folder (`Git::desk_awake`), the table and the log of that folder
   also stay in memory, so the three steps around one edit don't each read them. The disk is still written first, in the same way
   and in the same form. Before each use `Book::is_current` compares size, number and times of both files and the beginning of the
-  last line; in doubt it reads them again. All lists together take at most 32 MB, and one goes when the last agent there sleeps.
+  last line; in doubt it reads them again. The lists that wait for a next step take at most 32 MB together (one in use isn't counted), and one
+  goes when the last agent there sleeps.
 - **Things that are about to be deleted** (`aside.rs`): `Ground::rescue` moves away only what `desk_lost` names, with one rename. It's in
   `aside/<task>/`, or in `.savrion-aside` next to the folder when that is on another drive; `aside/list/` has a file for each, apart from the
   task. It also works for a task in a copy, for what lies outside that copy.
