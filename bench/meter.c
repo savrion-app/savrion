@@ -24,9 +24,51 @@ static void *named(const char *name) {
   return at;
 }
 
+// The first time that something happened on the thread of the window.
+static void once(const char *what, int *had) {
+  if (*had || out == NULL) return;
+  *had = 1;
+  fprintf(out, "{\"%s\":%.1f}\n", what, now());
+  fflush(out);
+}
+// The window asks for the page, and gives it.
+void webkit_web_view_load_uri(void *view, const char *uri) {
+  static int had = 0;
+  void (*own)(void *, const char *) = dlsym(RTLD_NEXT, "webkit_web_view_load_uri");
+  once("asked", &had);
+  if (own != NULL) own(view, uri);
+}
+void webkit_uri_scheme_request_finish_with_response(void *request, void *response) {
+  static int had = 0;
+  void (*own)(void *, void *) = dlsym(RTLD_NEXT, "webkit_uri_scheme_request_finish_with_response");
+  once("given", &had);
+  if (own != NULL) own(request, response);
+}
+// How long the thread of the window was busy at a stretch: this wants to run every 2 ms, before all else. It's told once, after 3 seconds.
+static double late[24][2], last = 0, began = 0;
+static int lates = 0;
+static int beat(void *data) {
+  (void)data;
+  double t = now();
+  if (last > 0 && t - last > 6 && lates < 24) {
+    late[lates][0] = last;
+    late[lates++][1] = t - last;
+  }
+  last = t;
+  if (began == 0) began = t;
+  if (t - began < 3000) return 1;
+  fprintf(out, "{\"late\":[");
+  for (int i = 0; i < lates; i++) fprintf(out, "%s[%.1f,%.1f]", i ? "," : "", late[i][0], late[i][1]);
+  fprintf(out, "]}\n");
+  fflush(out);
+  return 0;
+}
+
 // Savrion lets the page use the microphone with this setting. With SAVRION_METER_NO_MIC it stays off, to see what it costs at the start.
 void webkit_settings_set_enable_media_stream(void *settings, int on) {
+  static int had = 0;
   void (*own)(void *, int) = dlsym(RTLD_NEXT, "webkit_settings_set_enable_media_stream");
+  once("mic", &had);
   if (getenv("SAVRION_METER_NO_MIC") != NULL) {
     fprintf(stderr, "meter: the microphone stays off\n");
     return;
@@ -88,6 +130,10 @@ void *webkit_user_content_manager_new(void) {
   // Only the top frame, at the start of the document.
   add(manager, makes(script, 1, 0, NULL, NULL));
   every(4, look, NULL);
+  if (getenv("SAVRION_METER_LATE") != NULL) {
+    unsigned (*first)(int, unsigned, int (*)(void *), void *, void *) = named("g_timeout_add_full");
+    if (first != NULL) first(-100, 2, beat, NULL, NULL);
+  }
   fprintf(out, "{\"view\":%.1f}\n", now());
   fflush(out);
   return manager;

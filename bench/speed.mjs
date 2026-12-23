@@ -133,7 +133,7 @@ let n = 0
 async function open(v, data, meter, front = 0) {
   const lines = join(top, `lines-${++n}`), page = join(top, `page-${n}.js`), said = openSync(join(out, 'windows', 'said.txt'), 'a'), engine = engineOf(v), before = new Set([...every().values()].filter(webkit).map((p) => p.pid))
   writeFileSync(page, `const METER = ${str(meter)};\n${readFileSync(join(here, 'meter-page.js'), 'utf8')}`); writeFileSync(lines, '')
-  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(v.endsWith('-nomic') && { SAVRION_METER_NO_MIC: '1' }), ...(win && { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), ...(!win && { [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }) }
+  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(v.endsWith('-nomic') && { SAVRION_METER_NO_MIC: '1' }), ...(what === 'mic' && { SAVRION_METER_LATE: '1' }), ...(win && { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), ...(!win && { [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }) }
   const from = Date.now(), child = spawn(program(v), ['--fake'], { stdio: ['ignore', said, said], env }); closeSync(said); let ended = null; child.once('exit', (c, s) => { ended = c ?? s }); child.once('error', (e) => { ended = e.message })
   const all = () => Object.assign({}, ...text(lines).split('\n').filter((l) => l.endsWith('}')).map((l) => JSON.parse(l)))
   // No library on Windows: WebView2 has a port, for all windows of the zero line alike. Nobody is connected while it is measured.
@@ -171,15 +171,17 @@ const fresh = (name) => { const d = join(top, name); rmSync(d, { recursive: true
 /// Nothing is corrected: a page of another size would draw something else than the version it is compared with.
 const sized = (a) => { if (!(a.facts.rem > 0.8 && a.facts.rem < 1.6)) throw new Error(`the page has the wrong size: 1rem is ${a.facts.rem} px`); return a }
 const homes = {}
+/// How long the thread of the window was busy between two moments, in stretches of more than 6 ms.
+const busy = (a, from, to) => r((a.late ?? []).reduce((n, [t, ms]) => n + Math.max(0, Math.min(t + ms, to) - Math.max(t, from)), 0))
 /// The first start of a copy isn't counted: then the system looks at the new program, and Savrion at its new data.
 async function starts(v, cold) {
   if (!homes[v]) { homes[v] = fresh('home-' + v); const w = await open(v, homes[v], { type: true, stop: true }); try { note({ part: 'first', v, facts: (await w.until('typed'), w.keep(), await w.until('done')).facts }) } finally { await w.end() } await sleep(1500) }
   if (cold) { execFileSync('sync'); spawnSync('sudo', ['-n', ...(mac ? ['purge'] : ['sh', '-c', 'echo 3 > /proc/sys/vm/drop_caches'])], { stdio: 'inherit' }); await sleep(4000) }
   const w = await open(v, homes[v], { type: true, stop: true }); let left
   try {
-    await w.until('typed'); w.keep(); const a = sized(await w.until('done')), at = (k) => (k in a ? r(a[k] - w.from) : NaN), read = [...family(every(), w.pid, w.engine, w.before).values()].reduce((s, p) => s + (mac ? p.read : held(p.pid).read), 0) / 1e6
+    await w.until('typed'); w.keep(); if (what === 'mic') await w.until('late'); const a = sized(await w.until('done')), at = (k) => (k in a ? r(a[k] - w.from) : NaN), read = [...family(every(), w.pid, w.engine, w.before).values()].reduce((s, p) => s + (mac ? p.read : held(p.pid).read), 0) / 1e6
     if (a.had) console.log(`     The box had "${a.had}" already`); if (a.facts.wrong.length) console.log(`     Errors in the page: ${a.facts.wrong.join('; ').slice(0, 400)}`)
-    return { values: { first_picture_ms: r((win ? a.paint : Math.max(a.paint ?? NaN, a.shown)) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), read_mb: r(read) }, facts: a.facts }
+    return { values: { first_picture_ms: r((win ? a.paint : Math.max(a.paint ?? NaN, a.shown)) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), ...(what === 'mic' && { to_page_asked_ms: at('asked'), to_mic_ms: at('mic'), to_page_given_ms: at('given'), window_busy_until_page_ms: busy(a, 0, a.page), window_busy_page_to_box_ms: busy(a, a.page, a.box) }), read_mb: r(read) }, facts: { ...a.facts, late: a.late?.map(([t, ms]) => [r(t - w.from), ms]) } }
   } finally { left = await w.end(); if (left) console.log('     The engine didn’t stop by itself'); await sleep(1500) }
 }
 /// The processor time of every thread of the page's process so far, by name, in ms. The threads of a kind are added up.
