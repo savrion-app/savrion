@@ -196,7 +196,8 @@ impl Git {
             fs::create_dir_all(data.join(d)).map_err(|e| other("Savrion can't use its own folder.", e))?;
         }
         // What an earlier engine didn't get to.
-        empty_trash(data.join("trash"));
+        let old = fs::read_dir(data.join("trash")).into_iter().flatten().flatten();
+        delete_later(old.map(|e| e.path()).collect());
         half_journals(&data.join("journal"));
         let empty = data.join("empty.gitconfig");
         text_file(&empty, "")?;
@@ -545,6 +546,7 @@ impl Git {
         }
         let trash = self.data.join("trash");
         let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let mut old = vec![];
         for kind in ["copies", "snaps"] {
             let (from, to) = (self.data.join(kind).join(task), trash.join(format!("{kind}-{task}-{now}")));
             if let Err(e) = computer::rename(&from, &to)
@@ -552,8 +554,9 @@ impl Git {
             {
                 return Err(still_open(&from, &e));
             }
+            old.push(to);
         }
-        empty_trash(trash);
+        delete_later(old);
         Ok(())
     }
 
@@ -1017,15 +1020,15 @@ fn half_journals(journal: &Path) {
     }
 }
 
-/// Deletes what's in there, one at a time and after everything else the computer has to do. What doesn't work now, works
-/// after the next start.
-fn empty_trash(trash: PathBuf) {
+/// Deletes these from the trash, one at a time and after everything else the computer has to do. What doesn't work now, works
+/// after the next start. Only these: something else in there can still be in use.
+fn delete_later(old: Vec<PathBuf>) {
     static ONE: Mutex<()> = Mutex::new(());
     std::thread::spawn(move || {
         let _one = ONE.lock();
         sys::after_others();
-        for e in fs::read_dir(trash).into_iter().flatten().flatten() {
-            let _ = delete(&e.path());
+        for folder in old {
+            let _ = delete(&folder);
         }
     });
 }
