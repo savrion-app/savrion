@@ -26,7 +26,7 @@ import { join } from 'node:path'
 const [, , what, rounds, programs, out] = process.argv, here = import.meta.dirname, mac = process.platform === 'darwin', win = process.platform === 'win32', exe = win ? '.exe' : '', short = process.env.TRIAL === '1'
 process.env.E2E_OUT = join(out, 'windows')
 const { helpers, shop, sleep, str } = await import('../ui/test/e2e/lib.mjs'), { cdp, hosted, withWindow } = await import('../ui/test/window/kit.mjs')
-if (!hosted || (win && !['zero', 'word'].includes(what))) throw new Error('Only on a machine of GitHub, and on Windows only zero and word')
+if (!hosted || (win && !['start', 'zero', 'asks', 'layers', 'word'].includes(what))) throw new Error('Only on a machine of GitHub, and on Windows only start, zero, asks, layers and word')
 const top = mkdtempSync(join(tmpdir(), 's-')), saved = join(top, 'saved'), log = join(top, 'agent.txt'), folder = shop(join(top, 'shop')), text = (f) => { try { return readFileSync(f, 'utf8') } catch { return '' } }
 writeFileSync(log, ''); writeFileSync(join(folder, 'notes.md'), 'a small file'); mkdirSync(out, { recursive: true }); mkdirSync(process.env.E2E_OUT, { recursive: true })
 const med = (l) => { const s = [...l].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }, p95 = (l) => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * .95))], r = (x, n = 1) => +(+x).toFixed(n)
@@ -142,10 +142,21 @@ async function open(v, data, meter, front = 0) {
     const page = await cdp(+text(f).split('\n')[0]); try { await page.until(plain(v) ? `document.readyState === 'complete'` : `!!document.querySelector('.start textarea')`, 'the page', 40_000)
       return { facts: await page.run(`({ wide: innerWidth, high: innerHeight, scale: devicePixelRatio, focus: document.hasFocus(), seen: document.visibilityState, rem: parseFloat(getComputedStyle(document.documentElement).fontSize), wrong: [] })`) } } finally { page.close() }
   }
+  /// Opening on Windows: the same script as on the other systems, but over the port, so it's there a moment after the page began. When the
+  /// page was drawn it knows afterwards. When you can type is an upper limit: the port connects first.
+  let line = null; const typedOnWindows = async (key) => {
+    if (!line) {
+      const f = join(data, 'webview/EBWebView/DevToolsActivePort'); for (const s = Date.now(); !text(f); await sleep(5)) { if (ended !== null) throw new Error(`the window ended with ${ended}`); if (Date.now() - s > 40_000) throw new Error('WebView2 gave no port') }
+      line = await cdp(+text(f).split('\n')[0], (t) => !/^about:/.test(t.url)); await line.run(`window.METER_SAID ??= []; ((webkit) => { ${readFileSync(page, 'utf8')} })({ messageHandlers: { savrionMeter: { postMessage: (m) => METER_SAID.push(JSON.parse(m)) } } }); 1`)
+    }
+    await line.until(`window.METER_SAID?.some((o) => ${str(key)} in o)`, `the page says ${key}`, 60_000); return line.run('Object.assign({}, ...METER_SAID)')
+  }
   const until = async (key, ms = 60_000) => {
+    if (win && meter.type) return typedOnWindows(key)
     if (win) return (known ??= await asks())
      for (const s = Date.now(); ; await sleep(25)) { const a = all(); if (key in a) return a; if (ended !== null) throw new Error(`the window ended with ${ended}`); if (Date.now() - s > ms) throw new Error(`the page never said ${key}: ${str(a)}`) } }
   const end = async () => {
+    line?.close()
     // The window starts a new engine when its own one is gone, so only the one that was asked to stop counts. Its id was kept before that.
     const lives = () => running(engine).some((p) => had.includes(p)); for (const s = Date.now(); meter.stop && Date.now() - s < 3000 && lives(); await sleep(10)); const left = meter.stop && lives()
     stop(child.pid); for (let i = 0; i < 3; i++) { for (const p of running(engine)) stop(p); await sleep(150) }
@@ -168,7 +179,7 @@ async function starts(v, cold) {
   try {
     await w.until('typed'); w.keep(); const a = sized(await w.until('done')), at = (k) => (k in a ? r(a[k] - w.from) : NaN), read = [...family(every(), w.pid, w.engine, w.before).values()].reduce((s, p) => s + (mac ? p.read : held(p.pid).read), 0) / 1e6
     if (a.had) console.log(`     The box had "${a.had}" already`); if (a.facts.wrong.length) console.log(`     Errors in the page: ${a.facts.wrong.join('; ').slice(0, 400)}`)
-    return { values: { first_picture_ms: r(Math.max(a.paint ?? NaN, a.shown) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), read_mb: r(read) }, facts: a.facts }
+    return { values: { first_picture_ms: r((win ? a.paint : Math.max(a.paint ?? NaN, a.shown)) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), read_mb: r(read) }, facts: a.facts }
   } finally { left = await w.end(); if (left) console.log('     The engine didn’t stop by itself'); await sleep(1500) }
 }
 /// The processor time of every thread of the page's process so far, by name, in ms. The threads of a kind are added up.
