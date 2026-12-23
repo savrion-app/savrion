@@ -292,7 +292,7 @@ fn old_and_new(w: &World, desk: &Desk, chats: [&Chat; 2], _: &Path, files: usize
         "a file as before, right after the first",
     ];
     let mut all: [[[Vec<f64>; 8]; 2]; 2] = Default::default();
-    let turn = |round: usize| if round % 2 == 0 { [0, 1] } else { [1, 0] };
+    let turn = |round: usize| if round.is_multiple_of(2) { [0, 1] } else { [1, 0] };
     let set = |new: usize| w.git.all_at_once(new == 1);
     // The new way goes on behind the scenes. That may not count for what comes next.
     let rest = |c: &Chat, new: usize| {

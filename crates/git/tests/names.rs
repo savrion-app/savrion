@@ -111,7 +111,7 @@ fn a_name_that_looks_like_an_order_to_git() {
         write(&c.folder, n, "x\n");
     }
     let asked = [&odd[..], std::slice::from_ref(&left)].concat();
-    assert_eq!(w.git.ignored(&t, &asked).unwrap().into_iter().collect::<Vec<_>>(), [left.clone()]);
+    assert_eq!(w.git.ignored(&t, &asked).unwrap().into_iter().collect::<Vec<_>>(), std::slice::from_ref(&left));
     let mark = w.git.snapshot(&t).unwrap();
     assert_eq!(w.files("t", &c).len(), 3);
     w.git.restore(&t, &c.start).unwrap();
