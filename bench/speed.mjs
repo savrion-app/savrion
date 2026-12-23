@@ -137,7 +137,7 @@ const bare = join(top, 'bare'); mkdirSync(bare)
 let n = 0
 async function open(v, data, meter, front = 0) {
   const lines = join(top, `lines-${++n}`), page = join(top, `page-${n}.js`), said = openSync(join(out, 'windows', 'said.txt'), 'a'), engine = engineOf(v), before = new Set([...every().values()].filter(webkit).map((p) => p.pid))
-  writeFileSync(page, `const METER = ${str(meter)};\n${readFileSync(join(here, 'meter-page.js'), 'utf8')}`); writeFileSync(lines, '')
+  writeFileSync(page, `const METER = ${str(meter)}, STILL = ${meter.still ? STILL : null};\n${readFileSync(join(here, 'meter-page.js'), 'utf8')}`); writeFileSync(lines, '')
   const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(v.endsWith('-nomic') && { SAVRION_METER_NO_MIC: '1' }), ...(v.endsWith('-bare') && { HOME: bare }), ...((what === 'mic' || (what === 'start' && process.env.METER_VERSIONS)) && !win && !mac && { SAVRION_METER_LATE: '1' }), ...(win && { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), ...(!win && { [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }) }
   const from = Date.now(), child = spawn(program(v), ['--fake'], { stdio: ['ignore', said, said], env }); closeSync(said); let ended = null; child.once('exit', (c, s) => { ended = c ?? s }); child.once('error', (e) => { ended = e.message })
   const all = () => Object.assign({}, ...text(lines).split('\n').filter((l) => l.endsWith('}')).map((l) => JSON.parse(l)))
@@ -223,11 +223,12 @@ async function asks(v, name) {
   if (win) return asksOfWindows(v)
   const secs = short ? 15 : 60, settle = short ? 15 : 60, w = await open(v, fresh('rest'), { plain: plain(v), ...ALL_ASKS[v], count: { from: settle, secs } }, 3000)
   try {
-    const a = await w.until('done'); if (!plain(v)) sized(a); focus(w.pid); await sleep(settle * 1000)
+    const a = await w.until('done'); if (!plain(v)) sized(a); focus(w.pid); const other = ALL_ASKS[v].away || ALL_ASKS[v].small ? await aside(!!ALL_ASKS[v].small) : null; await sleep(settle * 1000)
     const counts = mac || win ? null : spawn(process.env.METER_FRAMES, [String(secs)], { stdio: ['ignore', 'pipe', 'inherit'] }); let said = ''; counts?.stdout.on('data', (d) => { said += d }); const ended = counts && new Promise((r) => counts.once('close', r))
     const before = threads(w), p = await processor(w, secs), after = threads(w); await ended; const seen = said ? JSON.parse(said) : null, page = (await w.until('asks')).asks
     const by = Object.fromEntries(Object.entries(after).map(([k, ms]) => [k, r((ms - (before[k] ?? 0)) / secs / 10, 2)]).filter(([, x]) => x > 0).sort((x, y) => y[1] - x[1])), card = r(Object.entries(by).filter(([k]) => /llvmpipe/.test(k)).reduce((n, [, x]) => n + x, 0), 2)
     const number = (re) => r(Object.entries(page.count).filter(([k]) => re.test(k)).reduce((n, [, x]) => n + x, 0) / secs, 2)
+    other?.kill(); if ((ALL_ASKS[v].away || ALL_ASKS[v].small) === page.focus) throw new Error('the window is still in front')
     console.log(`     ${v}: ${str({ by, seen, page })}`)
     return { values: { ...p, ...(seen && { frames_a_second: r(seen.frames / secs, 2), page_ms_a_frame: r(p.cpu_page * secs * 10 / Math.max(seen.frames, 1)), cpu_as_graphics_card: card, cpu_page_and_window_rest: r(p.cpu_page + p.cpu_window - card, 2) }), page_asks_frames_a_second: number(/^requestAnimationFrame/), page_timers_a_second: number(/^(setTimeout|interval)/), page_changes_a_second: number(/^change/), page_animations: page.animations.filter((x) => x.includes(' running')).length }, facts: { ...a.facts, by, seen, page } }
   } finally { await w.end() }
@@ -240,9 +241,18 @@ async function rest(v, name, secs = short ? 15 : 60) {
     return { values: { ...p, cpu_first_minute: early.cpu, ...m.values }, facts: { ...a.facts, front: now.front, focus: now.focus ?? a.facts.focus, names: m.names, webkit: parts.map((p) => [p.role, p.pid, p.asked]), app_asked: every().get(w.pid)?.asked, asked, says: now.parts, agrees: mac ? Object.values(now.parts ?? {}).filter(Boolean).every((id) => mine.has(id)) : undefined } }
   } finally { await w.end() }
 }
+/// Another window comes in front, or that of Savrion goes to the taskbar. Linux only.
+async function aside(small) {
+  if (small) { spawnSync('xdotool', ['getactivewindow', 'windowminimize'], { timeout: 5000 }); return null }
+  const other = spawn('display', ['-size', '240x160', '-geometry', '+1300+780', 'xc:gray'], { stdio: 'ignore' }); await sleep(1500)
+  spawnSync('xdotool', ['search', '--onlyvisible', '--pid', String(other.pid), 'windowactivate'], { timeout: 5000 }); return other
+}
 /// The window of Savrion gets the focus, as when a user opened it. A test asks for one that leaves it alone.
 function focus(pid) { if (!mac && !win) { const f = spawnSync('xdotool', ['search', '--all', '--onlyvisible', '--pid', String(pid), '--name', '(^| - )Savrion$', 'windowactivate'], { encoding: 'utf8', timeout: 5000 }); if (f.status !== 0) console.log('     The window didn’t get the focus: ' + (f.stderr || f.error?.message || 'xdotool found no window')) } }
 
+/// In the page: takes what the canvas behind everything shows, gives it to the page as its own ground, and puts the canvas away.
+const STILL = `() => { const look = () => { const c = document.querySelector('.behind'); if (!c || document.documentElement.dataset.glass === undefined) return setTimeout(look, 50)
+  const url = c.toDataURL('image/png'), i = new Image(); i.src = url; i.decode().then(() => { document.body.style.setProperty('background', 'url(' + url + ') center / cover no-repeat', 'important'); c.style.setProperty('display', 'none', 'important'); document.documentElement.dataset.still = 'yes' }) }; look() }`
 // ---------- A window that is driven, as the end-to-end tests do
 
 /// In the page. A driver does one thing at a time, so what waits keeps its answer in `B.res`. `B.k` and `B.m`: the last key and the last click.
@@ -354,6 +364,7 @@ const word = (v, name) => driven(v, async (t) => {
   return { values, facts: {}, raw }
 }, name)
 const looks = (v, name) => driven(v, async (t) => {
+  if (v.endsWith('-still')) { await t.run(`(${STILL})()`); await t.until(`document.documentElement.dataset.still === 'yes'`, 'the finished image') }
   const shot = async (what) => { await sleep(1200); await t.main.shot(join(process.env.E2E_OUT, `${what}-${v}.png`)) }, values = {}
   // A movement: the frames in the first 600 ms after it began, and the longest wait between two.
   const moves = async (what, f) => { await go(t, 'moves', `new Promise((r) => { const l = [], a = performance.now(), n = () => { const x = performance.now(); l.push(x); x - a < 700 ? requestAnimationFrame(n) : r({ l, a }) }; requestAnimationFrame(n) })`); await f(); const { l } = await got(t, 'moves'); values[`${what}_frames`] = l.length; values[`${what}_longest_ms`] = r(Math.max(...l.slice(1).map((x, i) => x - l[i]))) }
@@ -402,15 +413,18 @@ const OFF = {
 const ASKS = { box: {}, 'box-blur': { blur: true }, new: {}, 'new-blur': { blur: true }, 'new-nosky': OFF['new-nosky'], 'new-noglass': OFF['new-noglass'] }
 /// The box as a layer of its own; what lies behind the page as layers of their own; and both.
 const BOX = '.start textarea { will-change: transform }', BEHIND = '.start > .sky, .behind, .horizon { will-change: transform !important }'
-const LAYERS = { new: {}, 'new-box': { css: BOX }, 'new-behind': { css: BEHIND }, 'new-both': { css: BOX + BEHIND } }, ALL_ASKS = { ...ASKS, ...LAYERS }
+/// The picture behind the window: without it, with it but nothing on it as a layer of its own, and as one finished image that the page has as
+/// its ground (STILL). -away: another window is in front. -small: put away in the taskbar.
+const BEHINDS = { new: {}, 'new-nopicture': { css: '.behind { display: none !important }' }, 'new-nolayers': { css: '*, *::before, *::after { will-change: auto !important }' }, 'new-still': { still: true }, 'new-stillflat': { still: true, css: '*, *::before, *::after { will-change: auto !important }' }, 'new-blur': { blur: true }, 'new-away': { away: true }, 'new-small': { small: true } }
+const LAYERS = { new: {}, 'new-box': { css: BOX }, 'new-behind': { css: BEHIND }, 'new-both': { css: BOX + BEHIND } }, ALL_ASKS = { ...ASKS, ...LAYERS, ...BEHINDS }
 /// Opening again as in `start`, with the microphone switched off from outside too. Linux only.
 const MIC = ['old', 'new', 'old-late', 'new-late', 'old-bare', 'new-bare']
 const OURS = ['new', ...Object.keys(OFF)]
-const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), asks, layers: asks, mic: (v) => starts(v, false), send: (v) => starts(v, false, true), use, word, 'word-flat': word, looks, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
+const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), asks, layers: asks, behind: asks, still: looks, mic: (v) => starts(v, false), send: (v) => starts(v, false, true), use, word, 'word-flat': word, looks, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
 const ZERO = ['empty', 'box', 'old', 'new', ...(mac || win ? [] : ['empty-flat', 'new-flat'])]
 /// METER_VERSIONS: more than two versions, each a folder in the programs (halves.sh). The first is what the others are compared with.
 const MORE = process.env.METER_VERSIONS?.split(',')
-const SETS = { asks: Object.keys(ASKS), layers: Object.keys(LAYERS), mic: MIC, looks: ['new', 'new-flat'], ...(MORE && { [what]: MORE }) }
+const SETS = { asks: Object.keys(ASKS), layers: Object.keys(LAYERS), behind: Object.keys(BEHINDS), still: ['new', 'new-still'], mic: MIC, looks: ['new', 'new-flat'], ...(MORE && { [what]: MORE }) }
 const order = (i) => SETS[what] ? (i % 2 ? [...SETS[what]].reverse() : SETS[what]) : what === 'ours' ? (short ? OURS : (i % 2 ? [...OURS].reverse() : OURS)) : what === 'zero' ? (short ? ZERO : i % 2 ? [...ZERO].reverse() : ZERO) : (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
 let failed = 0; console.log(`load at the start: ${loadavg().map((x) => r(x, 2))}`)
 await make()
@@ -428,7 +442,7 @@ const between = (k, x, y) => {
   const d = [...Array(2000)].map(() => med(draw(b)) - med(draw(a))).sort((p, q) => p - q); return `${r(med(b) - med(a), 2)} (${r(d[50], 2)} to ${r(d[1949], 2)})`
 }
 // The size of the windows is a must for the zero line.
-const cols = SETS[what] ? SETS[what] : what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = MORE ? MORE.slice(1).map((v) => [MORE[0], v]) : what === 'asks' ? [['new', 'new-blur'], ['box', 'new'], ['box', 'box-blur'], ['new', 'new-nosky'], ['new', 'new-noglass']] : what === 'layers' ? [['new', 'new-box'], ['new', 'new-behind'], ['new', 'new-both']] : what === 'mic' ? [['old', 'new'], ['new', 'new-late'], ['old-late', 'new-late'], ['new', 'new-bare'], ['old-bare', 'new-bare']] : what === 'looks' ? [['new', 'new-flat']] : what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
+const cols = SETS[what] ? SETS[what] : what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = MORE ? MORE.slice(1).map((v) => [MORE[0], v]) : what === 'asks' ? [['new', 'new-blur'], ['box', 'new'], ['box', 'box-blur'], ['new', 'new-nosky'], ['new', 'new-noglass']] : what === 'layers' ? [['new', 'new-box'], ['new', 'new-behind'], ['new', 'new-both']] : what === 'mic' ? [['old', 'new'], ['new', 'new-late'], ['old-late', 'new-late'], ['new', 'new-bare'], ['old-bare', 'new-bare']] : what === 'behind' ? Object.keys(BEHINDS).slice(1).map((v) => ['new', v]) : what === 'still' ? [['new', 'new-still']] : what === 'looks' ? [['new', 'new-flat']] : what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
 if (what === 'zero') console.log('sizes: ' + [...new Set(rows.filter((x) => x.facts?.wide).map((x) => `${x.v} ${x.facts.wide}x${x.facts.high} focus ${x.facts.focus}`))].join(', '))
 const lines = kinds.map((k) => `| ${[k, ...cols.map((v) => say(of(v, k))), ...pairs.map((p) => between(k, ...p))].join(' | ')} |`)
 const table = [`## ${process.env.METER_SYSTEM}: ${what}${short ? ', short trial' : ''}`, '', process.env.METER_PAIR, '', 'Median of the windows (lowest to highest, how many). Last: the difference, and where it lies in 95 of 100 draws.', '', `| ${['', ...cols, ...pairs.map(([a, b]) => `${b} minus ${a}`)].join(' | ')} |`, `|${' --- |'.repeat(1 + cols.length + pairs.length)}`, ...lines, '', failed ? `**${failed} turns failed.**` : 'No turn failed.', ''].join('\n')

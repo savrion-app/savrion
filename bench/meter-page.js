@@ -7,6 +7,7 @@
   tell({ page: performance.timeOrigin, script: now() })
   // One thing of our page switched off, to see what it costs (`ours` in speed.mjs). There before the first picture.
   if (METER.css) { const off = new CSSStyleSheet(); off.replaceSync(METER.css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, off] }
+  if (METER.still) addEventListener('load', STILL)
   if (METER.quiet) { window.requestIdleCallback = () => 0; window.cancelIdleCallback = () => {} }
   // `asks` in speed.mjs: who asks for a frame, sets a timer or changes the page while the window rests. The first lines of who called are kept.
   const count = {}, asked = (kind) => { const who = String(new Error().stack).split('\n').slice(2, 5).map((l) => l.replace(/https?:\/\/[^/]*|tauri:\/\/[^/]*/g, '')).join(' < '), k = `${kind} ${who}`; count[k] = (count[k] ?? 0) + 1 }
