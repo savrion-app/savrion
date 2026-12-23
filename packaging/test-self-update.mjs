@@ -7,10 +7,13 @@
 // data, out of sight, and from 127.0.0.1. For a .deb that isn't enough, because the part that runs as root knows only the key inside
 // the installed program. So first root must refuse it. Then root itself puts the key of this test in that one file, in the place of
 // the real one, which nobody but root can do.
-//   node packaging/test-self-update.mjs <app|folder|deb> <the released file> <the new file> by-hand
+//   node packaging/test-self-update.mjs <app|folder|appimage|deb> <the released file> <the new file> by-hand
 // The user puts the new version in the place of the old one, while the engine of the old one still works: a task waits for an answer
 // and an automation is planned. The new window uses that engine as long as it works, then its own takes over, and the automation
 // starts at its time.
+//   node packaging/test-self-update.mjs trust <folder>    makes a key in that folder, and lets this checkout trust only that one, with
+//       the same tool as a release. Works before and after the real `release.mjs trust`. With that folder in SAVRION_TEST_KEYS, both files
+//       are builds of this checkout after it: the first updates itself to the second, and root needs no other key. See self-update-next.yml.
 //   node packaging/test-self-update.mjs number <the released versions>    gives this checkout a higher version than all of them when it hasn't one
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -23,6 +26,10 @@ import { basename, dirname, join, resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..'), mac = process.platform === 'darwin'
 const run = (program, ...a) => execFileSync(program, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }), numbers = (v) => v.split('.').map(Number)
 const newer = (a, b) => { const [x, y] = [numbers(a), numbers(b)], i = x.findIndex((n, i) => n !== y[i]); return i >= 0 && x[i] > y[i] }
+const tool = (...a) => execFileSync(process.execPath, [join(root, 'packaging/release.mjs'), ...a], { encoding: 'utf8', env: { ...process.env, SAVRION_KEY_PASSWORD: 'only for this test' } })
+/// The key that this checkout trusts and how the names of its lists end. Copies up to 0.1.2 know the first key and read `.txt`.
+const SOURCE = join(root, 'apps/desktop/src/update/source.rs'), trusts = () => /"([0-9a-f]{128})"/.exec(readFileSync(SOURCE, 'utf8'))[1], listHere = () => /const LIST: &str = "([.\w]+)";/.exec(readFileSync(SOURCE, 'utf8'))[1]
+const FIRST_KEY = /const OLD = '([0-9a-f]{128})'/.exec(readFileSync(join(root, 'packaging/release.mjs'), 'utf8'))[1]
 const versionHere = () => /^\[workspace\.package\]\n[^[]*?^version\s*=\s*"(\d+\.\d+\.\d+)"/m.exec(readFileSync(join(root, 'Cargo.toml'), 'utf8').replaceAll('\r', ''))[1]
 
 if (process.argv[2] === 'number') {
@@ -36,6 +43,14 @@ if (process.argv[2] === 'number') {
     assert.equal(versionHere(), next); console.log(`Only for this test: version ${next} in the place of ${mine}`)
   }
   process.exit(0)
+}
+
+if (process.argv[2] === 'trust') {
+  const keys = resolve(process.argv[3]); mkdirSync(keys, { recursive: true }); tool('key', join(keys, 'new.pem'))
+  // Back to the first key, so that the real step works here also after it was done.
+  writeFileSync(SOURCE, readFileSync(SOURCE, 'utf8').replace(trusts(), FIRST_KEY).replace(`LIST: &str = "${listHere()}"`, 'LIST: &str = ".txt"'))
+  const half = readFileSync(join(keys, 'new-public.txt'), 'utf8').trim(); console.log(tool('trust', half).trim())
+  assert.equal(trusts(), half); assert.equal(listHere(), '.2.txt'); process.exit(0)
 }
 
 const [kind, released, fresh, how] = process.argv.slice(2), KINDS = ['app', 'folder', 'appimage', 'deb']
@@ -83,22 +98,22 @@ async function open() {
   const t = helpers({ main: page, data, top, outside: () => '' }), { version } = await page.run(() => window.__TAURI_INTERNALS__.invoke('updates', { what: { do: 'state' } }))
   if (first) { first = false; await look(`0 ${version} as it starts`) }
   // Only the page of the old version is put right, or nothing of the update could be tried.
-  if (version === VERSION) await t.sized(); else await t.fix()
+  if (newer(version, '0.1.2')) await t.sized(); else await t.fix()
   return t
 }
 const look = (name) => { const file = (end) => join(OUT, `${kind} ${process.arch} ${name}${end}`); return (async () => { try { await page?.shot(file('.png')); writeFileSync(file('.txt'), String(await page?.run('document.body.innerText'))) } catch { /* no page */ } try { screen(file('.screen.png')) } catch (e) { console.log(`     ${e.message}`) } })() }
 
 // ---------- the server, with a list and a file for each way that it can go
 
-let mode = 'nothing'; const asked = []
-server = createServer((q, a) => { asked.push(`${mode} ${q.url}`); const file = join(web, mode, basename(q.url)); if (!existsSync(file)) return void a.writeHead(404).end('not found'); const bytes = readFileSync(file); a.writeHead(200, { 'content-length': bytes.length }).end(bytes) })
+// The tool names a list as this checkout does. A release has both, so a copy finds it under the name that it reads.
+let mode = 'nothing'; const asked = [], LIST = listHere(), LISTS = new RegExp(`^${PLATFORM}(\\.2)?\\.txt$`)
+server = createServer((q, a) => { asked.push(`${mode} ${q.url}`); const file = join(web, mode, basename(q.url).replace(LISTS, PLATFORM + LIST)); if (!existsSync(file)) return void a.writeHead(404).end('not found'); const bytes = readFileSync(file); a.writeHead(200, { 'content-length': bytes.length }).end(bytes) })
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
-const tool = (...a) => execFileSync(process.execPath, [join(root, 'packaging/release.mjs'), ...a], { encoding: 'utf8', env: { ...process.env, SAVRION_KEY_PASSWORD: 'only for this test' } })
 const makeKey = (name) => tool('key', join(top, name)).trim().split('\n').at(-1).trim()
 /// Signs this file as the one of this version, with the same tool as a release.
 function offer(name, file, pem, half) {
   const from = join(top, `from-${name}`); mkdirSync(from); copyFileSync(file, join(from, FILE)); writeFileSync(join(top, 'news.txt'), NEWS.join('\n'))
-  tool('sign-all', from, join(top, pem), join(top, 'news.txt'), '--public', half, '--out', join(web, name)); assert.ok(existsSync(join(web, name, `${PLATFORM}.txt`)))
+  tool('sign-all', from, join(top, pem), join(top, 'news.txt'), '--public', half, '--out', join(web, name)); assert.ok(existsSync(join(web, name, PLATFORM + LIST)))
 }
 
 const updates = (what) => page.run((what) => window.__TAURI_INTERNALS__.invoke('updates', { what }), what), state = () => updates({ do: 'state' })
@@ -161,7 +176,7 @@ async function byHand() {
   const old = engine(), task = events('question.asked')[0].task; assert.equal(old.by, OLD); await look('hand 1 before')
   await step('the window is gone and the new version stands in the place of the old one', async () => {
     page?.close(); page = null; child.kill('SIGKILL'); child = null; await until(() => { ids('savrion').forEach(kill); return !ids('savrion').length }, 'the window is gone')
-    if (kind === 'deb') run('sudo', 'apt-get', 'install', '--yes', '--no-install-recommends', resolve(fresh)); else { rmSync(target, { recursive: true }); run('tar', '-xzf', fresh, '-C', apps) }
+    if (kind === 'deb') run('sudo', 'apt-get', 'install', '--yes', '--no-install-recommends', resolve(fresh)); else { rmSync(target, { recursive: true }); if (kind === 'appimage') { copyFileSync(fresh, target); chmodSync(target, 0o755) } else run('tar', '-xzf', fresh, '-C', apps) }
     assert.deepEqual(engine(), old, 'the old engine works on')
   })
   t = await open(); const VERSIONS = [OLD, VERSION]
@@ -191,7 +206,8 @@ async function byHand() {
 }
 
 async function byItself() {
-  key = makeKey('key.pem'); const other = makeKey('other.pem')
+  const other = makeKey('other.pem'), keys = process.env.SAVRION_TEST_KEYS
+  if (keys) { copyFileSync(join(keys, 'new.pem'), join(top, 'key.pem')); key = readFileSync(join(keys, 'new-public.txt'), 'utf8').trim(); assert.equal(trusts(), key, 'this checkout trusts another key') } else key = makeKey('key.pem')
   // The programs of this version, unpacked: what must stand in the place of the old ones.
   const unpacked = join(top, 'unpacked'); mkdirSync(unpacked)
   if (kind === 'deb') run('dpkg-deb', '-x', fresh, unpacked); else if (kind !== 'appimage') run('tar', '-xzf', fresh, '-C', unpacked)
@@ -211,7 +227,7 @@ async function byItself() {
   const before = sum(program)
 
   let t = await open(), one
-  const OLD = (await state()).version; assert.ok(newer(VERSION, OLD), `${VERSION} is newer than ${OLD}`)
+  const OLD = (await state()).version; assert.ok(newer(VERSION, OLD), `${VERSION} is newer than ${OLD}`); if (keys) assert.ok(newer(OLD, '0.1.2'), 'only a build of this checkout has that key')
   await step(`${OLD} makes a chat that changes a file, and a draft`, async () => {
     const s = await state(); assert.equal(s.can, true, str(s)); assert.equal(s.admin, kind === 'deb', str(s))
     await t.folder(shop(join(top, 'shop')), 'shop'); await t.say('fix the total'); await t.wait(() => t.events().some((e) => e.type === 'turn.done'), 'the answer', 60_000)
@@ -222,6 +238,7 @@ async function byItself() {
   await step('a list of someone else, and a changed file, are thrown away', async () => {
     for (const m of ['stranger', 'changed']) { mode = m; const s = await check(); assert.match(s.problem ?? '', /wasn’t signed/, m); assert.equal(s.ready, null); assert.deepEqual(left(), ['state.json'], m) }
     assert.equal(sum(program), before)
+    const read = PLATFORM + (newer(OLD, '0.1.2') ? LIST : '.txt'); assert.deepEqual([...new Set(asked.map((x) => basename(x)).filter((x) => LISTS.test(x)))], [read], 'the list that it reads'); say(`${OLD} reads ${read}`)
   })
   if (existsSync(join(web, 'bad'))) await step('a new version that isn’t whole changes nothing, and Savrion goes on', async () => {
     mode = 'bad'; const s = await check(); assert.equal(s.ready?.version, VERSION, str(s)); await restart(t)
@@ -230,8 +247,8 @@ async function byItself() {
   })
 
   /// Clicks, and waits until another window runs in the place of this one.
-  const goes = async (measure = false) => {
-    mode = 'good'; const s = await check(); assert.equal(s.ready?.version, VERSION, str(s)); assert.deepEqual(s.ready.news, NEWS)
+  const goes = async (measure = false, from = 'good') => {
+    mode = from; const s = await check(); assert.equal(s.ready?.version, VERSION, str(s)); assert.deepEqual(s.ready.news, NEWS)
     const was = ids('savrion'), engines = ids('savrion-engine'); let looks = null; assert.equal(was.length, 1, 'one window')
     // What `open` starts on a Mac can get its surroundings from there too.
     const set = mac ? Object.entries(env()).filter(([k]) => /^(SAVRION|GIT)_/.test(k)) : []; for (const [k, v] of set) run('launchctl', 'setenv', k, v)
@@ -248,14 +265,20 @@ async function byItself() {
 
   if (kind === 'deb') {
     await step('root refuses a list that isn’t signed with the key inside the installed program', async () => {
-      const { kept } = await goes(); assert.equal(sum(program), before, 'nothing was installed'); await sleep(8000); assert.equal(kept().tried?.new.version, VERSION, 'it did try'); await end(); mode = 'nothing'; t = await open()
+      // A build of this checkout has the key of this test inside. So there the window gets another one, and only root refuses.
+      const own = key; if (keys) { await end(); mode = 'nothing'; key = other; t = await open() }
+      const { kept } = await goes(false, keys ? 'stranger' : 'good'); assert.equal(sum(program), before, 'nothing was installed'); await sleep(8000); assert.equal(kept().tried?.new.version, VERSION, 'it did try'); await end(); mode = 'nothing'; t = await open()
       const s = await state(); assert.equal(s.version, OLD); assert.match(s.problem ?? '', /couldn’t be installed/); assert.deepEqual(readdirSync('/var/cache').filter((f) => f.startsWith('savrion-')), []); await look('2 refused')
-      await end()
+      await end(); key = own
     })
-    const real = /"([0-9a-f]{128})"/.exec(readFileSync(join(root, 'apps/desktop/src/update/source.rs'), 'utf8'))[1], bytes = readFileSync(program); let n = 0
-    for (let at = bytes.indexOf(real); at >= 0; at = bytes.indexOf(real, at + 1)) { bytes.write(key, at, 'latin1'); n++ }
-    assert.ok(n > 0, 'the key isn’t in the installed program'); const file = join(top, 'with-the-test-key'); writeFileSync(file, bytes); run('sudo', 'install', '-o', 'root', '-g', 'root', '-m', '755', file, program)
-    say(`root put the key of this test in the installed ${OLD}, in ${n} place${n > 1 ? 's' : ''}. Nothing else of it is changed`); t = await open()
+    const bytes = readFileSync(program), real = [trusts(), FIRST_KEY].find((k) => bytes.includes(k)); let n = 0; assert.ok(real, 'the key isn’t in the installed program')
+    if (real === key) say(`root trusts the key that was built into ${OLD}. Nothing of it is changed`)
+    else {
+      for (let at = bytes.indexOf(real); at >= 0; at = bytes.indexOf(real, at + 1)) { bytes.write(key, at, 'latin1'); n++ }
+      const file = join(top, 'with-the-test-key'); writeFileSync(file, bytes); run('sudo', 'install', '-o', 'root', '-g', 'root', '-m', '755', file, program)
+      say(`root put the key of this test in the installed ${OLD}, in ${n} place${n > 1 ? 's' : ''}. Nothing else of it is changed`)
+    }
+    assert.equal(!!keys, real === key, 'only with SAVRION_TEST_KEYS the key is inside'); mode = 'nothing'; t = await open()
   }
 
   await step(`${OLD} becomes ${VERSION} after a click, and opens again by itself`, async () => {
