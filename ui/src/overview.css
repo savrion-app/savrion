@@ -82,6 +82,7 @@
   .ov:not(.gh) .ov-run > .ov-more { grid-column: 3 / 5; grid-row: 2; justify-self: end }
   .ov:not(.gh) .ov-run:has(.ov-more) > .ov-s { grid-column: 2 }
   .ov-fold > .ov-q { display: none } .ov-strip > span:nth-of-type(2) { grid-column: 2 / 4; grid-row: 2; white-space: normal } .ov-strip .b { grid-column: 3; grid-row: 1 }
+  /* On a row of their own the three dots would leave an empty band: they only show when you point at the card. */ .ov-need.open .ov-dots { position: absolute; top: -30px; right: 0 }
   .ov-need.open { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto; padding: var(--sp-3) } .ov-need.open > svg { margin-top: 3rem } .ov-who { padding-top: 0 } .ov-who [data-by] { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin-top: 2px } .ov-need.open > .ov-who + * { grid-column: 1 / -1; grid-row: 2; margin-top: var(--sp-2) } .ov-go { grid-row: 1; grid-column: 3; align-self: start; flex-direction: row-reverse; align-items: center; justify-content: flex-start; padding: 0 } .ov-go [data-go] { margin: -4px 0 }
   .ov-det .answer small { display: block; margin: 0 }
   .ov-set { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto; padding: 7px 0 } .ov-set > span { grid-column: 2 / 4; grid-row: 2; white-space: normal; overflow-wrap: anywhere } .ov-set .b { grid-column: 3; grid-row: 1; margin: 0 -11px 0 0 }
