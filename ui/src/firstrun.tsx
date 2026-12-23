@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { tell, useOnce } from './ask'
 import type { Picture } from './colour'
-import { putText } from './composer'
+import { looking, putText } from './composer'
 import { examplesFor, factsOf, fullName, getIt, lineOf, modelsOf, online, outdated, shownAgents, type Stand, standOf, wordOf } from './firstrun-facts'
 import { inUse } from './curated'
 import { AgentLogo, B, cx, Dialog, Icon, Mark } from './kit/kit'
@@ -66,23 +66,28 @@ export function AgentsAtStart({ chosen, account, waiting, use }: { chosen: Agent
   const w = useWorld(), list: Seen[] = shownAgents(w.all, (a) => inUse(a) || (!!waiting && a.kind === chosen)).map((a) => (a.kind === chosen && account ? asAccount(a, account) : a)), on = useOnline()
   const stands = list.map(standOf), ready = stands.filter((s) => s === 'ready').length
   // The agent of the box. Missing from the list, the first one that isn't optional stands in for it.
-  const i = Math.max(0, list.findIndex((a) => a.kind === chosen)), a = list[i] as Seen | undefined, s = stands[i]
+  // Not while the engine still looks for it: then no other one is offered.
+  const finding = !!w.all.length && looking(chosen, w.all)
+  const i = Math.max(0, list.findIndex((a) => a.kind === chosen)), a = finding ? undefined : list[i] as Seen | undefined, s = stands[i]
   // Look again on coming back only while the agent of the box needs you: a check starts the agents.
   const looked = useBack(!!a && s !== 'ready')
   // Ready after something you did: said once, and the line says it for a moment, so you see that it worked.
   const was = useRef<Stand | undefined>(undefined), [lit, setLit] = useState(false)
   useEffect(() => {
-    const p = was.current; was.current = s
+    const p = was.current; was.current = finding ? undefined : s
     if (!a || p === undefined || p === 'ready' || s !== 'ready') return
     speak(`${nameOf(a)} is ready`); setLit(true); const t = setTimeout(() => setLit(false), 4000); return () => clearTimeout(t)
-  }, [s, a?.kind])
+  }, [s, a?.kind, finding])
   const me = useRef<HTMLElement>(null), signing = useSigning(a ?? ({ kind: chosen } as Seen))
   // Sent before it was ready: the button gets the keyboard, so Enter goes on with it.
   useEffect(() => { if (waiting) me.current?.querySelector<HTMLElement>('.fr-x .b:not(.fr-o)')?.focus({ focusVisible: false } as FocusOptions) }, [waiting])
-  const said = !list.length ? 'Looking for agents' : !ready ? 'No agent is ready yet' : ready === 1 ? `${nameOf(list[stands.indexOf('ready')])} is ready` : `${ready} agents are ready`
+  const said = !list.length || finding ? 'Looking for agents' : !ready ? 'No agent is ready yet' : ready === 1 ? `${nameOf(list[stands.indexOf('ready')])} is ready` : `${ready} agents are ready`
   const show = !!a && (s !== 'ready' || lit)
   if (!on) return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready}>
     <div className="fr-a fr-off" role="status"><span className="fr-l"><Icon n="globe" z={18} /></span><span className="fr-t"><b>You’re offline</b><small>{waiting ? 'Your message goes once you’re back online and the agent is ready.' : WAITS}</small></span>{s !== 'ready' && <span className="fr-x"><OtherAgents chosen={a?.kind ?? chosen} use={use} /></span>}</div>
+  </section>
+  if (finding && waiting) return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready}>
+    <div className="fr-a" role="status"><span className="fr-l"><AgentLogo a={chosen} z={20} /></span><span className="fr-t"><b>Your message goes once {fullName(chosen, agentName(chosen))} is found</b><small>Savrion is still looking for it on this computer.</small></span><span className="fr-x"><OtherAgents chosen={chosen} use={use} /></span></div>
   </section>
   if (!show) return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready} hidden />
   const name = nameOf(a)

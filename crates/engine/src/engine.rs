@@ -28,6 +28,8 @@ pub struct Engine {
     pub hold_clock: tokio::sync::watch::Sender<()>,
     /// A window has its first picture. See [`Engine::first_picture`].
     drawn: tokio::sync::watch::Sender<bool>,
+    /// The last check left out an agent, because the shell of the user hadn't said yet where programs are.
+    pub left_out: tokio::sync::watch::Sender<bool>,
     /// Someone asked the engine to end, and nothing worked at that moment.
     pub quit: Notify,
     /// What windows don't see of a task. Written together with the task itself.
@@ -291,6 +293,7 @@ impl Engine {
             fake,
             hold_clock: tokio::sync::watch::Sender::new(()),
             drawn: tokio::sync::watch::Sender::new(false),
+            left_out: tokio::sync::watch::Sender::new(false),
             quit: Notify::new(),
             extras: Mutex::default(),
             workers: Mutex::default(),
@@ -1378,7 +1381,10 @@ impl Engine {
                 // It waits for the shell of the user, but not without end.
                 agents::ready().await;
                 let unsure = computer::unsure();
-                crate::known::sure(agents::check().await, unsure)
+                let all = agents::check().await;
+                let left_out = unsure && all.iter().any(|a| !a.found);
+                self.left_out.send_replace(left_out);
+                crate::known::sure(all, unsure)
             }
         };
         let (mut agents, own) = tokio::join!(built_in, self.own.check(self.fake));

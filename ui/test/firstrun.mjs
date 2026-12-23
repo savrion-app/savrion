@@ -204,6 +204,18 @@ await withEdge(async (p) => {
     await until(p, has('Your message goes once My agent is on'), 'it can be turned on'); assert.deepEqual(await asked('task.start'), [])
   })
 
+  await test('an agent that the engine still looks for is not removed, no other one is offered, and the message goes once it is there', async () => {
+    const without = (kinds) => agentsNow(`(l) => { for (const k of ${JSON.stringify(kinds)}) l.splice(l.findIndex((a) => a.kind === k), 1); const o = l.find((a) => a.kind === 'opencode'); o.found = false; o.version = null }`)
+    const looks = () => p.run(() => document.querySelector('.fr')?.ariaLabel ?? '')
+    // Nothing found yet: no line about OpenCode, and what you send is kept.
+    await open('empty&signedout'); await without(['claude', 'codex']); await until(p, () => /Looking for agents/.test(document.querySelector('.fr')?.ariaLabel), 'it looks'); await wait(300); assert.equal(await line(), '')
+    await asks(); await send('Make a page'); await waits(); await until(p, has('Your message goes once Claude Code is found'), 'it says what it waits for'); assert.equal(await p.run(has('was removed')), false); assert.equal((await bubble()).t, 'Make a page')
+    assert.deepEqual(await asked('task.start'), []); assert.match(await looks(), /Looking for agents/)
+    // Sent before, and only then left out.
+    await open('empty&signedout'); await asks(); await send('Make a page'); await waits(); await without(['claude']); await until(p, has('Your message goes once Claude Code is found'), 'it still looks'); await wait(300); assert.equal(await p.run(has('was removed')), false); assert.deepEqual(await asked('task.start'), [], 'not to Codex')
+    await agentsNow("(l) => { const c = l.find((a) => a.kind === 'claude'); c.signed_in = true }"); await started(); assert.deepEqual((await asked('task.start')).map((r) => [r.agent, r.text]), [['claude', 'Make a page']])
+  })
+
   await test('the engine restarts before it answers: Send again only after its next list, so nothing starts twice', async () => {
     const again = () => p.run(() => [...document.querySelectorAll('.dock button')].some((b) => b.innerText.startsWith('Send again')))
     await open('empty&signedout&restartlost'); await asks(); await send('Make a page'); await waits(); await signsIn(); await started(); await wait(700)

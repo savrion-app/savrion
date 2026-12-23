@@ -5,6 +5,7 @@ use crate::engine::Engine;
 use protocol::{AgentInfo, Limit};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::time::timeout;
 
 /// `new` as a check found it, with what a question that failed didn't tell from `old`.
 pub fn settle(new: &mut AgentInfo, old: &AgentInfo) {
@@ -112,6 +113,7 @@ fn silent(a: &AgentInfo) -> bool {
             || a.signed_in == Some(true) && a.models.iter().all(|m| crate::connect::through(&m.id)))
 }
 
+const SOON: Duration = Duration::from_millis(200);
 const FIRST: Duration = Duration::from_secs(5);
 const MOST: Duration = Duration::from_secs(300);
 
@@ -122,21 +124,24 @@ pub async fn run(e: Arc<Engine>) {
         e.first_picture().await;
     }
     e.check_agents().await;
-    // Its settings take longer than the check waited. What it says at last counts at once, also when that is nothing.
-    if computer::unsure() {
-        while computer::unsure() {
-            tokio::time::sleep(Duration::from_millis(200)).await;
-        }
-        turn = computer::turn();
-        e.check_agents().await;
-    }
+    let mut left = e.left_out.subscribe();
     let mut pause = FIRST;
     loop {
-        tokio::time::sleep(pause).await;
-        // The shell of the user said only now where programs are, or its settings changed.
-        if turn != computer::turn() {
+        // An agent was left out of the last check, also of one that somebody asked for. What the shell says at last counts
+        // at once, also when that is nothing.
+        if *left.borrow() {
+            tokio::time::sleep(SOON).await;
+        } else {
+            let _ = timeout(pause, left.wait_for(|l| *l)).await;
+        }
+        let left_out = *left.borrow();
+        // The shell of the user said only now where programs are, or was given up, or its settings changed.
+        if turn != computer::turn() || left_out && !computer::unsure() {
             turn = computer::turn();
             e.check_agents().await;
+            continue;
+        }
+        if left_out {
             continue;
         }
         // Nobody looks: then it can wait until somebody does.
