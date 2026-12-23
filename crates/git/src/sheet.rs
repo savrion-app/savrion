@@ -324,7 +324,7 @@ fn word(out: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
 }
 
 fn list(out: &mut impl BufRead) -> io::Result<Vec<Entry>> {
-    let mut found: Vec<(Vec<u8>, Option<Vec<u8>>, usize)> = vec![];
+    let mut found: Vec<Listed> = vec![];
     // An empty word stands between the list and the changes.
     while let Some(info) = word(out)?.filter(|w| !w.is_empty()) {
         let info = String::from_utf8_lossy(&info).into_owned();
@@ -345,13 +345,16 @@ fn list(out: &mut impl BufRead) -> io::Result<Vec<Entry>> {
         found.push((name, old, if both && kind(was) != kind(now) { 2 } else { 1 }));
     }
     let names: Vec<Names> = found.iter().map(|(name, old, _)| (&name[..], old.as_deref())).collect();
-    let entry = |((name, old, parts), sure): (&(Vec<u8>, Option<Vec<u8>>, usize), bool)| Entry {
+    let entry = |((name, old, parts), sure): (&Listed, bool)| Entry {
         name: sure.then(|| String::from_utf8_lossy(name).into_owned()),
         head: head(old.as_deref().unwrap_or(name), name),
         parts: *parts,
     };
     Ok(found.iter().zip(sure(&names)).map(entry).collect())
 }
+
+/// The name of a changed file, its old one, and how many parts its change has.
+type Listed = (Vec<u8>, Option<Vec<u8>>, usize);
 
 /// The name of a changed file, and its old one.
 type Names<'a> = (&'a [u8], Option<&'a [u8]>);

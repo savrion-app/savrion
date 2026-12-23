@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Does one Git for all changes give the same bytes as a Git per file? From the top of the repository, on a computer of GitHub.
-# One word: how many random projects.
+# Two words: how many random projects, and the number of the first one.
 set -euo pipefail
 mkdir -p out
 out="$PWD/out/gitonce-tests.txt"
@@ -11,7 +11,7 @@ export RUSTUP_TOOLCHAIN=1.97.0 CARGO_INCREMENTAL=0
 bad=0
 part() { echo "=== $*" | tee -a "$out"; "$@" 2>&1 | tee -a "$out" || bad=1; }
 part cargo clippy --locked -p git --all-targets -- -D warnings
-part env GITONCE_ROUNDS="${1:-60}" cargo test --locked -p git --no-fail-fast --test diffs -- --nocapture
+part env GITONCE_ROUNDS="${1:-60}" GITONCE_SEED="${2:-1}" cargo test --locked -p git --no-fail-fast --test diffs -- --nocapture
 part cargo test --locked -p git --lib
 part cargo test --locked -p git --no-fail-fast --test desk --test desk_kept --test review_desk --test review_desk2 \
   --test planted --test isolation --test again --test names
