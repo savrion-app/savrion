@@ -93,7 +93,7 @@ await withEdge(async (p) => {
     // Keys of the app work while you read.
     await inPdf(`dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true }))`); await until(p, `document.querySelector('.palette, [role=dialog] input, .pal')`, 'Ctrl K'); await p.key('Escape'); await wait(150)
     // A password, wrong and right.
-    await file('Locked.pdf'); await sees('has a password'); await p.type('nope'); await p.key('Enter'); await sees('isn’t the password'); await shot('pdf-password-dark'); await p.type('geheim 12'); await p.key('Enter'); await drawn(); assert.ok(!(await p.run(`JSON.stringify({ ...localStorage })`)).includes('geheim'))
+    await file('Locked.pdf'); await sees('has a password'); await until(p, `document.activeElement?.type === 'password'`, 'the password box has the keyboard'); await p.type('nope'); await p.key('Enter'); await sees('isn’t the password'); await shot('pdf-password-dark'); await p.type('geheim 12'); await p.key('Enter'); await drawn(); assert.ok(!(await p.run(`JSON.stringify({ ...localStorage })`)).includes('geheim'))
     for (const [f, t] of [['Broken.pdf', 'damaged'], ['Empty.pdf', 'is empty'], ['Not.pdf', 'isn\'t a PDF']]) { await file(f); await sees(t); await own('files/' + f) }
   })
 
