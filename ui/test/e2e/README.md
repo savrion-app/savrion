@@ -57,6 +57,7 @@ These run with `--only`, and only in the workflow **Real window** (`.github/work
 | | quitting at once keeps the draft | Mac: what Quit in the Dock sends. Linux: an ordinary start, where closing the last window without a tray quits. |
 | | Quit in the Dock asks when an agent works | Mac only. The window stays, and quits when the agent is done. |
 | | a data folder that others can write in says why | |
+| `mac-drag.mjs` | how a Mac window goes with the mouse by our bar | 96 drags at each of two widths, in front and behind, from slow to one frame, beside a plain window of AppKit with the same mouse. Keeps what the page, the program and macOS did with each. Needs `mac-watch.m` and `mac-hand.m`. |
 | `update.mjs` | an update keeps chats, settings and drafts | The programs of 0.1.1 make them, and those of this version find them. `SAVRION_OLD` names the folder with the old ones. |
 
 They need `pretend-services` and `pretend-dictation` next to `savrion`. How the page is driven: WebView2's debugging port on Windows, `WebKitWebDriver` on Linux, and on a Mac a small library that is loaded into our own copy of the program (`ui/test/window/mac-drive.m`), because WKWebView has nothing for it. So on a Mac clicks and keys are events in the page and not those of the system, and what a page keeps stands in a store of its own for each flow. `things.test.mjs` tries the drivers and the tools without a window.
