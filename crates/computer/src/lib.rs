@@ -23,5 +23,6 @@ pub use link::{leads_to, link_folder, unlink_folder};
 #[cfg(unix)]
 pub use programs::shell;
 pub use programs::{
-    allowed, begin, equip, find, folders, git, ignores_case, keep_out, managed, refresh, runs, settle, turn, var,
+    allowed, begin, equip, find, folders, git, ignores_case, keep_out, managed, refresh, runs, settle, turn, unsure,
+    var,
 };

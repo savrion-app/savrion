@@ -55,7 +55,11 @@ async function drive(use, how) {
   const profile = mkdtempSync(join(tmpdir(), `savrion-ui-${process.pid}-`))
   // Edge talks through a pipe instead of a port: nothing else on this computer can reach it, and it closes by itself when this process is gone.
   // Without the skip, Edge starts itself a second time, and that one would stay behind after the test.
-  const edge = spawn(exe, ['--headless=new', '--edge-skip-compat-layer-relaunch', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--disable-features=msEdgeSidebarV2,Translate', '--force-color-profile=srgb', ...(how.apart ? [] : ['--renderer-process-limit=1']), 'about:blank'], { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+  const edge = spawn(exe, ['--headless=new', '--edge-skip-compat-layer-relaunch', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--disable-features=msEdgeSidebarV2,Translate', '--force-color-profile=srgb', ...(how.apart ? [] : ['--renderer-process-limit=1']), 'about:blank'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] })
+  // What it said last goes along in the error when it closes by itself. On a test machine with Ubuntu 24.04 it says that it has no sandbox:
+  // `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` in the job lets it make one. Never start it without its sandbox.
+  let heard = ''; edge.stderr.setEncoding('utf8'); edge.stderr.on('data', (d) => { heard = (heard + d).slice(-20_000) }); edge.stderr.on('error', () => {}); edge.stderr.unref?.()
+  const closed = () => { const l = heard.split(/\r?\n/).filter((x) => x.trim()), why = l.filter((x) => x.includes(':FATAL:')); return new Error(`Edge closed by itself. It said last: ${(why.length ? why : l.slice(-8)).join('\n') || 'nothing'}`) }
   let gone = false
   edge.on('exit', () => { gone = true })
   const end = () => {
@@ -69,10 +73,10 @@ async function drive(use, how) {
     const open = new Map(), errors = [], hooks = new Map(), out = edge.stdio[3], on = edge.stdio[4]
     let n = 0, crashed, loaded = () => {}, session, rest = '', left = -1
     const cdp = (method, params = {}, at = session) => new Promise((ok, no) => {
-      if (gone) return no(new Error('Edge closed by itself'))
+      if (gone) return no(closed())
       open.set(++n, { ok, no, at }); out.write(JSON.stringify({ id: n, method, params, ...(at && !method.startsWith('Target.') ? { sessionId: at } : {}) }) + '\0')
     })
-    out.on('error', () => {}); edge.on('exit', () => { for (const w of open.values()) w.no(new Error('Edge closed by itself')) })
+    out.on('error', () => {}); edge.on('exit', () => setTimeout(() => { const e = closed(); for (const w of open.values()) w.no(e) }, 200)) // its last words can come just after it
     on.setEncoding('utf8'); on.on('data', (d) => {
       const all = (rest + d).split('\0'); rest = all.pop()
       for (const x of all) {

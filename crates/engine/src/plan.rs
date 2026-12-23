@@ -1,7 +1,16 @@
 //! "Done when" and "Will change" of a plan, only when the agent's plan has a clear heading for them. Nothing is guessed:
 //! without such a heading they stay empty.
 
-use protocol::PlanParts;
+use protocol::{PlanParts, Question};
+
+/// What an agent offers when its question came without a plan, or with a very short one.
+pub const AGAIN: &str = "plan-again";
+
+/// The agent can be asked for its plan again. Then what it wrote may not be one.
+pub fn unsure(q: &Question) -> bool {
+    let mut answers = q.parts.iter().flat_map(|p| &p.answers);
+    answers.any(|a| a.id == AGAIN)
+}
 
 const DONE_WHEN: [&str; 6] = [
     "done when",

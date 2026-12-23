@@ -23,6 +23,8 @@ mod goes_on;
 mod makes;
 #[path = "real_page.rs"]
 mod page;
+#[path = "real_plan.rs"]
+mod plan;
 #[path = "real_plugs.rs"]
 mod plugs;
 
@@ -55,6 +57,16 @@ fn tool(name: &str, input: Value) -> Value {
 
 fn bash(command: &str) -> Value {
     tool("Bash", json!({ "command": command, "description": "x" }))
+}
+
+/// Claude's own plan file. Claude Code names it when it refuses a plan in the input.
+const PLAN_FILE: &str = "PLAN-FILE";
+
+fn plan_file(question: &Value) -> Option<String> {
+    let all = question["messages"].to_string();
+    let named = all.split("there is no file at ").nth(1)?;
+    let file = named.split_once(".md")?.0.replace("\\\\", "\\");
+    Some(format!("{file}.md"))
 }
 
 type Script = (&'static str, Vec<Says>);
@@ -233,6 +245,11 @@ impl Api {
         for b in &mut says.blocks {
             if b["type"] == "tool_use" {
                 b["id"] = format!("toolu_{}", new_id()).into();
+            }
+            // A script can't know the name of this file.
+            if b["input"]["file_path"] == PLAN_FILE {
+                let file = plan_file(question).expect("Claude Code named no plan file");
+                b["input"]["file_path"] = file.into();
             }
         }
         says
@@ -808,8 +825,9 @@ async fn plan_first_reads_asks_and_then_starts() {
             json!({ "file_path": path, "content": text }),
         )])
     };
-    // Claude doesn't tell the model where its plan file is anymore. Our note says to give the plan itself.
-    let plan = || says(vec![tool("ExitPlanMode", json!({ "plan": "# My plan" }))]);
+    // Claude doesn't tell the model where its plan file is anymore. Our note says to give the plan as an answer.
+    let whole = "# My plan\n\n1. Look\n2. Write";
+    let plan = || says(vec![words(whole), tool("ExitPlanMode", json!({}))]);
     let script = vec![
         write(&file("no.txt"), "x"),
         says(vec![bash("echo x > no.txt")]),
@@ -830,7 +848,7 @@ async fn plan_first_reads_asks_and_then_starts() {
     let (ask, question) = chat.question().await;
     assert_eq!(
         (question.kind, question.parts[0].line.as_deref()),
-        (QuestionKind::Plan, Some("# My plan"))
+        (QuestionKind::Plan, Some(whole))
     );
     chat.say(In::Answer {
         ask,
