@@ -64,7 +64,8 @@ struct Room<'a> {
     git: &'a Git,
     top: PathBuf,
     dir: PathBuf,
-    hold: Hold,
+    /// Shared with a Git that still reads the changes.
+    hold: std::sync::Arc<Hold>,
     book: Book,
     excludes: Option<String>,
     /// What differs now is what we did ourselves.
@@ -181,8 +182,38 @@ impl Git {
         if !hex {
             return Err(other("These changes don't exist.", state));
         }
-        let room = self.room(desk)?;
         let (was, now) = state.split_at(40);
+        // The bytes of the folder, so on Windows often with the line ends of Windows.
+        let plain = |text: &str| text.replace("\r\n", "\n");
+        let room = if self.sheets.off.load(std::sync::atomic::Ordering::Relaxed) || crate::sheet::no_name(file) {
+            self.room(desk)?
+        } else {
+            let (of, name) = (format!("desk {}", desk.key), to_tree(file));
+            let key = crate::sheet::Key { of, from: was.into(), to: now.into() };
+            file_name(&desk.key)?;
+            let top = plain_path(&desk.top)?;
+            let there = std::fs::symlink_metadata(&top).is_ok_and(|m| m.is_dir());
+            let (sheet, began) = match self.sheets.find(&key).filter(|_| there) {
+                Some(sheet) => (sheet, false),
+                None => {
+                    let room = self.room(desk)?;
+                    // Someone else can have asked while we waited for our turn.
+                    match self.sheets.find(&key) {
+                        Some(sheet) => (sheet, false),
+                        None => {
+                            let git = room.tree().look();
+                            (self.sheets.begin(key, git, was, &name, room.hold.clone()), true)
+                        }
+                    }
+                }
+            };
+            let text = sheet.wait(&name, began)?;
+            self.sheets.count(text.is_some());
+            if let Some(text) = text {
+                return Ok(plain(&text));
+            }
+            self.room(desk)?
+        };
         let (tree, names) = (room.tree(), [file.to_string()]);
         let renamed = ["diff-tree", "-r", "-z", "-M", "--diff-filter=R", "--raw", was, now];
         let renamed = tree.look().args(renamed).list()?;
@@ -191,8 +222,7 @@ impl Git {
         let show = ["diff-tree", "-p", "-r", "-M", "--no-color", "--no-ext-diff", "--no-textconv", was, now, "--"];
         let run = tree.run().env("GIT_LITERAL_PATHSPECS", "1").set("core.quotePath", "false");
         let text = run.args(show).args(names.into_iter().chain(old)).ok()?;
-        // The bytes of the folder, so on Windows often with the line ends of Windows.
-        Ok(String::from_utf8_lossy(&text).replace("\r\n", "\n"))
+        Ok(plain(&String::from_utf8_lossy(&text)))
     }
 
     /// If another task changed one of these files too.
@@ -225,6 +255,7 @@ impl Git {
         let mut names = tasks.filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".desk")?.to_string()));
         if names.all(|t| self.desk(&t).is_none_or(|d| d.key != desk.key)) {
             let _hold = self.hold("desk", &desk.key)?;
+            self.sheets.forget(&format!("desk {}", desk.key));
             let gone = self.data.join("trash").join(format!("desks-{}-{}", desk.key, book::now()));
             // Still there when something is open: then the next one that leaves takes it along.
             let _ = computer::rename(self.desk_dir(&desk.key), gone);
@@ -240,6 +271,7 @@ impl Git {
             return Ok(());
         }
         let _hold = self.hold("desk", task)?;
+        self.sheets.forget(&format!("desk {task}"));
         let gone = self.data.join("trash").join(format!("desks-{task}-{}", book::now()));
         computer::rename(self.desk_dir(task), gone).map_err(|e| other("The chat can't go to a new folder.", e))
     }
@@ -259,7 +291,7 @@ impl Git {
 
     fn room(&self, desk: &Desk) -> Result<Room<'_>, Problem> {
         file_name(&desk.key)?;
-        let hold = self.hold("desk", &desk.key)?;
+        let hold = std::sync::Arc::new(self.hold("desk", &desk.key)?);
         let (dir, top) = (self.desk_dir(&desk.key), plain_path(&desk.top)?);
         // A folder that became a link leads to files that aren't the user's project.
         if !std::fs::symlink_metadata(&top).is_ok_and(|m| m.is_dir()) {
