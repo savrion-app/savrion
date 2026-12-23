@@ -175,8 +175,9 @@ export async function until(p, f, what, ms = 25_000) {
   const t = Date.now()
   while (!(await p.run(`!!(${typeof f === "string" ? f : `(${f})()`})`))) {
     if (Date.now() - t > ms) {
-      // With LATE=<folder>: a picture of what was there instead.
-      if (process.env.LATE) { const at = join(process.env.LATE, `late-${process.pid}-${Date.now() % 1e6}.png`); writeFileSync(at, await p.shot()); console.log(`${at}: ${await p.run(`JSON.stringify({ view: localStorage.view, focus: document.activeElement?.outerHTML.slice(0, 120), box: document.querySelector('.box textarea')?.value, dock: document.querySelector('.dock')?.innerText.slice(0, 300), bar: document.querySelector('.review .bar')?.innerText, layers: document.querySelectorAll('[role=dialog],[role=menu]').length })`)}`) }
+      // What was there instead, also in the log of GitHub. With LATE=<folder> a picture of it too.
+      console.log(`instead of ${what}: ${await p.run(`JSON.stringify({ view: localStorage.view, title: document.querySelector('.title h1')?.innerText, focus: document.activeElement?.outerHTML.slice(0, 120), boxes: [...document.querySelectorAll('.box textarea')].map((x) => x.value.slice(0, 80)), kept: Object.keys(localStorage).filter((k) => k.startsWith('draft:')).map((k) => k + '=' + localStorage[k].slice(0, 80)), dock: document.querySelector('.dock')?.innerText.slice(0, 300), bar: document.querySelector('.review .bar')?.innerText, layers: document.querySelectorAll('[role=dialog],[role=menu]').length, errors: ${JSON.stringify(JSON.stringify(p.errors ?? []).slice(0, 400))} })`).catch(String)}`)
+      if (process.env.LATE) { const at = join(process.env.LATE, `late-${process.pid}-${Date.now() % 1e6}.png`); writeFileSync(at, await p.shot()); console.log(at) }
       throw new Error(`Waited too long for: ${what}`)
     }
     await wait(60)

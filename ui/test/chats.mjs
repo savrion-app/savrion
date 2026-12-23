@@ -33,7 +33,7 @@ await withEdge(async (p) => {
     await by('.fr-x button', 'Other agents'); await until(p, () => document.querySelector('.fr-d'), 'Other agents')
     assert.match(await text(), /choose Windows/i)
     await by('.fr-d .fr-a button', 'Get Codex')
-    assert.deepEqual(await p.run(() => window.opened), ['https://learn.chatgpt.com/docs/codex/cli'])
+    assert.deepEqual(await p.run(() => window.opened), ['https://learn.chatgpt.com/docs/codex/cli#getting-started'])
   })
   await test('long project names still leave the first warning in view before import', async () => {
     await p.size(480, 400)
