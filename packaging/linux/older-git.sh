@@ -1,17 +1,21 @@
 #!/bin/bash
 # Tests Savrion with the Git that a Linux distribution ships, in a container of it. Only on a machine of GitHub.
-#   bash packaging/linux/older-git.sh [ubuntu:24.04]
-# Three containers of one image: "own" has the distribution's Git with its updates, "new" the newest Git (the PPA of Git),
-# and "first" the Git from before the security update of May 2024. What fails in "own" and not in "new" is about the Git.
+#   bash packaging/linux/older-git.sh [ubuntu:24.04 | ubuntu:22.04 | debian:12]
+# Three containers of one image: "own" has the distribution's Git with its updates, "new" a much newer one (the PPA of Git, or
+# the one of Debian 13), and "first" the Git from before the security update of May 2024, which Debian doesn't have
+# anymore. What fails in "own" and not in "new" is about the Git.
 # Results in ./out/older-git: a log of each part, and SUMMARY.txt.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Only on a machine of GitHub.' >&2; exit 1; }
 cd "$(dirname "$0")/../.."
 image=${1:-ubuntu:24.04}
 case "$image" in
-  ubuntu:24.04) first=1:2.43.0-1ubuntu7 ;;
+  ubuntu:24.04) first=1:2.43.0-1ubuntu7 more=software-properties-common ;;
+  ubuntu:22.04) first=1:2.34.1-1ubuntu1 more=software-properties-common ;;
+  debian:12) first='' more='' ;;
   *) echo "Savrion doesn't work with the Git of $image yet." >&2; exit 1 ;;
 esac
+containers='own new'; [ -z "$first" ] || containers="$containers first"
 top=$PWD; out=$top/out/older-git; mkdir -p "$out"
 work=$(mktemp -d "$RUNNER_TEMP/older-git.XXXXXXXX")
 cargo=${CARGO_HOME:-$HOME/.cargo}; rustup=${RUSTUP_HOME:-$HOME/.rustup}
@@ -21,9 +25,10 @@ node=$(dirname "$(dirname "$(readlink -f "$(command -v node)")")")
 cat > "$work/Dockerfile" <<'DOCKER'
 ARG IMAGE
 FROM $IMAGE AS base
+ARG MORE
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install --yes --no-install-recommends \
-  build-essential ca-certificates curl file libssl-dev pkg-config procps python3 software-properties-common unzip xz-utils zip
+  build-essential ca-certificates curl file libssl-dev pkg-config procps python3 $MORE unzip xz-utils zip
 ARG ID
 RUN useradd --create-home --uid "$ID" tester
 
@@ -31,15 +36,18 @@ FROM base AS own
 RUN apt-get update && apt-get install --yes --no-install-recommends git
 
 FROM base AS new
-RUN add-apt-repository --yes ppa:git-core/ppa && apt-get update && apt-get install --yes --no-install-recommends git
+RUN if grep -q '^ID=debian' /etc/os-release; then \
+    echo 'deb http://deb.debian.org/debian trixie main' > /etc/apt/sources.list.d/trixie.list && \
+    apt-get update && apt-get install --yes --no-install-recommends --target-release trixie git; \
+  else add-apt-repository --yes ppa:git-core/ppa && apt-get update && apt-get install --yes --no-install-recommends git; fi
 
 FROM base AS first
 ARG FIRST
 RUN apt-get update && apt-get install --yes --no-install-recommends "git=$FIRST" "git-man=$FIRST"
 DOCKER
-for which in own new first; do
+for which in $containers; do
   docker build --target "$which" --tag "older-git-$which" --build-arg "IMAGE=$image" --build-arg "ID=$(id -u)" \
-    --build-arg "FIRST=$first" "$work" > "$out/image-$which.log" 2>&1 || { tail -40 "$out/image-$which.log"; exit 1; }
+    --build-arg "FIRST=$first" --build-arg "MORE=$more" "$work" > "$out/image-$which.log" 2>&1 || { tail -40 "$out/image-$which.log"; exit 1; }
 done
 
 # `inside <which> <log> <command>`: the same paths as outside, so that all three use one build.
@@ -56,7 +64,7 @@ crates='-p git -p agents -p engine'
 bad=0; summary=$out/SUMMARY.txt; : > "$summary"
 say() { echo "$*" | tee -a "$summary"; }
 
-for which in own new first; do
+for which in $containers; do
   inside "$which" "version-$which" 'git --version; dpkg-query --show git'
   say "$which: $(tr '\n' ' ' < "$out/version-$which.log")"
 done
@@ -70,8 +78,9 @@ part() { # <which> <log> <what it is> <command>
 }
 part own stays 'the Git of the distribution stays offline when asked' \
   'cargo test --locked -p git --lib run::tests && cargo test --locked -p git --test offline'
-part first refused 'the Git from before the update is refused, and says why' \
+[ -z "$first" ] || part first refused 'the Git from before the update is refused, and says why' \
   'SAVRION_TEST_OLD_GIT=1 cargo test --locked -p git --lib run::tests'
+part own marks 'the names at the marks of a clash' 'cargo test --locked -p git --lib oldmerge::'
 for which in own new; do
   part "$which" "same-$which" "copies, merges, solving, branches and Undo ($which)" 'cargo test --locked -p git --test same'
 done
@@ -98,8 +107,9 @@ fi
 say "these fail with both, so that isn't about Git: $(comm -12 "$out/failed-own.txt" "$out/failed-new.txt" | tr '\n' ' ')"
 
 # The other way around: without the question to Git, the traps in the tests do catch the Git from before the update.
+[ -n "$first" ] || exit "$bad"
 file=crates/git/src/run.rs
-sed -i 's/ == Offline::Ask && / == Offline::Ask \&\& false \&\& /' "$file"
+sed -i 's/if version < (2, 45) && !stays_offline/if version < (2, 45) \&\& false \&\& !stays_offline/' "$file"
 if git diff --quiet -- "$file"; then say 'BAD   the question to Git has another form now: change this script'; exit 1; fi
 if ! inside first without 'cargo test --locked --no-fail-fast -p git --test offline' && grep -q 'the program ran' "$out/without.log"; then
   say 'good  without the question, the Git from before the update starts the program of the folder'
