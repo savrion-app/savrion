@@ -61,13 +61,16 @@ await withEdge(async (p) => {
   // A press on the free bar goes to the window (mac_drag.rs), one on a button doesn't. Tauri's own way stays quiet, and the page hears both.
   await open('?full&still', 1366, 820)
   await p.run((page) => {
-    window.told = []; window.page = 0; window.__TAURI_INTERNALS__ = { invoke: async (what) => { told.push(what) } }; new Function(page)()
+    window.told = []; window.page = 0; window.__TAURI_INTERNALS__ = { invoke: async (what, args) => { told.push(what); if (args) window.place = args } }; new Function(page)()
     document.addEventListener('mousedown', () => told.push('Tauri')); document.addEventListener('mousedown', () => { window.page++ }, true)
   }, PAGE)
   const press = async (x, y, clickCount = 1) => { for (const type of ['mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount }); await wait(50); return p.run(`(() => { const t = told.filter((x) => x !== 'title_bar'); told.length = 0; return t })()`) }
-  assert.deepEqual(await press(700, 20), ['title_taken'], 'the free bar'); assert.deepEqual(await press(180, 20), ['title_taken'], 'the bar of the sidebar')
+  assert.deepEqual(await press(700, 20), ['title_taken'], 'the free bar'); assert.deepEqual(await p.run('[place.x * innerWidth, place.y * innerWidth].map(Math.round)'), [700, 20], 'and where'); assert.deepEqual(await press(180, 20), ['title_taken'], 'the bar of the sidebar')
   const hide = await p.run(`(() => { const r = [...document.querySelectorAll('.side-t button')].at(-1).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
   assert.deepEqual(await press(...hide), ['Tauri'], 'a button of the bar'); assert.equal(await p.run('window.page'), 3, 'the page heard every press')
+  // In a window behind another one it only looks what is there.
+  const behind = (x, y) => p.run(([x, y]) => { told.length = 0; dispatchEvent(new CustomEvent('savrion:behind', { detail: [x / innerWidth, y / innerWidth] })); return told.splice(0) }, [x, y])
+  assert.deepEqual(await behind(700, 20), ['title_taken'], 'behind, the free bar'); assert.deepEqual(await behind(...await p.run(`(() => { const r = [...document.querySelectorAll('.title button')].find((b) => b.checkVisibility()).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)), [], 'behind, a button'); assert.deepEqual(await behind(700, 400), [], 'behind, the page'); assert.equal(await p.run('window.page'), 3, 'and the page heard no press')
   await press(700, 20); assert.deepEqual(await press(700, 20, 2), ['Tauri', 'title_pressed'], 'and a double click is its own thing')
 
   await as('Win32'); await open('?full&still', 1366, 820)

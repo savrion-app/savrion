@@ -1,8 +1,8 @@
 // What a Mac and Linux do with the window itself: the buttons of a Mac, a page that crashes, and quitting. Nothing here runs on
 // Windows, which has flows of its own for it. What the window did outside its page stands in outside.txt (`seam` in main.rs).
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { assert, fact, shop, sleep, str } from './lib.mjs'
 
@@ -146,4 +146,13 @@ const refused = ['a data folder that others can write in says why', async (t) =>
   } finally { rmSync(open, { recursive: true, force: true }) }
 }]
 
-export default [...(mac ? [buttons(1100), buttons(620), drags, twices, wholes] : []), ...(mac || linux ? [crashes, quits, refused] : []), ...(mac ? [busy] : [])]
+/// A press on the bar is remembered for a moment (mac_drag.rs). It's gone before the program is.
+const clickQuit = ['quitting right after a click on the bar of a Mac leaves no crash', async (t) => {
+  const reports = () => { try { return readdirSync(join(userInfo().homedir, 'Library/Logs/DiagnosticReports')).filter((n) => /^savrion/i.test(n)) } catch { return [] } }, old = reports()
+  const [x, y] = place(t), at = [x + 700, y + 20]; hand([[5, ...at, 1], [1, ...at, 1], [2, ...at, 1]]); dockQuit(t)
+  await t.wait(() => windows(t).length === 0, 'it ends', 40_000); await sleep(8000)
+  assert.deepEqual(reports().filter((n) => !old.includes(n)), [], 'no report of a crash')
+  await t.w.again(); await t.until(`!!document.querySelector('.lights')`, 'and it starts again', 40_000)
+}, at1100]
+
+export default [...(mac ? [buttons(1100), buttons(620), drags, twices, wholes, clickQuit] : []), ...(mac || linux ? [crashes, quits, refused] : []), ...(mac ? [busy] : [])]

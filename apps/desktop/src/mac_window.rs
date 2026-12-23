@@ -33,8 +33,9 @@ const PAGE: &str = r#"(() => {
   }
   const soon = () => { if (!queued) { queued = true; requestAnimationFrame(look) } }
   addEventListener('resize', soon)
+  const free = (e) => e instanceof HTMLElement && ['', 'true'].includes(e.getAttribute('data-tauri-drag-region'))
   let at = null
-  const bar = (e) => e.button === 0 && e.detail === 2 && e.target instanceof HTMLElement && ['', 'true'].includes(e.target.getAttribute('data-tauri-drag-region'))
+  const bar = (e) => e.button === 0 && e.detail === 2 && free(e.target)
   addEventListener('mousedown', (e) => { at = bar(e) ? [e.clientX, e.clientY] : null }, true)
   addEventListener('mouseup', (e) => {
     if (!at || !bar(e)) return
@@ -42,9 +43,13 @@ const PAGE: &str = r#"(() => {
     if (at[0] === e.clientX && at[1] === e.clientY) tell('title_pressed')
   }, true)
   document.documentElement?.addEventListener('mousedown', (e) => {
-    if (e.button !== 0 || e.detail !== 1 || !(e.target instanceof HTMLElement) || !['', 'true'].includes(e.target.getAttribute('data-tauri-drag-region'))) return
+    if (e.button !== 0 || e.detail !== 1 || !free(e.target)) return
     e.preventDefault(); e.stopImmediatePropagation()
-    tell('title_taken')
+    tell('title_taken', { x: e.clientX / innerWidth, y: e.clientY / innerWidth })
+  })
+  addEventListener('savrion:behind', (e) => {
+    const [x, y] = e.detail
+    if (free(document.elementFromPoint(x * innerWidth, y * innerWidth))) tell('title_taken', { x, y })
   })
   addEventListener('DOMContentLoaded', () => {
     new MutationObserver(soon).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
@@ -69,7 +74,7 @@ thread_local! {
     static BARS: RefCell<HashMap<usize, f64>> = RefCell::default();
 }
 
-fn address(window: &NSWindow) -> usize {
+pub fn address(window: &NSWindow) -> usize {
     std::ptr::from_ref(window) as usize
 }
 
@@ -136,6 +141,7 @@ fn listen() {
         }
         on("NSWindowWillCloseNotification", |w| {
             BARS.with_borrow_mut(|b| b.remove(&address(w)));
+            crate::mac_drag::forget(w);
         });
     });
 }

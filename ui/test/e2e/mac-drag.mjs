@@ -16,11 +16,12 @@ const start = (args, watch) => { const p = spawn(HAND, args.map(String), { stdio
 /// How the mouse goes: how long it waits before and after, in how many steps, and how long each takes. One frame is 16.7 ms.
 const SPEEDS = { slow: { hold: 250, steps: 20, each: 40 }, normal: { hold: 60, steps: 8, each: 20 }, 'two frames': { hold: 4, steps: 3, each: 8 }, 'one frame': { hold: 2, steps: 2, each: 5 } }
 const TIMES = 4 // at each of three places, so 12 of each kind
+const FLOOR = TIMES * 3 - 1
 const plan = (at) => [true, false].flatMap((front) => Object.entries(SPEEDS).flatMap(([speed, s]) => Array.from({ length: TIMES }, (_, i) => Object.entries(at).map(([spot, p]) => ({ id: `${front ? 'in front' : 'behind'}, ${speed}, ${spot}, ${i + 1}`, kind: `${front ? 'in front' : 'behind'}, ${speed}`, spot, front, at: p, ...s }))).flat()))
 
 /// Does them all, and says of each what the program, the page and macOS had to do with it.
-function measure(name, { pid, other, at, calm, watch, heard = async () => [] }) {
-  const drags = plan(at), way = file(`${name.replace(/\W+/g, '-')}.json`); writeFileSync(way, str({ pid, other, calm, otherCalm: [200, 150], drags }))
+function measure(name, { pid, other, at, calm, watch, heard = async () => [], drags = plan(at) }) {
+  const way = file(`${name.replace(/\W+/g, '-')}.json`); writeFileSync(way, str({ pid, other, calm, otherCalm: [200, 150], drags }))
   return new Promise((ok, no) => {
     const p = spawn(HAND, ['drags', way]); let said = '', wrong = ''; p.stdout.on('data', (d) => (said += d)); p.stderr.on('data', (d) => (wrong += d))
     p.on('close', async (code) => {
@@ -52,7 +53,7 @@ function tell(name, all) {
 }
 
 let zero = null
-const watch = { zero: file('zero.log'), 1100: file('1100.log'), 620: file('620.log'), press: file('press.log') }
+const watch = { zero: file('zero.log'), 1100: file('1100.log'), 620: file('620.log'), press: file('press.log'), slow: file('slow.log') }
 const beside = () => start(['plain', 'Another program', 1380, 420, 420, 300], file('other.log'))
 /// The mouse itself: a plain title bar has nothing of ours.
 const plain = ['the mouse drags a plain window of AppKit', async () => {
@@ -61,7 +62,9 @@ const plain = ['the mouse drags a plain window of AppKit', async () => {
     await sleep(2500)
     const all = await measure('plain window', { pid: mine.pid, other: other.pid, at: { left: [190, 14], middle: [700, 14], right: [1060, 14] }, calm: [900, 560], watch: watch.zero })
     zero = tell('plain window', all)
-    for (const kind of ['in front, slow', 'in front, normal']) assert.ok(zero[kind] >= TIMES * 3 - 1, `the mouse of the test can't even drag a plain window (${kind}: ${zero[kind]})`)
+    for (const kind of ['in front, slow', 'in front, normal', 'behind, slow', 'behind, normal']) assert.ok(zero[kind] >= FLOOR, `the mouse of the test can't even drag a plain window (${kind}: ${zero[kind]})`)
+    // Of these it isn't known beforehand whether a Mac does them at all.
+    for (const [kind, n] of Object.entries(zero)) if (n < FLOOR) fact(`NOTHING MEASURED for "${kind}": the plain window itself went along ${n} of ${TIMES * 3} times`)
   } finally { mine.kill('SIGKILL'); other.kill('SIGKILL') }
 }, { limit: 600 }]
 
@@ -77,10 +80,37 @@ const ours = (width) => [`our bar drags the window, ${width} wide`, async (t) =>
     const all = await measure(`Savrion ${width}`, { pid: t.w.pid, other: other.pid, at, calm: [width - 60, 560], watch: watch[width], heard: () => t.run('window.heard') })
     const got = tell(`Savrion ${width}`, all); assert.equal(await t.run('innerWidth'), width, 'its size stayed')
     assert.ok(zero, 'the plain window went first')
-    const worse = Object.entries(got).filter(([kind, n]) => n < zero[kind] - 1)
-    assert.deepEqual(worse.map(([kind, n]) => `${kind}: ours ${n}, a plain window ${zero[kind]}`), [], 'ours goes with the mouse as a plain window does')
+    // Ours has to do them all, also what the plain window didn't: equal misses prove nothing.
+    const worse = Object.entries(got).filter(([, n]) => n < FLOOR)
+    assert.deepEqual(worse.map(([kind, n]) => `${kind}: ours ${n}, a plain window ${zero[kind]}, of ${TIMES * 3}`), [], 'ours goes with the mouse')
+    assert.deepEqual(all.filter((d) => !d.front && d.good && !d.frontAfter).map((d) => d.id), [], 'a window that is dragged from behind comes forward')
   } finally { other.kill('SIGKILL') }
 }, { limit: 600, env: { SAVRION_WATCH: watch[width] }, seed: ({ data }) => { writeFileSync(join(data, 'window.json'), str({ x: 20, y: 40, width, height: 640, maximised: false })) } }]
+
+/// The answer of a busy page comes after the button is up. A short wait is made good; after a long one the window stays where it is.
+const slow = ['a pull that is over before the page answers', async (t) => {
+  const other = beside()
+  try {
+    await sleep(2500); await t.run(LISTEN); const at = await t.run(PLACES)
+    await t.run(`void (window.busy = 0, addEventListener('mousedown', () => { for (const end = performance.now() + busy; performance.now() < end;); }, true))`)
+    const some = (n) => Array.from({ length: n }, (_, i) => ({ id: `in front, one frame, middle, ${i + 1}`, kind: 'in front, one frame', spot: 'middle', front: true, at: at.middle, ...SPEEDS['one frame'] }))
+    const go = async (name, ms, n) => { await t.run(`void (busy = ${ms})`); const all = await measure(name, { pid: t.w.pid, other: other.pid, calm: [1040, 560], watch: watch.slow, heard: () => t.run('window.heard'), drags: some(n) }); tell(name, all); return all }
+    const short = await go('page busy for 120 ms', 120, 6), long = await go('page busy for 1500 ms', 1500, 3), after = await go('page free again', 0, 3)
+    assert.ok(short.every((d) => d.good && d.layer === 'the program put it there'), 'a short wait is made good, by the program itself')
+    assert.ok([...long, after[0]].every((d) => str(d.from) === str(long[0].from)) && long.every((d) => str(d.from) === str(d.to)), 'after a long one it stays, also later'); assert.ok(after.every((d) => d.good), 'and the next pull is as always')
+  } finally { other.kill('SIGKILL') }
+}, { limit: 300, env: { SAVRION_WATCH: watch.slow }, seed: ({ data }) => { writeFileSync(join(data, 'window.json'), str({ x: 20, y: 40, width: 1100, height: 640, maximised: false })) } }]
+
+/// There a Mac makes a window larger. The bar has nothing to do with it.
+const edge = ['the upper edge of a window behind does what it does with a plain one', async (t) => {
+  const other = beside(), pull = (pid) => { const way = file(`edge-${pid}.json`); writeFileSync(way, str({ pid, other: other.pid, calm: [1040, 560], otherCalm: [200, 150], drags: [1, 2, 3].map((n) => ({ id: `edge ${n}`, front: false, at: [500, 1], ...SPEEDS.slow })) })); return spawnSync(HAND, ['drags', way], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((d) => ({ across: d.to[0] - d.from[0], higher: d.size[3] - d.size[1] })) }
+  try {
+    await sleep(2500); const mine = start(['plain', 'Edge', 20, 40, 1100, 612], file('edge.log')); await sleep(2500)
+    const want = pull(mine.pid); mine.kill('SIGKILL'); await sleep(800)
+    const got = pull(t.w.pid); fact(`the upper edge behind: plain ${str(want)}, ours ${str(got)}`); assert.equal(got.length, 3)
+    assert.ok(got.every((d, i) => Math.abs(d.across - want[i].across) <= 12), 'it goes aside only when a plain one does')
+  } finally { other.kill('SIGKILL') }
+}, { seed: ({ data }) => { writeFileSync(join(data, 'window.json'), str({ x: 20, y: 40, width: 1100, height: 640, maximised: false })) } }]
 
 /// What brings the window forward never presses something in it.
 const presses = ['the first click in a window behind another one presses nothing', async (t) => {
@@ -95,9 +125,15 @@ const presses = ['the first click in a window behind another one presses nothing
       hand('click', ...at); await sleep(800); assert.equal(where()[4], true, `click ${i} brings the window forward`)
       assert.equal(await side(), before, `click ${i} pressed the button of a window behind`)
     }
+    // A pull that begins on a button isn't one of the window, in front or behind.
+    const way = file('button.json'), pulls = [false, true].flatMap((front) => ['slow', 'normal', 'one frame'].map((speed) => ({ id: `${front ? 'in front' : 'behind'}, ${speed}`, front, at: button, ...SPEEDS[speed] })))
+    writeFileSync(way, str({ pid: t.w.pid, other: other.pid, calm: [1040, 560], otherCalm: [200, 150], drags: pulls }))
+    const pulled = hand('drags', way).split('\n').filter(Boolean).map((l) => JSON.parse(l)); assert.equal(pulled.length, pulls.length, 'every pull was done')
+    fact(`pulls that begin on a button: ${pulled.map((d) => `${d.id} ${str(d.to) === str(d.from) ? 'stays' : 'MOVES'}`).join('; ')}`)
+    assert.ok(pulled.every((d) => str(d.to) === str(d.from)), 'the window stays'); assert.equal(await side(), before, 'and the button did nothing')
     hand('click', ...at); await sleep(800); assert.notEqual(await side(), before, 'and in front the same click does press it')
     fact('the first click behind pressed nothing, five times; the one after it did')
   } finally { other.kill('SIGKILL') }
 }, { env: { SAVRION_WATCH: watch.press }, seed: ({ data }) => { writeFileSync(join(data, 'window.json'), str({ x: 20, y: 40, width: 1100, height: 640, maximised: false })) } }]
 
-export default process.platform === 'darwin' ? [plain, ours(1100), ours(620), presses] : []
+export default process.platform === 'darwin' ? [plain, ours(1100), ours(620), slow, edge, presses] : []
