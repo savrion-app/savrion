@@ -1,5 +1,5 @@
 import { battery } from './battery'
-import { busy, sAny, world } from './store'
+import { busy, early, sAny, world } from './store'
 import { settings, sSettings } from './theme'
 import { DUR, EASE, sUi, sView, ui, view } from './ui'
 import './motion.css'
@@ -285,6 +285,8 @@ let went = 0, said = false
 function faded(el: HTMLElement, into: HTMLElement) {
   const l = list(), y = lines.get(el), like = into.querySelector<HTMLElement>('[data-line]')
   if (!l || l !== lined || y === undefined || !like || went > 3) return
+  // A chat that waited became the real one: its row stands there already, so the old one would be the same chat twice.
+  if (early.was.has(one('[data-key]', el)?.dataset.key ?? '')) return
   const top = y - l.scrollTop, from = l.offsetTop
   if (top < from || top > from + l.clientHeight) return
   for (const k of ['data-line', 'data-new']) el.removeAttribute(k)
