@@ -159,8 +159,9 @@ function StartForm({ reset }: { reset: () => void }) {
   const choice: Choice = picked ? chosen : { ...chosen, ...(preset?.agent && { agent: preset.agent, model: preset.model ?? null, effort: preset.effort ?? null }), setting: draftMode(saved?.setting, mine.setting ?? chosen.setting) }
   // A refresh may change the suggestion, but a draft for a chosen agent stays with that agent.
   const kept = (choice.agent === 'fake') === fake && w.agents.some((a) => a.kind === choice.agent && a.version !== null && on(a))
-  // The engine still looks for it, so another one doesn't take its place meanwhile.
-  const kind = picked === 'agent' || preset || kept || looking(choice.agent, w.all) || !agent ? choice.agent : agent.kind
+  // The engine still looks for the one you chose last, so another one doesn't take its place meanwhile. Nobody chose: one that is there does.
+  const held = looking(choice.agent, w.all) && !agentPrefs.off.includes(choice.agent) && (!agent || agent.version === null || !!keep.get<Choice | null>('choice', null))
+  const kind = picked === 'agent' || preset || kept || held || !agent ? choice.agent : agent.kind
   // Your message shows at once, while the engine starts the agent. If that fails, it's back in the box.
   const [sent, setSent] = useState<{ text: string; files: string[]; at: string; follow: ReturnType<typeof followStart> } | null>(null), found = w.agents.find((a) => a.kind === kind)
   // Which account, when an agent has more than one. A choice here is for this task: the project has its own.
