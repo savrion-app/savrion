@@ -4,7 +4,7 @@
 #   red            the tests on the version without the repairs: ten have to fail. One of them has to
 #                  show that what the user wrote is gone
 #   red2           what a second reader found, on the version before those repairs: each of those tests has to fail
-#   red3           the same for what that reader found next, on the commit with only those tests. The rules for an Undo that was
+#   red3           the same for what that reader found next, with only those tests on the version before. The rules for an Undo that was
 #                  cut off are tried on this version, by taking three of them out in turns: each has to be missed
 #   model          that same test as it is, with how long it takes. It's in `tests` too
 #   check          only if all of this and the engine compiles, without a word from clippy. First, and on one system
@@ -55,9 +55,11 @@ red2)
   done
   ;;
 red3)
-  tests="${2:?the commit with only the tests}" all=desk::crash_tests::an_undo_that_is_cut_off_anywhere_never_loses_a_text_or_stops_the_work
-  git fetch --depth=1 origin "$tests"
-  git worktree add --detach ../savrion-red3 "$tests"
+  all=desk::crash_tests::an_undo_that_is_cut_off_anywhere_never_loses_a_text_or_stops_the_work
+  before=46f78b569e816d7d49803b4f360c194ef7636437
+  git fetch --depth=1 origin "$before"
+  git worktree add --detach ../savrion-red3 "$before"
+  cp crates/git/src/desk/clock_tests.rs ../savrion-red3/crates/git/src/desk/clock_tests.rs
   (cd ../savrion-red3 && cargo test --locked -p git --lib --no-run)
   (cd ../savrion-red3 && cargo test --locked -p git --lib desk::clock_tests::) 2>&1 | tee -a "$out" || true
   for t in a_damaged_copy_is_made_again_from_the_folder a_file_in_the_place_of_a_folder_never_stops_the_work \
@@ -88,7 +90,7 @@ tests)
   part cargo clippy --locked -p git --all-targets -- -D warnings
   part cargo test --locked -p git --lib desk::clock_tests::
   part cargo test --locked -p git --lib desk::crash_tests:: -- --nocapture
-  part cargo test --locked -p git --lib
+  part cargo test --locked -p git --lib -- --skip desk::crash_tests::
   part cargo test --locked -p git --no-fail-fast --test desk --test desk_kept --test review_desk --test review_desk2 \
     --test names --test ready --test reach
   ;;
@@ -119,6 +121,8 @@ cost)
   old="${2:?the commit without the repairs}"
   git fetch --depth=1 origin "$old"
   git worktree add --detach ../savrion-without "$old"
+  # Both are measured in the same way.
+  cp crates/git/src/desk/clock_tests.rs ../savrion-without/crates/git/src/desk/clock_tests.rs
   for turn in build 1 2 3; do
     for at in ../savrion-without "$PWD"; do
       echo "=== $turn $(basename "$at") $(git -C "$at" rev-parse --short HEAD)" | tee -a "$out"
@@ -130,7 +134,7 @@ cost)
       fi
     done
   done
-  [ "$(grep -c '^test result: ok. 3 passed' "$out")" = 6 ]
+  [ "$(grep -c '^test result: ok. 4 passed' "$out")" = 6 ]
   ;;
 esac
 exit $bad

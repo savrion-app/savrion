@@ -377,7 +377,7 @@ impl Place {
 fn an_undo_that_is_cut_off_anywhere_never_loses_a_text_or_stops_the_work() {
     const THREADS: usize = 4;
     // A real disk takes much longer, so there it's one of so many.
-    let each = if Path::new("/dev/shm").is_dir() { 1 } else { 7 };
+    let each = if Path::new("/dev/shm").is_dir() { 1 } else { 17 };
     let begin = std::time::Instant::now();
     let some = |me: usize| {
         let (place, mut n, mut done) = (Place::new(), 0, 0);

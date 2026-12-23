@@ -638,6 +638,27 @@ fn how_long_an_undo_takes() {
     }
 }
 
+/// Before an Undo our copies are compared with their number, so a large file takes the longest. Measured, not judged.
+#[test]
+#[ignore = "takes long"]
+fn how_long_an_undo_of_a_large_file_takes() {
+    let p = new();
+    fs::write(p.top.join(name(7)), "a line of a large file\n".repeat(3_900_000)).unwrap();
+    p.git.desk_ready(&p.desk, &mut |_, _| true).unwrap();
+    let time = |what: &str, run: &dyn Fn()| {
+        let begin = std::time::Instant::now();
+        run();
+        println!("MEASURED {what} of 90 MB: {} ms", begin.elapsed().as_millis());
+    };
+    time("an edit", &|| p.edit(7, "by the agent\n", 0));
+    for (what, look) in [("the question before an Undo", true), ("an Undo", false)] {
+        time(what, &|| {
+            let (undo, _) = p.git.desk_undo(&p.desk, &A.to_string(), None, None, look).unwrap();
+            assert_eq!(undo.back, [name(7)], "{undo:?}");
+        });
+    }
+}
+
 /// Says how long a look takes with many files, to compare two versions. Measured, not judged.
 #[test]
 #[ignore = "takes long"]
