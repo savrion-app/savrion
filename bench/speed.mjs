@@ -13,6 +13,7 @@
 //          What the threads llvmpipe do is the work of a graphics card. Linux; on a Mac only what the page asks
 //   layers the same as asks, with the box or what lies behind the page as a layer of its own
 //   mic    opening again, with the setting for the microphone switched off from outside too (Linux)
+//   send   opening again, and when the agents are there, so that a first message can go. The pretend agent is a program that is asked too
 //   use    new chat, first word, typing in an empty box and in a long chat, opening chats, moving through one
 //   word   where the time to the first word goes: when the agent had the question and answered, when that came into the window, into the page
 //          and on the screen. In turns with the movements of the page and without them. Also on Windows. -flat as above
@@ -29,7 +30,7 @@ import { join } from 'node:path'
 const [, , what, rounds, programs, out] = process.argv, here = import.meta.dirname, mac = process.platform === 'darwin', win = process.platform === 'win32', exe = win ? '.exe' : '', short = process.env.TRIAL === '1'
 process.env.E2E_OUT = join(out, 'windows')
 const { helpers, shop, sleep, str } = await import('../ui/test/e2e/lib.mjs'), { cdp, hosted, withWindow } = await import('../ui/test/window/kit.mjs')
-if (!hosted || (win && !['start', 'zero', 'asks', 'layers', 'word'].includes(what))) throw new Error('Only on a machine of GitHub, and on Windows only start, zero, asks, layers and word')
+if (!hosted || (win && !['start', 'send', 'zero', 'asks', 'layers', 'word'].includes(what))) throw new Error('Only on a machine of GitHub, and on Windows only start, zero, asks, layers and word')
 const top = mkdtempSync(join(tmpdir(), 's-')), saved = join(top, 'saved'), log = join(top, 'agent.txt'), folder = shop(join(top, 'shop')), text = (f) => { try { return readFileSync(f, 'utf8') } catch { return '' } }
 writeFileSync(log, ''); writeFileSync(join(folder, 'notes.md'), 'a small file'); mkdirSync(out, { recursive: true }); mkdirSync(process.env.E2E_OUT, { recursive: true })
 const med = (l) => { const s = [...l].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }, p95 = (l) => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * .95))], r = (x, n = 1) => +(+x).toFixed(n)
@@ -178,14 +179,14 @@ const homes = {}
 /// How long the thread of the window was busy between two moments, in stretches of more than 6 ms.
 const busy = (a, from, to) => r((a.late ?? []).reduce((n, [t, ms]) => n + Math.max(0, Math.min(t + ms, to) - Math.max(t, from)), 0))
 /// The first start of a copy isn't counted: then the system looks at the new program, and Savrion at its new data.
-async function starts(v, cold) {
-  if (!homes[v]) { homes[v] = fresh('home-' + v); const w = await open(v, homes[v], { type: true, stop: true }); try { note({ part: 'first', v, facts: (await w.until('typed'), w.keep(), await w.until('done')).facts }) } finally { await w.end() } await sleep(1500) }
+async function starts(v, cold, send = false) {
+  if (!homes[v]) { homes[v] = fresh('home-' + v); const w = await open(v, homes[v], { type: true, stop: true, send }); try { note({ part: 'first', v, facts: (await w.until('typed'), w.keep(), await w.until('done')).facts }) } finally { await w.end() } await sleep(1500) }
   if (cold) { execFileSync('sync'); spawnSync('sudo', ['-n', ...(mac ? ['purge'] : ['sh', '-c', 'echo 3 > /proc/sys/vm/drop_caches'])], { stdio: 'inherit' }); await sleep(4000) }
-  const w = await open(v, homes[v], { type: true, stop: true }); let left
+  const w = await open(v, homes[v], { type: true, stop: true, send }); let left
   try {
     await w.until('typed'); w.keep(); const split = what === 'mic' || (what === 'start' && !!process.env.METER_VERSIONS && !win && !mac); if (split) await w.until('late'); const a = sized(await w.until('done')), at = (k) => (k in a ? r(a[k] - w.from) : NaN), read = [...family(every(), w.pid, w.engine, w.before).values()].reduce((s, p) => s + (mac ? p.read : held(p.pid).read), 0) / 1e6
     if (a.had) console.log(`     The box had "${a.had}" already`); if (a.facts.wrong.length) console.log(`     Errors in the page: ${a.facts.wrong.join('; ').slice(0, 400)}`)
-    return { values: { first_picture_ms: r((win ? a.paint : Math.max(a.paint ?? NaN, a.shown)) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), ...(split && { to_page_asked_ms: at('asked'), to_mic_ms: at('mic'), to_page_given_ms: at('given'), window_busy_until_page_ms: busy(a, 0, a.page), window_busy_page_to_box_ms: busy(a, a.page, a.box), ...Object.fromEntries(Object.entries(a.used ?? {}).map(([k, [ran, waited]]) => [k, [ran, waited]]).flatMap(([k, [ran, waited]]) => [[`until_page_${k}_ran_ms`, r(ran)], [`until_page_${k}_waited_ms`, r(waited)]])) }), read_mb: r(read) }, facts: { ...a.facts, late: a.late?.map(([t, ms]) => [r(t - w.from), ms]) } }
+    return { values: { first_picture_ms: r((win ? a.paint : Math.max(a.paint ?? NaN, a.shown)) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), ...(split && { to_page_asked_ms: at('asked'), to_mic_ms: at('mic'), to_page_given_ms: at('given'), window_busy_until_page_ms: busy(a, 0, a.page), window_busy_page_to_box_ms: busy(a, a.page, a.box), ...Object.fromEntries(Object.entries(a.used ?? {}).map(([k, [ran, waited]]) => [k, [ran, waited]]).flatMap(([k, [ran, waited]]) => [[`until_page_${k}_ran_ms`, r(ran)], [`until_page_${k}_waited_ms`, r(waited)]])) }), read_mb: r(read), ...(send && { agents_there_ms: at('agents'), agents_after_first_picture_ms: r(a.agents - a.paint) }) }, facts: { ...(send && { model: a.model, models: Object.entries(a).filter(([k]) => k.startsWith('model_')).map(([k, m]) => [r(k.slice(6) - w.from), m]) }),  ...a.facts, late: a.late?.map(([t, ms]) => [r(t - w.from), ms]) } }
   } finally { left = await w.end(); if (left) console.log('     The engine didn’t stop by itself'); await sleep(1500) }
 }
 /// The processor time of every thread of the page's process so far, by name, in ms. The threads of a kind are added up.
@@ -405,7 +406,7 @@ const LAYERS = { new: {}, 'new-box': { css: BOX }, 'new-behind': { css: BEHIND }
 /// Opening again as in `start`, with the microphone switched off from outside too. Linux only.
 const MIC = ['old', 'new', 'old-late', 'new-late', 'old-bare', 'new-bare']
 const OURS = ['new', ...Object.keys(OFF)]
-const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), asks, layers: asks, mic: (v) => starts(v, false), use, word, 'word-flat': word, looks, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
+const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), asks, layers: asks, mic: (v) => starts(v, false), send: (v) => starts(v, false, true), use, word, 'word-flat': word, looks, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
 const ZERO = ['empty', 'box', 'old', 'new', ...(mac || win ? [] : ['empty-flat', 'new-flat'])]
 /// METER_VERSIONS: more than two versions, each a folder in the programs (halves.sh). The first is what the others are compared with.
 const MORE = process.env.METER_VERSIONS?.split(',')

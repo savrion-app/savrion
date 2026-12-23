@@ -31,6 +31,14 @@
   let painted = false
   const paint = (l) => { for (const e of l) if (e.name === 'first-contentful-paint' && !painted) { painted = true; tell({ paint: performance.timeOrigin + e.startTime }) } }
   try { new PerformanceObserver((l) => paint(l.getEntries())).observe({ type: 'paint', buffered: true }) } catch { /* asked for below */ }
+  // `send`: when the list of agents is there, so that a message can go. The button in the box names the model then. The page first shows the
+  // list of the last time and forgets it when the engine answers, so the last moment that a name came counts.
+  let named = 0, name = ''
+  const model = () => /^Model: (.*)\. Setting: /.exec(document.querySelector('[aria-label^="Model: "]')?.ariaLabel ?? '')?.[1].trim() ?? ''
+  const watch = () => { const m = model(); if (m && !name) named = now(); if (m !== name) tell({ ['model_' + r(now())]: m }); name = m; setTimeout(watch, 4) }
+  const r = Math.round
+  if (METER.send) watch()
+  const agentsThere = (then) => { const began = now(), wait = () => { if (name && now() - named > 2500 || now() - began > 12_000) { tell({ agents: name ? named : null, model: name }); then() } else setTimeout(wait, 50) }; wait() }
   const drawn = (f) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = f; c.port2.postMessage(0) })
   const box = () => { const e = document.querySelector('.start textarea'); return e && document.activeElement === e && e.checkVisibility() ? e : null }
   const facts = () => ({ wide: innerWidth, high: innerHeight, scale: devicePixelRatio, focus: document.hasFocus(), seen: document.visibilityState, rem: parseFloat(getComputedStyle(document.documentElement).fontSize), files: performance.getEntriesByType('resource').length, elements: document.querySelectorAll('*').length, canvases: [...document.querySelectorAll('canvas')].map((c) => `${c.className} ${c.width}x${c.height}`), wrong })
@@ -46,7 +54,8 @@
       if (box()?.value !== had + 'a') return drawn(seen)
       tell({ typed: now() })
       // Gone again, or the next start would begin with a draft.
-      setTimeout(() => { const b = box(); b?.select(); document.execCommand('delete'); setTimeout(end, 1500) }, 300)
+      const away = () => setTimeout(() => { const b = box(); b?.select(); document.execCommand('delete'); setTimeout(end, 1500) }, 300)
+      if (METER.send) agentsThere(away); else away()
     }
     drawn(seen)
   }
