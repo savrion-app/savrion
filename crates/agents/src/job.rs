@@ -79,6 +79,10 @@ pub fn shell(line: &str) -> Command {
     }
 }
 
+/// Before Git 2.36 `false` was the name of a program here, and only an empty value was off. Git for Windows had a watcher of
+/// its own by then, so there it stays the plain word.
+const NO_WATCHER: &str = if cfg!(windows) { "false" } else { "" };
+
 /// Git settings that start a program. The agents run git in the copy by themselves, also when they start, and the
 /// settings file of the copy can be changed with one yes, like any file there. These settings switch all of them off,
 /// for the agent and for every program it starts: they go in its environment, and git reads that last.
@@ -88,7 +92,7 @@ pub fn shell(line: &str) -> Command {
 /// filters and diff programs that came with the repository. See `planted`.
 pub async fn git_guard(top: &Path, real: bool) -> Vec<(String, String)> {
     if real {
-        let off = [("core.fsmonitor", "false"), ("core.pager", "cat")];
+        let off = [("core.fsmonitor", NO_WATCHER), ("core.pager", "cat")];
         let mut off: Vec<(String, String)> = off.map(|(k, v)| (k.into(), v.into())).into();
         // With it, `git log` starts `gpg.program`.
         off.push(("log.showSignature".into(), "false".into()));
@@ -112,7 +116,7 @@ pub async fn git_guard(top: &Path, real: bool) -> Vec<(String, String)> {
     let mut off = planted(&said);
     // These apply even when there were no local settings at startup.
     let fixed = [
-        ("core.fsmonitor", "false"),
+        ("core.fsmonitor", NO_WATCHER),
         ("core.hooksPath", "/dev/null"),
         ("core.sshCommand", "ssh"),
         ("core.askPass", "false"),
