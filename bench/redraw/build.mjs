@@ -22,7 +22,19 @@ const handle = `
       if (i === 0 && q.has('files')) put(t, Array.from({ length: +q.get('files')! }, (_, f) => file('src/part-' + (f % 12) + '/file-' + f + '.ts', '@@ -1,3 +1,5 @@\\n import { a } from "./a"\\n-const was = ' + f + '\\n+const now = ' + f + '\\n+export const more = a(now)\\n+export const last = "text"\\n // the end')))
       set(t, { state: i < 5 ? 'working' : 'answered' })
     }
-    Object.assign(window, { bench: { world, ev, set, me, post: (...c: Change[]) => send({ t: 'changes', changes: c }), id, review: () => { void import('./ui').then((m) => m.go({ at: 'review', task: world.tasks.find((t) => t.title === 'Agent 0')!.id })) } } })
+    Object.assign(window, { bench: { world, ev, set, me, post: (...c: Change[]) => send({ t: 'changes', changes: c }), id, review: () => { void import('./ui').then((m) => m.go({ at: 'review', task: world.tasks.find((t) => t.title === 'Agent 0')!.id })) },
+      // The words of an answer that is still being written, drawn from nothing: what a full redraw gives. open: with long code opened.
+      fresh: async () => {
+        const [{ createElement: h }, { createRoot }, { flushSync }, md, { WithPictures }, { chatOf }] = await Promise.all([import('react'), import('react-dom/client'), import('react-dom'), import('./md'), import('./answerpic'), import('./store')])
+        const chat = chatOf(world.tasks.find((t) => t.title === 'Agent 0')!)
+        return (text: string, of: string, open: boolean) => {
+          for (let i = 0; i < 4; i++) md.readLive('\\u0000' + i)
+          const box = document.createElement('div'), root = createRoot(box); document.body.append(box)
+          flushSync(() => root.render(h(WithPictures as any, { chat, of, live: true }, h(md.Markdown, { text, live: true }))))
+          if (open) for (const b of box.querySelectorAll<HTMLElement>('.cb-more[aria-expanded=false]')) flushSync(() => b.click())
+          const html = box.innerHTML; root.unmount(); box.remove(); return html
+        }
+      } } })
   }
   past = false
 `

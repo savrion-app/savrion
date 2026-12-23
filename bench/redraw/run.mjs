@@ -1,6 +1,6 @@
 // What the page does for each update of an agent. node bench/redraw/run.mjs <out file> <rounds> <name>=<built page> [<name>=<built page>...]
 // Several pages take turns, in the other order every second round. A page built with `count` also says which parts were drawn.
-// Headless, with the pretend engine. ONLY=words,code picks situations. STILL=1 without movement.
+// Headless, with the pretend engine. ONLY="words;code" picks situations. STILL=1 without movement.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -16,9 +16,9 @@ export const CASES = {
   'words, 5 chats': { q: '&bench=5&messages=40', add: words(400) },
   'words, 500 chats': { q: '&bench=500&messages=40', add: words(400) },
   'words, 2,000 messages': { q: '&bench=5&messages=2000', add: words(400) },
-  // 2,000 lines of code, about four lines at once: folded, as it arrives, and opened by you.
-  'code, folded': { q: '&bench=5&messages=40', add: code },
-  'code, opened': { q: '&bench=5&messages=40', add: code, open: true },
+  // 2,000 lines of code, about four lines at once: all in sight, as it arrives (a block that began short stays open), and folded by you.
+  'code': { q: '&bench=5&messages=40', add: code },
+  'folded code': { q: '&bench=5&messages=40', add: code, fold: true },
   // Five agents write at once. Each also does a step after every eight updates, and then its line in the list changes.
   'five agents, 5 chats': { q: '&bench=5&messages=40', add: words(400), all: true },
   'five agents, 500 chats': { q: '&bench=500&messages=40', add: words(400), all: true },
@@ -53,7 +53,7 @@ async function one(page, name) {
         }
       }
     }, !!c.all)
-    const start = c.open ? 12 : 0, quarter = Math.ceil((c.add.length - start) / 4), parts = []
+    const start = c.fold ? 12 : 0, quarter = Math.ceil((c.add.length - start) / 4), parts = []
     if (start) { await p.run(`window.go(${JSON.stringify(c.add.slice(0, start))})`); await until(p, `document.querySelector('.cb-more')`, 'the fold'); await p.run(`document.querySelector('.cb-more').click()`); await wait(600) }
     if (counts) await p.run(`Object.assign(counted, { commits: 0, parts: {}, ms: 0 })`)
     for (let k = 0; k < 4; k++) {

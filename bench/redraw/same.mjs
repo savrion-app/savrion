@@ -1,0 +1,85 @@
+// Whether nothing on the page is another than before. node bench/redraw/same.mjs <old page> <new page> [answers] [steps]
+// 1. Made-up answers arrive in pieces in the new page. After every piece the answer is exactly what drawing it from nothing gives.
+// 2. The same made-up work of five agents in the old and the new page: words, steps, states, a chat you open, a project you fold,
+//    Review with files. After every step the whole page has the same content, and stands at the same place.
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { answer, pieces, random } from '../../ui/test/redraw-stream.mjs'
+
+const [old, now, answers = '150', steps = '1200'] = process.argv.slice(2)
+if (!process.env.PART) {
+  const at = mkdtempSync(join(tmpdir(), 'savrion-same-')), go = (page, part, file) => { const x = spawnSync(process.execPath, [import.meta.filename, old, now, answers, steps], { env: { ...process.env, SAVRION_DEMO: resolve(page), PART: part, FILE: file }, stdio: 'inherit', windowsHide: true, timeout: 1500_000 }); if (x.status) process.exitCode = 1; return !x.status }
+  try {
+    go(now, 'fresh', '')
+    const a = join(at, 'a'), b = join(at, 'b')
+    if (go(old, 'work', a) && go(now, 'work', b)) {
+      const [x, y] = [a, b].map((f) => JSON.parse(readFileSync(f, 'utf8'))), bad = x.findIndex((s, i) => s.html !== y[i]?.html)
+      if (bad < 0) console.log(`The whole page is the same after each of ${x.length} steps (${new Set(x.map((s) => s.html)).size} different pages)`)
+      else { const p = x[bad].html, q = y[bad].html; let i = 0; while (p[i] === q[i]) i++; console.error(`Not the same after step ${bad}, ${x[bad].did}, and after ${x.filter((s, i) => s.html !== y[i].html).length} of ${x.length}:\nold ${p.slice(Math.max(0, i - 200), i + 300)}\n\nnew ${q.slice(Math.max(0, i - 200), i + 300)}`); process.exitCode = 1 }
+    }
+  } finally { rmSync(at, { recursive: true, force: true }) }
+} else {
+  const { until, wait, withEdge } = await import('../../ui/test/edge.mjs')
+  await withEdge(async (p) => {
+    // The clock only goes on when a step says so, and chance is the same in both pages.
+    await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const D = Date; let t = D.UTC(2026, 11, 23, 12), s = 7; window.later = (ms) => { t += ms }; window.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(t) } static now() { return t } }; Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647; crypto.randomUUID = () => 'u' + s++ })()` })
+    await p.size(1440, 900); await p.open('?full&still&bench=24&messages=20&files=30')
+    await until(p, `document.documentElement.dataset.parts !== undefined`, 'the parts', 60000)
+    const spot = `[...document.querySelectorAll('.nav.task')].find((e) => e.innerText.trim().startsWith('Agent 0'))`
+    await until(p, spot, 'the chat'); await p.run(`${spot}.click()`); await until(p, `document.querySelector('[data-chat] .rows .row')`, 'the rows'); await wait(1500)
+    await p.run(() => {
+      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      window.html = () => { const c = document.body.cloneNode(true); for (const e of c.querySelectorAll('script,[data-new]')) e.tagName === 'SCRIPT' ? e.remove() : e.removeAttribute('data-new'); return c.innerHTML + [...document.querySelectorAll('.scroll,.side-l')].map((e) => `\n${e.className} ${Math.round(e.scrollTop)} ${e.scrollHeight}`).join('') }
+      // Some parts come with a file of their own the first time: until nothing changes anymore.
+      window.settled = async (look, n = 3) => { let was = look(), same = 0; for (let i = 0; i < 120 && same < n; i++) { await frame(); const x = look(); same = x === was ? same + 1 : 0; was = x } return was }
+    })
+    if (process.env.PART === 'fresh') {
+      let n = 0
+      for (let seed = 1; seed <= +answers; seed++) {
+        const bad = await p.run(async (all, seed) => {
+          const b = window.bench, t = b.world.tasks.find((x) => x.title === 'Agent 0'), id = 'fresh' + seed, open = seed % 2 === 0, got = []
+          b.me(t, 'Next'); let text = ''
+          const look = () => [...document.querySelectorAll('[data-chat] .say .md')].at(-1)?.outerHTML ?? ''
+          for (const add of all) {
+            text += add; b.post({ is: 'delta', task: t.id, chat: t.chat, id, kind: 'text', add }); await window.settled(look, 1)
+            if (open) { for (const x of [...document.querySelectorAll('[data-chat] .row:last-child .say .cb-more[aria-expanded=false]')]) x.click(); await window.settled(look, 1) }
+            got.push([text, look()])
+          }
+          await window.settled(look, 5)
+          const fresh = await b.fresh(), wrong = got.map(([t, h]) => [t, h, fresh(t, id, open)]).find(([, h, f]) => h !== f)
+          b.ev(t, { type: 'message.agent', data: { id, text } }); b.ev(t, { type: 'turn.done', data: { ms: 1, lines: { files: 0, added: 0, removed: 0 } } }); await window.settled(look, 1)
+          return wrong ?? null
+        }, pieces(answer(seed), seed), seed)
+        n += pieces(answer(seed), seed).length
+        if (bad) { let i = 0; while (bad[1][i] === bad[2][i]) i++; console.error(`Answer ${seed} is another after ${JSON.stringify(bad[0].slice(-120))}:\npage ${bad[1].slice(Math.max(0, i - 150), i + 250)}\n\nfull ${bad[2].slice(Math.max(0, i - 150), i + 250)}`); process.exitCode = 1; break }
+      }
+      if (!process.exitCode) console.log(`${answers} answers in ${n} pieces: after each piece exactly a full redraw`)
+    } else {
+      const r = random(11), k = (n) => Math.floor(r() * n), out = [], open = Array.from({ length: 5 }, () => ({ left: [], id: '', text: '' })); let seed = 5000, review = false
+      await p.run(() => window.settled(window.html, 10))
+      for (let i = 0; i < +steps; i++) {
+        const a = k(5), o = open[a], d = r(); let did
+        if (d < .72) { if (!o.left.length) { if (o.id) did = ['said', a, o.id, o.text]; const s = seed++; Object.assign(o, { left: /* Line ends of Windows were read wrong before. */ pieces(answer(s).replaceAll('\r', ''), 3 * s), id: 'w' + s, text: '' }) } if (!did) { const add = o.left.shift(); o.text += add; did = ['delta', a, o.id, add] } }
+        else did = d < .8 ? ['step', a, 's' + i] : d < .86 ? ['state', k(24), ['working', 'answered', 'ready', 'failed', 'answered', 'working'][k(6)]] : d < .89 ? ['fold', k(6)] : d < .92 ? ['open', k(5)] : d < .95 ? [(review = !review) ? 'review' : 'open', 0] : d < .98 ? ['files', k(30)] : ['later', 60_000 * (1 + k(200))]
+        out.push({ did: JSON.stringify(did).slice(0, 200), html: await p.run(async ([what, a, x, y]) => {
+          const b = window.bench, ts = b.world.tasks, t = ts.find((t) => t.title === 'Agent ' + a), one = t ?? ts[a]; window.later(700)
+          if (what === 'delta') b.post({ is: 'delta', task: t.id, chat: t.chat, id: x, kind: 'text', add: y })
+          else if (what === 'said') { b.ev(t, { type: 'message.agent', data: { id: x, text: y } }); b.set(t, {}) }
+          else if (what === 'step') { const s = { id: x, kind: 'command', title: 'pnpm test ' + x, why: null, more: [], file: null, diff: null }; b.ev(t, { type: 'step.started', data: { step: s } }); b.ev(t, { type: 'step.done', data: { step: s, ok: true, ms: 900, output: 'ok', full: null } }); b.set(t, {}) }
+          else if (what === 'state') b.set(ts[a], { state: x, seq: ts[a].seq + 1 })
+          else if (what === 'fold') [...document.querySelectorAll('.side-p[data-key]')][a]?.click()
+          else if (what === 'open') [...document.querySelectorAll('.nav.task')].find((e) => e.innerText.trim().startsWith('Agent ' + a))?.click()
+          else if (what === 'review') b.review()
+          else if (what === 'files') { const t = ts.find((t) => t.title === 'Agent 0'); b.set(t, { lines: { ...t.lines, added: t.lines.added + a } }) }
+          else window.later(a)
+          void one
+          return window.settled(window.html, what === 'delta' ? 2 : 8)
+        }, did) })
+      }
+      writeFileSync(process.env.FILE, JSON.stringify(out))
+    }
+    if (p.errors.length) { console.error(p.errors.slice(0, 3).join('\n')); process.exitCode = 1 }
+  })
+}
