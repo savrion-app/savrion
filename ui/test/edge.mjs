@@ -109,9 +109,10 @@ async function drive(use, how) {
       } finally { clearTimeout(timer) }
     }
     const ask = async (method, params = {}, at = session, where = '') => { if (hung) throw hung; return inTime(cdp(method, params, at), () => `${method} ${where}${params.expression ?? JSON.stringify(params)}`) }
-    const late = setTimeout(() => { console.error('Edge did not start'); process.exit(1) }, 30_000)
+    // The very first start on GitHub's Linux takes 15 to 22 seconds, and now and then more than 30. After that it's about one.
+    const late = setTimeout(() => { console.error(`Edge did not start in 90 s. It said last: ${heard.trim().split(/\r?\n/).slice(-8).join('\n') || 'nothing'}`); process.exit(1) }, 90_000)
     let page
-    while (!(page = (await ask('Target.getTargets')).targetInfos.find((t) => t.type === 'page'))) await wait(50)
+    while (!(page = (await cdp('Target.getTargets')).targetInfos.find((t) => t.type === 'page'))) await wait(50)
     session = (await ask('Target.attachToTarget', { targetId: page.targetId, flatten: true })).sessionId; clearTimeout(late)
     await ask('Page.enable'); await ask('Runtime.enable')
     const run = async (f, ...args) => {
