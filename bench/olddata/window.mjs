@@ -24,6 +24,8 @@ const settings = async (t, page) => { if (!(await t.run(`!!document.querySelecto
 const leave = async (t) => { await t.key('Escape'); await t.until(`!document.querySelector('.set-page')`, 'the settings close') }
 const fresh = async (t) => { if (!(await t.run(`!!${t.find('.start textarea')}`))) await t.click('.side .nav', 'New task'); await t.until(`!!${t.find('.start textarea')}`, 'a new chat') }
 const open = async (t, id) => { await t.click(`.nav.task[data-key=${str(id)}]`, '', 20_000); await t.until(`document.querySelector('.nav.task.on')?.dataset.key === ${str(id)}`, 'the chat'); await sleep(400) }
+/// The chat that the window went to after a first message: none of these.
+const went = async (t, not) => { const id = await t.wait(async () => { const id = await t.task(); return id && !not.includes(id) && id }, 'the window goes to the new chat', 30_000); await t.until(`!${t.find('.start textarea')}`, 'the start screen is away'); return id }
 const files = async (t, key) => JSON.parse((await kept(t))[`draft:${key}:files`] ?? '[]')
 const done = (t, n) => t.wait(() => t.events().filter((e) => e.type === 'turn.done').length >= n, `turn ${n}`, 60_000)
 /// New keys for one shortcut, as a user gives them.
@@ -45,7 +47,8 @@ const sent = async (t, text, all) => { const e = await t.wait(() => t.events().f
 await flow(`old data in the window from ${v}`, async (t) => {
   const dir = shop(join(t.top, 'wïnkel 🎉')); await t.folder(dir, 'wïnkel 🎉')
   // ---------- the old version
-  await t.say('fix the total'); await done(t, 1); const one = await t.task(); await fresh(t); await t.say('say: Maandag beginnen de lessen.'); await done(t, 2); const two = await t.wait(async () => { const id = await t.task(); return id && id !== one && id }, 'the second chat')
+  // The page is a moment behind the disk. Without this wait the next words go into the chat that is still opening.
+  await t.say('fix the total'); await done(t, 1); const one = await went(t, []); await fresh(t); await t.say('say: Maandag beginnen de lessen.'); await done(t, 2); const two = await went(t, [one])
   await open(t, one); await t.say(A, { send: false }); await paste(t, 'foto é.png', 'image/png', RED); await paste(t, 'aantekening ü.txt', 'text/plain', NOTE)
   await open(t, two); await t.say(B, { send: false }); await paste(t, 'tweede.png', 'image/png', BLUE)
   await fresh(t); await t.say(C, { send: false }); await paste(t, 'nieuw.png', 'image/png', BLUE); await sleep(500)
@@ -64,7 +67,7 @@ await flow(`old data in the window from ${v}`, async (t) => {
   await lookFor('the theme', async () => assert.equal(await t.run(`(JSON.parse(localStorage.getItem('settings') ?? localStorage.getItem('theme') ?? '{}').theme ?? localStorage.getItem('theme'))`), JSON.parse(before.settings ?? 'null')?.theme ?? before.theme))
   await lookFor('an own shortcut wins from a new standard one', async () => { await open(t, one); await t.run('document.activeElement?.blur()'); await t.key('F', { ctrl: true, shift: true }); await t.until(`[...document.querySelectorAll('input')].some((e) => e.checkVisibility() && e.value.includes('fix the total'))`, 'the box to rename the task', 6000); await t.key('Escape') })
   await lookFor('sends an old draft with its picture and file', async () => { await open(t, one); await t.run(`${box(t)}.focus()`); await t.key('Enter'); const said = await sent(t, A, [RED, NOTE]); await done(t, 3); return said })
-  await lookFor('sends the old draft of a new chat', async () => { await fresh(t); await t.run(`${box(t)}.focus()`); await t.key('Enter'); const said = await sent(t, C, newFiles); await done(t, 4); return said })
+  await lookFor('sends the old draft of a new chat', async () => { await fresh(t); await t.run(`${box(t)}.focus()`); await t.key('Enter'); const said = await sent(t, C, newFiles); await done(t, 4); await went(t, [one, two]); return said })
   // Something new to lose: a draft of this version, one of its settings, and keys for one of its shortcuts.
   await open(t, one); await t.say(D, { send: false }); await paste(t, 'later.png', 'image/png', RED); await settings(t, 'Shortcuts'); await lookFor('keys for a new shortcut', () => keys(t, 'Find text in all files', 'G', { ctrl: true, shift: true }))
   await leave(t); await sleep(1000); const mid = await kept(t); if (OUT) writeFileSync(join(OUT, `kept-${v}-middle.json`), JSON.stringify(mid, null, 1)); fact(`${v}: the part with this version took ${Math.round((Date.now() - from) / 1000)} s`)

@@ -11,6 +11,9 @@ if [ "$list" = window ]; then
   case "$(uname -s)" in
     Linux) sudo apt-get update -qq; sudo apt-get install --yes -qq --no-install-recommends libssl-dev libxdo-dev libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev \
       webkit2gtk-driver xvfb xauth openbox xdotool imagemagick dbus libegl1 libgl1 libgles2 libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core libsecret-1-0 > /dev/null || exit 1;;
+    # A socket has a name of at most 104 letters there, so the folder is a short one.
+    Darwin) TMPDIR=$(mktemp -d /private/tmp/sav.XXXXXXXX); export TMPDIR SAVRION_DRIVE_LIBRARY="$TMPDIR/drive.dylib"
+      clang -fobjc-arc -dynamiclib -framework WebKit -framework AppKit -o "$SAVRION_DRIVE_LIBRARY" ui/test/window/mac-drive.m || exit 1;;
     MINGW*|MSYS*) python -m pip install --quiet --disable-pip-version-check psutil Pillow || exit 1;;
   esac
 fi

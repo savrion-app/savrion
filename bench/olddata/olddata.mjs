@@ -31,15 +31,15 @@ export function tell(name, was, is, fine = []) {
   return open
 }
 /// Moments after `from` are "now": they differ between two starts.
-const calm = (p, from) => JSON.parse(JSON.stringify(p, (k, v) => (typeof v === 'string' && /^20\d\d-\d\d-\d\dT[\d:.]+Z$/.test(v) && Date.parse(v) >= from && Date.parse(v) < Date.now() + 60_000 ? 'now' : k === 'free' || k === 'cpu' || k === 'memory' ? 0 : v)))
+const calm = (p, from) => JSON.parse(JSON.stringify(p, (k, v) => (typeof v === 'string' && /^20\d\d-\d\d-\d\dT[\d:.]+Z$/.test(v) && k !== 'until' && Date.parse(v) >= from && Date.parse(v) < Date.now() + 60_000 ? 'now' : k === 'free' || k === 'cpu' || k === 'memory' ? 0 : v)))
 const settled = (e) => sleep(2500).then(() => e)
 /// Of the disk: what went, and what changed. A chat may only get longer.
 function disk(name, was, is, before) {
   for (const f of Object.keys(was)) {
-    if (/^(engine\.(log|lock|address|sock)|lock|index\.db.*|words\.db.*|format.*|aside\/.*|trash.*|ready.*|list\.jsonl|empty\.gitconfig)$/.test(f)) continue
+    if (/^(engine\.(log|lock|address|sock)|lock|index\.db.*|words\.db.*|format.*|aside\/.*|trash.*|ready.*|list\.jsonl|empty\.gitconfig|started\.json)$/.test(f)) continue
     if (!(f in is)) { console.log(`     ${name}: gone from the disk: ${f}`); if (/^(chats|files|snaps|desks|copies|auto|accounts|[^/]+\.json$)/.test(f)) fault(`${old} ${name}: gone from the disk: ${f.slice(0, 160)}`) }
     else if (/^chats\/.*events\.jsonl$/.test(f) && was[f] !== is[f]) { const a = readFileSync(join(before, 'data', f)), b = readFileSync(join(data, f)); if (!b.subarray(0, a.length).equals(a)) { const cut = a.lastIndexOf(10) + 1; if (!b.subarray(0, cut).equals(a.subarray(0, cut))) fault(`${old} ${name}: a chat file changed instead of getting longer: ${f}`); else console.log(`     ${name}: an unfinished last line went: ${f}`) } }
-    else if (was[f] !== is[f] && !/\/\.git\/|\.git\//.test(f)) { console.log(`     ${name}: changed on the disk: ${f}`); if (/^[^/]+\.json$/.test(f)) try { for (const d of differ(...[before + '/data', data].map((at) => JSON.parse(readFileSync(join(at, f), 'utf8')))).slice(0, 6)) console.log(`        ${d.at}: was ${JSON.stringify(d.was)?.slice(0, 160)}, is ${JSON.stringify(d.is)?.slice(0, 160)}`) } catch (x) { console.log(`        not to compare: ${x.message}`) } }
+    else if (was[f] !== is[f] && !/\/\.git\/|\.git\//.test(f)) { console.log(`     ${name}: changed on the disk: ${f}`); if (/^([^/]+|auto\/.*)\.json$/.test(f)) try { for (const d of differ(...[before + '/data', data].map((at) => JSON.parse(readFileSync(join(at, f), 'utf8')))).slice(0, 6)) console.log(`        ${d.at}: was ${JSON.stringify(d.was)?.slice(0, 160)}, is ${JSON.stringify(d.is)?.slice(0, 160)}`) } catch (x) { console.log(`        not to compare: ${x.message}`) } }
   }
 }
 const report = (name, all) => { for (const p of all) { console.log(`     ${p.ok ? 'ok' : 'FAIL'} ${p.what}${p.why ? `: ${p.why}` : ''} (${p.ms} ms)`); if (!p.ok) fault(`${old} ${name}, ${p.what}: ${p.why}`) } say(`${old} ${name}: ${all.filter((p) => p.ok).length} of ${all.length} went well`) }
@@ -57,6 +57,8 @@ const back = () => mirror(saved, top)
 /// The same start by two versions, or two times by one.
 const WAITS = 'a moment of this start'
 export const START = [[/^more \/ agents/, 'the pretend agents, with the version of the engine and a plan that begins now'], [/ \/ since$/, WAITS],
+  // Before, only Windows could do this: see crates/engine/src/awake.rs.
+  [/^more \/ awake \/ awake \/ cannot$/, 'this version can keep a Mac and Linux awake too'],
   [/ plugins \/ page \/ (ready|skills)$/, (d) => d.was === undefined || d.is === undefined, 'new in this version: the list of skills to add, and of those that were added'],
   [/^tasks \/ # \/ (behind|head|solve)$/, 'looked at again while it runs, and never kept']]
 

@@ -21,5 +21,7 @@ for (const [v, all] of Object.entries(FILES)) {
   if (windows) execFileSync('7z', ['x', '-y', `-o${box}`, file], { stdio: 'ignore', windowsHide: true }); else execFileSync('tar', ['-xzf', file, '-C', box])
   for (const n of ['savrion', 'savrion-engine']) copyFileSync(find(box, n + exe), join(to, n + exe))
   runnable(to)
+  // Out of its app the signature of the program names files that aren't there.
+  if (mac) for (const n of ['savrion', 'savrion-engine']) execFileSync('codesign', ['--force', '--sign', '-', join(to, n)], { stdio: 'ignore' })
   say(`${v}: ${name} has the SHA-256 of the release${mac ? ', for Intel' : ''}. Its engine is ${readFileSync(join(to, 'savrion-engine' + exe)).length} bytes`)
 }
