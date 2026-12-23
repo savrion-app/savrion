@@ -1829,7 +1829,7 @@ impl Engine {
     ) -> Result<Project, Problem> {
         let found = if project.base.is_none() {
             // Maybe it got its first commit since it was added.
-            self.git.look(Path::new(&project.folder))?.base
+            self.git.base_now(Path::new(&project.folder))?
         } else {
             None
         };
@@ -2089,7 +2089,26 @@ impl Engine {
         if let Some(at) = scheduled {
             task::schedule::prepare(self, &mut task, &extra, at)?;
         }
-        self.register_task(&task, extra, folder)?;
+        let note = project.as_ref().and_then(|p| self.git.points_note(p));
+        let note = match note {
+            Some(text) => {
+                let body = Body::Note { text };
+                let event = self.store.append(&task.id, &task.chat, 0, None, body);
+                let event = event.map_err(disk)?;
+                task.seq = event.seq;
+                Some(event)
+            }
+            None => None,
+        };
+        if let Err(p) = self.register_task(&task, extra, folder) {
+            if note.is_some() {
+                let _ = self.store.drop_chat(&task.chat);
+            }
+            return Err(p);
+        }
+        if let Some(event) = note {
+            self.hub.change(Change::Event { event });
+        }
         self.worker(&task.id);
         Ok(Reply::Task { task })
     }

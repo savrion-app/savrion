@@ -54,7 +54,7 @@ async fn list(w: &mut Window, project: &Id) -> Branches {
     }
 }
 
-async fn open(w: &mut Window, project: &Id, name: &str) -> Result<BranchOpened, Problem> {
+pub async fn open(w: &mut Window, project: &Id, name: &str) -> Result<BranchOpened, Problem> {
     let call = Call::ProjectBranchOpen {
         project: project.clone(),
         branch: here(name),

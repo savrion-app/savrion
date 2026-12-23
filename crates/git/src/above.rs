@@ -6,9 +6,13 @@
 use crate::Git;
 use std::path::{Path, PathBuf};
 
+/// If this folder has a `.git`, whatever that is.
+pub fn has(folder: &Path) -> bool {
+    std::fs::symlink_metadata(folder.join(".git")).is_ok()
+}
+
 /// The top of the repository around this folder. None: it's the top itself, or there is no repository.
 pub fn around(folder: &Path) -> Option<PathBuf> {
-    let has = |f: &Path| std::fs::symlink_metadata(f.join(".git")).is_ok();
     if has(folder) { None } else { folder.ancestors().skip(1).find(|f| has(f)).map(Into::into) }
 }
 

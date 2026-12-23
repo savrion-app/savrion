@@ -398,7 +398,15 @@ async fn what_a_service_sends_back_is_checked_and_stop_ends_it() {
     for (path, says) in [
         ("package.json", "Only a PNG, JPEG or WebP"),
         ("nothing.png", "isn’t there"),
-        ("\\\\\\\\127.0.0.1\\\\share\\\\a.png", "on this computer"),
+        // Only Windows reads this as another computer. Elsewhere it's a plain name in the folder.
+        (
+            "\\\\\\\\127.0.0.1\\\\share\\\\a.png",
+            if cfg!(windows) {
+                "on this computer"
+            } else {
+                "isn’t there"
+            },
+        ),
     ] {
         let before = (steps(&w).len(), world.calls("images"));
         let text = format!(r#"make: {{"prompt":"x","change":"{path}"}}"#);

@@ -246,7 +246,10 @@ impl Git {
         let ask = ["diff-tree", "-r", "-z", "--no-renames", "--raw", &at, &to];
         let files = self.git.user(&top).args(ask).list()?;
         let files: Vec<Entry> = files.chunks_exact(2).filter_map(|c| Entry::new(&c[0], &c[1])).collect();
-        self.nothing_lost(&top, &branch.name, &files, &changed)?;
+        run::both(
+            || self.nothing_lost(&top, &branch.name, &files, &changed),
+            || self.all_here(&top, &branch.name, &files),
+        )?;
         // A file that isn't there has nobody that holds it: with a sparse checkout Git leaves many out.
         let there: Vec<Entry> = files.iter().filter(|e| is_there(&top, &e.path)).cloned().collect();
         not_open(&top, &there)?;
@@ -347,6 +350,51 @@ impl Git {
     fn nothing_lost(&self, top: &Path, to: &str, files: &[Entry], changed: &HashSet<String>) -> Result<(), Problem> {
         let mine = files.iter().filter(|e| changed.contains(&lower(&e.path))).map(|e| e.path.clone()).collect();
         would_lose(to, mine, taken(top, files).into_iter().collect()).map_or(Ok(()), Err)
+    }
+
+    /// A clone can leave files out until they are needed (`--filter=blob:none`), and Savrion doesn't download anything here.
+    /// Git would then open the branch, take the old files away and leave these out. Stops at the first one: with many it takes
+    /// long to look for all, and the chats in this folder wait.
+    fn all_here(&self, top: &Path, branch: &str, files: &[Entry]) -> Result<(), Problem> {
+        let git = || self.git.user(top);
+        let keys = r"^(core\.sparsecheckout|extensions\.partialclone|remote\..*\.promisor)$";
+        let set = git().args(["config", "-z", "--get-regexp", keys]).run()?;
+        let set = String::from_utf8_lossy(&set.out);
+        let set: Vec<(&str, &str)> =
+            set.split_terminator('\0').map(|l| l.split_once('\n').unwrap_or((l, "true"))).collect();
+        let off = |v: &str| matches!(v.to_ascii_lowercase().as_str(), "" | "false" | "no" | "off" | "0");
+        if !set.iter().any(|(k, v)| *k != "core.sparsecheckout" && !off(v)) {
+            return Ok(());
+        }
+        let mut comes: Vec<&Entry> = files.iter().filter(|e| e.state != 'D' && e.new_mode != "160000").collect();
+        // Of a sparse checkout most files are never written. Those that are here now surely are.
+        if set.iter().rfind(|(k, _)| *k == "core.sparsecheckout").is_some_and(|(_, v)| !off(v)) {
+            comes.retain(|e| is_there(top, &e.path));
+        }
+        if comes.is_empty() {
+            return Ok(());
+        }
+        let ids: String = comes.iter().map(|e| format!("{}\n", e.new)).collect();
+        let mut away = None;
+        let ask = git().args(["cat-file", "--batch-check=%(objectname)"]).input(ids);
+        let (code, err) = ask.stream(|out| {
+            for (line, e) in std::io::BufRead::lines(std::io::BufReader::new(out)).zip(&comes) {
+                if line?.ends_with(" missing") {
+                    away = Some(*e);
+                    break;
+                }
+            }
+            Ok(())
+        })?;
+        if away.is_none() && code != 0 {
+            // Some versions before 2.45 stop at that file, and name it.
+            away = comes.iter().find(|e| err.contains(&format!("could not fetch {}", e.new))).copied();
+            if away.is_none() {
+                return Err(run::failed(" cat-file", &Out { code, out: vec![], err }));
+            }
+        }
+        let Some(e) = away else { return Ok(()) };
+        Err(problem(ProblemKind::Git, &not_downloaded(branch), Some(e.path.clone())))
     }
 
     fn commit_of(&self, top: &Path, name: &str) -> Result<Option<String>, Problem> {
@@ -490,6 +538,16 @@ impl Git {
         let how = ["checkout-index", "-q", "-f", "-u", "-z", "--stdin"];
         self.git.user(top).args(how).names(files.iter().map(|e| &e.path)).hold(hold).ok().map(drop)
     }
+}
+
+/// People copy the command, so it's only there for a name that means nothing else in a terminal.
+fn not_downloaded(branch: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "._/-".contains(c);
+    let how = match branch.chars().all(plain) && !branch.starts_with('-') {
+        true => format!("Open it once in a terminal with internet, with \"git switch {branch}\"."),
+        false => "Open it once with Git in a terminal with internet.".to_string(),
+    };
+    format!("Git hasn't downloaded all files of {branch} yet. {how} After that Savrion can open it too.")
 }
 
 fn is_there(top: &Path, path: &str) -> bool {
