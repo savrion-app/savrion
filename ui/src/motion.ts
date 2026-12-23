@@ -233,7 +233,8 @@ function closed(el: HTMLElement, into: HTMLElement, next: Node | null) {
   if (into.matches('.rows')) {
     if (went > 3 || !one('.waits', el)) return
     const v = into.closest('.scroll')!.getBoundingClientRect(), r = stay(el, into, next)
-    if (r.bottom < v.top || r.top > v.bottom) return el.remove()
+    // Marked as leaving, or taking it out again is seen as one more that went, and that never ends.
+    if (r.bottom < v.top || r.top > v.bottom) { el.classList.add('leaving'); return el.remove() }
     el.removeAttribute('data-i')
     return leave(el, into, { opacity: 0, transform: 'translateY(6px)' }, OUT.ms, OUT.easing, el.nextSibling)
   }
