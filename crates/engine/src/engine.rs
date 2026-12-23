@@ -2085,7 +2085,7 @@ impl Engine {
         self.store.put_task(task, &extra).map_err(disk)?;
         // A failed save must leave draft attachments unclaimed so cleanup keeps them for a retry.
         if let Some(first) = task.queue.first() {
-            files::belongs(&self.data, &task.id, &first.files);
+            files::belongs_to(&self.data, task, &first.files);
         }
         lock(&self.extras).insert(task.id.clone(), extra);
         self.hub.change(Change::Task { task: task.clone() });

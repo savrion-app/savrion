@@ -3190,7 +3190,7 @@ impl Worker {
             self.net_is_gone();
         }
         self.prepare_masks()?;
-        files::belongs(&self.e.data, &self.task.id, &q.files);
+        files::belongs_to(&self.e.data, &self.task, &q.files);
         self.task.put.archived = None;
         if let Some(from) = &mut self.task.put.from {
             from.on = true;
