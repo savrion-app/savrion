@@ -18,9 +18,10 @@ one() { # title, then the command
   echo "started:"; grep execve "$OUT/$t.trace" | grep -v ENOENT | sed 's/?[^"]*//' | grep -v 'grep\|sed\|/tr"\|cut' | tail -25 | cut -c1-200
   pkill firefox; sleep 3
 }
+# As on a computer where Firefox is the browser of the person. The runner names Chrome, which is out of sight here.
+plain xdg-settings set default-web-browser firefox.desktop; echo "default: $(plain xdg-settings get default-web-browser)"
 one opener xdg-open https://claude.ai/login
 one claude claude auth login
-one claude-with-BROWSER env BROWSER=xdg-open claude auth login
 one codex codex login
 echo "mime: $(plain xdg-settings get default-web-browser)"; ls -l /etc/alternatives/x-www-browser /usr/bin/x-www-browser /usr/bin/firefox 2>&1
 IN
