@@ -1,0 +1,166 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: see-count2"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / see count 1"
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "see count 1"
+        run: |
+          cd ui
+          npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn
+          bad=0
+          s=$SECONDS; timeout 300 node test/edge-limit.mjs || { echo "RED edge-limit"; bad=1; }; echo "edge-limit took $((SECONDS-s)) s"
+          timeout 600 node test/see.mjs || { echo "RED see"; bad=1; }
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const once = (s, a, b) => { if (s.split(a).length !== 2) throw Error('not once: ' + a); return s.replace(a, () => b) }
+          const a = 'if (e.replaced) since ??= Date.now()'
+          writeFileSync('test/zz-edge.mjs', once(readFileSync('test/edge.mjs', 'utf8'), a, `if (e.replaced) console.log('REPLACED ' + words); ` + a))
+          writeFileSync('test/zz-see.mjs', once(readFileSync('test/see.mjs', 'utf8'), "'./edge.mjs'", "'./zz-edge.mjs'"))
+          P
+          node zz-make.mjs
+          for i in $(seq 1 20); do
+            c=0; s=$SECONDS
+            timeout 150 node test/zz-see.mjs pdf-again > log.txt 2>&1 || c=$?
+            h=$(grep -c 'Edge gave no answer' log.txt || true); r=$(grep -c '^REPLACED' log.txt || true)
+            echo "COUNT round=$i unanswered=$h replaced=$r exit=$c seconds=$((SECONDS-s))"
+            if [ "$h" != 0 ] || [ "$c" != 0 ]; then bad=1; head -14 log.txt | cut -c1-300; fi
+          done
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / see count 2"
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "see count 2"
+        run: |
+          cd ui
+          npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn
+          bad=0
+          s=$SECONDS; timeout 300 node test/edge-limit.mjs || { echo "RED edge-limit"; bad=1; }; echo "edge-limit took $((SECONDS-s)) s"
+          timeout 600 node test/see.mjs || { echo "RED see"; bad=1; }
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const once = (s, a, b) => { if (s.split(a).length !== 2) throw Error('not once: ' + a); return s.replace(a, () => b) }
+          const a = 'if (e.replaced) since ??= Date.now()'
+          writeFileSync('test/zz-edge.mjs', once(readFileSync('test/edge.mjs', 'utf8'), a, `if (e.replaced) console.log('REPLACED ' + words); ` + a))
+          writeFileSync('test/zz-see.mjs', once(readFileSync('test/see.mjs', 'utf8'), "'./edge.mjs'", "'./zz-edge.mjs'"))
+          P
+          node zz-make.mjs
+          for i in $(seq 1 20); do
+            c=0; s=$SECONDS
+            timeout 150 node test/zz-see.mjs pdf-again > log.txt 2>&1 || c=$?
+            h=$(grep -c 'Edge gave no answer' log.txt || true); r=$(grep -c '^REPLACED' log.txt || true)
+            echo "COUNT round=$i unanswered=$h replaced=$r exit=$c seconds=$((SECONDS-s))"
+            if [ "$h" != 0 ] || [ "$c" != 0 ]; then bad=1; head -14 log.txt | cut -c1-300; fi
+          done
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / see count 3"
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "see count 3"
+        run: |
+          cd ui
+          npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn
+          bad=0
+          s=$SECONDS; timeout 300 node test/edge-limit.mjs || { echo "RED edge-limit"; bad=1; }; echo "edge-limit took $((SECONDS-s)) s"
+          timeout 600 node test/see.mjs || { echo "RED see"; bad=1; }
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const once = (s, a, b) => { if (s.split(a).length !== 2) throw Error('not once: ' + a); return s.replace(a, () => b) }
+          const a = 'if (e.replaced) since ??= Date.now()'
+          writeFileSync('test/zz-edge.mjs', once(readFileSync('test/edge.mjs', 'utf8'), a, `if (e.replaced) console.log('REPLACED ' + words); ` + a))
+          writeFileSync('test/zz-see.mjs', once(readFileSync('test/see.mjs', 'utf8'), "'./edge.mjs'", "'./zz-edge.mjs'"))
+          P
+          node zz-make.mjs
+          for i in $(seq 1 20); do
+            c=0; s=$SECONDS
+            timeout 150 node test/zz-see.mjs pdf-again > log.txt 2>&1 || c=$?
+            h=$(grep -c 'Edge gave no answer' log.txt || true); r=$(grep -c '^REPLACED' log.txt || true)
+            echo "COUNT round=$i unanswered=$h replaced=$r exit=$c seconds=$((SECONDS-s))"
+            if [ "$h" != 0 ] || [ "$c" != 0 ]; then bad=1; head -14 log.txt | cut -c1-300; fi
+          done
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "windows / see count 4"
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "see count 4"
+        run: |
+          cd ui
+          npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn
+          bad=0
+          s=$SECONDS; timeout 300 node test/edge-limit.mjs || { echo "RED edge-limit"; bad=1; }; echo "edge-limit took $((SECONDS-s)) s"
+          timeout 600 node test/see.mjs || { echo "RED see"; bad=1; }
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const once = (s, a, b) => { if (s.split(a).length !== 2) throw Error('not once: ' + a); return s.replace(a, () => b) }
+          const a = 'if (e.replaced) since ??= Date.now()'
+          writeFileSync('test/zz-edge.mjs', once(readFileSync('test/edge.mjs', 'utf8'), a, `if (e.replaced) console.log('REPLACED ' + words); ` + a))
+          writeFileSync('test/zz-see.mjs', once(readFileSync('test/see.mjs', 'utf8'), "'./edge.mjs'", "'./zz-edge.mjs'"))
+          P
+          node zz-make.mjs
+          for i in $(seq 1 20); do
+            c=0; s=$SECONDS
+            timeout 150 node test/zz-see.mjs pdf-again > log.txt 2>&1 || c=$?
+            h=$(grep -c 'Edge gave no answer' log.txt || true); r=$(grep -c '^REPLACED' log.txt || true)
+            echo "COUNT round=$i unanswered=$h replaced=$r exit=$c seconds=$((SECONDS-s))"
+            if [ "$h" != 0 ] || [ "$c" != 0 ]; then bad=1; head -14 log.txt | cut -c1-300; fi
+          done
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
