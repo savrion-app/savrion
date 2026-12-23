@@ -318,6 +318,31 @@ impl Test {
         asked.expect("nobody was asked")
     }
 
+    /// Claude writes its own plan file.
+    fn writes_plan(&mut self, step: &str, plan: &str) {
+        let file = std::env::temp_dir().join("plans").join("x.md");
+        let input = json!({ "file_path": file, "content": plan });
+        self.hook(step, "Write", input.clone());
+        self.permission(step, "Write", input);
+        self.done(step, false);
+    }
+
+    /// Claude Code asks with what is in that file, and Claude hears this at once, without a question to the user.
+    fn sent_back(&mut self, step: &str, file: &str) -> String {
+        self.heard();
+        self.hook(step, "ExitPlanMode", in_file(file));
+        self.permission(step, "ExitPlanMode", in_file(file));
+        let asked = self
+            .told()
+            .into_iter()
+            .any(|o| matches!(o, Out::Ask { .. }));
+        assert!(!asked, "the user was asked about an old plan");
+        self.done(step, true);
+        let said = self.heard().pop().unwrap()["response"]["response"].clone();
+        assert_eq!(said["behavior"], "deny");
+        text(&said["message"]).into()
+    }
+
     fn says_of_plan(&mut self, ask: Id, id: Option<&str>, text: Option<&str>) -> Value {
         self.heard();
         let given = Given {
@@ -328,6 +353,10 @@ impl Test {
         self.chat.command(In::Answer { ask, given });
         self.heard().remove(0)["response"]["response"].clone()
     }
+}
+
+fn in_file(plan: &str) -> Value {
+    json!({ "plan": plan, "planFilePath": "x.md" })
 }
 
 /// The kind, what is shown as the plan, and the answers.
@@ -367,6 +396,7 @@ fn a_plan_is_shown_before_the_question_about_it() {
     let (_, q) = t.leaves_plan("c", json!({ "plan": two }), json!({}));
     assert_eq!(plan_of(&q), whole(&two));
     // From the file of Claude Code itself.
+    t.writes_plan("w", &three);
     t.says(words("It is in the file."));
     let (ask, q) = t.leaves_plan("d", json!({}), json!({ "plan": three }));
     assert_eq!(plan_of(&q), whole(&three));
@@ -421,12 +451,13 @@ fn a_line_alone_isnt_taken_for_a_plan() {
         vec!["start", AGAIN],
     );
     assert_eq!(plan_of(&q), shown);
-    assert!(q.parts[0].title.contains("it gave no plan"));
+    assert!(q.parts[0].title.contains("short for a plan"));
     let no = t.says_of_plan(ask, Some(AGAIN), None);
     assert_eq!(no["message"], NO_PLAN);
-    // Newer ones refuse a plan in the input. What the model says after that is newer, unless it's only a line.
+    // Newer ones refuse a plan in the input. What the model says after that is newer. A line can be about it or replace it, so both show.
     let (plan, two) = (a_plan("One"), a_plan("Two"));
-    for (then, line) in [("Again.", plan.as_str()), (two.as_str(), two.as_str())] {
+    let both = format!("{plan}\n\nAgain.");
+    for (then, line) in [("Again.", both.as_str()), (two.as_str(), two.as_str())] {
         t.says(block(json!({ "type": "tool_use", "id": "b", "name": "ExitPlanMode", "input": { "plan": plan } })));
         t.done("b", true);
         t.says(words(then));
@@ -435,6 +466,151 @@ fn a_line_alone_isnt_taken_for_a_plan() {
         t.says_of_plan(ask, None, Some("no"));
         t.done("c", true);
     }
+}
+
+/// Claude Code puts the plan file in its question, whatever its age. What shows is what Start approves.
+#[test]
+fn an_old_plan_file_never_hides_a_newer_plan() {
+    let (one, two) = (a_plan("One"), a_plan("Two"));
+    let asked_once = || {
+        let mut t = Test::new(Setting::PlanFirst);
+        t.writes_plan("w", &one);
+        let (ask, q) = t.leaves_plan("a", json!({}), in_file(&one));
+        assert_eq!(plan_of(&q), whole(&one));
+        t.says_of_plan(ask, None, Some("other"));
+        t.done("a", true);
+        t
+    };
+    // The new one is an answer. Claude hears that its file is old, and writes it again.
+    let mut t = asked_once();
+    t.says(words(&two));
+    assert!(t.sent_back("b", &one).contains("older plan"));
+    t.writes_plan("w", &two);
+    let (ask, q) = t.leaves_plan("c", json!({}), in_file(&two));
+    assert_eq!(plan_of(&q), whole(&two));
+    let yes = t.says_of_plan(ask, Some("start"), None);
+    assert_eq!(yes["updatedInput"]["plan"], json!(two));
+    // It doesn't. Then the newest one shows, and goes along with the yes.
+    let mut t = asked_once();
+    t.says(words(&two));
+    t.sent_back("b", &one);
+    t.says(words(&two));
+    let (ask, q) = t.leaves_plan("c", json!({}), in_file(&one));
+    assert_eq!(plan_of(&q), whole(&two));
+    let yes = t.says_of_plan(ask, Some("start"), None);
+    assert_eq!(yes["updatedInput"]["plan"], json!(two));
+    // It was only a long explanation, and the plan is still the same.
+    let mut t = asked_once();
+    t.says(words("Why?\n\nThe boat is old.\n\nSo it needs both."));
+    t.sent_back("b", &one);
+    let (_, q) = t.leaves_plan("c", json!({}), in_file(&one));
+    assert_eq!(plan_of(&q), whole(&one));
+    // A few words can be about the plan, or be the new one. Both show, and both are approved.
+    let mut t = asked_once();
+    t.says(words("Only wash it."));
+    let (ask, q) = t.leaves_plan("b", json!({}), in_file(&one));
+    let both = format!("{one}\n\nOnly wash it.");
+    assert_eq!(plan_of(&q), whole(&both));
+    let yes = t.says_of_plan(ask, Some("start"), None);
+    assert_eq!(yes["updatedInput"]["plan"], json!(both));
+    // In the input, while the file is old.
+    let mut t = asked_once();
+    let (ask, q) = t.leaves_plan("b", json!({ "plan": two }), in_file(&one));
+    assert_eq!(plan_of(&q), whole(&two));
+    let yes = t.says_of_plan(ask, Some("start"), None);
+    assert_eq!(yes["updatedInput"]["plan"], json!(two));
+    // A write that failed left the file as it was.
+    let mut t = asked_once();
+    let input =
+        json!({ "file_path": std::env::temp_dir().join("plans").join("x.md"), "content": two });
+    t.permission("w", "Write", input);
+    t.done("w", true);
+    t.says(words(&two));
+    t.sent_back("b", &one);
+    // A message of the user, and another setting in which Claude went to plan mode by itself.
+    let mut t = Test::new(Setting::OnItsOwn);
+    let input =
+        json!({ "file_path": std::env::temp_dir().join("plans").join("x.md"), "content": two });
+    t.hook("w", "Write", input.clone());
+    let ask = t.ask().expect("its own file asks in another setting");
+    t.chat.command(In::Allow { ask });
+    t.permission("w", "Write", input);
+    t.done("w", false);
+    let (_, q) = t.leaves_plan("a", json!({}), in_file(&two));
+    assert_eq!(plan_of(&q), whole(&two));
+}
+
+/// What Claude said before it sent a subagent, or in an earlier turn, isn't its plan.
+#[test]
+fn only_words_after_the_last_visible_thing_are_the_plan() {
+    let plan = a_plan("One");
+    let mut t = Test::new(Setting::PlanFirst);
+    t.says(words("I'll send a helper."));
+    let task = json!({ "description": "look", "prompt": "look" });
+    t.hook("h", "Agent", task.clone());
+    t.permission("h", "Agent", task);
+    t.done("h", false);
+    t.says(words(&plan));
+    let (_, q) = t.leaves_plan("a", json!({}), json!({}));
+    assert_eq!(plan_of(&q), whole(&plan));
+    // Something in the background woke it up.
+    let mut t = Test::new(Setting::PlanFirst);
+    t.says(words(&a_plan("Not this")));
+    t.result("completed");
+    t.begins();
+    t.says(words("The plan is ready."));
+    let (_, q) = t.leaves_plan("a", json!({}), json!({}));
+    let short = (
+        QuestionKind::Plan,
+        Some("The plan is ready."),
+        vec!["start", AGAIN],
+    );
+    assert_eq!(plan_of(&q), short);
+}
+
+/// A short plan in Chinese or Japanese is as long as one of three times as many letters, and is still never hidden.
+#[test]
+fn a_short_new_plan_isnt_hidden_by_an_older_one() {
+    let new = "\u{53ea}\u{6e05}\u{6d17}\u{8239}\u{ff0c}\u{4e0d}\u{8981}\u{4e0a}\u{6f06}\u{3002}";
+    let mut t = Test::new(Setting::PlanFirst);
+    let old = a_plan("Old");
+    t.says(block(
+        json!({ "type": "tool_use", "id": "a", "name": "ExitPlanMode", "input": { "plan": old } }),
+    ));
+    t.done("a", true);
+    t.says(words(new));
+    let (_, q) = t.leaves_plan("b", json!({}), json!({}));
+    assert_eq!(plan_of(&q), whole(&format!("{old}\n\n{new}")));
+    // 60 signs are a whole piece of text there, and 60 letters aren't.
+    for (sign, answers) in [("\u{8239}", vec!["start"]), ("x", vec!["start", AGAIN])] {
+        let said = sign.repeat(60);
+        let mut t = Test::new(Setting::PlanFirst);
+        t.says(words(&said));
+        let (_, q) = t.leaves_plan("a", json!({}), json!({}));
+        assert_eq!(
+            plan_of(&q),
+            (QuestionKind::Plan, Some(said.as_str()), answers)
+        );
+    }
+}
+
+/// Only when Claude reads the message, not when it is sent.
+#[test]
+fn a_message_in_between_doesnt_lose_the_plan() {
+    let plan = a_plan("One");
+    let mut t = Test::new(Setting::PlanFirst);
+    t.says(words(&plan));
+    t.send("m2", When::AfterStep);
+    let sent = t.heard().pop().unwrap()["uuid"].clone();
+    let (_, q) = t.leaves_plan("a", json!({}), json!({}));
+    assert_eq!(plan_of(&q), whole(&plan));
+    // It is read now, so what was said before it is no answer to it.
+    t.says(words(&plan));
+    t.says(json!({ "type": "user", "isReplay": true, "uuid": sent, "message": { "content": [] } }));
+    let (_, q) = t.leaves_plan("b", json!({}), json!({}));
+    assert_eq!(plan_of(&q), (QuestionKind::Choice, None, vec![AGAIN]));
+    // Nobody suggested to ask for it again.
+    assert!(!q.parts[0].answers[0].main);
 }
 
 #[test]

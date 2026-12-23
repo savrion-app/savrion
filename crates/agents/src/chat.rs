@@ -121,6 +121,11 @@ pub struct Chat {
     said_since: Vec<String>,
     /// The step in which it gave a plan as input, and that plan.
     plan_given: Option<(String, String)>,
+    /// The step that writes Claude's own plan file, and whether that file is newer than what the user last saw or said.
+    plan_write: Option<String>,
+    plan_written: bool,
+    /// A question was sent back because that file was older than what Claude said. Once, so nobody waits forever.
+    plan_sent_back: bool,
     /// Claude's own list of what it does. It tells one change at a time.
     pub todos: old::Tasks,
     /// It works on another computer, in this folder. Nothing of its steps is looked up on this one.
@@ -313,6 +318,9 @@ impl Chat {
             leave: None,
             said_since: vec![],
             plan_given: None,
+            plan_write: None,
+            plan_written: false,
+            plan_sent_back: false,
             todos: Default::default(),
             there: None,
             needs_credit: false,
@@ -490,7 +498,6 @@ impl Chat {
 
     fn hand_over(&mut self, id: Id, mut message: Value) {
         self.sent.insert(text(&message["uuid"]).into(), id);
-        self.forget_plan();
         let mut notes: Vec<String> = self.unsaved.take().into_iter().collect();
         if let Some(skills) = self.skills.take() {
             notes.push(skills.clone());
@@ -989,9 +996,11 @@ impl Chat {
                     let (id, name) = (text(&b["id"]), text(&b["name"]));
                     self.open_step(id, helper.clone());
                     self.todos.called(id, name, &b["input"]);
-                    // Claude Code leaves a plan out of its question when it isn't in its own file.
-                    let plan = text(&b["input"]["plan"]);
-                    if name == "ExitPlanMode" && helper.is_none() && !plan.trim().is_empty() {
+                    // Claude Code leaves a plan out of its question when it isn't in its own file. One that comes with the
+                    // name of that file is only what stands in there.
+                    let (plan, file) = (text(&b["input"]["plan"]), &b["input"]["planFilePath"]);
+                    let given = !plan.trim().is_empty() && file.is_null();
+                    if name == "ExitPlanMode" && helper.is_none() && given {
                         self.forget_plan();
                         self.plan_given = Some((id.into(), plan.into()));
                     }
@@ -1087,6 +1096,10 @@ impl Chat {
 
     fn step_done(&mut self, b: &Value) {
         let (tool, ok) = (text(&b["tool_use_id"]), b["is_error"] != true);
+        if self.plan_write.take_if(|t| *t == tool).is_some() && ok {
+            self.forget_plan();
+            self.plan_written = true;
+        }
         self.allowed.remove(tool);
         // It ended while its question was still open, so nobody needs the answer.
         let asks = self.asks.iter().filter(|(_, a)| a.tool == tool);
@@ -1382,7 +1395,16 @@ impl Chat {
         if self.aside && internal(name, input) && !QUIET.contains(&name) {
             return self.refuse(request, hook, crate::ASIDE);
         }
-        if internal(name, input) || self.own_plan_file(name, input) {
+        let main = self.steps.get(tool).is_some_and(|s| s.helper.is_none());
+        let plan_file = self.own_plan_file(name, input);
+        if main && plan_file {
+            self.plan_write = Some(tool.into());
+        }
+        // A subagent shows in the chat, so what Claude said before it isn't its plan.
+        if main && matches!(name, "Agent" | "Task") {
+            self.forget_plan();
+        }
+        if internal(name, input) || (plan_file && self.setting == Setting::PlanFirst) {
             return self.pass(request, tool, input.clone(), hook);
         }
         if !cwd.is_empty()
@@ -1533,8 +1555,7 @@ impl Chat {
             .file_name()
             .and_then(|n| n.to_str())
             .and_then(|n| n.strip_suffix(".md"));
-        self.setting == Setting::PlanFirst
-            && matches!(name, "Write" | "Edit")
+        matches!(name, "Write" | "Edit")
             && file.parent() == Some(&self.plans)
             && name_of.is_some_and(plain)
     }
@@ -1567,14 +1588,21 @@ impl Chat {
     }
 
     fn question(&mut self, request: &str, tool: &str, name: &str, input: &Value) {
+        let mut input = input.clone();
         let helper = self.steps.get(tool).and_then(|s| s.helper.clone());
         let (gate, kind, parts) = if name == "ExitPlanMode" {
-            let mut plan = text(&input["plan"]).to_string();
-            let mut short = false;
-            if plan.trim().is_empty() && helper.is_none() {
-                (plan, short) = self.plan_said(tool);
+            let file = text(&input["plan"]);
+            let (mut plan, mut short) = (file.to_string(), false);
+            if helper.is_none() {
+                let Some(now) = self.plan_now(tool, file) else {
+                    return self.refuse(request, false, OLD_PLAN);
+                };
+                (plan, short) = now;
             }
-            self.forget_plan();
+            // Claude Code tells Claude the plan of its file on a yes. It takes another one from us, and saves that there.
+            if !file.trim().is_empty() && file.trim() != plan.trim() {
+                input["plan"] = plan.clone().into();
+            }
             // Nobody can say yes to a plan that isn't there.
             let none = plan.trim().is_empty();
             let button = |id: &str, label: &str, main| Answer {
@@ -1586,21 +1614,14 @@ impl Chat {
                 picture: None,
             };
             let start = button("start", "Start with this plan", !short);
-            let again = button(AGAIN, "Ask for the plan again", true);
+            let again = button(AGAIN, "Ask for the plan again", short && !none);
             let (kind, title, answers) = match (none, short) {
-                (true, _) => (QuestionKind::Choice, GAVE_NONE.into(), vec![again]),
-                (_, true) => {
-                    let title = format!("{GAVE_NONE}. This is all it wrote");
-                    (QuestionKind::Plan, title, vec![start, again])
-                }
-                _ => (
-                    QuestionKind::Plan,
-                    "Start with this plan?".into(),
-                    vec![start],
-                ),
+                (true, _) => (QuestionKind::Choice, GAVE_NONE, vec![again]),
+                (_, true) => (QuestionKind::Plan, IS_SHORT, vec![start, again]),
+                _ => (QuestionKind::Plan, "Start with this plan?", vec![start]),
             };
             let part = Part {
-                title,
+                title: title.into(),
                 line: (!none).then_some(plan),
                 answers,
                 many: false,
@@ -1653,7 +1674,7 @@ impl Chat {
             request: request.into(),
             tool: tool.into(),
             name: name.into(),
-            input: input.clone(),
+            input,
             gate,
         };
         self.asks.insert(ask.clone(), waits);
@@ -1669,16 +1690,44 @@ impl Chat {
         self.plan_given = None;
     }
 
-    /// The plan that Claude gave without its own file, and whether that is clearly too short to be one.
-    fn plan_said(&mut self, tool: &str) -> (String, bool) {
+    /// What the user or Claude does from here on is newer than any plan so far.
+    fn plan_is_old(&mut self) {
+        self.forget_plan();
+        self.plan_written = false;
+        self.plan_sent_back = false;
+    }
+
+    /// The newest plan of Claude, and whether it is short for one. `file`: what Claude Code says is in its plan file, of any
+    /// age. None: that file is older than a whole new text, and only Claude knows if that text is the plan.
+    fn plan_now(&mut self, tool: &str, file: &str) -> Option<(String, bool)> {
         let said = std::mem::take(&mut self.said_since).join("\n\n");
+        let (given, written) = (self.plan_given.take(), self.plan_written);
         let lines = said.lines().filter(|l| !l.trim().is_empty()).count();
-        let short = said.chars().count() < 160 && lines < 3;
-        match self.plan_given.take() {
-            // One from an earlier try, which Claude Code refused, is older than what Claude said after it.
-            Some((step, plan)) if step == tool || short => (plan, false),
+        // A sign of Chinese, Japanese or Korean says about as much as three letters.
+        let size = |c: char| -> usize { if c > '\u{2e80}' { 3 } else { 1 } };
+        let short = lines < 3 && said.chars().map(size).sum::<usize>() < 160;
+        let file = Some(file.trim()).filter(|f| !f.is_empty());
+        let old = match given {
+            Some((step, plan)) if step == tool => {
+                self.plan_is_old();
+                return Some((plan, false));
+            }
+            // One that Claude Code refused.
+            Some((_, plan)) if !written || file.is_none() => Some(plan.trim().to_string()),
+            _ => file.map(Into::into),
+        };
+        let now = match old {
+            Some(old) if said.is_empty() || old == said || (written && lines < 3) => (old, false),
+            // A few words after it can be about it, or replace it.
+            Some(old) if lines < 3 => (format!("{old}\n\n{said}"), false),
+            Some(_) if file.is_some() && !self.plan_sent_back => {
+                self.plan_sent_back = true;
+                return None;
+            }
             _ => (said, short),
-        }
+        };
+        self.plan_is_old();
+        Some(now)
     }
 
     fn answer(&mut self, ask: Ask, given: Vec<Given>) {
@@ -1777,6 +1826,7 @@ impl Chat {
 
     fn read(&mut self, number: &str) {
         if let Some(id) = self.sent.remove(number) {
+            self.plan_is_old();
             self.begun = true;
             self.tell_place();
             self.emit(Out::Read { id });
@@ -1810,6 +1860,8 @@ impl Chat {
     }
 
     fn end_turn(&mut self, how: impl FnOnce(u64) -> Body) {
+        // Something in the background can wake Claude up, without a message.
+        self.plan_is_old();
         if let Some(begun) = self.turn.take() {
             let body = how(begun.elapsed().as_millis() as u64);
             // After a normal end helpers may go on in the background.
@@ -1957,9 +2009,12 @@ with the whole new plan when the user wants it changed.";
 
 /// The answer to a plan that wasn't there, and what Claude hears then.
 const AGAIN: &str = "plan-again";
-const GAVE_NONE: &str = "Claude says that its plan is ready, but it gave no plan";
+const GAVE_NONE: &str = "Claude is ready to start, but no plan came with its question";
+const IS_SHORT: &str = "This is short for a plan. Start with it?";
 const NO_PLAN: &str = "The user saw no plan, because none came with this. Write the whole plan as your answer, and right after \
 it call ExitPlanMode again, without input.";
+const OLD_PLAN: &str = "The user was not asked yet: your plan file holds an older plan than your answer. If the plan changed, \
+write the whole new plan to that file. Then call ExitPlanMode again, without input.";
 
 const AT_NOTE: &str = "Nothing was attached for paths with an at sign in this message, and nothing was read. \
 Read a file with a tool if you need it.";

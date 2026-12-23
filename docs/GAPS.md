@@ -86,6 +86,7 @@ Tests cover simulated requests for information from tools and simulated provider
 
 - The brief status line uses simulated messages. A summary can be mistaken for an update, and the note before a question may appear only after the answer.
 - Savrion supplies plan mode and skills directly. How well a live model uses these instructions over long conversations is unverified.
+- Plan first asks Claude to write its plan as an answer. That was tested with the real Claude Code and a pretend model only: whether a live model follows it is unverified. When it writes its own plan file instead, or gives the plan in the question, that plan shows. When neither has a plan, you can ask for it again.
 
 ## Suggested messages, questions on the side and going on after a restart
 - Tested with the test agent only. With a real account still has to be seen: that a copy of a long chat really starts from the cache, what one question costs, that Claude Code and Codex leave no trace of the copy in their lists, and that a copy works while the chat itself is busy.

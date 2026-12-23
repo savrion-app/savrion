@@ -59,6 +59,16 @@ fn bash(command: &str) -> Value {
     tool("Bash", json!({ "command": command, "description": "x" }))
 }
 
+/// Claude's own plan file. Claude Code names it when it refuses a plan in the input.
+const PLAN_FILE: &str = "PLAN-FILE";
+
+fn plan_file(question: &Value) -> Option<String> {
+    let all = question["messages"].to_string();
+    let named = all.split("there is no file at ").nth(1)?;
+    let file = named.split_once(".md")?.0.replace("\\\\", "\\");
+    Some(format!("{file}.md"))
+}
+
 type Script = (&'static str, Vec<Says>);
 
 struct Api {
@@ -235,6 +245,11 @@ impl Api {
         for b in &mut says.blocks {
             if b["type"] == "tool_use" {
                 b["id"] = format!("toolu_{}", new_id()).into();
+            }
+            // A script can't know the name of this file.
+            if b["input"]["file_path"] == PLAN_FILE {
+                let file = plan_file(question).expect("Claude Code named no plan file");
+                b["input"]["file_path"] = file.into();
             }
         }
         says

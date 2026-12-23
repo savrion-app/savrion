@@ -24,5 +24,5 @@ export function useAnswers(t: Task, q: Question) {
 }
 /// The question in one line, the same in every list.
 export const asked = (q: Question) => (q.kind === 'plan' && !noPlan(q) ? 'Start with this plan?' : q.parts[partOf(q)].title)
-/// What Claude wrote is too short to be a plan. Then its title says so, and it can be asked again.
+/// What Claude wrote is short for a plan. Then its title says so, and it can be asked for the plan again.
 export const noPlan = (q: Question) => q.kind === 'plan' && q.parts[0].answers.some((a) => a.id === 'plan-again')

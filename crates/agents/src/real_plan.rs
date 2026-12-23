@@ -177,6 +177,151 @@ async fn known_after_a_restart() {
     assert_eq!(all.matches("MARK-PLAN").count(), 1, "{all}");
 }
 
+// ---------- a plan file that is older than the plan (from 2.1.352)
+
+/// Claude tries the input, is refused, writes its file, and the user wants the plan changed. Then `rest` happens, and the user
+/// has to see `want` and start with it. After that Claude must have heard that same plan, and its file must say the same.
+/// `restart`: Savrion is new in between, so it knows nothing of the first plan.
+/// False: Claude Code refused it itself, so the user wasn't asked.
+async fn after_an_old_file(rest: Vec<Says>, want: &str, restart: bool) -> bool {
+    let place = Place::new();
+    let write = tool("Write", json!({ "file_path": PLAN_FILE, "content": PLAN }));
+    let first = vec![
+        says(vec![leaves(json!({ "plan": PLAN }))]),
+        says(vec![write]),
+        says(vec![leaves(json!({}))]),
+    ];
+    let whole = first.iter().chain(&rest).cloned().collect();
+    let api = Api::start(vec![("plan", whole), ("rest", rest)]).await;
+    let mut chat = place.chat(api.port, Setting::PlanFirst).await;
+    chat.send("m", "run:plan", When::WhenDone);
+    let (ask, q) = chat.question().await;
+    assert_eq!(
+        shown(&q),
+        (QuestionKind::Plan, Some(PLAN)),
+        "the first plan"
+    );
+    if restart {
+        let session = chat.session();
+        kill(chat.number).await;
+        chat.gone().await;
+        let mut how = place.how(api.port, Setting::PlanFirst);
+        how.resume = Some(session);
+        chat = Chat::start(how).await;
+        chat.send("n", "Only wash it. run:rest", When::WhenDone);
+    } else {
+        chat.say(answer(ask, None, Some("Only wash it")));
+    }
+    let (ask, q) = loop {
+        match chat.next().await {
+            Out::Ask { ask, question, .. } => break (ask, question),
+            Out::Body { body, .. } if turn_ends(&body) => {
+                println!("ROW no question, Claude Code refused it");
+                return false;
+            }
+            _ => {}
+        }
+    };
+    let line = q.parts[0].line.clone().unwrap_or_default();
+    println!("ROW the user sees: {}", marks(&line));
+    let sent_back = api.heard("The user was not asked yet");
+    println!("ROW Claude was sent back once: {sent_back}");
+    chat.say(answer(ask, Some("start"), None));
+    chat.allow_all().await;
+    let asked = api.asked.lock().unwrap();
+    let last = asked.last().unwrap()["messages"].as_array().unwrap();
+    let last = last.last().unwrap().to_string();
+    let file = plan_file(asked.last().unwrap()).expect("no plan file");
+    let file = std::fs::read_to_string(file).unwrap();
+    println!(
+        "ROW after Start Claude hears: {}, its file: {}",
+        marks(&last),
+        marks(&file)
+    );
+    println!(
+        "ROW word for word: {}",
+        last.chars().take(700).collect::<String>()
+    );
+    assert_eq!((q.kind, line.as_str()), (QuestionKind::Plan, want));
+    assert_eq!(marks(&last), marks(want), "Claude heard another plan");
+    assert_eq!(file.trim(), want, "the file has another plan");
+    true
+}
+
+/// Which of the two plans are in there.
+fn marks(text: &str) -> String {
+    let all = ["MARK-PLAN", "MARK-NEW"];
+    all.into_iter()
+        .filter(|m| text.contains(m))
+        .collect::<Vec<_>>()
+        .join(" and ")
+}
+
+fn writes_new() -> Says {
+    says(vec![tool(
+        "Write",
+        json!({ "file_path": PLAN_FILE, "content": NEW }),
+    )])
+}
+
+/// As our note asks. Claude hears that its file is old, and writes it.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn old_file_and_the_new_plan_is_an_answer() {
+    let rest = vec![plan(NEW), writes_new(), says(vec![leaves(json!({}))])];
+    assert!(after_an_old_file(rest, NEW, false).await);
+}
+
+/// It doesn't write the file, and only says the plan again.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn old_file_that_is_never_written_again() {
+    assert!(after_an_old_file(vec![plan(NEW), plan(NEW)], NEW, false).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn old_file_and_savrion_is_new() {
+    assert!(after_an_old_file(vec![plan(NEW), plan(NEW)], NEW, true).await);
+}
+
+/// The model gives the new one in the input, as an older Savrion asked for.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn old_file_and_the_new_plan_is_in_the_input() {
+    let new = says(vec![leaves(json!({ "plan": NEW }))]);
+    after_an_old_file(vec![new], NEW, false).await;
+}
+
+/// Claude's own way: it writes the file again and asks.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn old_file_that_is_written_again_at_once() {
+    let rest = vec![writes_new(), says(vec![leaves(json!({}))])];
+    assert!(after_an_old_file(rest, NEW, false).await);
+}
+
+/// The plan stays the same, and Claude only says why.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn old_file_that_is_still_the_plan() {
+    let why = words("It needs both.\n\nThe wood is old.\n\nSo I keep the plan.");
+    let rest = vec![
+        says(vec![why, leaves(json!({}))]),
+        says(vec![leaves(json!({}))]),
+    ];
+    assert!(after_an_old_file(rest, PLAN, false).await);
+}
+
+/// A few words can be about the plan or change it. The user sees both, and both are approved.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn old_file_and_a_few_words() {
+    let few = "MARK-NEW: only wash it, and leave the paint.";
+    let rest = vec![says(vec![words(few), leaves(json!({}))])];
+    assert!(after_an_old_file(rest, &format!("{PLAN}\n\n{few}"), false).await);
+}
+
 /// Says nothing about right or wrong: what a version does with a plan in the input.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts the installed Claude Code"]
