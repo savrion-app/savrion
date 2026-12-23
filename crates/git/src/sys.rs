@@ -73,6 +73,26 @@ mod here {
         (unsafe { GetDiskFreeSpaceExW(name.as_ptr(), &mut free, none, none) } != 0).then_some(free)
     }
 
+    /// If this folder is on a drive of another computer, or of the Linux inside Windows. Those have a clock of their own.
+    pub fn on_another_computer(folder: &Path) -> bool {
+        use std::path::{Component, Prefix};
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetDriveTypeW(root: *const u16) -> u32;
+        }
+        const REMOTE: u32 = 4;
+        let Some(Component::Prefix(p)) = folder.components().next() else { return false };
+        match p.kind() {
+            Prefix::UNC(..) | Prefix::VerbatimUNC(..) => true,
+            Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => {
+                let root = [u16::from(letter), u16::from(b':'), u16::from(b'\\'), 0];
+                // SAFETY: the name ends with a zero.
+                unsafe { GetDriveTypeW(root.as_ptr()) == REMOTE }
+            }
+            _ => false,
+        }
+    }
+
     pub fn quiet(c: &mut Command) {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         c.creation_flags(CREATE_NO_WINDOW);
@@ -126,6 +146,12 @@ mod here {
         None
     }
 
+    /// If this folder is on a drive of another computer. Those have a clock of their own. Only Linux says it here: on a Mac
+    /// the first edit of an agent does.
+    pub fn on_another_computer(folder: &Path) -> bool {
+        std::fs::read_to_string("/proc/self/mountinfo").is_ok_and(|all| super::drive_of_another(&all, folder))
+    }
+
     pub fn quiet(_: &mut Command) {}
 
     pub fn end_all(child: &mut std::process::Child) {
@@ -153,7 +179,32 @@ mod here {
 }
 
 use here::quiet;
-pub use here::{after_others, end_all, end_tree, free, is_held, lock, open_alone, remove_alone};
+pub use here::{after_others, end_all, end_tree, free, is_held, lock, on_another_computer, open_alone, remove_alone};
+
+/// `all`: the list of drives that Linux gives.
+#[cfg(not(windows))]
+fn drive_of_another(all: &str, folder: &Path) -> bool {
+    const KINDS: &str = "nfs nfs4 cifs smb3 smbfs 9p ceph afs virtiofs vboxsf fuse.sshfs fuse.rclone";
+    // `36 35 98:0 / /mnt/my\040drive rw shared:1 - nfs4 server:/ rw`
+    let drives = all.lines().filter_map(|l| {
+        let (place, about) = l.split_once(" - ")?;
+        let place = place.split(' ').nth(4)?.replace("\\040", " ").replace("\\011", "\t").replace("\\134", "\\");
+        folder.starts_with(&place).then(|| (place.len(), about.split(' ').next().unwrap_or_default().to_string()))
+    });
+    // The deepest one is where the folder is, and of two at one place the last.
+    drives.max_by_key(|d| d.0).is_some_and(|d| KINDS.split(' ').any(|k| k == d.1))
+}
+
+#[cfg(all(test, not(windows)))]
+#[test]
+fn a_drive_of_another_computer() {
+    let all = "22 1 8:1 / / rw shared:1 - ext4 /dev/sda1 rw\n\
+               40 22 0:50 / /mnt/my\\040drive rw - cifs //server/share rw\n\
+               41 40 8:2 / /mnt/my\\040drive/own rw - ext4 /dev/sdb1 rw\n";
+    let is = |folder: &str| drive_of_another(all, Path::new(folder));
+    assert!(is("/mnt/my drive/shop") && is("/mnt/my drive"));
+    assert!(!is("/home/jan/shop") && !is("/mnt/my drive/own/shop") && !is("/mnt/my drive2"));
+}
 
 #[cfg(test)]
 #[path = "../tests/common/launch.rs"]
