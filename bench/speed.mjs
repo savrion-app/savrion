@@ -9,6 +9,8 @@
 //          a plain page with a text box (box). -flat: WebKitGTK without its layers, so without a graphics card made of processor and memory
 //          Also on Windows (zero-line.rs), so that per system it shows what Savrion itself adds
 //   use    new chat, first word, typing in an empty box and in a long chat, opening chats, moving through one
+//   word   where the time to the first word goes: when the agent had the question and answered, when that came into the window, into the page
+//          and on the screen. In turns with the movements of the page and without them. Also on Windows. -flat as above
 //   one, five   that many agents write: processor, memory and typing meanwhile
 //   five-flat   the same without the layers of WebKitGTK (Linux): how much of it is drawing by the processor for want of a graphics card
 //   many   memory after 5, 20 and 35 chats
@@ -19,7 +21,7 @@ import { join } from 'node:path'
 const [, , what, rounds, programs, out] = process.argv, here = import.meta.dirname, mac = process.platform === 'darwin', win = process.platform === 'win32', exe = win ? '.exe' : '', short = process.env.TRIAL === '1'
 process.env.E2E_OUT = join(out, 'windows')
 const { helpers, shop, sleep, str } = await import('../ui/test/e2e/lib.mjs'), { cdp, hosted, withWindow } = await import('../ui/test/window/kit.mjs')
-if (!hosted || (win && what !== 'zero')) throw new Error('Only on a machine of GitHub, and on Windows only the zero line')
+if (!hosted || (win && !['zero', 'word'].includes(what))) throw new Error('Only on a machine of GitHub, and on Windows only zero and word')
 const top = mkdtempSync(join(tmpdir(), 's-')), saved = join(top, 'saved'), log = join(top, 'agent.txt'), folder = shop(join(top, 'shop')), text = (f) => { try { return readFileSync(f, 'utf8') } catch { return '' } }
 writeFileSync(log, ''); writeFileSync(join(folder, 'notes.md'), 'a small file'); mkdirSync(out, { recursive: true }); mkdirSync(process.env.E2E_OUT, { recursive: true })
 const med = (l) => { const s = [...l].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }, p95 = (l) => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * .95))], r = (x, n = 1) => +(+x).toFixed(n)
@@ -196,7 +198,7 @@ async function driven(v, body, name) {
     const t = helpers(w); t.at = { pid: w.pid, engine: join(w.bin, 'savrion-engine' + exe), before }
     try { await t.sized(); await t.run(TOOLS); await sleep(1500); gives = await body(t); gives.facts = { ...gives.facts, odd_times: await t.run('B.odd'), wrong: await t.main.wrong() } }
     catch (e) { for (const f of [() => w.shot(join(process.env.E2E_OUT, `${name}.png`)), async () => writeFileSync(join(process.env.E2E_OUT, `${name}.txt`), await t.text())]) try { await f() } catch { /* the words stay */ } throw e }
-  }, { SAVRION_FAKE_SPEED: '1', ...(name.startsWith('five-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }) }, ({ data }) => { if (existsSync(saved)) cpSync(saved, data, { recursive: true }); writeFileSync(join(data, 'agents.json'), str(own)) }, { programs: mac ? join(place(v), 'bare') : place(v), lost: (logs) => { for (const [f, from] of Object.entries(logs)) try { cpSync(from, join(process.env.E2E_OUT, `${name}.${f}`)) } catch { /* nothing */ } } })
+  }, { SAVRION_FAKE_SPEED: '1', ...(name.includes('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }) }, ({ data }) => { if (existsSync(saved)) cpSync(saved, data, { recursive: true }); writeFileSync(join(data, 'agents.json'), str(own)) }, { programs: mac ? join(place(v), 'bare') : place(v), lost: (logs) => { for (const [f, from] of Object.entries(logs)) try { cpSync(from, join(process.env.E2E_OUT, `${name}.${f}`)) } catch { /* nothing */ } } })
   for (const s = Date.now(); Date.now() - s < 15_000 && [...every().values()].some((p) => webkit(p) && !before.has(p.pid)); await sleep(200));
   return gives
 }
@@ -255,6 +257,35 @@ async function use(v, name) {
     return { values: { frames_a_second: r(frames), new_chat_ms: r(med(newChat)), first_word_ms: r(med(word)), first_word_until_agent_ms: r(med(agent)), ...(begun.length && { first_word_agent_begun_ms: r(med(begun)) }), first_word_agent_to_screen_ms: r(med(shown)), typing_empty_ms: r(med(empty)), typing_empty_p95_ms: r(p95(empty)), typing_long_ms: r(med(inLong)), typing_long_p95_ms: r(p95(inLong)), long_chat_open_ms: r(med(long)), short_chat_open_ms: r(med(back)), scroll_worst_frame_ms: r(Math.max(...gaps)), scroll_slow_frames_of_40: gaps.filter((g) => g > 33).length }, facts: { ...facts, box }, raw: { newChat, word, empty, inLong, long, back, gaps } }
   }, name)
 }
+/// In the page: every moment after Enter, by the clock of the page. Tauri keeps who hears its messages in a list, so each message is seen as it
+/// comes in, before Savrion reads it. A word can be in the page and still be see-through: `readable` is when it's more than half there.
+const WATCH = `(() => { const w = window.W ??= { on: false }; w.all = []; w.frames = []; w.at = {}; w.on = true; if (w.begun) return 1; w.begun = true
+  const now = () => performance.now(), put = (what, more = '') => { if (w.on) w.all.push([now(), what, more]) }, mark = (k) => { if (w.on) w.at[k] ??= now() }
+  const said = (m) => { try { const x = m && typeof m === 'object' && 'message' in m ? m.message : m; return x instanceof ArrayBuffer ? new TextDecoder().decode(x) : typeof x === 'string' ? x : JSON.stringify(x) ?? '' } catch { return '' } }
+  const all = window.__TAURI_INTERNALS__.callbacks, get = Map.prototype.get
+  all.get = (id) => { const f = get.call(all, id); return f && ((m) => { const s = said(m); put('in', s.length + ' ' + s.slice(0, 110)); if (s.includes('LEDGERMARK')) mark('in_window'); return f(m) }) }
+  const ask = window.fetch; window.fetch = (u, o) => { put('out', String(u?.url ?? u).slice(0, 80) + ' ' + (typeof o?.body === 'string' ? o.body.slice(0, 110) : '')); return ask(u, o) }
+  addEventListener('keydown', (e) => { if (e.key === 'Enter') w.at = { enter: now() } }, true)
+  const word = () => [...document.querySelectorAll('.md, [data-chat] p')].find((e) => e.textContent.includes('LEDGERMARK'))
+  new MutationObserver(() => { if (!w.on || !w.at.enter) return; if (document.querySelector('.title h1')) mark('chat_open'); if (document.querySelector('[data-chat]')) mark('chat_list'); if (word()) mark('in_page') }).observe(document.body, { subtree: true, childList: true, characterData: true })
+  const frame = () => { requestAnimationFrame(frame); if (!w.on || !w.at.enter) return; w.frames.push(now()); const e = word(); if (!e) return; let seen = 1; for (let x = e; x; x = x.parentElement) seen *= +getComputedStyle(x).opacity
+    const c = new MessageChannel(); c.port1.onmessage = () => { mark('drawn'); if (seen > .5) mark('readable') }; c.port2.postMessage(0) }
+  requestAnimationFrame(frame); return 1 })()`
+const word = (v, name) => driven(v, async (t) => {
+  await sleep(2500); await inShop(t); await pick(t); const ways = { full: [], off: [] }, raw = [], values = {}, small = await t.until(`[...document.querySelectorAll('.nav.task')].map((e) => e.dataset.key).find((k) => k !== ${str(longChat)})`, 'a short chat')
+  for (let i = 0; i < (short ? 4 : 14); i++) {
+    const way = i % 2 ? 'off' : 'full'; await t.run(`(document.documentElement.dataset.motion = ${str(way)}, document.querySelector('.nav.task[data-key=' + JSON.stringify(${str(small)}) + ']').click(), 1)`); await sleep(900)
+    await newTask(t); await sleep(300); await t.say('bench hi', { send: false }); await sleep(500); const was = text(log).length, had = done(t); await t.run(WATCH); await t.key('Enter')
+    await t.until('W.at.readable > 0', 'the first word', 30_000); await t.wait(() => done(t) > had && /said hi/.test(text(log).slice(was)), 'the turn ends'); await sleep(400)
+    const x = await t.run('(W.on = false, { at: W.at, all: W.all, frames: W.frames, origin: performance.timeOrigin })'), e = x.at.enter, lines = text(log).slice(was).trim().split('\n').map((l) => l.split(' ')), of = (k) => +(lines.find((l) => l[2] === k)?.[0] ?? NaN) - x.origin - e
+    const f = [e, ...x.frames.filter((n) => n > e && n < x.at.readable + 5)], one = { agent_has_it: of('prompt'), agent_answered: of('said') }; for (const k of ['in_window', 'chat_open', 'chat_list', 'in_page', 'drawn', 'readable']) one[k] = x.at[k] - e
+    one.longest_wait_between_frames = Math.max(...f.slice(1).map((n, j) => n - f[j])); one.frames = f.length - 1
+    // The first one in a window reads files that are there afterwards.
+    if (i > 1) ways[way].push(one); if (i < 4) raw.push({ way, one, at: x.at, all: x.all.filter((l) => l[0] > e - 50 && l[0] < x.at.readable + 50).map(([n, ...l]) => [r(n - e), ...l]), frames: f.map((n) => r(n - e)) })
+  }
+  for (const [way, l] of Object.entries(ways)) for (const k of Object.keys(l[0])) values[`${way}: ${k}`] = r(med(l.map((o) => o[k]).filter(Number.isFinite)))
+  return { values, facts: {}, raw }
+}, name)
 const writes = (many) => (v, name) => driven(v, async (t) => {
   const secs = short ? 10 : 30, facts = {}; await inShop(t); await pick(t); let first
   for (let i = 0; i < many; i++) { if (i) await newTask(t); await ask(t, `bench stream ${secs + 45 + many * 12}`); await t.until(`!!document.querySelector('.title h1') && !document.querySelector('.start textarea')`, 'the chat'); await sleep(900); first ??= await t.task() }
@@ -279,7 +310,7 @@ async function make() {
     cpSync(t.data, saved, { recursive: true, filter: (f) => { const s = lstatSync(f); return (s.isDirectory() || s.isFile()) && !/\/data\/(webview|browser)(\/|$)|engine\.address|\.lock$/.test(f.replaceAll('\\', '/')) } }); return { facts: {} }
   }, 'make')
 }
-const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), use, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
+const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), use, word, 'word-flat': word, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
 const ZERO = ['empty', 'box', 'old', 'new', ...(mac || win ? [] : ['empty-flat', 'new-flat'])]
 const order = (i) => what === 'zero' ? (short ? ZERO : i % 2 ? [...ZERO].reverse() : ZERO) : (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
 let failed = 0; console.log(`load at the start: ${loadavg().map((x) => r(x, 2))}`)

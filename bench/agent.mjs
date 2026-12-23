@@ -14,7 +14,7 @@ let step = 0
 async function prompt(text) {
   const [, what, arg] = /bench (\w+) ?(\w*)/.exec(text) ?? []
   log('prompt ' + what)
-  if (what === 'hi') return say('LEDGERMARK is the first word of this answer.')
+  if (what === 'hi') { say('LEDGERMARK is the first word of this answer.'); return log('said hi') }
   if (what === 'stream') {
     const end = Date.now() + 1000 * (+arg || 60)
     for (let n = 0; Date.now() < end; n++) for (const part of para(n).match(/[\s\S]{1,16}/g)) { say(part); await sleep(50); if (stopped.has(session)) return } // About 80 tokens a second.
