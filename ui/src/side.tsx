@@ -1,6 +1,6 @@
 import './side-shortcuts.css'
 import { appShortcut, selectMore } from './command'
-import { type KeyboardEvent as Key, memo, type MouseEvent as Click, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { type KeyboardEvent as Key, memo, type MouseEvent as Click, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { dragChat, SideTop } from './frame'
 import { AgentLogo, B, count, cx, Icon, Mark, Menu, type MenuItem } from './kit/kit'
 import { Gauge } from './kit/gauge'
@@ -136,31 +136,23 @@ chosen.order = () => {
 
 /// What its agent started and that still runs, such as a website.
 const goesOn = (t: Task) => { const on = t.programs?.filter((p) => p.state === 'running') ?? []; return on.length ? `Running: ${on.map((p) => p.name).join(', ')}` : '' }
-/// What a row says that can change by something else than its own task, such as the time. The same words mean nothing to draw again:
-/// while agents work, every step of one of them comes by here.
-const saysOf = (id: Id) => { const t = world.tasks.get(id), you = !!t && needsYou(t); return t ? `${you} ${unread(t)} ${you ? listTime(t.since) : ''}` : '' }
 const Item = memo(({ id, tab, sel, draft, sub, it }: { id: Id; tab: boolean; sel: boolean; draft: boolean; sub?: boolean; tick: number; it: Do }) => {
-  const t = useTask(id), v = useMarked(); useSyncExternalStore(sAny.sub, () => saysOf(id)); useSignal(wins.s); useSettings()
+  const t = useTask(id), v = useMarked(); useSignal(sAny); useSignal(wins.s); useSettings()
   if (!t) return null
   const on = 'task' in v && v.task === id, you = needsYou(t), news = !on && unread(t)
   return <button type="button" data-key={id} tabIndex={tab ? 0 : -1} className={cx('nav task', on && 'on', !on && cols().includes(id) && 'by', you && 'you', sel && 'sel', sub && 'sub')} aria-current={on || undefined} aria-selected={sel || undefined} title={t.title} onPointerDown={(e) => dragChat(e, id)} onClick={(e) => it.open(e, id)} onContextMenu={(e) => it.task(id, e)}>
     {/* The title is read first, then how it's doing; the mark still stands in front (style.css). */}
     <span dir="auto">{t.title}</span><i className="st">{' '}<Mark s={markOf(t)} /></i>{draft && !on && <Icon n="pencil" z={13} label="Text you didn’t send yet" />}{t.subagents > 0 && <small className="subs-c" title={`${count(t.subagents, 'subagent')} working`} aria-label={`${count(t.subagents, 'subagent')} working`}><Icon n="bot" z={13} />{t.subagents}</small>}{t.spot && <Icon n={t.spot.kind === 'cloud' ? 'globe' : 'monitor'} z={13} label={t.spot.kind === 'cloud' ? 'Runs in the cloud' : `Runs on ${spotName(t.spot)}`} />}{elsewhere(id) && <Icon n="external-link" z={13} label="In its own window" />}{goesOn(t) && <small className="subs-c" title={goesOn(t)}><Icon n="globe" z={13} label={goesOn(t)} /></small>}{news && <i className="new" role="img" aria-label="New" />}{you && <small>{listTime(t.since)}</small>}</button>
 })
-/// How many tasks of each project need you. Counted once for all of them after a change, not once for each folded project.
-const needs = { v: -1, all: new Map<Id, number>() }
-function needIn(group: Id) {
-  const v = sAny.v + sWorld.v
-  if (needs.v !== v) { needs.v = v; needs.all = new Map(); for (const t of world.tasks.values()) if (needsYou(t)) { const g = groupOf(t); needs.all.set(g, (needs.all.get(g) ?? 0) + 1) } }
-  return needs.all.get(group) ?? 0
-}
-const Head = memo(({ l, tab, it }: { l: Line & { k: 'head' }; tab: boolean; it: Do }) => {
-  const { p, folded } = l, name = p ? shownText(p.name) : 'Chats', n = useSyncExternalStore(sAny.sub, () => (folded ? needIn(l.key) : 0))
+function Head({ l, tab, it }: { l: Line & { k: 'head' }; tab: boolean; it: Do }) {
+  useSignal(sAny)
+  const { p, folded } = l, name = p ? shownText(p.name) : 'Chats'
+  let n = 0; if (folded) for (const t of world.tasks.values()) if (groupOf(t) === l.key && !t.deleted && needsYou(t)) n++
   return <h2 onContextMenu={p ? (e) => it.project(p, e) : undefined}>
     <button type="button" className="side-p" data-key={l.key} tabIndex={tab ? 0 : -1} aria-expanded={!folded} title={p ? shownName(p.folder) : 'Without a folder'} onClick={() => fold(l.key)}><Icon n={!p ? 'message-square' : folded ? 'folder' : 'folder-open'} z={18} className="lead" /><span dir="auto">{name}</span><Icon n="chevron-right" z={12} className="tw" /></button>
     <B k="gho" h={26} tabIndex={-1} icon="plus" lab={p ? `New task in ${name}` : 'New chat without a folder'} onClick={() => go({ at: 'new', project: p?.id ?? '' })} />{p && <B k="gho" h={26} tabIndex={-1} icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" onClick={(e) => it.project(p, e)} />}
     {n > 0 && <small aria-label={n === 1 ? '1 needs you' : `${n} need you`}><Mark s="ask" z={13} />{n > 99 ? '99+' : n}</small>}</h2>
-})
+}
 
 function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) => void }) {
   const v = useView(), u = useUi(), now = 'task' in v ? v.task : null, lines = useLines(now), sel = picks.all
