@@ -107,6 +107,8 @@ async function open(v, data, meter, front = 0) {
   return { pid: child.pid, engine, before, from, until, all, end }
 }
 const fresh = (name) => { const d = join(top, name); rmSync(d, { recursive: true, force: true }); cpSync(saved, d, { recursive: true }); chmodSync(d, 0o700); return d }
+/// Nothing is corrected: a page of another size would draw something else than the version it is compared with.
+const sized = (a) => { if (!(a.facts.rem > 0.8 && a.facts.rem < 1.6)) throw new Error(`the page has the wrong size: 1rem is ${a.facts.rem} px`); return a }
 const homes = {}
 /// The first start of a copy isn't counted: then the system looks at the new program, and Savrion at its new data.
 async function starts(v, cold) {
@@ -114,7 +116,7 @@ async function starts(v, cold) {
   if (cold) { execFileSync('sync'); spawnSync('sudo', ['-n', ...(mac ? ['purge'] : ['sh', '-c', 'echo 3 > /proc/sys/vm/drop_caches'])], { stdio: 'inherit' }); await sleep(4000) }
   const w = await open(v, homes[v], { type: true, stop: true }); let left
   try {
-    const a = await w.until('done'), at = (k) => (k in a ? r(a[k] - w.from) : NaN), read = [...family(every(), w.pid, w.engine, w.before).values()].reduce((s, p) => s + (mac ? p.read : held(p.pid).read), 0) / 1e6
+    const a = sized(await w.until('done')), at = (k) => (k in a ? r(a[k] - w.from) : NaN), read = [...family(every(), w.pid, w.engine, w.before).values()].reduce((s, p) => s + (mac ? p.read : held(p.pid).read), 0) / 1e6
     if (a.had) console.log(`     The box had "${a.had}" already`); if (a.facts.wrong.length) console.log(`     Errors in the page: ${a.facts.wrong.join('; ').slice(0, 400)}`)
     return { values: { first_picture_ms: r(Math.max(a.paint ?? NaN, a.shown) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), read_mb: r(read) }, facts: a.facts }
   } finally { left = await w.end(); if (left) console.log('     The engine didn’t stop by itself'); await sleep(1500) }
@@ -122,7 +124,7 @@ async function starts(v, cold) {
 async function rest(v) {
   const [settle, secs] = short ? [15, 15] : [60, 60], w = await open(v, fresh('rest'), {}, 3000)
   try {
-    const a = await w.until('done'); focus(w.pid); const early = await processor(w, settle - 5), p = await processor(w, secs), m = await memory(w), now = w.all(), mine = m.mine
+    const a = sized(await w.until('done')); focus(w.pid); const early = await processor(w, settle - 5), p = await processor(w, secs), m = await memory(w), now = w.all(), mine = m.mine
     const parts = [...mine.values()].filter(webkit), asked = parts.filter((p) => p.asked === w.pid || p.asked === every().get(w.pid)?.asked).length
     return { values: { ...p, cpu_first_minute: early.cpu, ...m.values }, facts: { ...a.facts, front: now.front, names: m.names, webkit: parts.map((p) => [p.role, p.pid, p.asked]), app_asked: every().get(w.pid)?.asked, asked, says: now.parts, agrees: mac ? Object.values(now.parts ?? {}).filter(Boolean).every((id) => mine.has(id)) : undefined } }
   } finally { await w.end() }
@@ -149,7 +151,7 @@ async function driven(v, body, name) {
   const before = new Set([...every().values()].filter(webkit).map((p) => p.pid)); let gives
   await withWindow(() => '', async (w) => {
     const t = helpers(w); t.at = { pid: w.pid, engine: join(w.bin, 'savrion-engine'), before }
-    try { await t.fix(); await t.run(TOOLS); await sleep(1500); gives = await body(t); gives.facts = { ...gives.facts, odd_times: await t.run('B.odd'), wrong: await t.main.wrong() } }
+    try { await t.sized(); await t.run(TOOLS); await sleep(1500); gives = await body(t); gives.facts = { ...gives.facts, odd_times: await t.run('B.odd'), wrong: await t.main.wrong() } }
     catch (e) { for (const f of [() => w.shot(join(process.env.E2E_OUT, `${name}.png`)), async () => writeFileSync(join(process.env.E2E_OUT, `${name}.txt`), await t.text())]) try { await f() } catch { /* the words stay */ } throw e }
   }, { SAVRION_FAKE_SPEED: '1' }, ({ data }) => { if (existsSync(saved)) cpSync(saved, data, { recursive: true }); writeFileSync(join(data, 'agents.json'), str(own)) }, { programs: mac ? join(place(v), 'bare') : place(v), lost: (logs) => { for (const [f, from] of Object.entries(logs)) try { cpSync(from, join(process.env.E2E_OUT, `${name}.${f}`)) } catch { /* nothing */ } } })
   for (const s = Date.now(); Date.now() - s < 15_000 && [...every().values()].some((p) => webkit(p) && !before.has(p.pid)); await sleep(200));

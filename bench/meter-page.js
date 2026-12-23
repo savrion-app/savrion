@@ -5,8 +5,6 @@
   const now = () => performance.timeOrigin + performance.now(), tell = (o) => webkit.messageHandlers.savrionMeter.postMessage(JSON.stringify(o)), wrong = []
   addEventListener('error', (e) => wrong.push(String(e.message))); addEventListener('unhandledrejection', (e) => wrong.push(String(e.reason)))
   tell({ page: performance.timeOrigin, script: now() })
-  // 0.1.2 draws its page 9 times too large in WebKit. Every version gets this, so that they draw the same.
-  const one = new CSSStyleSheet(); one.replaceSync(':root { font-size: 1px !important }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, one]
   let painted = false
   const paint = (l) => { for (const e of l) if (e.name === 'first-contentful-paint' && !painted) { painted = true; tell({ paint: performance.timeOrigin + e.startTime }) } }
   try { new PerformanceObserver((l) => paint(l.getEntries())).observe({ type: 'paint', buffered: true }) } catch { /* asked for below */ }
