@@ -72,6 +72,8 @@ pub struct Ended<'a> {
 /// What ran since the last look, and what a time of a file says about that.
 struct Past<'a> {
     busy: Vec<Busy<'a>>,
+    /// The clock of this computer went back since then.
+    back: bool,
     since: u64,
     now: u64,
     clock: Clock,
@@ -101,6 +103,8 @@ impl Room<'_> {
         if fresh {
             let _ = fs::remove_file(self.dir.join("checked"));
         }
+        // From here on, what a step does is for the look after this one as well. Without this line only times say that.
+        let _ = steps::add(&self.dir, &steps::Step::Look { at });
         let found = self.walk(&table)?;
         let mut learned = false;
         for f in &found {
@@ -119,12 +123,14 @@ impl Room<'_> {
         let line = |dids| Line::Look { at, snap: snap.cloned(), full: true, dids };
         if differs.is_empty() && !fresh && learned {
             self.book.looked(line(vec![]), table)?;
+            steps::shorten(&self.dir, at);
             return Ok(self.number());
         }
         if differs.is_empty() && !fresh {
             self.book.table = table;
             // Nothing is lost when this line is: then it's the same moment as the one before.
             self.book.add(line(vec![]), false)?;
+            steps::shorten(&self.dir, at);
             return Ok(self.number());
         }
 
@@ -306,7 +312,7 @@ impl Room<'_> {
                     None if out || elsewhere => By::default(),
                     None => by(&past, path, time, false),
                 };
-                if let (Some(from), true, false) = (began, there.is_some(), elsewhere) {
+                if let (Some(from), true, false) = (began, there.is_some(), elsewhere || past.back) {
                     times.push((path.clone(), time, from));
                 }
                 want.push((path.clone(), known, by, out));
@@ -428,8 +434,10 @@ impl Room<'_> {
 
     fn past<'a>(&self, steps: &'a [steps::Step]) -> Past<'a> {
         let since = self.book.last_look();
-        let busy = steps::busy(steps, since);
-        Past { busy, since, now: now(), clock: clock::of(&self.dir, &self.top) }
+        let (busy, back) = steps::busy(steps, since);
+        // Our own clock is as good as another one then.
+        let clock = if back { Clock::Other } else { clock::of(&self.dir, &self.top) };
+        Past { busy, back, since, now: now(), clock }
     }
 
     /// `spare`: the room for files that had to wait.
@@ -786,7 +794,7 @@ mod tests {
     fn whose(clock: Clock, time: u64) -> (bool, bool) {
         let (task, steps) = ("a".to_string(), (100 * SECOND, 110 * SECOND));
         let busy = vec![Busy { task: &task, only: &[], names: &[], from: steps.0, to: steps.1, sure: steps.1 }];
-        let is = by(&Past { busy, since: 90 * SECOND, now: 200 * SECOND, clock }, "a.txt", time, false);
+        let is = by(&Past { busy, back: false, since: 90 * SECOND, now: 200 * SECOND, clock }, "a.txt", time, false);
         (!is.tasks.is_empty(), is.maybe)
     }
 
