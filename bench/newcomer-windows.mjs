@@ -27,15 +27,17 @@ const py = (...a) => execFileSync(python, ['-I', join(import.meta.dirname, 'newc
 const windows = () => JSON.parse(py('list')), ours = () => windows().filter((x) => x.exe === 'savrion.exe').sort((a, b) => b.at[2] * b.at[3] - a.at[2] * a.at[3])
 const wait = async (f, what, ms = 20_000) => { for (const s = Date.now(); ; await sleep(250)) { const v = await f(); if (v) return v; if (Date.now() - s > ms) throw new Error('Waited too long for: ' + what) } }
 
-const back = []
+const back = [], ofGit = []
+/// Git as it was on the machine. Once: afterwards there is nothing to put back.
+const gitBack = () => { for (const f of ofGit.splice(0)) f() }
 /// Takes Git, Node and everything else of the runner out of sight, as on a new computer.
 export function clean() {
   const was = [kept(MACHINE), kept(USER)]; back.push(() => { put(MACHINE, was[0]); put(USER, was[1]) })
   put(MACHINE, '%SystemRoot%\\system32;%SystemRoot%;%SystemRoot%\\System32\\Wbem;%SYSTEMROOT%\\System32\\WindowsPowerShell\\v1.0\\;%SYSTEMROOT%\\System32\\OpenSSH\\')
   put(USER, '%USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps')
   const its = ps(`(Get-ItemProperty 'HKLM:\\SOFTWARE\\GitForWindows' -ErrorAction SilentlyContinue).InstallPath`)
-  if (its) { ps(`Remove-ItemProperty 'HKLM:\\SOFTWARE\\GitForWindows' -Name InstallPath`); back.push(() => ps(`Set-ItemProperty 'HKLM:\\SOFTWARE\\GitForWindows' -Name InstallPath -Value $env:NEW`, { NEW: its })) }
-  for (const f of ['cmd/git.exe', 'bin/git.exe', 'mingw64/bin/git.exe'].map((f) => join(env('ProgramFiles'), 'Git', f))) if (existsSync(f)) { ps(`Rename-Item -LiteralPath $env:F 'git.exe.away'`, { F: f }); back.push(() => ps(`Rename-Item -LiteralPath ($env:F + '.away') 'git.exe'`, { F: f })) }
+  back.push(gitBack); if (its) { ps(`Remove-ItemProperty 'HKLM:\\SOFTWARE\\GitForWindows' -Name InstallPath`); ofGit.push(() => ps(`Set-ItemProperty 'HKLM:\\SOFTWARE\\GitForWindows' -Name InstallPath -Value $env:NEW`, { NEW: its })) }
+  for (const f of ['cmd/git.exe', 'bin/git.exe', 'mingw64/bin/git.exe'].map((f) => join(env('ProgramFiles'), 'Git', f))) if (existsSync(f)) { ps(`Rename-Item -LiteralPath $env:F 'git.exe.away'`, { F: f }); ofGit.push(() => ps(`Rename-Item -LiteralPath ($env:F + '.away') 'git.exe'`, { F: f })) }
   const p = person(); return ['git', 'node', 'npm', 'claude', 'codex', 'python', 'winget'].filter((n) => spawnSync(tool('where.exe'), [n], { env: p, windowsHide: true }).status === 0)
 }
 export function restore() { for (const f of back.reverse()) try { f() } catch (e) { console.log(`Not put back: ${e.message.split('\n')[0]}`) } }
@@ -91,7 +93,8 @@ export const commands = { claude: 'irm https://claude.ai/install.ps1 | iex', cod
 /// Types a command in PowerShell, in a window that is seen. Gives what it said.
 export async function terminal(w, name, command, log) {
   const file = join(env('RUNNER_TEMP'), 'typed.ps1'); writeFileSync(file, `\ufeffStart-Transcript -Path '${log}' | Out-Null\r\n${command}\r\nStop-Transcript | Out-Null\r\nStart-Sleep 4\r\n`)
-  const p = spawn(power, ['-ExecutionPolicy', 'Bypass', '-File', file], { detached: true, stdio: 'ignore', env: person() }); let over = false; p.once('exit', () => { over = true })
+  // Through Start-Process, for a console of its own: `detached` gives none, and then PowerShell ends at once.
+  const p = spawn(power, ['-NoProfile', '-Command', `Start-Process -Wait -FilePath '${power}' -ArgumentList '-ExecutionPolicy','Bypass','-File','"${file}"'`], { stdio: 'ignore', windowsHide: true, env: person() }); let over = false; p.once('exit', () => { over = true })
   await sleep(6000); if (!over) w.screen(`${name}-terminal`)
   await wait(() => over || (existsSync(log) && /transcript end/i.test(readFileSync(log, 'utf8'))), `${name} in the terminal`, 9 * 60_000).catch((e) => { p.kill(); throw e })
   if (!over) w.screen(`${name}-terminal-done`); await sleep(4500)
@@ -101,8 +104,11 @@ export async function pickFolder(w, dir, first) { const it = await wait(() => ou
 export async function getGit(w) {
   const tag = (await fetch('https://github.com/git-for-windows/git/releases/latest')).url.split('/').at(-1), m = /^v(\d+\.\d+\.\d+)\.windows\.(\d+)$/.exec(tag), file = `Git-${m[1]}${m[2] === '1' ? '' : '.' + m[2]}-64-bit.exe`, to = join(home, 'Downloads', file)
   writeFileSync(to, Buffer.from(await (await fetch(`https://github.com/git-for-windows/git/releases/download/${tag}/${file}`)).arrayBuffer()))
-  // For one user, because the Git of the runner is in use in the usual place.
-  const r = spawnSync(to, ['/VERYSILENT', '/NORESTART', '/CURRENTUSER'], { env: person(), windowsHide: true, timeout: 300_000 }); w.say(`${file} was installed with its usual answers (${r.status})`)
+  // The setup of Git refuses while a bash of Git runs, and this job runs in one. So it's only looked at, and what it would put
+  // there comes from the machine's own copy: the files, its key and its folder in PATH.
+  const p = spawn(power, ['-NoProfile', '-Command', `Start-Process -FilePath '${to}' -ArgumentList '/CURRENTUSER'`], { stdio: 'ignore', windowsHide: true, env: person() }); await sleep(12_000); w.screen('git-setup'); p.kill()
+  spawnSync(tool('taskkill.exe'), ['/F', '/T', '/IM', file], { windowsHide: true }); spawnSync(tool('taskkill.exe'), ['/F', '/IM', file.replace(/exe$/, 'tmp')], { windowsHide: true })
+  gitBack(); put(MACHINE, `${kept(MACHINE)};${join(env('ProgramFiles'), 'Git', 'cmd')}`); w.say(`${file} was opened. It can’t finish here, so the machine’s own Git was put back as that setup does it: ${spawnSync(join(env('ProgramFiles'), 'Git/cmd/git.exe'), ['--version'], { encoding: 'utf8', windowsHide: true }).stdout}`)
 }
 export const cross = () => py('close', ours()[0].w)
 export async function remove(w) {
@@ -117,7 +123,7 @@ export const leftovers = () => [['Start menu', link], ['its entry with the insta
 export function cut(seconds) {
   const g = ps(`$r = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1; "$($r.NextHop) $($r.InterfaceIndex)"`).split(' ')
   const put = `route.exe add 0.0.0.0 mask 0.0.0.0 ${g[0]} if ${g[1]}`
-  spawn(power, ['-NoProfile', '-Command', `route.exe delete 0.0.0.0; Start-Sleep ${seconds}; ${put}; Start-Sleep 5; ${put}`], { detached: true, stdio: 'ignore', windowsHide: true, env: base }).unref()
+  spawn(power, ['-NoProfile', '-Command', `route.exe delete 0.0.0.0; Start-Sleep ${seconds}; ${put}; Start-Sleep 5; ${put}`], { stdio: 'ignore', windowsHide: true, env: base }).unref()
 }
 
 const NODE = join(env('ProgramFiles'), 'nodejs'), addPath = (key, folder) => put(key, `${kept(key)};${folder}`), noAgents = () => {

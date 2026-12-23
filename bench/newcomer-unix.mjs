@@ -26,6 +26,8 @@ export function clean() {
   for (const f of ['.bash_profile', '.bash_login', '.zprofile', '.zshrc', '.zshenv', '.nvm', '.npm-global', '.npmrc', '.local/bin', '.claude', '.codex', ...(mac ? ['.bashrc', '.profile'] : [])]) hide(join(home, f))
   for (const n of ['git', 'node', 'npm', 'npx', 'corepack', 'claude', 'codex']) for (const d of ['/usr/local/bin', '/opt/homebrew/bin', ...(mac ? [] : ['/usr/bin'])]) hide(join(d, n))
   if (mac) for (const f of ['/Applications/Xcode.app', '/Library/Developer/CommandLineTools']) hide(f)
+  // Chrome asks for its terms before the first page, and those aren't ours to accept. Firefox shows the page.
+  else for (const n of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge', 'microsoft-edge-stable']) hide(join('/usr/bin', n))
   return ['git', 'node', 'npm', 'claude', 'codex'].filter((n) => shell(`command -v ${n}`).status === 0)
 }
 export function restore() { for (const f of back.reverse()) try { f() } catch (e) { console.log(`Not put back: ${e.message.split('\n')[0]}`) } }
@@ -104,12 +106,13 @@ export async function getGit(w) {
   if (mac) { show('/Library/Developer/CommandLineTools'); w.say(`Apple’s command line tools are there now: ${run('/Library/Developer/CommandLineTools/usr/bin/git', ['--version']).stdout.trim()}`); return }
   // The runner has a newer Git from elsewhere. This is the one of Ubuntu itself.
   const v = run('apt-cache', ['madison', 'git']).stdout.split('\n').map((l) => l.split('|').map((x) => x.trim())).find((l) => /archive|security|azure/.test(l[2] ?? '') && /ubuntu/i.test(l[2]) && !/ppa/.test(l[2]))?.[1]
-  const r = run('sudo', ['apt-get', 'install', '--yes', '--allow-downgrades', ...(v ? [`git=${v}`, `git-man=${v}`] : ['git'])], { timeout: 300_000 }); w.say(`\`sudo apt install git\` (${v ?? 'the version that apt chose'}) ended with ${r.status}: ${run('/usr/bin/git', ['--version']).stdout.trim() || r.stderr.trim().slice(-300)}`)
+  const r = run('sudo', ['apt-get', 'install', '--yes', '--reinstall', '--allow-downgrades', ...(v ? [`git=${v}`, `git-man=${v}`] : ['git'])], { timeout: 300_000 }); w.say(`\`sudo apt install git\` (${v ?? 'the version that apt chose'}) ended with ${r.status}: ${run('/usr/bin/git', ['--version']).stdout?.trim() || r.stderr.trim().slice(-300)}`)
 }
 /// A Git that is new enough, when the first one wasn't. Gives how.
-export async function newerGit(w) { for (const f of mac ? ['/Applications/Xcode.app', '/usr/local/bin/git', '/opt/homebrew/bin/git'] : ['/usr/bin/git']) { if (!mac) must('sudo', 'mv', '/usr/bin/git', '/usr/bin/git.old'); show(f) } w.say(`A newer Git is there now: ${shell('git --version').stdout.trim()}`) }
+export async function newerGit(w) { for (const f of mac ? ['/Applications/Xcode.app', '/usr/local/bin/git', '/opt/homebrew/bin/git'] : ['/usr/bin/git']) { if (!mac) run('sudo', ['mv', '/usr/bin/git', '/usr/bin/git.old']); show(f) } w.say(`A newer Git is there now: ${shell('git --version').stdout.trim()}`) }
 
-export const cross = () => { if (mac) must('osascript', '-e', 'tell application "System Events" to keystroke "w" using {command down}'); else must('xdotool', 'windowquit', window()) }
+/// The cross is part of the page on Linux. On a Mac this is its key.
+export const cross = (t) => { if (mac) must('osascript', '-e', 'tell application "System Events" to keystroke "w" using {command down}'); else return t.click('.wins .win.close') }
 export async function remove(w) {
   if (mac) { w.screen('remove'); w.gone(); stop(); await sleep(1500); must('sudo', 'mv', programs, join(temp, 'Trash-Savrion.app')); return }
   const r = run('sudo', ['apt-get', 'remove', '--yes', 'savrion'], { timeout: 120_000 }); w.say(`\`sudo apt remove savrion\` while it is open ended with ${r.status}. Running after it: ${running() || 'nothing'}`); await sleep(3000); w.screen('removed-while-open'); w.gone(); stop()

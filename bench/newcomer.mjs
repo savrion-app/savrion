@@ -129,7 +129,7 @@ const tree = (dir) => { let n = 0, b = 0; const walk = (d) => { for (const e of 
 /// The cross, opening again, and removing Savrion with the usual answers.
 async function close() {
   await opened()
-  await step('type something and close the window with the cross', async () => { await fresh(); await main.run(`document.querySelector('.start textarea').select()`); await main.type('Half a thought that I want to keep'); await sleep(1200); await look('before-closing'); await sys.cross(); await sleep(3500); screen('after-the-cross'); say(`Still running: ${sys.running() || 'nothing'}`) })
+  await step('type something and close the window with the cross', async () => { await fresh(); await main.run(`document.querySelector('.start textarea').select()`); await main.type('Half a thought that I want to keep'); await sleep(1200); await look('before-closing'); await sys.cross(t); await sleep(3500); screen('after-the-cross'); say(`Still running: ${sys.running() || 'nothing'}`) })
   await step('open it again from the menu', async () => { const from = Date.now(); if (!sys.running().split(', ').includes('savrion')) w.gone(); use(await sys.start(main)); await box(); say(`Back after ${since(from)}`); await look('opened-again'); say(`In the box: ${await main.run(`document.querySelector('textarea')?.value`)}`) })
   await step('remove it while it is open', async () => {
     say(`Before: ${tree(sys.data)} of data, ${tree(sys.programs)} of program`); await sys.remove(w); await sleep(3000); screen('removed')
