@@ -84,22 +84,19 @@ struct Found {
     own: PathBuf,
 }
 
-#[test]
-fn git_version_for_projects_reports_the_first_git_on_path() {
-    let exe = Path::new(r"C:\Older Git\cmd\git.exe");
-    for version in ["2.45.0.windows.1", "2.50.2.windows.2", "3.0.0"] {
-        check_version(exe, &format!("git version {version}")).unwrap();
-    }
-    for version in ["2.44.0.windows.1", "2.39.5", "unknown", "broken.56.0"] {
-        let said = format!("git version {version}");
-        let p = check_version(exe, &said).unwrap_err();
-        assert_eq!(p.kind, ProblemKind::GitMissing);
-        assert!(p.text.contains("2.45") && p.text.contains("PATH") && p.text.contains(exe.to_str().unwrap()));
-        assert!(p.detail.unwrap().contains(&said));
-    }
+/// If a Git listens to `GIT_NO_LAZY_FETCH`.
+#[derive(Debug, PartialEq)]
+enum Offline {
+    Sure,
+    /// Its number doesn't say it.
+    Ask,
 }
 
-fn check_version(user: &Path, says: &str) -> Result<(), Problem> {
+fn found_as(user: &Path, says: &str) -> Option<String> {
+    Some(format!("{}\n{}", says.trim(), user.display()))
+}
+
+fn check_version(user: &Path, says: &str) -> Result<Offline, Problem> {
     // Conflict resolution uses merge-tree -X (2.43). In a partial clone GIT_NO_LAZY_FETCH
     // keeps a local operation from contacting the remote for missing objects (2.45).
     let version = says.strip_prefix("git version ").and_then(|v| v.split_whitespace().next());
@@ -107,14 +104,45 @@ fn check_version(user: &Path, says: &str) -> Result<(), Problem> {
         let mut parts = v.split('.');
         Some((parts.next()?.parse::<u32>().ok()?, parts.next()?.parse::<u32>().ok()?))
     });
-    if numbers.is_some_and(|v| v >= (2, 45)) {
-        return Ok(());
+    match numbers {
+        Some(v) if v >= (2, 45) => return Ok(Offline::Sure),
+        Some(v) if v >= (2, 43) => return Ok(Offline::Ask),
+        _ => {}
     }
     let text = format!(
-        "Savrion needs Git 2.45 or newer. It found {}. Update that copy or put the newer Git first in PATH and restart Savrion.",
+        "Savrion needs Git 2.43 or newer. It found {}. Update that copy or put the newer Git first in PATH and restart Savrion.",
         user.display()
     );
-    Err(problem(ProblemKind::GitMissing, &text, Some(format!("{says}\n{}", user.display()))))
+    Err(problem(ProblemKind::GitMissing, &text, found_as(user, says)))
+}
+
+fn not_updated(user: &Path, says: &str) -> Problem {
+    let text = format!(
+        "Git in {} misses a security update from May 2024. Install the updates of your system, or Git 2.45 or newer.",
+        user.display()
+    );
+    problem(ProblemKind::GitMissing, &text, found_as(user, says))
+}
+
+/// `GIT_NO_LAZY_FETCH` is official since 2.45. The security updates of May 2024 (CVE-2024-32465) brought it to older
+/// versions too: 2.43.4, 2.44.1, and the Git of Ubuntu 24.04, which kept the number 2.43.0. So Git itself is asked, with a
+/// partial clone of ours that misses an object. Only a Git that doesn't listen goes looking for its remote, and it isn't
+/// allowed to reach that either. Every other answer counts as no.
+fn stays_offline(git: Run, home: &Path) -> Result<bool, Problem> {
+    static ASKED: AtomicU64 = AtomicU64::new(0);
+    let dir = home.join(format!("offline-{}-{}", std::process::id(), ASKED.fetch_add(1, Ordering::Relaxed)));
+    let object = "1".repeat(40);
+    let clone = "[core]\n\trepositoryformatversion = 1\n\tbare = true\n[extensions]\n\tpartialClone = away\n\
+        [remote \"away\"]\n\turl = file:///nowhere\n\tpromisor = true\n";
+    let said = crate::tree::new_dir(&dir, "sha1", None).and_then(|()| {
+        crate::text_file(&dir.join("config"), clone)?;
+        git.env("GIT_DIR", &dir).env("GIT_ALLOW_PROTOCOL", "none").args(["cat-file", "-p", &object]).run()
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    let said = said?;
+    let mut lines = said.err.lines().filter(|l| !l.starts_with("warning: lazy fetching disabled"));
+    let only = format!("fatal: Not a valid object name {object}");
+    Ok(said.code != 0 && lines.next() == Some(only.as_str()) && lines.next().is_none())
 }
 
 impl Programs {
@@ -149,7 +177,10 @@ impl Programs {
         };
         let home = self.empty.parent().unwrap_or(&self.empty);
         let says = Run::new(Ok(&user), home, &self.empty).args(["version"]).text()?;
-        check_version(&user, &says)?;
+        if check_version(&user, &says)? == Offline::Ask && !stays_offline(Run::new(Ok(&user), home, &self.empty), home)?
+        {
+            return Err(not_updated(&user, &says));
+        }
         let path = Run::new(Ok(&user), home, &self.empty).args(["--exec-path"]).text()?;
         let own = PathBuf::from(path.trim()).join(if cfg!(windows) { "git.exe" } else { "git" });
         let own = if own.is_file() && computer::allowed(&own) { own } else { user.clone() };
@@ -768,4 +799,58 @@ pub fn failed(what: &str, out: &Out) -> Problem {
         None => text.to_string(),
     };
     problem(kind, &text, Some(format!("git{what}\nexit code {}\n{e}", out.code)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The window has words of its own for a Git that can't be used, and knows it by this.
+    #[track_caller]
+    fn names_the_git(p: &Problem, says: &str, exe: &Path) {
+        assert_eq!(p.kind, ProblemKind::GitMissing);
+        assert!(p.text.contains(exe.to_str().unwrap()), "{p:?}");
+        let mut lines = p.detail.as_ref().unwrap().lines();
+        assert_eq!((lines.next(), lines.next()), (Some(says), exe.to_str()));
+    }
+
+    #[test]
+    fn git_version_for_projects_reports_the_first_git_on_path() {
+        let exe = Path::new(r"C:\Older Git\cmd\git.exe");
+        let check = |version: &str| check_version(exe, &format!("git version {version}"));
+        for version in ["2.45.0.windows.1", "2.50.2.windows.2", "3.0.0"] {
+            assert_eq!(check(version).unwrap(), Offline::Sure);
+        }
+        for version in ["2.43.0", "2.43.7", "2.44.1.windows.1"] {
+            assert_eq!(check(version).unwrap(), Offline::Ask);
+        }
+        for version in ["2.42.4", "2.39.5", "1.99.0", "unknown", "broken.56.0"] {
+            let p = check(version).unwrap_err();
+            names_the_git(&p, &format!("git version {version}"), exe);
+            assert!(p.text.contains("2.43") && p.text.contains("PATH"));
+        }
+    }
+
+    #[test]
+    fn a_git_without_its_security_update_says_what_to_do() {
+        let (exe, says) = (Path::new("/usr/bin/git"), "git version 2.43.0");
+        let p = not_updated(exe, says);
+        names_the_git(&p, says, exe);
+        assert!(p.text.contains("security update") && p.text.contains("2.45"));
+    }
+
+    #[test]
+    fn git_itself_is_asked_if_it_stays_offline() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty = dir.path().join("empty");
+        std::fs::write(&empty, "").unwrap();
+        let git = computer::git().unwrap();
+        let ask = || Run::new(Ok(&git), dir.path(), &empty);
+        let old = std::env::var_os("SAVRION_TEST_OLD_GIT").is_some();
+        assert_eq!(stays_offline(ask(), dir.path()).unwrap(), !old);
+        // How every Git without the switch behaves.
+        assert!(!stays_offline(ask().env("GIT_NO_LAZY_FETCH", "0"), dir.path()).unwrap());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "nothing is left behind");
+        assert_eq!(Programs::new(empty).ready().map_err(|p| p.kind).err(), old.then_some(ProblemKind::GitMissing));
+    }
 }
