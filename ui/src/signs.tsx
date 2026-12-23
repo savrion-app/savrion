@@ -6,7 +6,7 @@ import { systemName } from './startup-label'
 
 const on = () => (systemName() ? ` on ${systemName()}` : '')
 export function GetCodex() {
-  return <B h={28} icon="external-link" title={`Open OpenAI’s instructions for installing Codex CLI${on()}`} onClick={() => shell()?.openUrl('https://learn.chatgpt.com/docs/codex/cli')}>Get Codex CLI</B>
+  return <B h={28} icon="external-link" title={`Open OpenAI’s instructions for installing Codex CLI${on()}`} onClick={() => shell()?.openUrl('https://learn.chatgpt.com/docs/codex/cli#getting-started')}>Get Codex CLI</B>
 }
 
 export function GetClaude() {

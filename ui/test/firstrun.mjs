@@ -86,7 +86,7 @@ await withEdge(async (p) => {
     assert.deepEqual(await p.run(() => [...document.querySelectorAll('.fr-d .fr-a')].map((r) => r.dataset.agent + ' ' + r.dataset.stand)), ['codex install', 'opencode install'], 'the agent of the box is in the line, not again here')
     assert.match(await p.run(() => document.querySelector('.fr-d .fr-a[data-agent=opencode]').innerText), /Optional/)
     await press('.fr-d .fr-a[data-agent=codex] button', 'Get Codex')
-    assert.deepEqual(await p.run(() => window.opened), ['https://code.claude.com/docs/en/setup#install-claude-code', 'https://learn.chatgpt.com/docs/codex/cli'])
+    assert.deepEqual(await p.run(() => window.opened), ['https://code.claude.com/docs/en/setup#install-claude-code', 'https://learn.chatgpt.com/docs/codex/cli#getting-started'])
     await p.key('Escape'); await until(p, () => !document.querySelector('.fr-d'), 'closed')
   })
 
