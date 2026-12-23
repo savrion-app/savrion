@@ -236,6 +236,8 @@ jobs:
           node packaging/test-migration.mjs --self-test
           node packaging/test-window-migration.mjs --self-test
           node packaging/test-update.mjs --self-test
+          node packaging/test-check-release.mjs
+          node packaging/test-release-day.mjs
       # Fails above 40 MB.
       - name: Build it
         run: node packaging/build.mjs
