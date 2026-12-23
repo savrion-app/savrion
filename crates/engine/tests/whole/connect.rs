@@ -488,3 +488,46 @@ async fn a_picture_on_its_way_shows_drafts_stops_alone_and_comes_again() {
     assert!(w.ask(again(&id)).await.is_err(), "it's there already");
     assert!(w.ask(again(&"other".into())).await.is_err());
 }
+
+/// The agent is done, but the picture isn't: Quit and an update say so. Otherwise the engine would wait for it at its end, and
+/// nobody could open Savrion until then.
+#[tokio::test]
+async fn quit_says_that_a_picture_is_still_being_made() {
+    let world = World::new();
+    let mut w = world.place.window().await;
+    let project = w.add_project(&world.place.project()).await;
+    if with_all(&mut w).await.is_none() {
+        return;
+    }
+    let fox = r#"make: {"prompt":"slow fox"}"#;
+    let task = w.start_task(&project, fox, Setting::OnItsOwn).await;
+    w.until("its place", |w| !newest(w).0.is_empty()).await;
+    let id = newest(&w).0;
+    making(&mut w, Call::ConnectStop { id: id.clone() }).await;
+    w.state(&task, TaskState::Answered).await;
+    // Once more, by the user: no agent works now.
+    let sent = world.calls("images");
+    let again = Call::ConnectAgain {
+        task: task.clone(),
+        id: id.clone(),
+    };
+    w.ask(again).await.unwrap();
+    while world.calls("images") == sent {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    for stop in [Call::EngineStop {}, Call::EngineStopForUpdate {}] {
+        let why = w.ask(stop).await.unwrap_err().text;
+        assert!(why.contains("still being made"), "{why}");
+    }
+    let calm = async |w: &mut Window| match w.ask(Call::EngineCalm {}).await.unwrap() {
+        Reply::Calm { calm } => calm.works,
+        other => panic!("{other:?}"),
+    };
+    let title = w.task(&task).title.clone();
+    assert_eq!(calm(&mut w).await, [title]);
+    // Stopped by the user, nothing holds Savrion anymore.
+    making(&mut w, Call::ConnectStop { id }).await;
+    w.until("it stopped", |w| newest(w).1.is_some()).await;
+    assert!(calm(&mut w).await.is_empty());
+    w.ask(Call::EngineStop {}).await.unwrap();
+}

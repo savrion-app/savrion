@@ -21,7 +21,7 @@ test('the names of the jobs are those that it looks for, and both files name the
 })
 test('nothing waits for a kind that never comes', () => {
   assert.doesNotMatch(flow('mac-runner'), /matrix/, 'who needs the choice would wait for every kind')
-  for (const name of ['mac-build', 'mac-trial', 'real-window', 'self-update']) {
+  for (const name of ['mac-build', 'mac-trial', 'real-window', 'self-update', 'self-update-next']) {
     assert.match(flow(name), /uses: \.\/\.github\/workflows\/mac-free\.yml/, name); assert.match(flow(name), /uses: \.\/\.github\/workflows\/mac-runner\.yml/, name)
     assert.doesNotMatch(flow(name), /needs: (free|\[[^\]]*\bfree\b)/, `${name} waits for all kinds`)
   }

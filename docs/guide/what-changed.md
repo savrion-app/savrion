@@ -3,6 +3,7 @@
 This page describes **0.2.0**, of 24 December 2026. [Release notes of 0.2.0](../RELEASE-NOTES-0.2.0.md) · [Release notes of 0.1.1](../RELEASE-NOTES-0.1.1.md)
 
 - **Coming from 0.1.1 or 0.1.2?** Read [New in 0.2.0](#new-in-020). Your data keeps the same format.
+- **On a Mac with macOS 11 to 13.2?** Stay on 0.1.2. 0.2.0 needs macOS 13.3 or newer.
 - **Still on 0.1.1 on a Mac or Linux?** [Download the newest version](https://github.com/savrion-app/savrion/releases/latest) again yourself. In 0.1.1 the page was drawn far too large, so its update button may be out of reach.
 - **Coming from the Windows 0.1.0 beta?** First read [Before you upgrade from 0.1.0](#before-you-upgrade-from-010).
 
@@ -28,7 +29,7 @@ This page describes **0.2.0**, of 24 December 2026. [Release notes of 0.2.0](../
 
 ### Agents that stay up to date
 
-Savrion updates Claude Code and Codex while it is open, and for about a minute after its last window closes. It asks npm once a day which version is newest. [How it works, and how to turn it off](agents.md#staying-up-to-date).
+Savrion updates Claude Code and Codex while it is open, and for about a minute after its last window closes, not after you quit it. It asks npm once a day which version is newest. [How it works, and how to turn it off](agents.md#staying-up-to-date).
 
 ### New names and places
 
@@ -45,8 +46,9 @@ The search in Settings and **Ctrl K** also find most of them by the old name.
 ### What works differently
 
 - Codex can search the web with **Full access** and **Automatic**. With **Ask me** and **Plan first** it can’t. We haven’t tried a real search with an account yet.
-- Savrion stops edits and commands of an agent that clearly name Savrion’s own files. A script that an agent made can still get around this.
-- The Mac app asks for macOS 13.3 or newer. The Linux downloads work from Ubuntu 22.04 and Debian 12 on.
+- The Mac app needs macOS 13.3 or newer. With macOS 11 to 13.2, stay on 0.1.2 and turn off **Settings → General → Look for new versions**.
+- Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed.
+- The Linux downloads work from Ubuntu 22.04 and Debian 12 on.
 
 ## Before you upgrade from 0.1.0
 

@@ -34,11 +34,17 @@ You have 0.1.1. [Download the newest version](https://github.com/savrion-app/sav
 
 The app isn’t signed by Apple. Double-click it once and choose **Done**. Then open **System Settings → Privacy & Security**, choose **Open Anyway** next to Savrion and enter your password. You do this once. [All steps](../../README.md#mac-preview).
 
+### Can I update on an older Mac?
+
+**This version needs macOS 13.3 or newer.** If your Mac has macOS 11 to 13.2, stay on 0.1.2 and don’t update. Turn off **Settings → General → Look for new versions** there, because 0.1.2 doesn’t look at your macOS before it updates.
+
 ### Why can’t I open a project?
 
-Projects and Undo need Git 2.45 or newer. Use **Get Git** if offered and then **Check again**. The Git that comes with Ubuntu 22.04, Ubuntu 24.04 and Debian 12 is older. A chat without a folder works without Git. To get a newer one:
+Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. Use **Get Git** if offered and then **Check again**. A chat without a folder works without Git.
 
-- **Ubuntu 22.04 and 24.04:** `sudo add-apt-repository ppa:git-core/ppa && sudo apt update && sudo apt install git`
+The Git that comes with Ubuntu 22.04 and Debian 12 is too old. To get a newer one:
+
+- **Ubuntu 22.04:** `sudo add-apt-repository ppa:git-core/ppa && sudo apt update && sudo apt install git`
 - **Debian 12:** Git’s own site has no ready package with a newer version, so [build it from source](https://git-scm.com/install/source).
 
 ### How do I see GitHub issues and pull requests?
@@ -71,7 +77,7 @@ When a new version is ready, the bottom of the sidebar says **Restart to update*
 
 ### Do Claude Code and Codex update by themselves?
 
-Yes, while Savrion is open and for about a minute after its last window closes. Savrion waits until nothing on your computer works with that agent. You can turn it off in **Settings → Agents and models**. [How it works](agents.md#staying-up-to-date).
+Yes, while Savrion is open and for about a minute after its last window closes. Not after you quit it. Savrion waits until nothing on your computer works with that agent. You can turn it off in **Settings → Agents and models**. [How it works](agents.md#staying-up-to-date).
 
 ### What if I have no internet?
 

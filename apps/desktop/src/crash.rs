@@ -8,6 +8,20 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
+/// The plain page is made for Windows. Elsewhere it doesn't tell you to start Windows again, and a Mac has its own cross. When this
+/// doesn't run, the page still works.
+#[cfg(unix)]
+pub const PLAIN: &str = if cfg!(target_os = "macos") {
+    r#"if (window === window.top && location.pathname === '/stopped.html') addEventListener('DOMContentLoaded', () => {
+  document.querySelector('header .x')?.remove()
+  const p = document.querySelector('main p'); if (p) p.textContent = p.textContent.replace(/Starting Windows .*/, 'Starting this Mac again often helps.')
+})"#
+} else {
+    r#"if (window === window.top && location.pathname === '/stopped.html') addEventListener('DOMContentLoaded', () => {
+  const p = document.querySelector('main p'); if (p) p.textContent = p.textContent.replace('Starting Windows', 'Starting this computer')
+})"#
+};
+
 /// Said by a window that took the place of one whose WebView2 was gone: how many times that happened in a row.
 const AGAIN: &str = "SAVRION_AGAIN";
 /// A crash that long ago has nothing to do with this one.
@@ -205,6 +219,18 @@ pub fn came_back(window: WebviewWindow, crash: tauri::State<'_, Crash>) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The script changes these words and this cross, so they have to be there.
+    #[cfg(unix)]
+    #[test]
+    fn the_plain_page_has_what_the_script_changes() {
+        let page = include_str!("../../../ui/public/stopped.html");
+        assert!(page.contains(r#"<header data-tauri-drag-region><a class="x""#));
+        assert!(
+            page.contains("<p>Your chats and files are safe, and agents go on. Starting Windows ")
+        );
+        assert!(PLAIN.contains("Starting Windows"));
+    }
 
     #[test]
     fn the_plain_page_is_found_without_an_address() {

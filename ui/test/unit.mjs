@@ -282,6 +282,17 @@ test('a chat that is opened halfway shows the text so far', async () => {
   const c = store.chatOf(t); await c.load()
   assert.ok(c.rows.list.some((r) => r.k === 'say' && r.text === 'Half a sen'))
 })
+test('a chat that is gone leaves nothing in memory', async () => {
+  const [a] = store.world.tasks.values(), t = { ...a, id: 'gone-t', chat: 'gone-c', state: 'working', deleted: null }, tell = (...changes) => store.receive({ t: 'changes', changes })
+  const files = { is: 'task_files', task: t.id, files: [{ path: 'a.ts', added: 1, removed: 0, state: 'changed' }], state: 's' }
+  tell({ is: 'task', task: t }, files, { is: 'suggested', task: t.id, text: 'And now?' }, { is: 'delta', task: t.id, chat: t.chat, id: 'm', kind: 'text', add: 'Half' })
+  const sub = store.subChat(t, 'h'), chat = store.chatOf(t); assert.ok(store.pushed.has(t.id) && store.suggested.has(t.id))
+  // Deleted, but Undo is still there: a late count doesn't put its files back, and after Undo they come again.
+  tell({ is: 'task', task: { ...t, deleted: '2026-12-23T00:00:00Z' } }); assert.ok(!store.pushed.has(t.id)); tell(files); assert.ok(!store.pushed.has(t.id), 'a late count')
+  tell({ is: 'task', task: t }, files); assert.ok(store.pushed.has(t.id), 'after Undo')
+  tell({ is: 'task_gone', id: t.id }); assert.ok(!store.world.tasks.has(t.id) && !store.pushed.has(t.id) && !store.suggested.has(t.id))
+  assert.notEqual(store.subChat(t, 'h'), sub, 'what a subagent did'); assert.notEqual(store.chatOf(t), chat); tell({ is: 'task_gone', id: t.id })
+})
 test('markdown never becomes HTML, and never loads or opens anything by itself', () => {
   const out = renderToStaticMarkup(createElement(Markdown, { text: '<img src=x onerror=alert(1)>\n\n[x](javascript:alert(1)) ![pic](https://evil.example/p.png) **bold** `a/b.ts`\n\n- [x] one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |' }))
   assert.ok(!/<img|href="javascript/i.test(out), out); assert.match(out, /<strong>bold<\/strong>/); assert.match(out, /<table>/); assert.match(out, /&lt;img/)

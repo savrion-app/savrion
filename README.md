@@ -71,7 +71,7 @@ Mac and Linux builds were tested in a real window on GitHub’s Macs (Apple Sili
 
 **Have 0.1.1 on a Mac or Linux?** Download the newest version again yourself. In 0.1.1 the page was drawn far too large, so its update button may be out of reach. Your chats and settings stay.
 
-Projects and Undo need Git 2.45 or newer. A first chat needs no folder or Git.
+Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. A first chat needs no folder or Git.
 
 ### Windows
 
@@ -82,6 +82,8 @@ The installer has no Windows publisher signature yet, so SmartScreen may say **W
 **Coming from 0.1.0?** Every version since 0.1.1 upgrades your data and makes a backup first. 0.1.0 can’t open the upgraded data. [Read this before upgrading](docs/guide/what-changed.md#before-you-upgrade-from-010).
 
 ### Mac (preview)
+
+**This version needs macOS 13.3 or newer.** If your Mac has macOS 11 to 13.2, stay on 0.1.2 and don’t update. Turn off **Settings → General → Look for new versions** there, because 0.1.2 doesn’t look at your macOS before it updates.
 
 Savrion for Mac has no Apple developer signature (it’s ad-hoc signed) and isn’t notarized, so macOS doesn’t open it with a plain double-click the first time. Pick one way:
 
@@ -118,9 +120,9 @@ sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 libxd
 sudo dnf install webkit2gtk4.1 gtk3 libayatana-appindicator-gtk3 libxdo fuse3 git            # Fedora
 ```
 
-The Git that comes with Ubuntu 22.04, Ubuntu 24.04 and Debian 12 is older than 2.45. For projects and Undo, get a newer one:
+The Git that comes with Ubuntu 22.04 and Debian 12 is too old. To get a newer one:
 
-- **Ubuntu 22.04 and 24.04:** `sudo add-apt-repository ppa:git-core/ppa && sudo apt update && sudo apt install git`
+- **Ubuntu 22.04:** `sudo add-apt-repository ppa:git-core/ppa && sudo apt update && sudo apt install git`
 - **Debian 12:** Git’s own site has no ready package with a newer version, so [build it from source](https://git-scm.com/install/source).
 
 Systems older than Ubuntu 22.04 and Debian 12 can’t start these builds.
@@ -143,7 +145,7 @@ Savrion keeps chats, attachments and settings on your computer without encryptin
 
 Savrion checks GitHub once a day for a new version, signed with an offline key. On Windows and in a Mac app, AppImage or .tar.gz folder it installs the update when you restart, never while an agent works. A .deb copy does so after you click Restart and enter your computer’s password. Turn this off in **Settings → General → Look for new versions**.
 
-Savrion also keeps Claude Code and Codex up to date. It asks npm once a day which version is newest. This only happens while Savrion is open and for about a minute after its last window closes. [How it works](docs/guide/agents.md#staying-up-to-date).
+Savrion also keeps Claude Code and Codex up to date. It asks npm once a day which version is newest. This happens while Savrion is open and for about a minute after its last window closes, not after you quit it. [How it works](docs/guide/agents.md#staying-up-to-date).
 
 ## Good to know
 
@@ -159,7 +161,7 @@ Savrion also keeps Claude Code and Codex up to date. It asks npm once a day whic
 
 <!-- Waits for the owner's yes to speaking a message: "it includes the Windows SDK and the CMake that the program for speech needs". -->
 
-Use Git 2.45 or newer, Node.js 24 (releases use the version in `.node-version`), Rust 1.97 (rustup picks the version in `rust-toolchain.toml` by itself), Build Tools for Visual Studio with the **Desktop development with C++** workload (it includes the Windows SDK) and Microsoft Edge WebView2. Run these commands in the project folder.
+Use Git 2.45.1 or newer, Node.js 24 (releases use the version in `.node-version`), Rust 1.97 (rustup picks the version in `rust-toolchain.toml` by itself), Build Tools for Visual Studio with the **Desktop development with C++** workload (it includes the Windows SDK) and Microsoft Edge WebView2. Run these commands in the project folder.
 
 ```powershell
 npm --prefix ui ci

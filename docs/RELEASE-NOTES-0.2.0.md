@@ -4,7 +4,9 @@
 
 You can now do more without leaving Savrion: read a PDF, Word file or web page beside the chat, fix a line in a text file yourself, and switch branches. You can also ask a second agent to look for mistakes, or ask a question on the side while the first one keeps working. Claude Code and Codex now stay up to date by themselves, and Mac and Linux get many repairs.
 
-**Do you have 0.1.1 on a Mac or Linux?** Please [download 0.2.0](#download) again yourself. In 0.1.1 the page was drawn far too large, so its update button may be out of reach. Your chats and settings stay.
+**Do you have 0.1.1 on a Mac or Linux?** Please download 0.2.0 again yourself, from the list below. In 0.1.1 the page was drawn far too large, so its update button may be out of reach. Your chats and settings stay.
+
+**Do you have a Mac with macOS 11 to 13.2?** Stay on 0.1.2 and don’t update. The Mac part below says what to turn off.
 
 Everyone else gets 0.2.0 through Savrion’s own update. It doesn’t restart by itself while an agent works. A `.deb` copy asks for your computer’s password first. Still on 0.1.0? [Read this before you upgrade](https://github.com/savrion-app/savrion/blob/main/docs/guide/what-changed.md#before-you-upgrade-from-010).
 
@@ -25,23 +27,27 @@ A second opinion and a question on the side use your agent’s plan.
 
 Savrion asks npm once a day which version is newest. If there is a newer one, it runs the agent’s own update command, but only when nothing on your computer works with that agent. If the new version doesn’t start, the old one comes back.
 
-This only happens while Savrion is open, and for about a minute after its last window closes. It works for agents installed with their own installer or npm. For other ways, Savrion only tells you that a new version is out.
+This happens while Savrion is open, and for about a minute after its last window closes. It doesn’t happen after you quit Savrion. It works for agents installed with their own installer or npm. For other ways, Savrion only tells you that a new version is out.
 
 It’s on by default. Turn it off in **Settings → Agents and models**.
 
 ## What works differently
 
 - **Codex can search the web** with **Full access** and **Automatic**. With **Ask me** and **Plan first** it can’t.
-- **Savrion’s own files are better protected.** Savrion stops edits and commands of an agent that clearly name them. A script can still get around this.
-- **The Mac app now asks for macOS 13.3 or newer.** The page needs it.
+- **The Mac app needs macOS 13.3 or newer.** An older macOS can’t show the page of Savrion.
 
 ## Repaired
 
 - **All systems:** an agent that keeps crashing at the start is no longer started again and again. After three times Savrion stops and offers **Try again**.
-- **Windows:** when setup refuses an update, Savrion opens again and says why.
+- **Windows:** when setup refuses an update, Savrion opens again in most cases and says why.
 - **Mac and Linux:** after an update, the new window could go on with the old version’s engine. Now the new engine takes over once your agents are done.
 - **Linux:** if Savrion’s engine crashes, the next start ends the agents that it left running.
 - **Linux:** Savrion now also starts on Ubuntu 22.04 and Debian 12. There is an `.rpm` for Fedora.
+- **Plan first:** you see Claude’s plan before Savrion asks if it can start with it. <!-- only if it’s in -->
+- **Edited messages:** what you change in an earlier message is kept until you send it, also after a restart. <!-- only if it’s in -->
+- **Undo:** a clock that was wrong no longer makes Undo miss changes without telling you. Files it can’t be sure about stay as they are, and Savrion names them. <!-- only if it’s in -->
+- **Folders:** when the Git settings of a folder point to another folder, Savrion says so and names it. <!-- only if it’s in -->
+- **Mac:** the window follows the mouse when you drag it by the bar at the top. <!-- only if it’s in -->
 
 ## Download
 
@@ -56,23 +62,33 @@ It’s on by default. Turn it off in **Settings → Agents and models**.
 
 You don’t need the other files. Savrion’s updater and the Mac install script use them.
 
-**Windows** may say that the publisher is unknown, because the installer isn’t signed for Windows yet. Check the file name, then choose **More info** and **Run anyway**.
+### Windows
 
-**Mac:** the app isn’t signed by Apple, so the first time takes a few more steps:
+Windows may say that the publisher is unknown, because the installer isn’t signed for Windows yet. Check the file name, then choose **More info** and **Run anyway**.
+
+### Mac
+
+**This version needs macOS 13.3 or newer.** If your Mac has macOS 11 to 13.2, stay on 0.1.2 and don’t update. Turn off **Settings → General → Look for new versions** there, because 0.1.2 doesn’t look at your macOS before it updates.
+
+The app isn’t signed by Apple, so the first time takes a few more steps:
 
 1. Drag Savrion to **Applications** and double-click it. macOS refuses. Choose **Done**.
 2. Open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** next to Savrion. Enter your password.
 3. Choose **Open**. After this it opens normally.
 
-**Projects and Undo need Git 2.45 or newer.** The Git that comes with Ubuntu 22.04, Ubuntu 24.04 and Debian 12 is older. A chat without a folder works without it. To get a newer one:
+### Git
 
-- **Ubuntu 22.04 and 24.04:** `sudo add-apt-repository ppa:git-core/ppa && sudo apt update && sudo apt install git`
+Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. A chat without a folder works without Git.
+
+The Git that comes with Ubuntu 22.04 and Debian 12 is too old. To get a newer one:
+
+- **Ubuntu 22.04:** `sudo add-apt-repository ppa:git-core/ppa && sudo apt update && sudo apt install git`
 - **Debian 12:** Git’s own site has no ready package with a newer version, so [build it from source](https://git-scm.com/install/source).
 
 ## Good to know
 
-- Mac and Linux are still a preview. We tested on GitHub’s machines, not on people’s own computers. Files beside the chat haven’t been seen on a Mac yet.
-- The new features were tested with pretend agents. The updates of Claude Code and Codex were tested with the real programs on Windows, Linux and an Intel Mac.
+- Mac and Linux are still a preview. We tested on GitHub’s machines, not on people’s own computers.
+- The new features were tested with pretend agents, on Windows and Linux. They haven’t been tried on a Mac yet. The updates of Claude Code and Codex were tested with the real programs on Windows, Linux and an Intel Mac.
 - The built-in browser tab works on Windows only.
 
 Please [report what you find](https://github.com/savrion-app/savrion/issues). More detail: [what changed](https://github.com/savrion-app/savrion/blob/main/docs/guide/what-changed.md) and [known limitations](https://github.com/savrion-app/savrion/blob/main/docs/GAPS.md).

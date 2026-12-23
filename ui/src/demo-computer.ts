@@ -1,6 +1,6 @@
 import type { Change, Extras, Problem, Project, Reply, Request, World } from './types'
 
-/// What a computer can lack, for the demo and the tests. ?nogit: Git isn't there until you check again twice. ?slowgit: work that
+/// What a computer can lack, for the demo and the tests. ?nogit: Git isn't there until you check again twice. ?oldgit: the same, but there is an old one. ?gitupdate: one without its security update. ?gituntried: one that couldn't be tried out. ?slowgit: work that
 /// doesn't end. ?slowagent: Claude is installed but doesn't answer, and with ?empty Codex isn't there. ?lacks: a clone with large files and other projects in it;
 /// with ?nolfs Git LFS isn't there. ?untrusted: another account owns the folder you add. ?moved: the folder of a project is gone.
 export function computerDemo({ on, world, send, wait, add }: { on: (k: string) => boolean; world: World; send: (...c: Change[]) => void; wait: (ms: number) => Promise<void>; add: (folder: string) => Project }) {
@@ -10,6 +10,10 @@ export function computerDemo({ on, world, send, wait, add }: { on: (k: string) =
   const no = (kind: Problem['kind'], text: string, detail: string | null = null): never => { throw { kind, text, detail } satisfies Problem }
   const gone = new Set<string>()
   if (on('nogit')) world.git = { kind: 'git_missing', text: 'Git isn’t installed on this computer. Savrion needs it for projects.', detail: null }
+  // The words of the engine (crates/git/src/run.rs).
+  if (on('oldgit')) world.git = { kind: 'git_missing', text: 'Savrion needs Git 2.43 or newer. It found /usr/bin/git. Update that copy or put the newer Git first in PATH and restart Savrion.', detail: 'git version 2.34.1\n/usr/bin/git' }
+  if (on('gitupdate')) world.git = { kind: 'git_missing', text: 'Git in /usr/bin/git misses a security update from May 2024. Install the updates of your system, or Git 2.45.1 or newer.', detail: 'git version 2.43.0\n/usr/bin/git' }
+  if (on('gituntried')) world.git = { kind: 'git_missing', text: 'Savrion couldn\'t try out Git in /usr/bin/git, because it can\'t write in its own folder. Is the disk full?', detail: '/home/x/.savrion/trash/offline-1-0: No space left on device' }
   if (on('slowgit')) world.waits = [{ id: 'w1', text: 'Git has been busy in “tidepool” for a while. Maybe its drive doesn’t answer.', at: new Date(Date.now() - 42_000).toISOString() }]
   if (on('slowagent')) Object.assign(world.agents.find((a) => a.kind === 'claude')!, { version: null, signed_in: null, models: [], found: true })
   if (on('slowagent') && on('empty')) Object.assign(world.agents.find((a) => a.kind === 'codex')!, { version: null, signed_in: null, models: [], found: false })
