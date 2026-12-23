@@ -41,6 +41,7 @@ use std::path::{Path, PathBuf};
 
 pub use aside::{Held, held_delete_in, held_in};
 pub use commit::{Committed, Draft};
+pub(crate) use look::NAME;
 pub(crate) use look::online;
 use look::outside;
 pub use undo::Put;

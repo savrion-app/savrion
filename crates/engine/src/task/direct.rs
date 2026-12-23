@@ -112,13 +112,13 @@ impl Worker {
                 _,
             ) => return None,
             (StepKind::Edit, Some(f)) => {
-                let name = f.replace('\\', "/");
+                let name = git::slashes(f);
                 let full = self.extra.copy.join(f);
                 // Through a link it's somewhere else too.
                 let outside = Path::new(f).is_absolute()
                     || agents::place(&self.extra.copy, f) == Place::Outside;
                 can.files.push(match outside {
-                    true => full.to_string_lossy().replace('\\', "/"),
+                    true => git::slashes(&full.to_string_lossy()),
                     false => name,
                 });
             }

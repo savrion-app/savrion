@@ -6,12 +6,13 @@
 
 use super::book::{Has, Known, Line, One, Side, Why, nanos, now};
 use super::homes::{KEPT, Pairs, TAKEN};
+use super::look::NAME;
 use super::look::outside;
 use super::store::{From, with_returns};
 use super::worth::database;
 use super::{Net, Room};
 use crate::merge::{Back, patient, put_back, remove_empty};
-use crate::scan::is_env;
+use crate::scan::{is_env, stays_in};
 use crate::shift::without_returns;
 use crate::{Desk, Git, other, sys};
 use protocol::{FileState, Id, LeftAlone, Problem, Undo};
@@ -115,8 +116,14 @@ impl Git {
     ) -> Result<(Vec<String>, Vec<LeftAlone>), Problem> {
         let mut room = self.room(desk)?;
         room.look(None)?;
-        let (mut bytes, mut paths) = (vec![], vec![]);
+        let (mut bytes, mut paths, mut left) = (vec![], vec![], vec![]);
         for mut f in files {
+            // These are all for this folder, never for a place outside it.
+            let why = if stays_in(&f.path) { room.why_not(&f.path) } else { Some(NAME) };
+            if let Some(why) = why {
+                left.push(LeftAlone { path: f.path, why: why.into() });
+                continue;
+            }
             let full = room.top.join(&f.path);
             let has = |b: &Option<Vec<u8>>| b.as_ref().is_some_and(|b| b.contains(&b'\r'));
             // A copy has the line ends of Git, and on Windows the folder often has others.
@@ -132,7 +139,7 @@ impl Git {
             true => kept.next().map_or(Side::Gone, |k| k.has.map_or_else(Side::Not, Side::Blob)),
             false => Side::Gone,
         };
-        let (mut plan, mut came, mut left) = (vec![], vec![], vec![]);
+        let (mut plan, mut came) = (vec![], vec![]);
         let names: Vec<&str> = paths.iter().map(|p| p.0.as_str()).collect();
         let mut out = room.left_out(&names)?;
         out.extend(names.iter().filter(|n| is_env(n.rsplit('/').next().unwrap_or(n))).map(|n| n.to_string()));
@@ -387,8 +394,10 @@ impl Room<'_> {
     /// Why this file can't be written now. Changes nothing.
     fn stuck(&self, path: &str) -> Option<&'static str> {
         let full = self.top.join(path);
+        if let Some(why) = self.why_not(path) {
+            return Some(why);
+        }
         match fs::symlink_metadata(&full) {
-            _ if !self.is_real(path) => Some(TAKEN),
             Ok(m) if m.is_file() => patient(|| sys::open_alone(&full)).is_err().then_some(OPEN),
             _ => None,
         }
@@ -397,8 +406,8 @@ impl Room<'_> {
     /// `program`: it gets that mark. Without it, a file that is there keeps what it has.
     fn write_one(&self, path: &str, old: Option<&[u8]>, new: Option<&[u8]>, program: bool) -> Result<(), Stays> {
         let open = |_: io::Error| Stays::Whole(OPEN);
-        if !self.is_real(path) {
-            return Err(Stays::Whole(TAKEN));
+        if let Some(why) = self.why_not(path) {
+            return Err(Stays::Whole(why));
         }
         let full = self.top.join(path);
         let Some(old) = old else {

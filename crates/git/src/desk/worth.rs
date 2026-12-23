@@ -169,7 +169,7 @@ impl Git {
     /// Which of these [`Git::desk_rescue`] would move away now.
     pub fn desk_would_rescue(&self, desk: &Desk, paths: &[String], copy: bool) -> Result<Vec<String>, Problem> {
         let all = self.would_lose(desk, paths, copy)?;
-        Ok(all.into_iter().map(|a| a.0.to_string_lossy().replace('\\', "/")).collect())
+        Ok(all.into_iter().map(|a| crate::slashes(&a.0.to_string_lossy())).collect())
     }
 
     /// Every one of these with something that nobody could bring back, and what that is.
@@ -413,14 +413,14 @@ pub fn inside(top: &Path, path: &Path) -> Option<String> {
         None => path.canonicalize().ok()?,
     };
     let top = top.canonicalize().ok()?;
-    Some(real.strip_prefix(top).ok()?.to_str()?.replace('\\', "/"))
+    Some(crate::slashes(real.strip_prefix(top).ok()?.to_str()?))
 }
 
 /// The whole name of something outside the folder, without `..` and links on the way.
 pub fn whole(path: &Path) -> String {
     let real = path.parent().and_then(|p| plain_path(&p.canonicalize().ok()?).ok());
     let full = real.zip(path.file_name()).map_or_else(|| path.to_path_buf(), |(p, name)| p.join(name));
-    full.to_string_lossy().replace('\\', "/")
+    crate::slashes(&full.to_string_lossy())
 }
 
 /// All files in it with their sizes. Links are never followed.
