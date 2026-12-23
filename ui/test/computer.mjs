@@ -46,7 +46,9 @@ await withEdge(async (p) => {
     ]) {
       await p.cdp('Emulation.setNavigatorOverrides', { platform }); const as = `${q}-${platform.slice(0, 3)}`
       await open(`?full&${q}&speed=8`); await press('.side > .nav', 'New task'); await sees(title); await sees(words); if (type) await sees(type); await shot(as)
-      await addFolder(); await until(p, `document.querySelector('.dialog.ask')?.innerText.includes('/usr/bin/git')`, 'which one was found'); await shot(`${as}-project`)
+      await addFolder(); await until(p, `document.querySelector('.dialog.ask')?.innerText.includes('Come back after that')`, 'what to do')
+      // On a Mac that one is Apple's, and it can't be removed.
+      assert.equal(await p.run(`document.querySelector('.dialog.ask').innerText.includes('/usr/bin/git')`), platform !== 'MacIntel'); await shot(`${as}-project`)
       assert.equal(await p.run(`!!${one('.dialog .b', 'Copy the command')}`), !!type)
       const all = await p.run('document.body.innerText'); assert.doesNotMatch(all, /PATH|isn’t installed/); if (q === 'gitupdate') assert.doesNotMatch(all, /too old|git-core/)
       await press('.dialog .b', 'Check again'); await wait(300); await back(); await sees('Git is here'); await press('.dialog .b', 'Go on'); await added()
