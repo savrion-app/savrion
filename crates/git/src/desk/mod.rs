@@ -15,6 +15,8 @@ mod aside;
 mod blend;
 pub(crate) mod book;
 mod cleans;
+#[cfg(test)]
+mod clock_tests;
 mod commit;
 mod homes;
 mod look;
