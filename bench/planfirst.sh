@@ -8,7 +8,7 @@
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Only on a machine of GitHub'; exit 1; }
 unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN || true
-BEFORE=2e653500; OUT="$PWD/out"; mkdir -p "$OUT"; export CARGO_INCREMENTAL=0; end=0
+BEFORE=${BEFORE:-2e653500}; OUT="$PWD/out"; mkdir -p "$OUT"; export CARGO_INCREMENTAL=0; end=0
 say() { echo "$*" | tee -a "$OUT/rows.txt"; }
 install() { npm install --global --no-audit --no-fund "@anthropic-ai/claude-code@$1" >/dev/null; say "=== $(claude --version)"; }
 # what is expected (either: only its rows count), a name, a command
@@ -23,8 +23,8 @@ want() {
 real() { cargo test -p agents --locked --lib "real_tests::plan::$1" -- --ignored --exact --test-threads=1 --nocapture; }
 unit() { cargo test -p agents --locked --lib "$1"; }
 SEEN='seen_with_a_line_beside_it seen_before_the_start_and_after_a_change seen_when_it_was_only_in_the_input asked_for_again_when_there_is_none known_after_a_restart'
-FAILS='old_file_and_the_new_plan_is_an_answer old_file_that_is_never_written_again old_file_and_savrion_is_new'
-OLD="$FAILS old_file_and_the_new_plan_is_in_the_input old_file_that_is_written_again_at_once old_file_that_is_still_the_plan old_file_and_a_few_words"
+FAILS='old_file_and_the_new_plan_is_an_answer old_file_that_is_never_written_again old_file_and_savrion_is_new old_file_and_the_new_plan_is_in_the_input'
+OLD="$FAILS old_file_that_is_written_again_at_once old_file_that_is_still_the_plan old_file_and_a_few_words"
 # What Claude Code says about ExitPlanMode, word for word: does it put its file in there, and does it name it.
 raw() { sed -i 's|^    pub fn line(&mut self, line: &str) {$|&\n        if line.contains("ExitPlanMode") \&\& (line.contains("tool_input") \|\| line.contains("can_use_tool") \|\| line.contains("\\"type\\":\\"assistant\\"")) { println!("ROW raw {}", line.chars().take(1200).collect::<String>()); }|' crates/agents/src/chat.rs; grep -q 'ROW raw' crates/agents/src/chat.rs; }
 case "${1:-}" in
@@ -36,9 +36,11 @@ old)
   for v in 2.1.356 2.1.352; do
     install $v
     for t in $FAILS; do want fail "real-$v-$t" real "$t"; done
-    want either "real-$v-input" real old_file_and_the_new_plan_is_in_the_input
     want pass "real-$v-at-once" real old_file_that_is_written_again_at_once
-  done ;;
+  done
+  # Before any of this, with the note of 0.1.2, which asks for the plan in the input: the old plan shows there too.
+  git checkout 60b580b9 -- crates/agents/src/chat.rs crates/agents/src/chat_tests.rs
+  install 2.1.356; want fail real-first-input real old_file_and_the_new_plan_is_in_the_input ;;
 new)
   want pass format cargo fmt --all --check
   want pass clippy cargo clippy -p agents --all-targets --locked -- -D warnings
