@@ -5,7 +5,7 @@ import { assert, shop, sleep, str } from './lib.mjs'
 
 /// The one engine of this test, by its id. Never another one.
 const engine = async (t) => { const [pid, ...more] = await t.wait(() => { const p = t.w.engines(); return p.length ? p : null }, 'its engine'); assert.equal(more.length, 0, 'one engine'); return pid }
-const kill = async (t, pid) => { process.kill(pid); await t.wait(() => !t.w.engines().includes(pid), 'the engine is gone') }
+const kill = async (t, pid) => { process.kill(pid, 'SIGKILL'); await t.wait(() => !t.w.engines().includes(pid), 'the engine is gone') }
 
 export default [
   ['recovery after the engine is killed', async (t) => {
