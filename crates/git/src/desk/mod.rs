@@ -23,6 +23,8 @@ mod clock;
 #[cfg(test)]
 mod clock_tests;
 mod commit;
+#[cfg(test)]
+mod crash_tests;
 mod homes;
 mod look;
 mod names;
@@ -89,6 +91,8 @@ struct Room<'a> {
     /// Copies in our store that can't be used now, as far as we looked, and why.
     bad: RefCell<HashMap<String, &'static str>>,
     key: Id,
+    #[cfg(test)]
+    pretend: crash_tests::Pretend,
 }
 
 /// Its list goes back to memory while the room is still ours, so the next one finds what is on the disk.
@@ -307,9 +311,22 @@ impl Git {
             Some(book) => book,
             None => Book::open(&dir)?,
         };
-        let (excludes, key, bad) = (excludes(&dir), desk.key.clone(), RefCell::default());
-        let mut room =
-            Room { git: self, top, hold, book, excludes, dir, ours: false, part: None, read: false, bad, key };
+        let excludes = excludes(&dir);
+        let mut room = Room {
+            git: self,
+            top,
+            hold,
+            book,
+            excludes,
+            dir,
+            ours: false,
+            part: None,
+            read: false,
+            bad: RefCell::default(),
+            key: desk.key.clone(),
+            #[cfg(test)]
+            pretend: crash_tests::Pretend::default(),
+        };
         room.finish()?;
         Ok(room)
     }
@@ -359,6 +376,12 @@ impl Room<'_> {
             net.out |= one.out;
             net.program |= one.program;
             net.cut |= one.cut;
+            // It's as it was before all of this again, so what was cut off doesn't matter anymore.
+            let first = net.parts.first().map(|p| &p.0);
+            if net.cut && matches!(one.after, Side::Blob(_)) && first == Some(&one.after) {
+                (net.parts, net.cut) = (vec![], false);
+                continue;
+            }
             match net.parts.last_mut() {
                 Some(last) if last.1 == one.before => last.1 = one.after.clone(),
                 _ => net.parts.push((one.before.clone(), one.after.clone())),
@@ -391,8 +414,17 @@ impl Room<'_> {
         self.did_of(task, from, &nets)
     }
 
-    /// Looks if our copies of these can be used. True: one can't, and we didn't know that yet.
+    /// Looks if our copies of these can be used, and makes them again when a file still has the same in it. True: one couldn't,
+    /// and we didn't know that yet.
     fn check<'s>(&self, sides: impl Iterator<Item = &'s Side>) -> Result<bool, Problem> {
+        let new = self.find_bad(sides)?;
+        if new {
+            self.heal(&[]);
+        }
+        Ok(new)
+    }
+
+    fn find_bad<'s>(&self, sides: impl Iterator<Item = &'s Side>) -> Result<bool, Problem> {
         let ids = sides.filter_map(|s| if let Side::Blob(id) = s { Some(id.as_str()) } else { None });
         let (more, mut all) = (self.damaged(ids)?, self.bad.borrow_mut());
         let had = all.len();
@@ -550,6 +582,9 @@ const DAMAGED: &str = "Savrion's own copy of this file is damaged.";
 /// Or only for a moment, such as when a virus scanner looks at it.
 const HELD: &str = "Savrion can't open its own copy of this file now. Try again in a moment.";
 const CUT: &str = "An Undo of it was cut off, and Savrion's own copy is damaged. Look if it's still right: it can be written halfway.";
+/// The same, when we do have the version from before.
+const CUT_ALONE: &str =
+    "An Undo of it was cut off, so it can be written halfway. Undo it by itself for the version from before this task.";
 /// More files than this that nobody has a copy of are one line for their folder.
 const MANY: usize = 100;
 /// In a Git tree every name is from the top, so a file somewhere else is in a folder with this name there.

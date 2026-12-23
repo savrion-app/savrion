@@ -862,6 +862,8 @@ How it's built:
   writes anything, and compares them with their number; the list of changes and the commit only do that after Git fails. A copy that
   another program holds isn't damaged: that is tried again. After a crash in an Undo with a damaged copy no text in the folder is
   deleted or written over (`Room::finish`), and what nobody can judge gets `cut` in the log, so the list of changes names it.
+  `Room::heal` makes a copy again from a file that still has the text, because Git sees that there is one and writes nothing.
+  `crash_tests.rs` cuts an Undo off at each file, with each combination of damaged copies: run it after any change to `write` or `finish`.
 - `undo.rs` there is the only file that writes in the folder, and only where the bytes are still what the task left, or where a merge of
   three versions fits. The log records the plan before any write so the engine can attempt recovery after a crash.
 - In the engine `Ground` (`ground.rs`) is either the copy or the desk. New code asks `self.ground()` and never `e.git.files` itself.

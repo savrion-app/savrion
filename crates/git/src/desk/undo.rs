@@ -10,7 +10,7 @@ use super::look::outside;
 use super::store::{From, with_returns};
 use super::sum;
 use super::worth::database;
-use super::{CUT, HELD, Net, Room};
+use super::{CUT, CUT_ALONE, HELD, Net, Room};
 use crate::merge::{Back, patient, put_back, remove_empty};
 use crate::scan::is_env;
 use crate::shift::without_returns;
@@ -83,7 +83,7 @@ impl Git {
                 Some(all)
             }
         };
-        let mut undo = room.take_out(task, nets, wanted, look)?;
+        let mut undo = room.take_out(task, nets, wanted, files.is_some(), look)?;
         undo.back.extend(came.into_iter().filter(|c| !undo.back.contains(c)).collect::<Vec<_>>());
         undo.back.sort();
         undo.left.extend(stuck);
@@ -101,7 +101,7 @@ impl Git {
         };
         let since = room.book.lines().iter().position(after).unwrap_or(room.book.lines().len());
         let nets = room.nets(task, since);
-        room.take_out(task, nets, Some(files.to_vec()), false)
+        room.take_out(task, nets, Some(files.to_vec()), false, false)
     }
 
     /// Brings changes from somewhere else into the folder, as changes of this task. What the user has there stays. `all`:
@@ -195,12 +195,14 @@ impl Git {
 }
 
 impl Room<'_> {
-    /// Writes `nets` back to how it was before them. `wanted`: only these files. A file of which our copy is damaged stays.
+    /// Writes `nets` back to how it was before them. `wanted`: only these files. `named`: the user chose them one by one. A file
+    /// of which our copy is damaged stays.
     fn take_out(
         &mut self,
         task: &Id,
         nets: BTreeMap<String, Net>,
         wanted: Option<Vec<String>>,
+        named: bool,
         look: bool,
     ) -> Result<Undo, Problem> {
         let (mut undo, mut plan) = (Undo { back: vec![], part: vec![], left: vec![], maybe: vec![] }, vec![]);
@@ -211,7 +213,23 @@ impl Room<'_> {
         for (path, before) in is {
             let (path, net) = (path.clone(), &nets[path]);
             if let Some(why) = net.why() {
-                left(&path, why);
+                // The user chooses this one by name. Then it goes back to what it was before the task, when we still have that.
+                // We have what is in it now too.
+                let first = &net.parts[0].0;
+                let good = |s: &Side| !matches!(s, Side::Not(_)) && self.wrong(s).is_none();
+                let had = net.cut && matches!(first, Side::Blob(_)) && good(first);
+                let stays = match had {
+                    true if named && good(&before) => self.stuck(&path),
+                    true => Some(CUT_ALONE),
+                    false => Some(why),
+                };
+                if let Some(why) = stays {
+                    left(&path, why);
+                    continue;
+                }
+                let (after, tasks) = (first.clone(), vec![task.clone()]);
+                let (out, program) = (net.out, net.program);
+                plan.push((One { path, before, after, tasks, out, program, ..One::default() }, false));
                 continue;
             }
             let done = net.parts.iter().all(|p| p.0 == before);
@@ -360,9 +378,19 @@ impl Room<'_> {
 
     /// Writes these files: from what they are to what they become. A file that isn't what we think stays. Gives the ones that
     /// stayed, and why. What goes away only does that when one of its `pairs` came back.
-    fn write(&mut self, mut plan: Vec<One>, pairs: &Pairs) -> Result<BTreeMap<String, &'static str>, Problem> {
-        // What goes comes first: a folder can come in the place of a file, and on Windows `a.txt` and `A.txt` are one.
-        plan.sort_by_key(|o| (o.after != Side::Gone, o.path.clone()));
+    pub fn write(&mut self, mut plan: Vec<One>, pairs: &Pairs) -> Result<BTreeMap<String, &'static str>, Problem> {
+        // First what comes where nothing is, then what changes, and then what goes. So the text of a file with another name is
+        // in the folder all the time. The rest comes last: a folder can come in the place of a file, and on Windows `a.txt` and
+        // `A.txt` are one.
+        plan.sort_by_cached_key(|o| {
+            let turn = match (&o.before, &o.after) {
+                (Side::Gone, _) if self.is_free(&o.path) => 0,
+                (Side::Gone, _) => 3,
+                (_, Side::Gone) => 2,
+                _ => 1,
+            };
+            (turn, o.path.clone())
+        });
         let blob = |s: &Side| if let Side::Blob(id) = s { Some(id.clone()) } else { None };
         let ids: Vec<String> = plan.iter().flat_map(|o| [blob(&o.before), blob(&o.after)]).flatten().collect();
         let read = self.bytes(&ids.iter().map(String::as_str).collect::<Vec<_>>())?;
@@ -377,13 +405,22 @@ impl Room<'_> {
             crate::problem(protocol::ProblemKind::FolderBusy, &text, Some(e))
         };
         for one in &plan {
+            #[cfg(test)]
+            self.pretend.step()?;
+            // Its text didn't get its old place, so this one stays.
+            if pairs.iter().any(|(p, to)| *p == one.path && to.iter().all(|t| failed.contains_key(t))) {
+                failed.insert(one.path.clone(), KEPT);
+                continue;
+            }
             match self.write_one(&one.path, get(&one.before), get(&one.after), one.program) {
                 Ok(()) => {}
                 Err(Stays::Whole(why)) => drop(failed.insert(one.path.clone(), why)),
                 Err(Stays::Broken(e)) => return Err(half(&one.path, e.to_string())),
             }
         }
-        // Its text didn't get its old place after all, such as when a program has that name open. So this one comes back.
+        #[cfg(test)]
+        self.pretend.step()?;
+        // The same for one that had to go first, such as when a program has the old name open. So this one comes back.
         for (path, to) in pairs {
             if failed.contains_key(path) || !to.iter().all(|t| failed.contains_key(t)) {
                 continue;
@@ -398,6 +435,16 @@ impl Room<'_> {
         let dids = plan.into_iter().filter(|o| !failed.contains_key(&o.path)).collect();
         self.book.add(Line::Undone { at: now(), dids }, true)?;
         Ok(failed)
+    }
+
+    /// If a file can come here without anything else going first.
+    fn is_free(&self, path: &str) -> bool {
+        fs::symlink_metadata(self.top.join(path)).is_err() && !self.is_under_file(path)
+    }
+
+    /// If there is a file where a folder has to be for this one.
+    fn is_under_file(&self, path: &str) -> bool {
+        path.match_indices('/').any(|(i, _)| i > 0 && self.top.join(&path[..i]).is_file())
     }
 
     /// Why this file can't be written now. Changes nothing.
@@ -480,14 +527,16 @@ impl Room<'_> {
     /// is left alone.
     pub fn finish(&mut self) -> Result<(), Problem> {
         let open = self.book.lines().iter().flatten().rev().find_map(|l| match l {
-            Line::Undo { files, .. } => Some(Some(files.clone())),
+            Line::Undo { files, at } => Some(Some((files.clone(), *at))),
             Line::Undone { .. } => Some(None),
             _ => None,
         });
-        let Some(Some(files)) = open else { return Ok(()) };
+        let Some(Some((files, at))) = open else { return Ok(()) };
         let sides = || files.iter().flat_map(|o| [&o.before, &o.after]);
-        self.check(sides())?;
-        if sides().any(|s| self.wrong(s) == Some(HELD)) {
+        self.find_bad(sides())?;
+        // After a day it isn't held for a moment, and nobody can work here in the meantime. Then it counts as damaged.
+        const DAY: u64 = 24 * 3600 * 1_000_000_000;
+        if now().saturating_sub(at) < DAY && sides().any(|s| self.wrong(s) == Some(HELD)) {
             let text = "Another program has Savrion's own copies of this folder open, and an Undo isn't finished.";
             return Err(crate::problem(protocol::ProblemKind::FolderBusy, text, None));
         }
@@ -512,8 +561,9 @@ impl Room<'_> {
                     continue;
                 }
                 let written = *is == one.after;
-                // What went away then, and is nowhere anymore.
-                let lost = written && no_before && *is == Side::Gone && !there.values().any(|s| *s == one.before);
+                // It went away because its text would come somewhere else, and that didn't happen.
+                let moved = files.iter().any(|o| o.after == one.before) && !there.values().any(|s| *s == one.before);
+                let lost = written && no_before && *is == Side::Gone && moved;
                 if lost || !written && (no_before || no_after) {
                     // Nobody can say if it's half of something or of the user. It's in the log, so it can be read later too.
                     odd.push(one.path.as_str());
@@ -526,8 +576,21 @@ impl Room<'_> {
                     continue;
                 }
             }
+            // A file stands where a folder would have to come. That one stays, so this one can't come back.
+            if self.is_under_file(&one.path) {
+                if one.after == Side::Gone {
+                    dids.push(one.clone());
+                }
+                continue;
+            }
+            #[cfg(test)]
+            self.pretend.step()?;
             let (old, new) = (self.read(&one.before)?, self.read(&one.after)?);
             let full = self.top.join(&one.path);
+            // The folder for a file that would come there, and then it stopped. Only an empty one goes.
+            if old.is_some() && full.is_dir() {
+                let _ = fs::remove_dir(&full);
+            }
             let back = match (&old, &new) {
                 (Some(old), Some(new)) if is_mix(&full, old, new) => self.unmix(one, old),
                 _ => put_back(&full, old.as_deref(), new.as_deref(), None, one.program, |bytes| {
@@ -540,6 +603,9 @@ impl Room<'_> {
                 Err(e) => return Err(unfinished(&one.path, e)),
             }
         }
+        // The next edit can take away what is in the folder, so from here on we have it too.
+        let paths: Vec<&str> = there.into_keys().collect();
+        self.heal(&paths);
         self.book.add(Line::Undone { at: now(), dids }, true)?;
         if odd.is_empty() {
             return Ok(());

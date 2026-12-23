@@ -61,6 +61,10 @@ enum Read_ {
 impl Room<'_> {
     /// Puts all of these in the store, with one `git` however many there are. The answers are in the same order.
     pub fn keep(&self, from: Vec<From>) -> Result<Vec<Kept>, Problem> {
+        #[cfg(test)]
+        if let Some(store) = &self.pretend.store {
+            return Ok(super::crash_tests::keep(store, from));
+        }
         let mut kept: Vec<Option<Kept>> = from.iter().map(|_| None).collect();
         let theirs = self.theirs(&from)?;
         let files_here = from.iter().any(|f| matches!(f, From::File(_, 1.., _)));
@@ -196,6 +200,10 @@ impl Room<'_> {
         let mut ids: Vec<&str> = ids.collect();
         ids.sort_unstable();
         ids.dedup();
+        #[cfg(test)]
+        if let Some(store) = &self.pretend.store {
+            return Ok(super::crash_tests::damaged(store, &ids));
+        }
         let (mut odd, mut from) = (vec![], 0);
         while from < ids.len() {
             let mut at = 0;
@@ -224,8 +232,7 @@ impl Room<'_> {
         let mut packs = None;
         for id in odd {
             // For Git a copy that another program holds is the same as none. That one isn't lost.
-            let (folder, name) = id.split_at_checked(2).unwrap_or((id, ""));
-            let held = match self.is_held(&self.objects().join(folder).join(name)) {
+            let held = match self.is_held(&self.copy_of(id)) {
                 None => *packs.get_or_insert_with(|| self.packs().iter().any(|p| self.is_held(p) == Some(true))),
                 Some(held) => held,
             };
@@ -241,8 +248,48 @@ impl Room<'_> {
         Ok(bad)
     }
 
+    /// Makes our bad copies again from files that still have the same in them. Git doesn't do that: it sees that there is a copy
+    /// and says that all is well. So the next edit would write over the only good one. `more`: files to look in, next to those
+    /// that the table says. A copy that is in a pack stays as it is.
+    pub fn heal(&self, more: &[&str]) {
+        let bad = |id: &str| self.bad.borrow().get(id) == Some(&DAMAGED);
+        let known = self.book.table().iter().filter(|(_, k)| matches!(&k.has, Has::Own(id) if bad(id)));
+        for path in known.map(|(p, _)| p.as_str()).chain(more.iter().copied()) {
+            let full = self.top.join(path);
+            let there = fs::symlink_metadata(&full).is_ok_and(|m| m.is_file() && !super::look::online(&m));
+            if !there || !self.is_real(path) {
+                continue;
+            }
+            let Ok(bytes) = fs::read(&full) else { continue };
+            let id = sum::of(&bytes);
+            if !bad(&id) {
+                continue;
+            }
+            // Only out of the way, for if it can't be made again.
+            let copy = self.copy_of(&id);
+            let old = copy.with_extension("old");
+            let away = fs::rename(&copy, &old).is_ok();
+            let good = self.keep(vec![From::Bytes(bytes)]).is_ok()
+                && self.damaged(std::iter::once(id.as_str())).is_ok_and(|bad| bad.is_empty());
+            if good {
+                self.bad.borrow_mut().remove(&id);
+            }
+            if away && good {
+                let _ = fs::remove_file(&old);
+            } else if away && !copy.exists() {
+                let _ = fs::rename(&old, &copy);
+            }
+        }
+    }
+
     fn objects(&self) -> PathBuf {
         self.dir.join("store.git").join("objects")
+    }
+
+    /// Where Git has this one when it's a file of its own.
+    fn copy_of(&self, id: &str) -> PathBuf {
+        let (folder, name) = id.split_at_checked(2).unwrap_or((id, ""));
+        self.objects().join(folder).join(name)
     }
 
     /// The files in which Git has many copies together.
@@ -251,17 +298,23 @@ impl Room<'_> {
         all.map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "pack" || e == "idx")).collect()
     }
 
-    /// If this file can't be opened, also not after a moment. None: there is no such file.
+    /// If another program keeps us from opening this file, also after a moment. Only Windows does that. None: there is no such
+    /// file.
     fn is_held(&self, file: &Path) -> Option<bool> {
         match patient(|| File::open(file)) {
             Ok(_) => Some(false),
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(_) => Some(true),
+            // No access, or held in two ways. The first can also be for good: see `Room::finish`.
+            Err(e) => Some(cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32 | 33))),
         }
     }
 
     /// The bytes of these objects of our store.
     pub fn bytes(&self, ids: &[&str]) -> Result<Vec<Vec<u8>>, Problem> {
+        #[cfg(test)]
+        if let Some(store) = &self.pretend.store {
+            return super::crash_tests::bytes(store, ids);
+        }
         let mut all = vec![];
         let tree = self.tree();
         blobs(tree.look(), ids.iter().copied(), |_, blob| {
