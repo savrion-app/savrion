@@ -211,6 +211,9 @@ await withEdge(async (p) => {
     await open('empty&signedout'); await without(['claude', 'codex']); await until(p, () => /Looking for agents/.test(document.querySelector('.fr')?.ariaLabel), 'it looks'); await wait(300); assert.equal(await line(), '')
     await asks(); await send('Make a page'); await waits(); await until(p, has('Your message goes once Claude Code is found'), 'it says what it waits for'); assert.equal(await p.run(has('was removed')), false); assert.equal((await bubble()).t, 'Make a page')
     assert.deepEqual(await asked('task.start'), []); assert.match(await looks(), /Looking for agents/)
+    // Codex is ready. The message still goes to nobody else than the one in the box.
+    await open('empty'); await without(['claude']); await until(p, () => /Looking for agents/.test(document.querySelector('.fr')?.ariaLabel), 'it looks'); await asks(); await send('Make a page'); await waits(); await wait(300)
+    assert.deepEqual(await asked('task.start'), [], 'Codex doesn’t get it'); assert.equal(await p.run(() => JSON.parse(localStorage.early)[0].agent), 'claude')
     // Sent before, and only then left out.
     await open('empty&signedout'); await asks(); await send('Make a page'); await waits(); await without(['claude']); await until(p, has('Your message goes once Claude Code is found'), 'it still looks'); await wait(300); assert.equal(await p.run(has('was removed')), false); assert.deepEqual(await asked('task.start'), [], 'not to Codex')
     await agentsNow("(l) => { const c = l.find((a) => a.kind === 'claude'); c.signed_in = true }"); await started(); assert.deepEqual((await asked('task.start')).map((r) => [r.agent, r.text]), [['claude', 'Make a page']])
