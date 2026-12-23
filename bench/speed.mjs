@@ -8,6 +8,7 @@
 //   zero   what of the memory at rest is Savrion's: beside windows without anything of it (empty.c, empty.m), with an empty page (empty) and with
 //          a plain page with a text box (box). -flat: WebKitGTK without its layers, so without a graphics card made of processor and memory
 //          Also on Windows (zero-line.rs), so that per system it shows what Savrion itself adds
+//   ours   the new version with one thing of its page switched off at a time, to see what of the memory and the processor at rest that is
 //   use    new chat, first word, typing in an empty box and in a long chat, opening chats, moving through one
 //   word   where the time to the first word goes: when the agent had the question and answered, when that came into the window, into the page
 //          and on the screen. In turns with the movements of the page and without them. Also on Windows. -flat as above
@@ -167,7 +168,7 @@ async function starts(v, cold) {
   } finally { left = await w.end(); if (left) console.log('     The engine didn’t stop by itself'); await sleep(1500) }
 }
 async function rest(v, name, secs = short ? 15 : 60) {
-  const settle = short ? 15 : 60, w = await open(v, fresh('rest'), { plain: plain(v) }, 3000)
+  const settle = short ? 15 : 60, w = await open(v, fresh('rest'), { plain: plain(v), ...OFF[v] }, 3000)
   try {
     const a = await w.until('done'); if (!plain(v)) sized(a); focus(w.pid); const early = await processor(w, settle - 5), p = await processor(w, secs), m = await memory(w), now = w.all(), mine = m.mine; writeFileSync(join(process.env.E2E_OUT, `${name}-memory.json`), JSON.stringify(kinds_of(mine), null, 1))
     const parts = [...mine.values()].filter(webkit), asked = parts.filter((p) => p.asked === w.pid || p.asked === every().get(w.pid)?.asked).length
@@ -310,9 +311,20 @@ async function make() {
     cpSync(t.data, saved, { recursive: true, filter: (f) => { const s = lstatSync(f); return (s.isDirectory() || s.isFile()) && !/\/data\/(webview|browser)(\/|$)|engine\.address|\.lock$/.test(f.replaceAll('\\', '/')) } }); return { facts: {} }
   }, 'make')
 }
-const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), use, word, 'word-flat': word, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
+/// What can be switched off from outside, by the name of its window.
+const OFF = {
+  'new-nosky': { css: '.sky { display: none !important }' }, // The planet of the start screen.
+  'new-noside': { css: '.horizon { display: none !important }' }, // The one in the sidebar.
+  'new-noglass': { css: '.behind { display: none !important } * { will-change: auto !important; isolation: auto !important }' }, // The picture behind the window, and what lies on it as a layer.
+  'new-nomask': { css: '*, *::before, *::after { mask: none !important; -webkit-mask: none !important; backdrop-filter: none !important; filter: none !important }' },
+  'new-nocaret': { css: 'textarea, input { caret-color: transparent !important }' },
+  'new-quiet': { quiet: true }, // The other screens aren't read ahead.
+  'new-alloff': { quiet: true, css: '.sky, .horizon, .behind { display: none !important } *, *::before, *::after { mask: none !important; -webkit-mask: none !important; filter: none !important; backdrop-filter: none !important; will-change: auto !important; isolation: auto !important; animation: none !important; transition: none !important } textarea, input { caret-color: transparent !important }' },
+}
+const OURS = ['new', ...Object.keys(OFF)]
+const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), use, word, 'word-flat': word, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
 const ZERO = ['empty', 'box', 'old', 'new', ...(mac || win ? [] : ['empty-flat', 'new-flat'])]
-const order = (i) => what === 'zero' ? (short ? ZERO : i % 2 ? [...ZERO].reverse() : ZERO) : (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
+const order = (i) => what === 'ours' ? (short ? OURS : (i % 2 ? [...OURS].reverse() : OURS)) : what === 'zero' ? (short ? ZERO : i % 2 ? [...ZERO].reverse() : ZERO) : (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
 let failed = 0; console.log(`load at the start: ${loadavg().map((x) => r(x, 2))}`)
 await make()
 all: for (let i = 0; i < +rounds; i++) for (const [k, v] of order(i).entries()) {
@@ -329,7 +341,7 @@ const between = (k, x, y) => {
   const d = [...Array(2000)].map(() => med(draw(b)) - med(draw(a))).sort((p, q) => p - q); return `${r(med(b) - med(a), 2)} (${r(d[50], 2)} to ${r(d[1949], 2)})`
 }
 // The size of the windows is a must for the zero line.
-const cols = what === 'zero' ? ZERO : ['old', 'new'], pairs = what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
+const cols = what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
 if (what === 'zero') console.log('sizes: ' + [...new Set(rows.filter((x) => x.facts?.wide).map((x) => `${x.v} ${x.facts.wide}x${x.facts.high} focus ${x.facts.focus}`))].join(', '))
 const lines = kinds.map((k) => `| ${[k, ...cols.map((v) => say(of(v, k))), ...pairs.map((p) => between(k, ...p))].join(' | ')} |`)
 const table = [`## ${process.env.METER_SYSTEM}: ${what}${short ? ', short trial' : ''}`, '', process.env.METER_PAIR, '', 'Median of the windows (lowest to highest, how many). Last: the difference, and where it lies in 95 of 100 draws.', '', `| ${['', ...cols, ...pairs.map(([a, b]) => `${b} minus ${a}`)].join(' | ')} |`, `|${' --- |'.repeat(1 + cols.length + pairs.length)}`, ...lines, '', failed ? `**${failed} turns failed.**` : 'No turn failed.', ''].join('\n')

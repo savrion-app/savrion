@@ -5,12 +5,15 @@
   const now = () => performance.timeOrigin + performance.now(), tell = (o) => webkit.messageHandlers.savrionMeter.postMessage(JSON.stringify(o)), wrong = []
   addEventListener('error', (e) => wrong.push(String(e.message))); addEventListener('unhandledrejection', (e) => wrong.push(String(e.reason)))
   tell({ page: performance.timeOrigin, script: now() })
+  // One thing of our page switched off, to see what it costs (`ours` in speed.mjs). There before the first picture.
+  if (METER.css) { const off = new CSSStyleSheet(); off.replaceSync(METER.css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, off] }
+  if (METER.quiet) { window.requestIdleCallback = () => 0; window.cancelIdleCallback = () => {} }
   let painted = false
   const paint = (l) => { for (const e of l) if (e.name === 'first-contentful-paint' && !painted) { painted = true; tell({ paint: performance.timeOrigin + e.startTime }) } }
   try { new PerformanceObserver((l) => paint(l.getEntries())).observe({ type: 'paint', buffered: true }) } catch { /* asked for below */ }
   const drawn = (f) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = f; c.port2.postMessage(0) })
   const box = () => { const e = document.querySelector('.start textarea'); return e && document.activeElement === e && e.checkVisibility() ? e : null }
-  const facts = () => ({ wide: innerWidth, high: innerHeight, scale: devicePixelRatio, focus: document.hasFocus(), seen: document.visibilityState, rem: parseFloat(getComputedStyle(document.documentElement).fontSize), wrong })
+  const facts = () => ({ wide: innerWidth, high: innerHeight, scale: devicePixelRatio, focus: document.hasFocus(), seen: document.visibilityState, rem: parseFloat(getComputedStyle(document.documentElement).fontSize), files: performance.getEntriesByType('resource').length, elements: document.querySelectorAll('*').length, canvases: [...document.querySelectorAll('canvas')].map((c) => `${c.className} ${c.width}x${c.height}`), wrong })
   const end = () => { paint(performance.getEntriesByType('paint')); tell({ done: now(), facts: facts() })
     // As Quit does: the engine ends too. The window is ended from outside.
     if (METER.stop) window.__TAURI_INTERNALS__.invoke('send', { m: JSON.stringify({ id: 987654, cmd: 'engine.stop', args: {} }) })

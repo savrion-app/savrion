@@ -3,7 +3,7 @@
 #   bash bench/speed.sh build                     the programs of this commit, to out/programs
 #   bash bench/speed.sh trial start,rest          the meter itself, in minutes: the released version against itself
 #   bash bench/speed.sh start:10,cold:8           the released version against from/programs (made by build), in so many rounds of four windows
-# Parts: start, cold, rest, zero, use, one, five, many. What each measures stands in speed.mjs. Results: out/.
+# Parts: start, cold, rest, zero, ours, use, word, one, five, many. What each measures stands in speed.mjs. Results: out/.
 # Every part runs also when one before it failed.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Only on a machine of GitHub.' >&2; exit 1; }
