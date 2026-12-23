@@ -40,13 +40,16 @@ if win; then 7z e -y -r "-o$WORK/released/Savrion" "$WORK/released/$FILE" savrio
 # Built in this job, or by another run.
 NEW=from/programs; [ -d "$NEW" ] || NEW="$OUT/programs"
 if [ "$TRIAL" = 1 ]; then METER_PAIR="old and new are both $TAG as released: every difference is noise."
+elif [ ! -d "$NEW" ]; then METER_PAIR="old: $TAG as released. The others by the name of their commit."
 else METER_PAIR="old: $TAG as released. new: $(cat "$NEW/commit.txt")."; chmod +x "$NEW/savrion$EXE" "$NEW/savrion-engine$EXE"; fi
 export METER_PAIR
-for v in old new; do
+for v in old new ${METER_BUILT:-}; do
   if mac; then
     to="$WORK/programs/$v"; cp -R "$WORK/released/Savrion.app" "$to/"; at="$to/Savrion.app/Contents/MacOS"
   else to="$WORK/programs/$v"; cp -R "$WORK/released/Savrion/." "$to/"; at="$to"; fi
-  if [ "$v" = new ] && [ "$TRIAL" = 0 ]; then cp "$NEW/savrion$EXE" "$NEW/savrion-engine$EXE" "$at/"; fi
+  if [ "$v" = new ] && [ "$TRIAL" = 0 ] && [ -d "$NEW" ]; then cp "$NEW/savrion$EXE" "$NEW/savrion-engine$EXE" "$at/"; fi
+  # Built by halves.sh, each in a folder with the name of its commit.
+  case $v in c*) cp "$OUT/built/$v/savrion$EXE" "$OUT/built/$v/savrion-engine$EXE" "$at/";; esac
   if mac; then
     # The same signature for both. A copy out of its app needs one of its own.
     mkdir "$to/bare"; cp "$at/savrion" "$at/savrion-engine" "$to/bare/"; codesign --force --sign - "$to/bare/savrion" "$to/bare/savrion-engine"

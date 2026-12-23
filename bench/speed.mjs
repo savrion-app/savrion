@@ -133,7 +133,7 @@ let n = 0
 async function open(v, data, meter, front = 0) {
   const lines = join(top, `lines-${++n}`), page = join(top, `page-${n}.js`), said = openSync(join(out, 'windows', 'said.txt'), 'a'), engine = engineOf(v), before = new Set([...every().values()].filter(webkit).map((p) => p.pid))
   writeFileSync(page, `const METER = ${str(meter)};\n${readFileSync(join(here, 'meter-page.js'), 'utf8')}`); writeFileSync(lines, '')
-  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(v.endsWith('-nomic') && { SAVRION_METER_NO_MIC: '1' }), ...(what === 'mic' && { SAVRION_METER_LATE: '1' }), ...(win && { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), ...(!win && { [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }) }
+  const env = { ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(v.endsWith('-flat') && { WEBKIT_DISABLE_COMPOSITING_MODE: '1' }), ...(v.endsWith('-nomic') && { SAVRION_METER_NO_MIC: '1' }), ...((what === 'mic' || (what === 'start' && process.env.METER_VERSIONS)) && !win && !mac && { SAVRION_METER_LATE: '1' }), ...(win && { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }), ...(plain(v) && { METER_SIZE: size, METER_HTML: join(here, `${v.split('-')[0]}.html`) }), SAVRION_METER: lines, SAVRION_METER_PAGE: page, ...(front && { SAVRION_METER_FRONT: String(front) }), ...(!win && { [mac ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: process.env.METER_LIBRARY }) }
   const from = Date.now(), child = spawn(program(v), ['--fake'], { stdio: ['ignore', said, said], env }); closeSync(said); let ended = null; child.once('exit', (c, s) => { ended = c ?? s }); child.once('error', (e) => { ended = e.message })
   const all = () => Object.assign({}, ...text(lines).split('\n').filter((l) => l.endsWith('}')).map((l) => JSON.parse(l)))
   // No library on Windows: WebView2 has a port, for all windows of the zero line alike. Nobody is connected while it is measured.
@@ -169,7 +169,7 @@ async function open(v, data, meter, front = 0) {
 }
 const fresh = (name) => { const d = join(top, name); rmSync(d, { recursive: true, force: true }); cpSync(saved, d, { recursive: true }); chmodSync(d, 0o700); return d }
 /// Nothing is corrected: a page of another size would draw something else than the version it is compared with.
-const sized = (a) => { if (!(a.facts.rem > 0.8 && a.facts.rem < 1.6)) throw new Error(`the page has the wrong size: 1rem is ${a.facts.rem} px`); return a }
+const sized = (a) => { if (!process.env.METER_VERSIONS && !(a.facts.rem > 0.8 && a.facts.rem < 1.6)) throw new Error(`the page has the wrong size: 1rem is ${a.facts.rem} px`); return a }
 const homes = {}
 /// How long the thread of the window was busy between two moments, in stretches of more than 6 ms.
 const busy = (a, from, to) => r((a.late ?? []).reduce((n, [t, ms]) => n + Math.max(0, Math.min(t + ms, to) - Math.max(t, from)), 0))
@@ -179,9 +179,9 @@ async function starts(v, cold) {
   if (cold) { execFileSync('sync'); spawnSync('sudo', ['-n', ...(mac ? ['purge'] : ['sh', '-c', 'echo 3 > /proc/sys/vm/drop_caches'])], { stdio: 'inherit' }); await sleep(4000) }
   const w = await open(v, homes[v], { type: true, stop: true }); let left
   try {
-    await w.until('typed'); w.keep(); if (what === 'mic') await w.until('late'); const a = sized(await w.until('done')), at = (k) => (k in a ? r(a[k] - w.from) : NaN), read = [...family(every(), w.pid, w.engine, w.before).values()].reduce((s, p) => s + (mac ? p.read : held(p.pid).read), 0) / 1e6
+    await w.until('typed'); w.keep(); const split = what === 'mic' || (what === 'start' && !!process.env.METER_VERSIONS && !win && !mac); if (split) await w.until('late'); const a = sized(await w.until('done')), at = (k) => (k in a ? r(a[k] - w.from) : NaN), read = [...family(every(), w.pid, w.engine, w.before).values()].reduce((s, p) => s + (mac ? p.read : held(p.pid).read), 0) / 1e6
     if (a.had) console.log(`     The box had "${a.had}" already`); if (a.facts.wrong.length) console.log(`     Errors in the page: ${a.facts.wrong.join('; ').slice(0, 400)}`)
-    return { values: { first_picture_ms: r((win ? a.paint : Math.max(a.paint ?? NaN, a.shown)) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), ...(what === 'mic' && { to_page_asked_ms: at('asked'), to_mic_ms: at('mic'), to_page_given_ms: at('given'), window_busy_until_page_ms: busy(a, 0, a.page), window_busy_page_to_box_ms: busy(a, a.page, a.box) }), read_mb: r(read) }, facts: { ...a.facts, late: a.late?.map(([t, ms]) => [r(t - w.from), ms]) } }
+    return { values: { first_picture_ms: r((win ? a.paint : Math.max(a.paint ?? NaN, a.shown)) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), ...(split && { to_page_asked_ms: at('asked'), to_mic_ms: at('mic'), to_page_given_ms: at('given'), window_busy_until_page_ms: busy(a, 0, a.page), window_busy_page_to_box_ms: busy(a, a.page, a.box) }), read_mb: r(read) }, facts: { ...a.facts, late: a.late?.map(([t, ms]) => [r(t - w.from), ms]) } }
   } finally { left = await w.end(); if (left) console.log('     The engine didn’t stop by itself'); await sleep(1500) }
 }
 /// The processor time of every thread of the page's process so far, by name, in ms. The threads of a kind are added up.
@@ -390,7 +390,9 @@ const MIC = ['old', 'new', 'new-nomic']
 const OURS = ['new', ...Object.keys(OFF)]
 const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), asks, layers: asks, mic: (v) => starts(v, false), use, word, 'word-flat': word, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
 const ZERO = ['empty', 'box', 'old', 'new', ...(mac || win ? [] : ['empty-flat', 'new-flat'])]
-const SETS = { asks: Object.keys(ASKS), layers: Object.keys(LAYERS), mic: MIC }
+/// METER_VERSIONS: more than two versions, each a folder in the programs (halves.sh). The first is what the others are compared with.
+const MORE = process.env.METER_VERSIONS?.split(',')
+const SETS = { asks: Object.keys(ASKS), layers: Object.keys(LAYERS), mic: MIC, ...(MORE && { [what]: MORE }) }
 const order = (i) => SETS[what] ? (i % 2 ? [...SETS[what]].reverse() : SETS[what]) : what === 'ours' ? (short ? OURS : (i % 2 ? [...OURS].reverse() : OURS)) : what === 'zero' ? (short ? ZERO : i % 2 ? [...ZERO].reverse() : ZERO) : (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
 let failed = 0; console.log(`load at the start: ${loadavg().map((x) => r(x, 2))}`)
 await make()
@@ -408,9 +410,9 @@ const between = (k, x, y) => {
   const d = [...Array(2000)].map(() => med(draw(b)) - med(draw(a))).sort((p, q) => p - q); return `${r(med(b) - med(a), 2)} (${r(d[50], 2)} to ${r(d[1949], 2)})`
 }
 // The size of the windows is a must for the zero line.
-const cols = SETS[what] ? SETS[what] : what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = what === 'asks' ? [['new', 'new-blur'], ['box', 'new'], ['box', 'box-blur'], ['new', 'new-nosky'], ['new', 'new-noglass']] : what === 'layers' ? [['new', 'new-box'], ['new', 'new-behind'], ['new', 'new-both']] : what === 'mic' ? [['old', 'new'], ['new', 'new-nomic']] : what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
+const cols = SETS[what] ? SETS[what] : what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = MORE ? MORE.slice(1).map((v) => [MORE[0], v]) : what === 'asks' ? [['new', 'new-blur'], ['box', 'new'], ['box', 'box-blur'], ['new', 'new-nosky'], ['new', 'new-noglass']] : what === 'layers' ? [['new', 'new-box'], ['new', 'new-behind'], ['new', 'new-both']] : what === 'mic' ? [['old', 'new'], ['new', 'new-nomic']] : what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
 if (what === 'zero') console.log('sizes: ' + [...new Set(rows.filter((x) => x.facts?.wide).map((x) => `${x.v} ${x.facts.wide}x${x.facts.high} focus ${x.facts.focus}`))].join(', '))
 const lines = kinds.map((k) => `| ${[k, ...cols.map((v) => say(of(v, k))), ...pairs.map((p) => between(k, ...p))].join(' | ')} |`)
 const table = [`## ${process.env.METER_SYSTEM}: ${what}${short ? ', short trial' : ''}`, '', process.env.METER_PAIR, '', 'Median of the windows (lowest to highest, how many). Last: the difference, and where it lies in 95 of 100 draws.', '', `| ${['', ...cols, ...pairs.map(([a, b]) => `${b} minus ${a}`)].join(' | ')} |`, `|${' --- |'.repeat(1 + cols.length + pairs.length)}`, ...lines, '', failed ? `**${failed} turns failed.**` : 'No turn failed.', ''].join('\n')
 writeFileSync(join(out, `${what}.md`), table); console.log(table); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, table + '\n')
-rmSync(top, { recursive: true, force: true }); process.exit(failed || !of('new', kinds[0]).length ? 1 : 0)
+rmSync(top, { recursive: true, force: true }); process.exit(failed || !of(MORE?.at(-1) ?? 'new', kinds[0]).length ? 1 : 0)
