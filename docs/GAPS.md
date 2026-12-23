@@ -178,7 +178,7 @@ Never tried with a real computer, a real WSL, a real agent there or the real clo
 - Codex can't ask before a step there. Claude Code can.
 - Codex there keeps what it may do until its turn ends. When you choose less access, Savrion stops the turn and goes on with less, as with Plan first. The step that ran is cut off halfway, and a command of it can go on there for a moment with the access it had. In the cloud your choice of access has no effect.
 - A link in a folder there that leads somewhere else can't be seen from here. In Automatic, Claude Code can then read or change what it leads to without a question.
-- After Stop or a lost connection, a command that already ran there can go on for a moment. Codex in the cloud goes on until it's done: it has no way to stop it from here.
+- After Stop or a lost connection, a command that already ran there can go on for a moment. Codex in the cloud goes on until it's done: it has no way to stop it from here. When you press Stop in the first seconds, before Codex says that it began, Savrion gives your words back as if nobody got them, while the cloud may already work on them. Look on chatgpt.com/codex before you send them again.
 - When the connection was lost, the chat goes on with the next message. What the agent said in between can be missing from the chat.
 - A computer needs Linux or a Mac and a plain `sh`. Windows works only through WSL. A key with a password has to be in ssh-agent.
 - The agent and its models are chosen from what is on this computer. An agent that is only on the other one can't be chosen, and a model that the other one doesn't have gives an error of the agent.
