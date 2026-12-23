@@ -426,7 +426,8 @@ mod linux_tests {
             ("scope", "Device"),
             ("status", "Discharging"),
         ];
-        let cases: [(&[(&str, &str)], &str, Option<bool>); 5] = [
+        type Case<'a> = (&'a [(&'a str, &'a str)], &'a str, Option<bool>);
+        let cases: [Case; 5] = [
             (
                 &[("type", "Mains"), ("online", "1")],
                 "Discharging",
