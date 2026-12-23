@@ -52,7 +52,7 @@ These run with `--only`, and only in the workflow **Real window** (`.github/work
 | `speak.mjs` | no button to speak without its program | |
 | | speak a message | From a made-up microphone to words in the box, with a pretend recogniser. On Windows the test tells the page that there is a microphone, because the runner has none. |
 | `mac-linux-desktop.mjs` | the buttons of a Mac, 1100 and 620 wide | Three native buttons in the middle of our bar, nothing of the page under them, also with the sidebar away, zoomed and in a chat. Keeps pictures of the whole screen. |
-| | a Mac window is dragged, made large and put on the full screen by its bar | With the real mouse of the machine. Full screen has no free corner. |
+| | dragging by the bar, a double click on it, and full screen on a Mac | Three flows. The first two use the real mouse of the machine. Not passed yet, see docs/GAPS.md. |
 | | a page that crashes comes back with its draft | The program of WebKit is ended: the page is back with the text. The fourth time within two minutes the plain page says so. |
 | | quitting at once keeps the draft | Mac: what Quit in the Dock sends. Linux: an ordinary start, where closing the last window without a tray quits. |
 | | Quit in the Dock asks when an agent works | Mac only. The window stays, and quits when the agent is done. |

@@ -60,18 +60,29 @@ const place = (t) => JSON.parse(run('osascript', '-l', 'JavaScript', '-e', `ObjC
 /// The real mouse of the runner. Each step: what it does (5 moves, 1 presses, 6 drags, 2 lets go), where, and which click in a row.
 const hand = (steps) => run('osascript', '-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics'); for (const [what, x, y, n] of ${str(steps)}) { const e = $.CGEventCreateMouseEvent($(), what, { x, y }, 0); $.CGEventSetIntegerValueField(e, 1, n); $.CGEventPost(0, e); delay(0.06) }`)
 
-const moves = ['a Mac window is dragged, made large and put on the full screen by its bar', async (t) => {
-  await sleep(500); const [x, y, w, h] = place(t), bar = [x + 700, y + 20]
+/// What the page heard of the mouse. Without this a window that stays where it is could also be a mouse that never came.
+const hears = (t) => t.run(`void (window.heard = [], ['mousedown', 'mouseup'].forEach((n) => addEventListener(n, (e) => heard.push([n, e.detail, e.clientX, e.clientY, e.target.className]), true)))`)
+const told = async (t, f) => { try { await f() } catch (e) { e.message += `; the page heard ${str(await t.run('window.heard'))}, the window is at ${str(place(t))}`; throw e } }
+const at1100 = { seed: ({ data }) => { writeFileSync(join(data, 'window.json'), str({ x: 20, y: 40, width: 1100, height: 640, maximised: false })) } }
+
+const drags = ['a Mac window is dragged by its bar', async (t) => {
+  await sleep(500); await hears(t); const [x, y, w, h] = place(t), bar = [x + 700, y + 20]
   hand([[5, ...bar, 1], [1, ...bar, 1], ...[10, 30, 50, 70, 80].map((d) => [6, bar[0] + d, bar[1] + d / 2, 1]), [2, bar[0] + 80, bar[1] + 40, 1]])
-  await t.wait(() => { const p = place(t); return Math.abs(p[0] - x - 80) <= 12 && Math.abs(p[1] - y - 40) <= 12 }, 'the window moves with the mouse', 8000); assert.deepEqual(place(t).slice(2), [w, h], 'and keeps its size')
-  // Twice in one place: large, and then as it was.
+  await told(t, () => t.wait(() => { const p = place(t); return Math.abs(p[0] - x - 80) <= 12 && Math.abs(p[1] - y - 40) <= 12 }, 'the window moves with the mouse', 8000)); assert.deepEqual(place(t).slice(2), [w, h], 'and keeps its size')
+}, at1100]
+
+const twices = ['a double click on the bar of a Mac makes the window large', async (t) => {
+  await sleep(500); await hears(t); const [, , w] = place(t)
   const twice = () => { const p = place(t), at = [p[0] + 700, p[1] + 20]; hand([[5, ...at, 1], [1, ...at, 1], [2, ...at, 1], [1, ...at, 2], [2, ...at, 2]]) }
-  await sleep(700); twice(); await t.wait(() => place(t)[2] > w + 100, 'a double click makes it large', 8000); await sleep(700); await free(t, 'large'); screen('large')
+  twice(); await told(t, () => t.wait(() => place(t)[2] > w + 100, 'a double click makes it large', 8000)); await sleep(700); await free(t, 'large'); screen('large')
   twice(); await t.wait(() => place(t)[2] === w, 'and a second one as it was', 8000)
-  const whole = (value) => t.run(`void window.__TAURI_INTERNALS__.invoke('plugin:window|set_fullscreen', { label: 'main', value: ${value} })`)
+}, at1100]
+
+const wholes = ['full screen on a Mac has no free corner, and the buttons are right after it', async (t) => {
+  await sleep(500); const whole = (value) => t.run(`void window.__TAURI_INTERNALS__.invoke('plugin:window|set_fullscreen', { label: 'main', value: ${value} })`)
   await whole(true); await t.until(`!document.querySelector('.lights, .lit')`, 'no free corner in full screen', 15_000); await sleep(1500); screen('full-screen')
   await whole(false); await t.until(`!!document.querySelector('.lights')`, 'the free corner after it', 15_000); await sleep(1500); await free(t, 'after full screen'); screen('after-full-screen')
-}, { seed: ({ data }) => { writeFileSync(join(data, 'window.json'), str({ x: 20, y: 40, width: 1100, height: 640, maximised: false })) } }]
+}, at1100]
 
 // ---------- a page that crashes
 
@@ -135,4 +146,4 @@ const refused = ['a data folder that others can write in says why', async (t) =>
   } finally { rmSync(open, { recursive: true, force: true }) }
 }]
 
-export default [...(mac ? [buttons(1100), buttons(620), moves] : []), ...(mac || linux ? [crashes, quits, refused] : []), ...(mac ? [busy] : [])]
+export default [...(mac ? [buttons(1100), buttons(620), drags, twices, wholes] : []), ...(mac || linux ? [crashes, quits, refused] : []), ...(mac ? [busy] : [])]
