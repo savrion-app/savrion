@@ -292,7 +292,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
 
   const into = intoOf(task), mergeLab = git.needsName ? 'Set Git name' : `Merge into ${into}`, all = (main.length ? main : other).length
   // The heading says what is left to do. While the agent still works, only what it changed so far.
-  const heading = !files ? '' : !files.length && !since ? 'No changes' : waits || task.state !== 'ready' ? `${count(all, 'file')} changed` : left ? (left === 1 ? 'Read this file' : `Read these ${left} files`) : `All ${count(all, 'file')} read`
+  const heading = !files ? '' : !files.length && !since ? 'No changes' : waits || task.state !== 'ready' ? `${count(files.length, 'file')} changed` : left ? (left === 1 ? 'Read this file' : `Read these ${left} files`) : `All ${count(all, 'file')} read`
   const [list, setList] = useState(false)
   // The menus stand somewhere else in a small window, so they close when it changes.
   useEffect(() => { setMenu(false); setList(false) }, [small])
