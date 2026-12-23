@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { tell, useOnce } from './ask'
+import { tell, unanswered, useOnce } from './ask'
 import { giveBack } from './composer'
 import { changed, editing, type Editing } from './editkept'
 import { Chips } from './files'
 import { B, count, Mark } from './kit/kit'
 import { going } from './goopen'
 import { shown } from './shown'
-import { agentName, ask, busy, useSignal, useTask } from './store'
+import { agentName, ask, busy, chatOf, useSignal, useTask } from './store'
 import { bindingOf, pressedKeys, settings } from './theme'
-import type { BackLook, Problem, Task } from './types'
+import type { BackLook, Problem, Task, When } from './types'
 import { act, say, speak } from './ui'
 import './editme.css'
 
@@ -32,20 +32,27 @@ function Edit({ task, it, openAt }: { task: Task; it: Editing; openAt: Opens }) 
   const all = look?.undo ? [...look.undo.back, ...look.undo.part] : [], files = it.back && all.length > 0, some = !!it.text.trim() || it.files.length > 0, after = (look?.messages ?? 1) - 1, who = agentName(look?.agent ?? task.agent)
   const end = () => { editing.done(task.id, it.message); setTimeout(() => act.focus?.()) }
   const cancel = () => { if (changed(it)) say('Your message stays as it was', { undo: () => editing.set(task.id, { ...it, seen: false }) }); end() }
+  /// If the new words can't go, they are in the box and nothing is lost. Without an answer, because Savrion restarted, they may have
+  /// arrived. Then they stand in the chat as a message that isn't confirmed, whose Retry looks first, so they can't go twice.
+  const says = async (t: Task, when: When, done: string) => {
+    const chat = chatOf(t), text = it.text.trim(), at = new Date().toISOString(), seq = chat.state === 'ready' ? chat.events.at(-1)?.seq ?? -1 : undefined, queued = t.queue.map((q) => q.id)
+    let lost: Problem | null = null
+    if (await tell({ cmd: 'task.send', args: { task: t.id, text, files: it.files, when } }, undefined, (p) => { if (unanswered(p)) lost = p; else say(p.text, { bad: true }) })) speak(done)
+    else if (lost) { chat.unsent({ key: 'edit ' + at, text, files: it.files, at, waits: false, when, seq, queued, failed: { why: (lost as Problem).text, tries: 1, last: new Date().toISOString(), unsure: true } }); speak('Not confirmed as sent. Savrion restarted') }
+    else giveBack(t.id, it.text, it.files)
+  }
   const send = () => { if (look && some) once(async () => {
     const r = await tell({ cmd: 'task.back', args: { task: task.id, message: it.message, files, seen: all, leave: [] } })
     if (r?.is === 'back') { setLook(r.look); setNewer(true); return }
     if (r?.is !== 'task') return
     end()
-    // The chat is back at this point now. If the new words can't go, they are in the box and nothing is lost.
-    if (await tell({ cmd: 'task.send', args: { task: task.id, text: it.text.trim(), files: it.files, when: 'now' } })) speak('Your changed message is sent')
-    else giveBack(task.id, it.text, it.files)
+    // The chat is back at this point now.
+    await says(r.task, 'now', 'Your changed message is sent')
   }) }
   // The same words at the end of the chat, as from the box: nothing leaves the chat. While the agent works, what you chose for Enter counts.
   const anew = () => { if (some) once(async () => {
     end()
-    if (await tell({ cmd: 'task.send', args: { task: task.id, text: it.text.trim(), files: it.files, when: settings.enter === 'done' ? 'when_done' : 'after_step' } })) speak('Sent as a new message')
-    else giveBack(task.id, it.text, it.files)
+    await says(task, settings.enter === 'done' ? 'when_done' : 'after_step', 'Sent as a new message')
   }) }
   return <div ref={field} className="bubble fr-ed me-ed" role="group" aria-label="Edit your message">
     <Chips files={it.files} remove={(f) => { put({ files: it.files.filter((x) => x !== f) }); el.current?.focus() }} />
