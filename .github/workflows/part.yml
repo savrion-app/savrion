@@ -1,0 +1,179 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: motion-final"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / clicks 2 of 4 with motion"
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "clicks 2 of 4 with motion"
+        run: |
+          npm --prefix ui run demo
+          cat > ui/test/motion-is.mjs <<'EOF'
+          import { withEdge } from './edge.mjs'
+          const q = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+          await withEdge(async (p) => { await p.open('?empty'); const a = await p.run(q); await p.media({ 'prefers-color-scheme': 'dark' }); const b = await p.run(q); await p.media({ 'prefers-reduced-motion': 'reduce' }); console.log(process.argv[2], 'reduced motion:', a, '| only a colour set:', b, '| asked for off:', await p.run(q)) })
+          EOF
+          cp ui/test/edge.mjs edge-on.mjs
+          sed "s/'--force-prefers-no-reduced-motion', //" edge-on.mjs > edge-off.mjs
+          node ui/test/motion-is.mjs "MOTION with the flag,"
+          cp edge-off.mjs ui/test/edge.mjs; node ui/test/motion-is.mjs "MOTION without the flag,"; cp edge-on.mjs ui/test/edge.mjs
+          red=""
+          for f in $(node ui/test/click-groups.mjs --list 1/4); do
+            echo "=== $f"
+            if (cd ui && timeout 900 node $f); then echo "GREEN on $f"; else echo "RED on $f"; red="$red $f"; fi
+          done
+          for f in $red; do
+            echo "=== again $f"; if (cd ui && timeout 900 node $f); then echo "SECOND on green $f"; else echo "SECOND on red $f"; fi
+            cp edge-off.mjs ui/test/edge.mjs; echo "=== off $f"; if (cd ui && timeout 900 node $f); then echo "OFF green $f"; else echo "OFF red $f"; fi; cp edge-on.mjs ui/test/edge.mjs
+          done
+          test -z "$red"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / clicks 4 of 4 with motion"
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "clicks 4 of 4 with motion"
+        run: |
+          npm --prefix ui run demo
+          cat > ui/test/motion-is.mjs <<'EOF'
+          import { withEdge } from './edge.mjs'
+          const q = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+          await withEdge(async (p) => { await p.open('?empty'); const a = await p.run(q); await p.media({ 'prefers-color-scheme': 'dark' }); const b = await p.run(q); await p.media({ 'prefers-reduced-motion': 'reduce' }); console.log(process.argv[2], 'reduced motion:', a, '| only a colour set:', b, '| asked for off:', await p.run(q)) })
+          EOF
+          cp ui/test/edge.mjs edge-on.mjs
+          sed "s/'--force-prefers-no-reduced-motion', //" edge-on.mjs > edge-off.mjs
+          node ui/test/motion-is.mjs "MOTION with the flag,"
+          cp edge-off.mjs ui/test/edge.mjs; node ui/test/motion-is.mjs "MOTION without the flag,"; cp edge-on.mjs ui/test/edge.mjs
+          red=""
+          for f in $(node ui/test/click-groups.mjs --list 3/4); do
+            echo "=== $f"
+            if (cd ui && timeout 900 node $f); then echo "GREEN on $f"; else echo "RED on $f"; red="$red $f"; fi
+          done
+          for f in $red; do
+            echo "=== again $f"; if (cd ui && timeout 900 node $f); then echo "SECOND on green $f"; else echo "SECOND on red $f"; fi
+            cp edge-off.mjs ui/test/edge.mjs; echo "=== off $f"; if (cd ui && timeout 900 node $f); then echo "OFF green $f"; else echo "OFF red $f"; fi; cp edge-on.mjs ui/test/edge.mjs
+          done
+          test -z "$red"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / again and again"
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "again and again"
+        run: |
+          node --test ui/test/first-size.mjs | grep 'first script'
+          npm --prefix ui run demo
+          cat > ui/test/motion-is.mjs <<'EOF'
+          import { withEdge } from './edge.mjs'
+          const q = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+          await withEdge(async (p) => { await p.open('?empty'); const a = await p.run(q); await p.media({ 'prefers-color-scheme': 'dark' }); const b = await p.run(q); await p.media({ 'prefers-reduced-motion': 'reduce' }); console.log(process.argv[2], 'reduced motion:', a, '| only a colour set:', b, '| asked for off:', await p.run(q)) })
+          EOF
+          cp ui/test/edge.mjs edge-on.mjs
+          sed "s/'--force-prefers-no-reduced-motion', //" edge-on.mjs > edge-off.mjs
+          node ui/test/motion-is.mjs "MOTION with the flag,"
+          cp edge-off.mjs ui/test/edge.mjs; node ui/test/motion-is.mjs "MOTION without the flag,"; cp edge-on.mjs ui/test/edge.mjs
+          bad=0
+          for f in goes goes goes web web web visual-safe visual-safe visual-safe firstrun waiting-scroll; do echo "=== $f"; (cd ui && node test/$f.mjs) && echo "GREEN on $f" || { echo "RED on $f"; bad=1; }; done
+          test $bad = 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "linux / again and again"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "again and again"
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm --prefix ui run demo
+          cat > ui/test/motion-is.mjs <<'EOF'
+          import { withEdge } from './edge.mjs'
+          const q = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+          await withEdge(async (p) => { await p.open('?empty'); const a = await p.run(q); await p.media({ 'prefers-color-scheme': 'dark' }); const b = await p.run(q); await p.media({ 'prefers-reduced-motion': 'reduce' }); console.log(process.argv[2], 'reduced motion:', a, '| only a colour set:', b, '| asked for off:', await p.run(q)) })
+          EOF
+          cp ui/test/edge.mjs edge-on.mjs
+          sed "s/'--force-prefers-no-reduced-motion', //" edge-on.mjs > edge-off.mjs
+          node ui/test/motion-is.mjs "MOTION with the flag,"
+          cp edge-off.mjs ui/test/edge.mjs; node ui/test/motion-is.mjs "MOTION without the flag,"; cp edge-on.mjs ui/test/edge.mjs
+          bad=0
+          for f in goes goes goes web web web visual-safe visual-safe visual-safe firstrun waiting-scroll; do echo "=== $f"; (cd ui && node test/$f.mjs) && echo "GREEN on $f" || { echo "RED on $f"; bad=1; }; done
+          test $bad = 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p4:
+    name: "windows / red without"
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "red without"
+        run: |
+          npm --prefix ui run demo
+          node ui/test/goes.mjs project && echo "PROOF with green" || { echo "PROOF with red"; exit 1; }
+          sed -i "/^  alive()$/{N;s/^  alive()\n  new/  new/}" ui/src/motion.ts; git diff ui/src/motion.ts | grep '^[-+]'
+          test -n "$(git diff --name-only ui/src/motion.ts)"
+          npm --prefix ui run demo
+          node ui/test/goes.mjs project && { echo "PROOF without the first look green"; exit 1; } || echo "PROOF without the first look red"
+          git checkout ui/src/motion.ts
+          sed -i "s/if (x.effect?.getComputedTiming().endTime !== Infinity) x.finish()/x.finish()/" ui/src/motion.ts
+          test -n "$(git diff --name-only ui/src/motion.ts)"
+          npm --prefix ui run demo
+          node ui/test/goes.mjs project && { echo "PROOF without the finish repair green"; exit 1; } || echo "PROOF without the finish repair red"
+          
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-4-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
