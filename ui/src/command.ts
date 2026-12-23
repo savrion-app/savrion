@@ -1,8 +1,8 @@
 // Decide who owns a key before either the capture listeners or the window handler uses it.
 // Native Control and translated Command both report ctrlKey, so track the event, not the keyboard.
 const translated = new WeakSet<KeyboardEvent>()
-const mac = (platform: string) => /^Mac/i.test(platform)
-const system = () => globalThis.navigator?.platform ?? ''
+export const mac = (platform: string) => /^Mac/i.test(platform)
+export const system = () => globalThis.navigator?.platform ?? ''
 export const selectMore = (e: { ctrlKey?: boolean; metaKey?: boolean }, platform = system()) => mac(platform) ? !!e.metaKey : !!e.ctrlKey
 const inside = (e: KeyboardEvent, selector: string) => !!(e.target as Element | null)?.closest?.(selector)
 // Native browser input keeps its keys. Savrion’s toolbar buttons still use the app shortcuts.
@@ -11,7 +11,7 @@ const isolated = (e: KeyboardEvent) => inside(e, '[contenteditable],.cm-editor,.
 const field = (e: KeyboardEvent) => inside(e, 'input,textarea')
 const terminal = (e: KeyboardEvent) => inside(e, '.sh-b')
 const graph = (e: KeyboardEvent) => !!e.getModifierState?.('AltGraph')
-const composing = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229 || ['Process', 'Dead', 'Compose', 'AltGraph'].includes(e.key) || graph(e)
+export const composing = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229 || ['Process', 'Dead', 'Compose', 'AltGraph'].includes(e.key) || graph(e)
 const reserved = (e: KeyboardEvent) => ['Meta', 'Tab', '`', ' '].includes(e.key) || (!e.altKey && !e.shiftKey && /^[qhm]$/i.test(e.key))
 
 // A Command shortcut leaves the native Meta flag in place. Never translate a terminal copy to an interrupt.
@@ -90,25 +90,6 @@ export function toComposer(e: KeyboardEvent, platform = system()): boolean {
   return (k.length === 1 || k === 'Dead' || k === 'Process') && k !== ' ' && ((!e.ctrlKey && !e.altKey) || graph(e))
 }
 
-export function terminalAction(e: KeyboardEvent, selected: boolean, platform = system()) {
-  if (terminalShortcut(e, platform)) return 'host'
-  if (e.defaultPrevented || composing(e) || e.altKey) return 'shell'
-  // The app's layout translation skips terminals. Resolve local shortcuts without changing shell input.
-  const letter = /^Key([A-Z])$/.exec(e.code)?.[1]
-  const other = letter && (e.key === 'Unidentified' || (/^\p{L}+$/u.test(e.key) && !/\p{Script=Latin}/u.test(e.key)))
-  const k = (other ? (e.keyCode >= 65 && e.keyCode <= 90 ? String.fromCharCode(e.keyCode) : letter) : e.key).toLowerCase()
-  if (mac(platform)) {
-    if (!e.metaKey || e.ctrlKey || e.shiftKey) return 'shell'
-    return k === 'c' ? 'copy' : k === 'v' ? 'paste' : k === 'f' ? 'find' : 'shell'
-  }
-  if (e.metaKey) return 'shell'
-  if (e.ctrlKey && k === 'c' && (e.shiftKey || selected)) return 'copy'
-  if ((e.ctrlKey && k === 'v') || (e.shiftKey && k === 'insert')) return 'paste'
-  if (e.ctrlKey && !e.shiftKey && k === 'insert') return 'copy'
-  if (e.ctrlKey && !e.shiftKey && k === 'f') return 'find'
-  return 'shell'
-}
-
 export function shortcutLabel(key: string, platform = system()) {
   if (!mac(platform) || key === 'Ctrl Tab' || key === 'Ctrl `') return key
   if (key === 'Alt M') return 'Cmd Shift D'
@@ -118,3 +99,4 @@ export function shortcutLabel(key: string, platform = system()) {
   if (!/^(Ctrl|Shift|Alt) /.test(key)) return key
   return key.replace(/^Ctrl /, 'Cmd ').replace(/\bAlt /g, 'Option ')
 }
+export { terminalAction } from './terminal-keys.ts'

@@ -1,4 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react'
+import type { IconName } from './icons'
+import type { MenuItem } from './kit'
 
 /// The parts of the kit that the first screen doesn't draw. Not in kit.tsx, which is in the first script.
 
@@ -34,3 +36,14 @@ export const Card = ({ mark, title, n, children, acts, label }: { mark: ReactNod
     {acts && <div className="acts">{acts}</div>}
   </section>
 )
+export const Pm = ({ a, d }: { a: number; d: number }) => (a || d) ? <span className="pm" aria-label={`${a} lines added, ${d} removed`}>{a > 0 && <i>+{a}</i>}{d > 0 && <u>−{d}</u>}</span> : null
+/// Groups of items, with a quiet line between groups and no empty group. Red items always stand last, in a group of their own.
+export const groups = (...g: (MenuItem[] | false | null | undefined)[]): MenuItem[] => {
+  const all = g.filter((x): x is MenuItem[] => !!x).map((x) => x.filter((m) => m !== null)), red = all.flatMap((x) => x.filter((m) => m!.red))
+  return [...all.map((x) => x.filter((m) => !m!.red)), red].filter((x) => x.length).flatMap((x, i) => (i ? [null, ...x] : x))
+}
+export const fileIcon = (p: string): IconName => p.endsWith('/') ? 'folder' : /\.(png|jpe?g|gif|webp|bmp|svg|ico|avif)$/i.test(p) ? 'image' : /\.(mp4|m4v|webm|mov|mkv|avi)$/i.test(p) ? 'play' : /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i.test(p) ? 'volume' : /test|spec/.test(p) ? 'flask-conical' : /\.[jt]sx$/.test(p) ? 'component' : /\.sql$/.test(p) ? 'database' : /(^|\/)package.*json$|lock/.test(p) ? 'package' : /\.(docx?|pdf|md|txt|rtf|odt|pptx?)$/i.test(p) ? 'file-text' : /\.(xlsx?|csv|tsv|ods)$/i.test(p) ? 'file-sheet' : 'file-code'
+/// A folder has a / at its end, and that one belongs to its name.
+const cut = (p: string) => p.slice(0, -1).lastIndexOf('/') + 1
+export const base = (p: string) => p.slice(cut(p))
+export const dir = (p: string) => p.slice(0, cut(p))
