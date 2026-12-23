@@ -363,6 +363,12 @@ impl<'a> Run<'a> {
         self
     }
 
+    /// For what makes a new folder, such as a clone: then the fixed folder of [`Programs::user`] means something else.
+    pub fn anywhere(mut self) -> Self {
+        self.c.env_remove("GIT_WORK_TREE").env_remove("GIT_CEILING_DIRECTORIES");
+        self
+    }
+
     pub fn cwd(mut self, dir: &Path) -> Self {
         self.c.current_dir(dir);
         self
