@@ -39,12 +39,18 @@ export async function stillThere(e, made, got) {
 }
 
 /// How the data looks when nothing goes wrong, and then after `f` did its thing with the same data.
-async function same(c, name, f, first = 'new') {
+async function same(c, name, f, first = 'new', more = []) {
+  c.took1 = null
   c.back(); await f(); let e
   try { e = await c.settled(await c.engine(first).open(90_000)) } catch (x) { c.fault(`${c.old} ${name}: it doesn't open anymore: ${x.message.slice(0, 600)}`); return false }
-  const open = c.tell(name, c.whole, await c.photo(e, c.cut), c.START); await e.kill()
+  const open = c.tell(name, c.whole, await c.photo(e, c.cut), [...c.START, ...more])
+  if (c.took1) { const t = e.tasks.get(c.made.tasks['small 0']); if (![...(await e.chat(t.chat)), ...t.queue].some((v) => (v.data?.text ?? v.text) === c.took1)) c.fault(`${c.old} ${name}: it took a message, and that is gone`) }
+  await e.kill()
   if (open.length) c.fault(`${c.old} ${name}: ${open.length} kinds of differences`); return !open.length
 }
+/// A start that couldn't write everything: nothing that was there may be another one, but it may say so, and what it did itself may be more or less.
+const SAYS = 'this start could not write, or got a message'
+const TRIED = [[/^tasks \/ # \/ state$/, (d) => d.is === 'failed' || d.is === 'answered', SAYS], [/^tasks \/ # \/ (problem|context|seq|now)/, SAYS], [/^tasks \/ # \/ queue/, (d) => d.was === undefined, SAYS], [/^chats /, (d) => d.was === undefined || d.was?.at === 'now', SAYS], [/^(more \/ usage|caps)/, SAYS], [/^outputs /, (d) => d.was === undefined, SAYS]]
 async function start(c, many = 3) { c.made = await c.make(many); c.cut = Date.now() - 1000; const e = await c.settled(await c.engine('new').open()); c.whole = await c.photo(e, c.cut); c.took = e.took; await e.kill() }
 
 async function kills(c) {
@@ -86,15 +92,15 @@ async function full(c) {
   for (const v of ['new', 'old']) for (const rest of v === 'new' ? rests : [0]) if (await same(c, `${v === 'old' ? 'the released version on ' : ''}a full disk with ${rest} bytes left`, async () => {
     const was = c.files(c.data); fill(filler, rest); let e = c.engine(v)
     try {
-      await e.open(40_000); let sent; try { await e.ask('task.send', { task: c.made.tasks['small 0'], text: 'on a full disk', files: [], when: 'when_done' }); sent = 'took a message' } catch (x) { sent = `said: ${x.message.slice(0, 160)}` }
+      await e.open(40_000); let sent; try { await e.ask('task.send', { task: c.made.tasks['small 0'], text: 'say: on a full disk', files: [], when: 'when_done' }); c.took1 = 'say: on a full disk'; sent = 'took a message' } catch (x) { sent = `said: ${x.message.slice(0, 160)}` }
       let rule; try { await e.ask('rules.set', { rules: [] }); rule = 'kept other rules' } catch (x) { rule = `said: ${x.message.slice(0, 160)}` }
       await sleep(1500); c.say(`${c.old} ${v}, ${rest} bytes left: it opened, with ${e.tasks.size} chats; a message: ${sent}; other rules: ${rule}`)
     } catch (x) { c.say(`${c.old} ${v}, ${rest} bytes left: it doesn't open: ${x.message.replace(/\s+/g, ' ').slice(0, 400)}`) }
     await e.kill(); rmSync(filler, { force: true }); const is = c.files(c.data); c.disk(`a full disk with ${rest} bytes`, was, is, c.saved)
     // What was changed on purpose goes back, so that the rest can be compared.
     for (const f of ['rules.json']) copyFileSync(join(c.saved, 'data', f), join(c.data, f))
-  })) good++
-  c.say(`${c.old} full: ${good} of ${rests.length + 1} times everything was the same once there was room again (a message that was taken on the full disk counts as a difference)`)
+  }, 'new', TRIED)) good++
+  c.say(`${c.old} full: ${good} of ${rests.length + 1} times nothing was gone or other once there was room again`)
 }
 
 async function readonly(c) {
@@ -105,11 +111,11 @@ async function readonly(c) {
   for (const what of cases) if (await same(c, `can only be read: ${what}`, async () => {
     const at = join(c.data, what), was = c.files(c.data); lock(at); const e = c.engine('new')
     try {
-      await e.open(40_000); let sent; try { await e.ask('task.send', { task: c.made.tasks['small 0'], text: 'say: read only', files: [], when: 'when_done' }); sent = 'took a message' } catch (x) { sent = `said: ${x.message.slice(0, 200)}` } await sleep(1500); c.say(`${c.old} ${what} can only be read: it opened, with ${e.tasks.size} chats; a message: ${sent}`)
+      await e.open(40_000); let sent; try { await e.ask('task.send', { task: c.made.tasks['small 0'], text: 'say: read only', files: [], when: 'when_done' }); c.took1 = 'say: read only'; sent = 'took a message' } catch (x) { sent = `said: ${x.message.slice(0, 200)}` } await sleep(1500); c.say(`${c.old} ${what} can only be read: it opened, with ${e.tasks.size} chats; a message: ${sent}`)
     } catch (x) { c.say(`${c.old} ${what} can only be read: it doesn't open: ${x.message.replace(/\s+/g, ' ').slice(0, 400)}`) }
     await e.kill(); free(at); if (!windows) chmodSync(c.data, 0o700); c.disk(`read only: ${what}`, was, c.files(c.data), c.saved)
-  })) good++
-  c.say(`${c.old} readonly: ${good} of ${cases.length} times everything was the same once it could be written again (a message that was taken counts as a difference)`)
+  }, 'new', TRIED)) good++
+  c.say(`${c.old} readonly: ${good} of ${cases.length} times nothing was gone or other once it could be written again`)
 }
 
 /// Needs OLD_TOP on a disk of its own in one file (OLD_IMAGE), mounted at OLD_MOUNT. Only on Linux.

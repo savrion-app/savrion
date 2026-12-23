@@ -21,7 +21,7 @@ const place = (at) => at.replace(/[0-9A-HJKMNP-TV-Z]{26}/g, '#').replace(/\/ \d+
 /// What differs, in kinds with one example each.
 export function tell(name, was, is, fine = []) {
   const all = differ(was, is), kinds = new Map()
-  for (const d of all) { const k = place(d.at), has = kinds.get(k) ?? { n: 0, d, fine: fine.find(([r, why]) => r.test(k) && (typeof why === 'string' || why(d, k)))?.at(-1) }; has.n++; kinds.set(k, has) }
+  for (const d of all) { const k = place(d.at), ok = fine.find(([r, why]) => r.test(k) && (typeof why === 'string' || why(d)))?.at(-1), key = ok ? k : k + ' ', has = kinds.get(key) ?? { n: 0, d, fine: ok }; has.n++; kinds.set(key, has) }
   const short = (x) => { const t = JSON.stringify(x) ?? 'nothing'; return t.length > 260 ? t.slice(0, 260) + `… (${t.length})` : t }
   keep(`${part}-${old}-${name}.json`.replaceAll(' ', '-'), all)
   const open = [...kinds].filter(([, k]) => !k.fine), known = [...kinds].filter(([, k]) => k.fine)
