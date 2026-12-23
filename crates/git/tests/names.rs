@@ -99,6 +99,34 @@ fn folders_without_a_commit() {
     assert_eq!(all, [".gitignore", "a.js"]);
 }
 
+/// Windows has no such names.
+#[cfg(unix)]
+#[test]
+fn a_name_that_looks_like_an_order_to_git() {
+    let w = World::new();
+    let (t, c) = ("t".to_string(), w.copy("t"));
+    let odd = [":(glob)*", ":!x", ":/top", ":(glob)*/in.ts"].map(String::from);
+    let left = ":(glob).local".to_string();
+    for n in odd[1..].iter().chain([&left]) {
+        write(&c.folder, n, "x\n");
+    }
+    let asked = [&odd[..], std::slice::from_ref(&left)].concat();
+    assert_eq!(w.git.ignored(&t, &asked).unwrap().into_iter().collect::<Vec<_>>(), [left.clone()]);
+    let mark = w.git.snapshot(&t).unwrap();
+    assert_eq!(w.files("t", &c).len(), 3);
+    w.git.restore(&t, &c.start).unwrap();
+    assert!(c.folder.join(&left).is_file() && !c.folder.join(":!x").exists());
+    w.git.restore(&t, &mark).unwrap();
+    assert!(c.folder.join(":!x").is_file());
+    // In the user's own folder too.
+    let desk = git::Desk { key: "p".into(), top: w.user.clone() };
+    w.git.sit(&desk, &"d".to_string()).unwrap();
+    for n in odd[1..].iter().chain([&left]) {
+        write(&w.user, n, "x\n");
+    }
+    w.git.desk_look(&desk, Some(&"d".to_string())).unwrap();
+}
+
 /// `cargo test -p git --release --test names -- --ignored --nocapture`
 #[test]
 #[ignore = "makes 100,000 files"]
