@@ -96,6 +96,13 @@ pub fn settle() {
     }
 }
 
+/// The shell is asked now and never answered before, so a program that isn't found can still be there.
+/// Not for ever: one that is stuck on a dead network folder can't even be ended.
+pub fn unsure() -> bool {
+    let l = login();
+    l.folders.is_none() && l.busy.is_some_and(|since| since.elapsed() < LIMIT + Duration::from_secs(2))
+}
+
 /// Goes up with each new answer.
 pub fn turn() -> u32 {
     login().turn
