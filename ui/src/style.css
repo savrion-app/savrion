@@ -81,10 +81,10 @@ hr { border: 0; height: 1px; background: var(--l2) }
 .menu hr { margin: var(--sp-1) 10px; opacity: .6 }
 .mi { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 30rem; padding: var(--sp-1) 10px; border-radius: var(--rd-1) } .mi > .i { color: var(--ic) } .mi[aria-disabled], .mi[aria-disabled] > .i { color: var(--d) } .mi.red { color: var(--red) }
 .mi:hover, .mi:focus { background: var(--f); outline: none } .mi-t { flex: 1; min-width: 0 } .mi-t b { display: block; font-weight: var(--fw-1); overflow: hidden; text-overflow: ellipsis } .mi-t small { display: block; line-height: var(--lh-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.mi.two { padding: 7px 10px } .mi.two b { font-weight: var(--fw-2) } .mi-r { flex: none; margin-left: var(--sp-3); color: var(--d); font-size: var(--fs-1); font-variant-numeric: tabular-nums } .mi:is(:hover, :focus) :is(small, .mi-r) { color: var(--s) } /* grey stays at 4.5:1 on the lit ground */ .mi-c { width: 15rem }
+.mi.two { padding: 7px 10px } .mi.two > .i:first-child { margin-inline: -1px } .mi.two b { font-weight: var(--fw-2) } .mi-r { flex: none; margin-left: var(--sp-3); color: var(--d); font-size: var(--fs-1); font-variant-numeric: tabular-nums } .mi:is(:hover, :focus) :is(small, .mi-r) { color: var(--s) } /* grey stays at 4.5:1 on the lit ground */ .mi-c { width: 15rem }
 .menu.confirm { width: 280rem; max-width: calc(100vw - 16px) } .menu.confirm > p { padding: var(--sp-2) 10px 10px; color: var(--s) } .menu.projects { width: 320rem }
-.menu-h { display: flex; align-items: center; gap: var(--sp-2); min-height: 32rem; padding: 0 14px; color: var(--s) } .menu-h span { margin-left: auto; font-size: var(--fs-1); color: var(--d) }
-.menu-f { margin: 6px 14px 8px; padding-top: 10px; border-top: 1px solid var(--l2); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--s) }
+.menu-h { display: flex; align-items: center; gap: var(--sp-2); min-height: 32rem; padding: 0 10px; color: var(--s) } .menu-h span { margin-left: auto; font-size: var(--fs-1); color: var(--d) }
+.menu-f { margin: 6px 10px 8px; padding-top: 10px; border-top: 1px solid var(--l2); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--s) }
 
 /* The composer's one menu: models grouped by agent in rows like the sidebar's, effort as words, and at the bottom how much the
    agent may decide, which opens as a page of its own. The standalone permission menu (automations, issues) shares the rows. */
