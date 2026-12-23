@@ -1,9 +1,10 @@
 #!/bin/bash
 # Tests Savrion with the Git that a Linux distribution ships, in a container of it. Only on a machine of GitHub.
 #   bash packaging/linux/older-git.sh [ubuntu:24.04 | ubuntu:22.04 | debian:12]
-# Three containers of one image: "own" has the distribution's Git with its updates, "new" a much newer one (the PPA of Git, or
-# the one of Debian 13), and "first" the Git from before the security update of May 2024, which Debian doesn't have
-# anymore. What fails in "own" and not in "new" is about the Git.
+# Containers of one image: "own" has the distribution's Git with its updates, "new" a much newer one (the PPA of Git, or the
+# one of Debian 13), "first" the Git from before the security update of May 2024, which Debian doesn't have anymore, and
+# "half" the official 2.45.0, which came just before that update.
+# What fails in "own" and not in "new" is about the Git. "first" and "half" have to be refused.
 # Results in ./out/older-git: a log of each part, and SUMMARY.txt.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Only on a machine of GitHub.' >&2; exit 1; }
@@ -15,7 +16,7 @@ case "$image" in
   debian:12) first='' more='' ;;
   *) echo "Savrion doesn't work with the Git of $image yet." >&2; exit 1 ;;
 esac
-containers='own new'; [ -z "$first" ] || containers="$containers first"
+containers='own new half'; [ -z "$first" ] || containers="$containers first"
 top=$PWD; out=$top/out/older-git; mkdir -p "$out"
 work=$(mktemp -d "$RUNNER_TEMP/older-git.XXXXXXXX")
 cargo=${CARGO_HOME:-$HOME/.cargo}; rustup=${RUSTUP_HOME:-$HOME/.rustup}
@@ -44,10 +45,19 @@ RUN if grep -q '^ID=debian' /etc/os-release; then \
 FROM base AS first
 ARG FIRST
 RUN apt-get update && apt-get install --yes --no-install-recommends "git=$FIRST" "git-man=$FIRST"
+
+FROM base AS half
+RUN apt-get update && apt-get install --yes --no-install-recommends zlib1g-dev && cd /tmp && \
+  curl -sSfLO https://mirrors.edge.kernel.org/pub/software/scm/git/git-2.45.0.tar.xz && \
+  echo '0aac200bd06476e7df1ff026eb123c6827bc10fe69d2823b4bf2ebebe5953429  git-2.45.0.tar.xz' | sha256sum -c && \
+  tar xf git-2.45.0.tar.xz && \
+  make -C git-2.45.0 -j4 prefix=/usr/local NO_GETTEXT=1 NO_TCLTK=1 NO_CURL=1 NO_EXPAT=1 all install && \
+  test "$(git --version)" = 'git version 2.45.0'
 DOCKER
 for which in $containers; do
   docker build --target "$which" --tag "older-git-$which" --build-arg "IMAGE=$image" --build-arg "ID=$(id -u)" \
-    --build-arg "FIRST=$first" --build-arg "MORE=$more" "$work" > "$out/image-$which.log" 2>&1 || { tail -40 "$out/image-$which.log"; exit 1; }
+    --build-arg "FIRST=$first" --build-arg "MORE=$more" "$work" > "$out/image-$which.log" 2>&1 ||
+    { tail -40 "$out/image-$which.log"; exit 1; }
 done
 
 # `inside <which> <log> <command>`: the same paths as outside, so that all three use one build.
@@ -65,7 +75,7 @@ bad=0; summary=$out/SUMMARY.txt; : > "$summary"
 say() { echo "$*" | tee -a "$summary"; }
 
 for which in $containers; do
-  inside "$which" "version-$which" 'git --version; dpkg-query --show git'
+  inside "$which" "version-$which" 'git --version; dpkg-query --show git || true'
   say "$which: $(tr '\n' ' ' < "$out/version-$which.log")"
 done
 
@@ -78,9 +88,13 @@ part() { # <which> <log> <what it is> <command>
 }
 part own stays 'the Git of the distribution stays offline when asked' \
   'cargo test --locked -p git --lib run::tests && cargo test --locked -p git --test offline'
-[ -z "$first" ] || part first refused 'the Git from before the update is refused, and says why' \
-  'SAVRION_TEST_OLD_GIT=1 cargo test --locked -p git --lib run::tests'
+for which in half ${first:+first}; do
+  part "$which" "refused-$which" "the Git without the whole update ($which) is refused, and says why" \
+    'SAVRION_TEST_OLD_GIT=1 cargo test --locked -p git --lib run::tests'
+done
 part own marks 'the names at the marks of a clash' 'cargo test --locked -p git --lib oldmerge::'
+part own between 'copying between two folders reads only the folder that was asked for (own)' 'cargo test --locked -p git --test between'
+part new between-new 'copying between two folders reads only the folder that was asked for (new)' 'cargo test --locked -p git --test between'
 for which in own new; do
   part "$which" "same-$which" "copies, merges, solving, branches and Undo ($which)" 'cargo test --locked -p git --test same'
 done
@@ -106,15 +120,39 @@ else
 fi
 say "these fail with both, so that isn't about Git: $(comm -12 "$out/failed-own.txt" "$out/failed-new.txt" | tr '\n' ' ')"
 
-# The other way around: without the question to Git, the traps in the tests do catch the Git from before the update.
-[ -n "$first" ] || exit "$bad"
-file=crates/git/src/run.rs
-sed -i 's/if version < (2, 45) && !stays_offline/if version < (2, 45) \&\& false \&\& !stays_offline/' "$file"
-if git diff --quiet -- "$file"; then say 'BAD   the question to Git has another form now: change this script'; exit 1; fi
-if ! inside first without 'cargo test --locked --no-fail-fast -p git --test offline' && grep -q 'the program ran' "$out/without.log"; then
-  say 'good  without the question, the Git from before the update starts the program of the folder'
-else
-  say 'BAD   the traps caught nothing (without.log)'; bad=1; tail -40 "$out/without.log"
-fi
-git checkout -- "$file"
+# The other way around: each repair taken out, and then its tests have to fail. Those that fail are counted by name.
+red() { # <which> <log> <what it is> <command> <test>...
+  local which=$1 log=$2 what=$3 command=$4 name; shift 4
+  inside "$which" "$log" "$command" || true
+  for name in "$@"; do
+    if grep -q "^test $name \.\.\. FAILED$" "$out/$log.log"; then say "good  red without it: $what: $name"
+    else say "BAD   not red without it: $what: $name ($log.log)"; bad=1; fi
+  done
+}
+without() { # <file> <sed command>
+  sed -i "$2" "$1"
+  if git diff --quiet -- "$1"; then say "BAD   $1 has another form now: change this script"; exit 1; fi
+}
+run=crates/git/src/run.rs lib=crates/git/src/lib.rs
+offline='cargo test --locked --no-fail-fast -p git --test offline'
+traps='a_missing_object_never_starts_the_program_of_a_remote a_missing_object_never_starts_a_helper nothing_is_fetched_from_a_remote_that_has_the_object'
+without "$run" 's/if version < (2, 45, 1) {/if false \&\& version < (2, 45, 1) {/'
+# shellcheck disable=SC2086 # a list of names
+[ -z "$first" ] || red first traps-first 'the question to Git, with the Git from before the update' "$offline" $traps
+# shellcheck disable=SC2086 # a list of names
+red half traps-half 'the question to Git, with 2.45.0' "$offline" $traps
+git checkout -- "$run"
+
+without "$run" 's/\["pack-objects", "--stdout", "-q"\]/["cat-file", "--batch-check"]/; s/said.code != 0 \&\& said.err.lines().any(.*$/!said.err.contains("not allowed"))/'
+red half easy 'the question through a command that goes around the first form' \
+  'SAVRION_TEST_OLD_GIT=1 cargo test --locked -p git --lib run::tests' run::tests::git_itself_is_asked_if_it_stays_offline
+git checkout -- "$run"
+
+between='cargo test --locked --no-fail-fast -p git --test between'
+without "$run" 's/^    "fetch.bundleURI=",$/    "fetch.all=false",/'
+red new bundle 'no list of bundles' "$between" a_list_of_bundles_isnt_read
+git checkout -- "$run"
+without "$lib" 's/let git = git.env("GIT_CONFIG_KEY_0", rule)/let git = git.env("GIT_CONFIG_KEY_0", "x.y")/; s/\.args(\["--upload-pack", "git-upload-pack"\])//'
+red own address 'the path as it is' "$between" another_address_for_the_path_doesnt_count another_program_for_the_path_doesnt_start
+git checkout -- "$lib"
 exit "$bad"

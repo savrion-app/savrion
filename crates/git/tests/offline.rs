@@ -4,7 +4,8 @@
 
 mod common;
 use common::*;
-use git::Desk;
+use git::{Desk, Open};
+use protocol::BranchRef;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -46,8 +47,8 @@ impl Trap {
 
     /// Proof that the trap works at all: Git as the user types it does start the program.
     #[track_caller]
-    fn works(&self, top: &Path, object: &str) {
-        sh_out(top, &["cat-file", "-p", object]);
+    fn works(&self, top: &Path, ask: &[&str]) {
+        sh_out(top, ask);
         assert!(self.mark.exists(), "the trap doesn't work");
         fs::remove_file(&self.mark).unwrap();
     }
@@ -69,42 +70,67 @@ fn lose(top: &Path, what: &str) -> String {
     id
 }
 
-/// Everything that looks at the user's folder. What it answers isn't the point here.
-fn look_around(w: &World, trap: &Trap, way: &str) {
+/// Everything that looks at the user's folder. Gives what became of the copy.
+fn look_around(w: &World, trap: &Trap, way: &str) -> Result<git::Copy, protocol::Problem> {
     let desk = Desk { key: "p".into(), top: w.user.clone() };
-    let _ = w.git.look(&w.user);
+    assert_eq!(w.git.look(&w.user).unwrap().base.as_deref(), Some("main"));
     trap.untouched(&format!("{way}, look"));
-    let _ = w.git.open_head(&w.project);
+    assert!(w.git.open_head(&w.project).unwrap().is_some());
     trap.untouched(&format!("{way}, the open branch"));
-    let _ = w.git.sit(&desk, &"desk".to_string());
-    let _ = w.git.desk_look(&desk, Some(&"desk".to_string()));
+    w.git.sit(&desk, &"desk".to_string()).unwrap();
+    w.git.desk_look(&desk, Some(&"desk".to_string())).unwrap();
     trap.untouched(&format!("{way}, a task in the folder"));
-    let _ = w.git.copy(&w.project, &"copy".to_string());
+    let copy = w.git.copy(&w.project, &"copy".to_string());
     trap.untouched(&format!("{way}, a copy"));
+    copy
+}
+
+/// It came as far as the object that isn't there, and stopped at that.
+#[track_caller]
+fn missed(copy: Result<git::Copy, protocol::Problem>, lost: &str) {
+    let p = copy.map(|c| c.folder).unwrap_err();
+    assert!(p.detail.as_ref().is_some_and(|d| d.contains(lost)), "{lost} isn't in {p:?}");
 }
 
 #[test]
-fn a_missing_object_never_starts_a_program_of_the_folder() {
-    for way in WAYS {
-        // Through another file too: that one can change while nobody looks at the settings of the project.
-        for file in [".git/config", ".git/more"] {
-            let w = World::new();
-            let trap = Trap::new(&w);
-            let c = w.copy("t");
-            write(&c.folder, "src/b.ts", lines(&[(5, "agent")]));
-            write(&w.user, "src/a.ts", lines(&[(5, "user")]));
-            commit_all(&w.user, "user");
+fn a_missing_object_never_starts_the_program_of_a_remote() {
+    a_missing_object(WAYS[0]);
+}
 
-            // Only now, with the project open and a task in it.
-            sh(&w.user, &["config", "include.path", "more"]);
-            trap.set(&w.user, way, file);
-            let lost = lose(&w.user, "HEAD:src/a.ts");
-            trap.works(&w.user, &lost);
+#[test]
+fn a_missing_object_never_starts_a_helper() {
+    a_missing_object(WAYS[1]);
+}
 
-            look_around(&w, &trap, way);
-            let _ = w.merge("t", &c);
-            trap.untouched(&format!("{way}, a merge"));
-        }
+fn a_missing_object(way: &str) {
+    // Through another file too: that one can change while nobody looks at the settings of the project.
+    for file in [".git/config", ".git/more"] {
+        let w = World::new();
+        let trap = Trap::new(&w);
+        let c = w.copy("t");
+        write(&c.folder, "src/b.ts", lines(&[(5, "agent")]));
+        write(&w.user, "src/a.ts", lines(&[(5, "user")]));
+        commit_all(&w.user, "user");
+        sh(&w.user, &["switch", "-q", "-c", "side"]);
+        write(&w.user, "src/a.ts", lines(&[(5, "side")]));
+        commit_all(&w.user, "side");
+        sh(&w.user, &["switch", "-q", "main"]);
+
+        // Only now, with the project open and a task in it.
+        sh(&w.user, &["config", "include.path", "more"]);
+        trap.set(&w.user, way, file);
+        let lost = lose(&w.user, "HEAD:src/a.ts");
+        lose(&w.user, "side:src/a.ts");
+        trap.works(&w.user, &["cat-file", "-p", &lost]);
+
+        missed(look_around(&w, &trap, way), &lost);
+        let _ = w.merge("t", &c);
+        trap.untouched(&format!("{way}, a merge"));
+        let side = BranchRef { name: "side".into(), remote: None };
+        let opened = w.git.open_branch(&w.project, Open::There(&side), &[], || Ok(()));
+        trap.untouched(&format!("{way}, another branch"));
+        assert!(opened.is_err());
+        assert_eq!(read_text(&w.user, "src/a.ts"), lines(&[(5, "user")]));
     }
 }
 
@@ -123,18 +149,15 @@ fn nothing_is_fetched_from_a_remote_that_has_the_object() {
     let trap = Trap::new(&w);
     let packs = || all(&w.user.join(".git/objects"));
     let before = packs();
-    look_around(&w, &trap, "fetched");
-    let copied = w.git.copy(&w.project, &"again".to_string());
-    assert!(copied.is_err(), "a copy without all of its files");
+    missed(look_around(&w, &trap, "fetched"), &lost);
     assert_same_bytes(&before, &packs());
     // The user's own Git still gets it.
     assert_eq!(sh(&w.user, &["cat-file", "-p", &lost]), lines(&[]).trim_end());
 }
 
 #[test]
-fn a_partial_clone_inside_the_project_or_behind_it_stays_offline_too() {
+fn a_partial_clone_inside_the_project_stays_offline_too() {
     for way in WAYS {
-        // Inside: a submodule. `git status` looks into it with a Git of its own.
         let w = World::new();
         let trap = Trap::new(&w);
         let part = w.user.join("part");
@@ -145,22 +168,28 @@ fn a_partial_clone_inside_the_project_or_behind_it_stays_offline_too() {
         write(&w.user, ".gitmodules", "[submodule \"part\"]\n\tpath = part\n\turl = ./part\n");
         commit_all(&w.user, "with a part");
         trap.set(&part, way, ".git/config");
-        let lost = lose(&part, "HEAD^{tree}");
-        trap.works(&part, &lost);
-        look_around(&w, &trap, way);
+        lose(&part, "HEAD^{tree}");
+        // A plain `git status` in the project looks into it with a Git of its own. Savrion asks for a status without that.
+        trap.works(&w.user, &["status"]);
+        look_around(&w, &trap, way).unwrap();
+    }
+}
 
-        // Behind: the project borrows its objects from another repository, as after `git clone --shared`.
+#[test]
+fn a_partial_clone_that_the_project_borrows_from_stays_offline_too() {
+    for way in WAYS {
+        // As after `git clone --shared`. Git doesn't read the settings of the other one, with or without the switch.
         let w = World::new();
         let trap = Trap::new(&w);
         let shared = w.dir.path().join("shared");
         sh(w.dir.path(), &["clone", "-q", "--shared", &w.user.to_string_lossy(), "shared"]);
         trap.set(&w.user, way, ".git/config");
         let lost = lose(&w.user, "HEAD:src/a.ts");
-        trap.works(&w.user, &lost);
+        trap.works(&w.user, &["cat-file", "-p", &lost]);
         let mut other = World::empty();
         other.user = shared;
         other.project.folder = other.user.to_string_lossy().into_owned();
         other.project.base = Some("main".into());
-        look_around(&other, &trap, way);
+        missed(look_around(&other, &trap, way), &lost);
     }
 }

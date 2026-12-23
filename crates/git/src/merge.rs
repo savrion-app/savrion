@@ -10,8 +10,8 @@ use crate::run::{Hold, Run, both};
 use crate::scan::Mode;
 use crate::tree::{Entry, Tree, point, within};
 use crate::{
-    FETCH, FOLDER, Git, Merged, Repaired, Settings, State, Task, Tip, file_name, other, plain_path, problem, run, sys,
-    text_file,
+    FOLDER, Git, Merged, Repaired, Settings, State, Task, Tip, between, file_name, other, plain_path, problem, run,
+    sys, text_file,
 };
 use protocol::{Id, Lines, Problem, ProblemKind, Project};
 use serde::{Deserialize, Serialize};
@@ -495,7 +495,7 @@ impl Git {
         let top = plain_path(Path::new(&p.folder))?;
         let git = || self.git.user(&top).env("GIT_REFLOG_ACTION", "Savrion").hold(hold);
         // Adds objects that nothing points to yet.
-        git().args(FETCH).arg(&tree.dir).args([MERGE]).ok()?;
+        between(git(), &tree.dir, &[], MERGE).ok()?;
         let branch = format!("refs/heads/{base}");
         if !plan.here {
             // One step that works or doesn't, and only when the branch is still where we think it is.
@@ -558,7 +558,7 @@ impl Git {
         settings: &Settings,
     ) -> Result<(), Problem> {
         let tree = self.folder_tree(p, settings, hold)?;
-        tree.run().args(FETCH).arg(&from.dir).args([MERGE]).ok()?;
+        between(tree.run(), &from.dir, &[], MERGE).ok()?;
         // From here until the end no other program can write in these files.
         let mut files = self.open_all(&tree, plan)?;
         self.write_journal(p, &tree.top, None, plan, commit, &mut files)?;
