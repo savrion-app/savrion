@@ -3,6 +3,7 @@
 mod common;
 use common::*;
 use std::fs;
+use std::path::Path;
 
 /// A project with work of a task that is ready, the folder that the merge gets it from, and Git as the user types it there.
 fn ready() -> (World, git::Copy, String) {
@@ -12,6 +13,11 @@ fn ready() -> (World, git::Copy, String) {
     let from = w.dir.path().join("data").join("snaps").join("t").join("raw.git");
     assert!(from.is_dir());
     (w, c, from.to_string_lossy().into_owned())
+}
+
+fn commit_other(other: &Path) {
+    write(other, "other.txt", "other\n");
+    commit_all(other, "other");
 }
 
 fn merged(w: &World, c: &git::Copy) {
@@ -26,8 +32,7 @@ fn a_list_of_bundles_isnt_read() {
     let other = w.dir.path().join("other");
     fs::create_dir(&other).unwrap();
     sh(&other, &["init", "-q", "-b", "main"]);
-    write(&other, "other.txt", "other\n");
-    commit_all(&other, "other");
+    commit_other(&other);
     sh(&other, &["bundle", "create", "-q", &bundle.to_string_lossy(), "main"]);
     sh(&w.user, &["config", "fetch.bundleURI", &bundle.to_string_lossy()]);
     merged(&w, &c);
@@ -50,6 +55,25 @@ fn another_address_for_the_path_doesnt_count() {
     }
     assert!(!reached(), "the setting does nothing");
     merged(&w, &c);
+}
+
+#[test]
+fn a_rule_or_a_remote_for_exactly_this_path_doesnt_count() {
+    for name in ["url", "remote"] {
+        let (w, c, from) = ready();
+        let other = w.dir.path().join("other");
+        fs::create_dir(&other).unwrap();
+        sh(&other, &["init", "-q", "-b", "elsewhere"]);
+        commit_other(&other);
+        let other = other.to_string_lossy().into_owned();
+        match name {
+            "url" => sh(&w.user, &["config", &format!("url.{other}.insteadOf"), &from]),
+            _ => sh(&w.user, &["config", &format!("remote.{from}.url"), &other]),
+        };
+        let seen = sh(&w.user, &["ls-remote", &from]);
+        assert!(seen.contains("refs/heads/elsewhere"), "the setting does nothing: {name}: {seen}");
+        merged(&w, &c);
+    }
 }
 
 #[test]

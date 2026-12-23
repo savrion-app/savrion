@@ -881,15 +881,16 @@ const FETCH: [&str; 6] =
     ["fetch", "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--no-auto-maintenance"];
 
 /// Gets objects from another Git folder on this computer. It reads exactly that folder, with the program that Git has for it,
-/// also when settings have another address or program for this path. As variables: a path can have an `=` in it.
+/// also when settings have another address or program for this path. Git gets a name that is new for each call, and only our
+/// own rule says which path it stands for. As variables: a path can have an `=` in it.
 fn between<'a>(git: Run<'a>, from: &Path, more: &[&str], what: &str) -> Run<'a> {
-    // As long as the path, so no shorter rule counts.
+    let name = format!("savrion-{:016x}", std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0));
     let mut rule = std::ffi::OsString::from("url.");
     rule.push(from);
     rule.push(".insteadOf");
     let git = git.env("GIT_ALLOW_PROTOCOL", "file").env("GIT_CONFIG_COUNT", "1");
-    let git = git.env("GIT_CONFIG_KEY_0", rule).env("GIT_CONFIG_VALUE_0", from);
-    git.args(FETCH).args(["--upload-pack", "git-upload-pack"]).args(more).arg(from).args([what])
+    let git = git.env("GIT_CONFIG_KEY_0", rule).env("GIT_CONFIG_VALUE_0", &name);
+    git.args(FETCH).args(["--upload-pack", "git-upload-pack"]).args(more).args([name.as_str(), what])
 }
 
 /// Windows only lets administrators make links, so there they are small files with the target in it.

@@ -142,7 +142,8 @@ between='cargo test --locked --no-fail-fast -p git --test between'
 without "$run" 's/^    "fetch.bundleURI=",$/    "fetch.all=false",/'
 red own bundle 'no list of bundles' "$between" a_list_of_bundles_isnt_read
 git checkout -- "$run"
-without "$lib" 's/let git = git.env("GIT_CONFIG_KEY_0", rule)/let git = git.env("GIT_CONFIG_KEY_0", "x.y")/; s/\.args(\["--upload-pack", "git-upload-pack"\])//'
-red own address 'the path as it is' "$between" another_address_for_the_path_doesnt_count another_program_for_the_path_doesnt_start
+without "$lib" 's/let git = git.env("GIT_CONFIG_KEY_0", rule)/let git = git.env("GIT_CONFIG_KEY_0", "x.y")/; s/\.args(\["--upload-pack", "git-upload-pack"\])//; s/\.args(\[name.as_str(), what\])/.arg(from).args([what])/'
+red own address 'the path under a name of its own' "$between" another_address_for_the_path_doesnt_count \
+  a_rule_or_a_remote_for_exactly_this_path_doesnt_count another_program_for_the_path_doesnt_start
 git checkout -- "$lib"
 exit "$bad"
