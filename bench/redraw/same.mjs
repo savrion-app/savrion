@@ -28,19 +28,26 @@ if (!process.env.PART) {
 } else {
   const { until, wait, withEdge } = await import('../../ui/test/edge.mjs')
   await withEdge(async (p) => {
-    // The clock only goes on when a step says so, and chance is the same in both pages.
-    await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const D = Date; let t = D.UTC(2026, 11, 23, 12), s = 7; window.later = (ms) => { t += ms }; window.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(t) } static now() { return t } }; Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647; crypto.randomUUID = () => 'u' + s++ })()` })
+    // The clock only goes on when a step says so, and then what looks at it every second or minute does so, and chance is the same in both pages.
+    await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const D = Date; let t = D.UTC(2026, 11, 23, 12), s = 7; const ticks = new Map(); let n = 1e6; const set = setInterval, end = clearInterval; window.setInterval = (f, ms, ...a) => { if (!(ms >= 900)) return set(f, ms, ...a); ticks.set(++n, () => f(...a)); return n }; window.clearInterval = (i) => { if (!ticks.delete(i)) end(i) }; window.later = (ms) => { t += ms; for (const f of [...ticks.values()]) f() }; window.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(t) } static now() { return t } }; Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647; crypto.randomUUID = () => 'u' + s++ })()` })
     await p.size(1440, 900); await p.open('?full&still&bench=24&messages=20&files=30')
     await until(p, `document.documentElement.dataset.parts !== undefined`, 'the parts', 60000)
     const spot = `[...document.querySelectorAll('.nav.task')].find((e) => e.innerText.trim().startsWith('Agent 0'))`
     await until(p, spot, 'the chat'); await p.run(`${spot}.click()`); await until(p, `document.querySelector('[data-chat] .rows .row')`, 'the rows'); await wait(1500)
     await p.run(() => {
       const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-      window.html = () => { const c = document.body.cloneNode(true); for (const e of c.querySelectorAll('script,[data-new]')) e.tagName === 'SCRIPT' ? e.remove() : e.removeAttribute('data-new'); return c.innerHTML + [...document.querySelectorAll('.scroll,.side-l')].map((e) => `\n${e.className} ${Math.round(e.scrollTop)} ${e.scrollHeight}`).join('') }
+      // The order in which an element got its attributes, and an empty style, are nothing you can see.
+      window.html = () => { const c = document.body.cloneNode(true); for (const e of c.querySelectorAll('script,[data-new]')) e.tagName === 'SCRIPT' ? e.remove() : e.removeAttribute('data-new'); for (const e of c.querySelectorAll('*')) { const l = [...e.attributes].map((a) => [a.name, a.value]).sort((x, y) => (x[0] < y[0] ? -1 : 1)); for (const [k] of l) e.removeAttribute(k); for (const [k, v] of l) if (k !== 'style' || v) try { e.setAttribute(k, v) } catch { /* not a name */ } } return c.innerHTML + [...document.querySelectorAll('.scroll,.side-l')].map((e) => `\n${e.className} ${Math.round(e.scrollTop)} ${e.scrollHeight}`).join('') }
       // Some parts come with a file of their own the first time: until nothing changes anymore.
       window.settled = async (look, n = 3) => { let was = look(), same = 0; for (let i = 0; i < 120 && same < n; i++) { await frame(); const x = look(); same = x === was ? same + 1 : 0; was = x } return was }
     })
     if (process.env.PART === 'fresh') {
+      // Formulas, the button of a table and drawings come with files of their own. They are read before it counts.
+      await p.run(async () => {
+        const b = window.bench, t = b.world.tasks.find((x) => x.title === 'Agent 0'), text = '| a | b |\n|---|---|\n| 1 | $x^2$ |\n\n$$\nx\n$$\n\n```ts\nlet a = 1\n```\n\n![a](a.png)\n\nend'
+        b.me(t, 'First'); b.post({ is: 'delta', task: t.id, chat: t.chat, id: 'warm', kind: 'text', add: text })
+      })
+      await until(p, `document.querySelector('[data-chat] .table-c') && document.querySelector('[data-chat] math') && document.querySelector('[data-chat] .codebox:not(.cb-wait)')`, 'what an answer needs', 20000); await wait(500)
       let n = 0
       for (let seed = 1; seed <= +answers; seed++) {
         const bad = await p.run(async (all, seed) => {
