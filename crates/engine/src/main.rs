@@ -228,7 +228,9 @@ fn run(data: &Path) -> Result<(), String> {
         return Ok(());
     }
     // Takes a while on a Mac and Linux, so it goes on beside the rest.
-    computer::begin();
+    if std::env::var_os("SAVRION_POS").is_none() {
+        computer::begin();
+    }
     // An agent of an engine that crashed can still write in a project. Only with the lock: then that engine is gone.
     if let Some(said) = agents::leftovers::start(data) {
         note(data, &said);
