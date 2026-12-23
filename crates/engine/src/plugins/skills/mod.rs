@@ -1483,10 +1483,19 @@ pub async fn look(e: &Arc<crate::engine::Engine>, from: SkillFrom) -> Is<Reply> 
             plan: e.plugins.look_own(id).await?,
         });
     }
-    let e = e.clone();
     let net: fn(&[get::Ask]) -> Is<Vec<get::Got>> =
         if e.plugins.fake { offline } else { get::curl };
-    crate::engine::blocking(move || {
+    look_with(e, from, net).await
+}
+
+/// It only reads, so Savrion doesn't wait for it when it ends: an answer from the internet can take minutes.
+async fn look_with(
+    e: &Arc<crate::engine::Engine>,
+    from: SkillFrom,
+    net: impl Fn(&[get::Ask]) -> Is<Vec<get::Got>> + Send + 'static,
+) -> Is<Reply> {
+    let e = e.clone();
+    crate::engine::blocking_light(move || {
         Ok(Reply::SkillPlan {
             plan: e.plugins.look(&from, &net)?,
         })

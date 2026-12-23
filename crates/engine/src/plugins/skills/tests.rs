@@ -1084,3 +1084,37 @@ fn a_usual_top_is_still_fine() {
         assert_eq!(of(top), want, "{top}");
     }
 }
+
+/// The engine waits for its jobs when it ends, and nobody can open Savrion in that time. A look at a page isn't such a job.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_look_at_a_link_never_holds_the_end_of_savrion() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = crate::engine::Engine::open(tmp.path(), true).unwrap();
+    let ((began, asked), (go, goes)) =
+        (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
+    let net = move |_: &[Ask]| {
+        began.send(()).unwrap();
+        let _ = goes.recv_timeout(std::time::Duration::from_secs(30));
+        offline(&[])
+    };
+    let from = link("https://github.com/some/skills");
+    let look = tokio::spawn(async move { look_with(&e, from, net).await });
+    tokio::task::spawn_blocking(move || asked.recv_timeout(std::time::Duration::from_secs(20)))
+        .await
+        .unwrap()
+        .unwrap();
+    // Other tests also have jobs of this file, but those end by themselves while this look still waits for its answer.
+    let mut free = false;
+    for _ in 0..200 {
+        free = !crate::engine::jobs_where()
+            .iter()
+            .any(|at| at.replace('\\', "/").contains("plugins/skills/mod.rs"));
+        if free {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    go.send(()).unwrap();
+    assert!(look.await.unwrap().is_err());
+    assert!(free, "the engine would wait for the answer");
+}
