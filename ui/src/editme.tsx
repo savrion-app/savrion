@@ -59,7 +59,7 @@ function Edit({ task, it, openAt }: { task: Task; it: Editing; openAt: Opens }) 
       <p>{newer ? 'More files changed in the meantime. Look again, and then send. ' : ''}{after > 0 ? `The answer and ${count(after, 'message')} after it leave the chat.` : 'The answer to it leaves the chat.'} You can bring that back with one click.{look.busy ? ` ${agentName(task.agent)} stops first.` : ''}{look.forgets === 'told' ? ` ${who} begins a new session with what was said until here.` : ''}</p>
       {look.notes.map((x) => <p key={x}>{shown(x)}</p>)}
       {all.length > 0 ? <div className="me-ed-f"><label><input type="checkbox" checked={it.back} onChange={() => put({ back: !it.back })} />{`Also put ${count(all.length, 'file')} back to how ${all.length === 1 ? 'it was' : 'they were'} then`}</label>
-        <B k="gho" h={24} aria-haspopup="dialog" onClick={() => { editing.set(task.id, null); going.set({ is: 'back', task: task.id, message: it.message, text: it.text, files: it.files }) }}>Which files</B></div>
+        <B k="gho" h={24} aria-haspopup="dialog" onClick={() => going.set({ is: 'back', task: task.id, message: it.message, text: it.text, files: it.files })}>Which files</B></div>
         : look.stay && task.lines.files > 0 && <p>{shown(look.stay)}</p>}</>}</div>
     <div className="fr-eb"><B k="gho" h={28} onClick={cancel}>Cancel</B><B k="gho" h={28} off={!some || on} title="At the end of the chat. Nothing leaves it" onClick={anew}>Send as a new message</B><B k="pri" h={28} icon="arrow-up" off={!look || !some || on} onClick={send}>{look?.busy ? 'Stop and send' : 'Send'}</B></div>
   </div>

@@ -4,7 +4,7 @@ import { tell, useOnce } from './ask'
 import { type Choice as Model, giveBack, ModelMenu } from './composer'
 import { ago, AgentLogo, B, count, cx, Dialog, fileIcon, Icon, Mark, Pick } from './kit/kit'
 import { branch, going, type Going } from './goopen'
-import { bringPart, others } from './goopen-chat'
+import { bringPart, editing, others } from './goopen-chat'
 import { Path } from './row-tools'
 import { shown } from './shown'
 import { agentName, ask, busy, modelLabel, useTask } from './store'
@@ -35,7 +35,10 @@ function Back({ task, it }: { task: Task; it: Extract<Going, { is: 'back' }> }) 
     const r = await tell({ cmd: 'task.back', args: { task: task.id, message: it.message, files, seen: all, leave: files ? out : [] } })
     if (r?.is === 'back') { setLook(r.look); setNewer(true); return }
     if (r?.is !== 'task') return
-    close(); giveBack(task.id, it.text, it.files); setTimeout(() => act.focus?.())
+    // What you were changing in this message goes to the box. Until now it stood in its field, so closing this window loses nothing.
+    const e = editing.all.get(task.id), mine = e?.message === it.message ? e : it
+    if (mine === e) editing.set(task.id, null)
+    close(); giveBack(task.id, mine.text, mine.files); setTimeout(() => act.focus?.())
     // The line in the chat says it. A note would lie over its button.
     speak('You’re back at this message. Your words are in the box')
   })
