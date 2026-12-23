@@ -6,7 +6,7 @@ You can now open files beside the chat, change them yourself and switch branches
 
 **Do you have 0.1.1 on a Mac or Linux?** Please [download 0.1.3](#download) again yourself. In 0.1.1 the page was drawn far too large, so its update button may be out of reach. Your chats and settings stay.
 
-Everyone else gets 0.1.3 through Savrion’s own update. It never restarts while an agent works. A `.deb` copy asks for your computer’s password first.
+Everyone else gets 0.1.3 through Savrion’s own update. It doesn’t restart by itself while an agent works. A `.deb` copy asks for your computer’s password first. Still on 0.1.0? [Read this before you upgrade](https://github.com/savrion-app/savrion/blob/main/docs/guide/what-changed.md#before-you-upgrade-from-010).
 
 ## What’s new
 
