@@ -428,11 +428,16 @@ async fn what_a_service_sends_back_is_checked_and_stop_ends_it() {
     let page = call(&mut w, Call::ConnectCheck { service }).await.unwrap();
     assert_eq!(one(&page, service).trouble, None);
 
-    // An agent can't send a file that isn't a picture, or one of another computer.
+    // An agent can't send a file that isn't a picture, or one of another computer. Only Windows reads the last one as a place on
+    // another computer. Elsewhere it's a strange name in the project, and there is no such file.
+    let far = match cfg!(windows) {
+        true => "on this computer",
+        false => "isn’t there",
+    };
     for (path, says) in [
         ("package.json", "Only a PNG, JPEG or WebP"),
         ("nothing.png", "isn’t there"),
-        ("\\\\\\\\127.0.0.1\\\\share\\\\a.png", "on this computer"),
+        ("\\\\\\\\127.0.0.1\\\\share\\\\a.png", far),
     ] {
         let before = (steps(&w).len(), world.calls("images"));
         let text = format!(r#"make: {{"prompt":"x","change":"{path}"}}"#);
