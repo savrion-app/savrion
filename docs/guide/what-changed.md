@@ -1,6 +1,6 @@
 # What changed in Savrion
 
-This page describes **0.2.0**, of 24 December 2026. [Release notes of 0.2.0](../RELEASE-NOTES-0.2.0.md) · [Release notes of 0.1.1](../RELEASE-NOTES-0.1.1.md)
+This page describes **0.2.0**. [Release notes of 0.2.0](../RELEASE-NOTES-0.2.0.md) · [Release notes of 0.1.1](../RELEASE-NOTES-0.1.1.md)
 
 - **Coming from 0.1.1 or 0.1.2?** Read [New in 0.2.0](#new-in-020). Your data keeps the same format.
 - **Still on 0.1.1 on a Mac or Linux?** [Download the newest version](https://github.com/savrion-app/savrion/releases/latest) again yourself. In 0.1.1 the page was drawn far too large, so its update button may be out of reach.

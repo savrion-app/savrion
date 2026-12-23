@@ -1,7 +1,5 @@
 # Savrion 0.2.0
 
-*24 December 2026*
-
 You can now do more without leaving Savrion: read a PDF, Word file or web page beside the chat, fix a line in a text file yourself, and switch branches. You can also ask a second agent to look for mistakes, or ask a question on the side while the first one keeps working. Claude Code and Codex now stay up to date by themselves, and Mac and Linux get many repairs.
 
 **Do you have 0.1.1 on a Mac or Linux?** Please download 0.2.0 again yourself, from the list below. In 0.1.1 the page was drawn far too large, so its update button may be out of reach. Your chats and settings stay.

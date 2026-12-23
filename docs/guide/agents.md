@@ -58,7 +58,7 @@ OpenCode connects to the model running on your computer. Pick **one** of these s
 
 ## Agents found on this computer
 
-Savrion knows the agents below by name. Open **Settings → Agents and models → More agents**. Each one whose program is installed appears there with its logo and **Turn on**. To find them, Savrion only looks for the program name in the folders where your system keeps programs. It starts nothing until you choose **Turn on**. Then it starts the agent under your own account to check the connection, and the agent may create an empty chat. Install and sign in with the agent's own instructions first. **Check again** looks once more.
+Savrion knows the agents below by name. Open **Settings → Agents and models → More agents**. Each one whose program is installed appears there with a switch. Some may be under **more found on this computer**. To find them, Savrion only looks for the program name in the folders where your system keeps programs. It starts nothing until you turn the switch on. Then it starts the agent under your own account to check the connection, and the agent may create an empty chat. Install and sign in with the agent's own instructions first. **Check again** looks once more.
 
 | Agent | Command Savrion uses | Asks before each step |
 | --- | --- | --- |
