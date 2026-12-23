@@ -73,7 +73,7 @@ pub use others::end_gently_with;
 pub use wait::{Work, during};
 
 use protocol::{FileChange, Id, Lines, Problem, ProblemKind, Project};
-use run::{Hold, Programs, both};
+use run::{Hold, Programs, Run, both};
 use scan::{Mode, Scan};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -803,8 +803,8 @@ impl Git {
             return Ok(Tip { commit, tree: of, common, links: 0 });
         }
         self.make_room(&mirror, base, hold)?;
-        let get = self.git.user(&mirror).env("GIT_DIR", &mirror).args(FETCH).args(["--update-shallow", &p.folder]);
-        get.args([format!("+{name}:{name}")]).hold(hold).ok()?;
+        let get = self.git.user(&mirror).env("GIT_DIR", &mirror);
+        between(get, Path::new(&p.folder), &["--update-shallow"], &format!("+{name}:{name}")).hold(hold).ok()?;
         // The user can have made a commit in between.
         let ask = self.git.own(&mirror).env("GIT_DIR", &mirror).args(["rev-parse", &name, &tree]).text()?;
         let (commit, of) = ask.split_once('\n').unwrap_or((&ask, ""));
@@ -876,6 +876,18 @@ const FOR_A_MOMENT: &str = "~$*\n.~lock.*#\nThumbs.db\ndesktop.ini\n.DS_Store\n"
 /// Only objects, and nothing else that a fetch does on the side.
 const FETCH: [&str; 6] =
     ["fetch", "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--no-auto-maintenance"];
+
+/// Gets objects from another Git folder on this computer. It reads exactly that folder, with the program that Git has for it,
+/// also when settings have another address or program for this path. As variables: a path can have an `=` in it.
+fn between<'a>(git: Run<'a>, from: &Path, more: &[&str], what: &str) -> Run<'a> {
+    // As long as the path, so no shorter rule counts.
+    let mut rule = std::ffi::OsString::from("url.");
+    rule.push(from);
+    rule.push(".insteadOf");
+    let git = git.env("GIT_ALLOW_PROTOCOL", "file").env("GIT_CONFIG_COUNT", "1");
+    let git = git.env("GIT_CONFIG_KEY_0", rule).env("GIT_CONFIG_VALUE_0", from);
+    git.args(FETCH).args(["--upload-pack", "git-upload-pack"]).args(more).arg(from).args([what])
+}
 
 /// Windows only lets administrators make links, so there they are small files with the target in it.
 fn symlinks() -> &'static str {

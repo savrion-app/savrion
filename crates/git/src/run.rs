@@ -15,7 +15,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// Switches for every call. Hooks, watchers and cleaning up in the background stay off, also in the user's own folder.
-const ALWAYS: [&str; 22] = [
+const ALWAYS: [&str; 23] = [
     "core.askPass=false",
     "core.alternateRefsCommand=",
     "core.editor=false",
@@ -24,6 +24,8 @@ const ALWAYS: [&str; 22] = [
     "merge.gpgSign=false",
     "tag.gpgSign=false",
     "diff.autoRefreshIndex=false",
+    // Empty: a fetch only gets what we ask for, from where we ask for it.
+    "fetch.bundleURI=",
     "core.fsmonitor=false",
     "core.longpaths=true",
     "core.pager=cat",
