@@ -811,7 +811,8 @@ async fn plan_first_reads_asks_and_then_starts() {
         )])
     };
     // Claude doesn't tell the model where its plan file is anymore. Our note says to give the plan as an answer.
-    let plan = || says(vec![words("# My plan"), tool("ExitPlanMode", json!({}))]);
+    let whole = "# My plan\n\n1. Look\n2. Write";
+    let plan = || says(vec![words(whole), tool("ExitPlanMode", json!({}))]);
     let script = vec![
         write(&file("no.txt"), "x"),
         says(vec![bash("echo x > no.txt")]),
@@ -832,7 +833,7 @@ async fn plan_first_reads_asks_and_then_starts() {
     let (ask, question) = chat.question().await;
     assert_eq!(
         (question.kind, question.parts[0].line.as_deref()),
-        (QuestionKind::Plan, Some("# My plan"))
+        (QuestionKind::Plan, Some(whole))
     );
     chat.say(In::Answer {
         ask,

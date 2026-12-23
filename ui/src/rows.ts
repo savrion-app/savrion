@@ -208,9 +208,11 @@ export class Rows {
         this.asked.set(q.id, q); if (askedReady(q)) break
         this.close(e.at, 'done')
         if (q.kind === 'plan') {
-          // Claude writes its plan as an answer and then asks. It stands there once, as the plan.
-          const last = this.list.at(-1)
-          if (last?.k === 'say' && last.text.trim() === q.parts[0]?.line?.trim()) this.list.pop()
+          // Claude writes its plan as an answer, in one or more pieces, and then asks. It stands there once, as the plan.
+          for (let i = this.list.length - 1, all = ''; this.list[i]?.k === 'say'; i--) {
+            all = (this.list[i] as { text: string }).text.trim() + (all && '\n\n' + all)
+            if (all === q.parts[0]?.line?.trim()) { this.list.splice(i); break }
+          }
           this.list.push({ k: 'plan', key: 'p' + key, title: q.parts[0]?.title ?? 'Plan', text: q.parts[0]?.line ?? '' }); this.segAt = this.list.length
         }
         break

@@ -118,6 +118,7 @@ test('a plan that the agent wrote as its answer stands there once', () => {
   const rows = (said, line) => { const r = new Rows(); r.add(e('message.user', { id: 'm', text: 'x', files: [] })); r.add(e('turn.started')); r.add(e('step.started', { step: step('a') })); r.add(e('step.done', { step: step('a'), ok: true, ms: 1, output: '', full: null })); r.add(e('message.agent', { id: 'p', text: said })); r.add(ask(line)); return r }
   const once = rows('# Plan\n', '# Plan'); assert.deepEqual(kinds(once), ['me', 'work', 'plan']); assert.equal(once.list[2].text, '# Plan')
   assert.deepEqual(kinds(rows('It is in the file.', '# Plan')), ['me', 'work', 'say', 'plan'])
+  const two = rows('# Plan', 'x'); two.add(e('message.agent', { id: 'p1', text: '# Plan' })); two.add(e('message.agent', { id: 'p2', text: 'Is this right?' })); two.add(ask('# Plan\n\nIs this right?')); assert.deepEqual(kinds(two), ['me', 'work', 'say', 'plan', 'plan'])
 })
 test('an answer taken back leaves a line, and the turn goes on', () => {
   const r = new Rows(), q = { id: 'q', kind: 'choice', parts: [{ title: 'Which?', answers: [{ id: 'a', label: 'This one', line: null, main: true }], many: false, free: false, line: null }], step: null }

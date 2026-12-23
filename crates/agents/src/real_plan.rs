@@ -4,7 +4,7 @@
 use super::*;
 
 const PLAN: &str = "# My plan\n\nMARK-PLAN: paint the boat.\n\n1. Sand it\n2. Paint it";
-const NEW: &str = "# My new plan\n\nMARK-NEW: only wash the boat.";
+const NEW: &str = "# My new plan\n\nMARK-NEW: only wash the boat.\n\n1. Wash it";
 
 fn leaves(input: Value) -> Value {
     tool("ExitPlanMode", input)
@@ -81,6 +81,52 @@ async fn seen_when_it_was_only_in_the_input() {
     let (_, q) = chat.question().await;
     println!("ROW refused first: {}", api.asked.lock().unwrap().len() > 1);
     assert_eq!(shown(&q), (QuestionKind::Plan, Some(PLAN)));
+}
+
+/// Real models like to add a line, before the plan or after it, and look at a file in between.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn seen_with_a_line_beside_it() {
+    const LINE: &str = "Let me know if this looks right.";
+    let place = Place::new();
+    std::fs::write(place.project("a.txt"), "hello").unwrap();
+    let read = tool("Read", json!({ "file_path": place.project("a.txt") }));
+    let api = Api::start(vec![
+        (
+            "after",
+            vec![says(vec![words(PLAN), words(LINE), leaves(json!({}))])],
+        ),
+        (
+            "before",
+            vec![says(vec![words(LINE), words(PLAN), leaves(json!({}))])],
+        ),
+        ("between", vec![says(vec![words(LINE), read]), plan(PLAN)]),
+        ("only", vec![says(vec![words(LINE), leaves(json!({}))])]),
+    ])
+    .await;
+    let both = |a: &str, b: &str| format!("{a}\n\n{b}");
+    for (name, line, answers) in [
+        ("after", both(PLAN, LINE), 1),
+        ("before", both(LINE, PLAN), 1),
+        ("between", PLAN.to_string(), 1),
+        ("only", LINE.to_string(), 2),
+    ] {
+        let mut chat = place.chat(api.port, Setting::PlanFirst).await;
+        chat.send("m", &format!("run:{name}"), When::WhenDone);
+        let q = loop {
+            match chat.next().await {
+                Out::Step { ask, .. } => chat.say(In::Allow { ask }),
+                Out::Ask { question, .. } => break question,
+                out => assert!(!ended(&out), "{name}: ended without a question"),
+            }
+        };
+        assert_eq!(
+            shown(&q),
+            (QuestionKind::Plan, Some(line.as_str())),
+            "{name}"
+        );
+        assert_eq!(q.parts[0].answers.len(), answers, "{name}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
