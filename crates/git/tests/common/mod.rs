@@ -196,7 +196,11 @@ pub fn all(top: &Path) -> All {
                 found.insert(format!("{name}/"), (vec![], SystemTime::UNIX_EPOCH));
                 walk(&e.path(), &format!("{name}/"), found);
             } else {
-                let time = e.metadata().unwrap().modified().unwrap();
+                // A Git of an engine that was killed can still take its own files away.
+                let time = match e.metadata() {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                    about => about.unwrap().modified().unwrap(),
+                };
                 found.insert(name, (fs::read(e.path()).unwrap_or_default(), time));
             }
         }

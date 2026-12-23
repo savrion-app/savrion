@@ -59,7 +59,8 @@ fn another_address_for_the_path_doesnt_count() {
 
 #[test]
 fn a_rule_or_a_remote_for_exactly_this_path_doesnt_count() {
-    for name in ["url", "remote"] {
+    // On a Mac and Linux a path can't be the name of a remote: Git skips every name that begins with `/`.
+    for name in if cfg!(windows) { vec!["url", "remote"] } else { vec!["url"] } {
         let (w, c, from) = ready();
         let other = w.dir.path().join("other");
         fs::create_dir(&other).unwrap();
@@ -76,6 +77,8 @@ fn a_rule_or_a_remote_for_exactly_this_path_doesnt_count() {
     }
 }
 
+/// Only on Windows can a path be the name of a remote: elsewhere Git skips every name that begins with `/`.
+#[cfg(windows)]
 #[test]
 fn another_program_for_the_path_doesnt_start() {
     let (w, c, from) = ready();
