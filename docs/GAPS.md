@@ -162,6 +162,8 @@ What Undo in your own folder can't do:
 - Keep what a *command* writes outside the folder, or an edit outside it by a task in its own copy. An edit outside by a task in the folder, or a chat without one, does come back, but not a file that can hold keys. After such a task moves to a copy, its edits outside are no longer in Undo.
 - Put back a database that the project leaves out and that a command changed without naming it: that can be your own running program. It's in the list, and comes back when you choose it by name.
 - After a crash of the app in the middle of a command Savrion isn't always sure who changed a file, and says "maybe".
+- Say for sure who changed a file when its time means nothing: on a drive of another computer whose clock is ahead or behind, or after the clock of this computer went back. What an agent edits by itself does come back. What a command did then stands under what stayed, together with what you changed yourself in that time, and comes back when you choose it by name. Only tried with times that a test made, not with a real network drive. On a Mac Savrion only notices such a drive at the first edit of an agent.
+- Bring back a file when Savrion's own copy of it is damaged. The other files do come back. When that happens to an Undo that was cut off, one message names the file.
 - Bring back an empty folder. On a Mac and Linux a script that comes back can start again, but a change of only that mark (`chmod`) isn't seen, so it isn't undone either.
 - Nothing of this was tried with a disk that is really full, a power cut, or real OneDrive files: those were imitated.
 - A commit from there runs no hooks and isn't signed. A file of Git LFS doesn't go into a pull request from the folder.

@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Undo when a clock is wrong, an old time is put back or a copy is damaged. From the top of the repository, on a computer of
+# GitHub.
+#   red            the tests on the version without the repairs: nine have to fail, and each of them by itself
+#   tests          the same tests with the repairs, and everything else of this crate that touches them
+#   clock          sets the real clock back during a command. Only Linux
+#   down           data that goes to 0.1.2 and back again
+#   engine         the parts of the engine that use this. Only Linux
+#   cost <commit>  a look with 20,000 files, that version and this one in turns
+set -euo pipefail
+what="${1:?red, tests, clock, down, engine or cost}"
+mkdir -p out
+out="$PWD/out/undoclock-$what.txt"
+{
+  echo "commit $(git rev-parse HEAD)"
+  uname -a
+  git --version
+  echo "processors: $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo "${NUMBER_OF_PROCESSORS:-?}")"
+} | tee "$out"
+export CARGO_INCREMENTAL=0 RUSTUP_TOOLCHAIN=1.97.0
+rustup toolchain install 1.97.0 --profile minimal --component clippy
+bad=0
+# One bad part doesn't hide the others.
+part() { echo "=== $*" | tee -a "$out"; "$@" 2>&1 | tee -a "$out" || bad=1; }
+one() { # one <test>: exactly this one ran and is right
+  part cargo test --locked -p git "${@:2}" -- --ignored --nocapture --exact "$1"
+  tail -4 "$out" | grep -q '^test result: ok. 1 passed' || bad=1
+}
+case "$what" in
+red)
+  cargo test --locked -p git --lib --no-run
+  cargo test --locked -p git --lib desk::clock_tests:: 2>&1 | tee -a "$out" || true
+  grep -q '^test result: FAILED. 1 passed; 9 failed' "$out"
+  grep -q '^test desk::clock_tests::a_file_that_is_only_touched_did_not_change ... ok' "$out"
+  ;;
+tests)
+  part cargo clippy --locked -p git --all-targets -- -D warnings
+  part cargo test --locked -p git --lib desk::clock_tests::
+  part cargo test --locked -p git --lib
+  part cargo test --locked -p git --no-fail-fast --test desk --test desk_kept --test review_desk --test review_desk2 \
+    --test names --test ready --test reach
+  ;;
+clock)
+  sudo timedatectl set-ntp false || true
+  one desk::clock_tests::the_real_clock_goes_back_during_a_command --lib
+  sudo timedatectl set-ntp true || true
+  ;;
+down)
+  export SAVRION_DOWN="$PWD/out/down"
+  mkdir -p "$SAVRION_DOWN"
+  one make --test down
+  git fetch --depth=1 origin tag v0.1.2
+  git worktree add --detach ../savrion-old v0.1.2
+  cp crates/git/tests/down.rs ../savrion-old/crates/git/tests/down.rs
+  cd ../savrion-old
+  one older --test down
+  cd - >/dev/null
+  one newer --test down
+  rm -rf "$SAVRION_DOWN"
+  ;;
+engine)
+  part cargo build --locked -p agents --examples
+  part cargo test --locked -p engine --bins task::
+  part cargo test --locked -p engine --test whole keeping
+  ;;
+cost)
+  old="${2:?the commit without the repairs}"
+  git fetch --depth=1 origin "$old"
+  git worktree add --detach ../savrion-without "$old"
+  for turn in build 1 2 3; do
+    for at in ../savrion-without "$PWD"; do
+      echo "=== $turn $(basename "$at") $(git -C "$at" rev-parse --short HEAD)" | tee -a "$out"
+      if [ "$turn" = build ]; then
+        (cd "$at" && cargo test --release --locked -p git --lib --no-run)
+      else
+        (cd "$at" && cargo test --release --locked -p git --lib -- --ignored --nocapture --exact \
+          desk::clock_tests::how_long_a_look_takes) 2>&1 | tee -a "$out"
+      fi
+    done
+  done
+  [ "$(grep -c '^test result: ok. 1 passed' "$out")" = 6 ]
+  ;;
+esac
+exit $bad
