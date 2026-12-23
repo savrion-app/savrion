@@ -1,0 +1,336 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: ready-race"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "win22 / race 0b03d89d"
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "race 0b03d89d"
+        run: |
+          cd ui
+          C=0b03d89d7f3768e71e1f337af138219834dfc58a
+          git fetch -q --depth=1 origin $C
+          git rm -rq --cached src test; rm -rf src test; git checkout -q FETCH_HEAD -- src test
+          echo "TESTED $(git log -1 --format='%h %s' FETCH_HEAD)"
+          npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const s = readFileSync('test/edit-kept.mjs', 'utf8'), head = s.slice(0, s.indexOf("  await part('files'")), full = s.split('\n').find((l) => l.includes('const full = ')), a = s.indexOf("    await open(); await chat(T); const id"), b = s.indexOf('    // The main window still has what it knew before.')
+          if (!head || !full || a < 0 || b < 0) throw Error('not found')
+          writeFileSync('test/zz-race.mjs', head + full + `
+            await part('forced', async () => {
+          ` + s.slice(a, b) + `
+              for (const late of [false, true]) for (const disk of ['free', 'full']) {
+                await open(); await chat(T); await pencil(1); await ready(); await add(' OLD'); await p.run(() => document.querySelector('.chat .box textarea').focus())
+                if (disk === 'full') await full()
+                // late: "it's back" comes before the list that opening sends, as when this test is a moment too quick.
+                await p.run((task, draft, late) => { const came = () => { window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task, draft, then: 'open' }) }, push = Array.prototype.push; window.asked.push = function (w) { const n = push.call(this, w); if (w.do === 'open') { if (late) came(); else setTimeout(came, 100) } return n } }, id, reply.draft, late)
+                await p.key('n', { ctrl: true, shift: true }); await wait(1200)
+                const at = await p.run(() => localStorage.view), field1 = await field()
+                await p.run(() => window.fromWindow({ is: 'list', all: [] })); await chat(T); await wait(300)
+                console.log('FORCED', late ? 'list-after-back' : 'normal-order', disk, 'view=' + at, 'field-there=' + !!field1, '| in the chat again: edit=' + JSON.stringify((await field())?.slice(-20)), 'box=' + JSON.stringify(await box()))
+              }
+            })
+          ` + s.slice(s.indexOf('  if (failed.length)')))
+          P
+          node zz-make.mjs
+          timeout 200 node test/zz-race.mjs 2>&1 | cut -c1-400 | head -30
+          for i in 1 2 3 4 5; do c=0; timeout 200 node test/edit-kept.mjs window > log.txt 2>&1 || c=$?; echo "NATURAL $i exit=$c $(grep -m1 -oE 'Waited too long for: .*' log.txt || true)"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "win22 / race 9f0907a2"
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "race 9f0907a2"
+        run: |
+          cd ui
+          C=9f0907a2a9113ec443f8cb2df011f3675b33f8b2
+          git fetch -q --depth=1 origin $C
+          git rm -rq --cached src test; rm -rf src test; git checkout -q FETCH_HEAD -- src test
+          echo "TESTED $(git log -1 --format='%h %s' FETCH_HEAD)"
+          npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const s = readFileSync('test/edit-kept.mjs', 'utf8'), head = s.slice(0, s.indexOf("  await part('files'")), full = s.split('\n').find((l) => l.includes('const full = ')), a = s.indexOf("    await open(); await chat(T); const id"), b = s.indexOf('    // The main window still has what it knew before.')
+          if (!head || !full || a < 0 || b < 0) throw Error('not found')
+          writeFileSync('test/zz-race.mjs', head + full + `
+            await part('forced', async () => {
+          ` + s.slice(a, b) + `
+              for (const late of [false, true]) for (const disk of ['free', 'full']) {
+                await open(); await chat(T); await pencil(1); await ready(); await add(' OLD'); await p.run(() => document.querySelector('.chat .box textarea').focus())
+                if (disk === 'full') await full()
+                // late: "it's back" comes before the list that opening sends, as when this test is a moment too quick.
+                await p.run((task, draft, late) => { const came = () => { window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task, draft, then: 'open' }) }, push = Array.prototype.push; window.asked.push = function (w) { const n = push.call(this, w); if (w.do === 'open') { if (late) came(); else setTimeout(came, 100) } return n } }, id, reply.draft, late)
+                await p.key('n', { ctrl: true, shift: true }); await wait(1200)
+                const at = await p.run(() => localStorage.view), field1 = await field()
+                await p.run(() => window.fromWindow({ is: 'list', all: [] })); await chat(T); await wait(300)
+                console.log('FORCED', late ? 'list-after-back' : 'normal-order', disk, 'view=' + at, 'field-there=' + !!field1, '| in the chat again: edit=' + JSON.stringify((await field())?.slice(-20)), 'box=' + JSON.stringify(await box()))
+              }
+            })
+          ` + s.slice(s.indexOf('  if (failed.length)')))
+          P
+          node zz-make.mjs
+          timeout 200 node test/zz-race.mjs 2>&1 | cut -c1-400 | head -30
+          for i in 1 2 3 4 5; do c=0; timeout 200 node test/edit-kept.mjs window > log.txt 2>&1 || c=$?; echo "NATURAL $i exit=$c $(grep -m1 -oE 'Waited too long for: .*' log.txt || true)"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "win22 / race 858260a8"
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "race 858260a8"
+        run: |
+          cd ui
+          C=858260a8f5dd591f43384d4982f713f2d72f7f18
+          git fetch -q --depth=1 origin $C
+          git rm -rq --cached src test; rm -rf src test; git checkout -q FETCH_HEAD -- src test
+          echo "TESTED $(git log -1 --format='%h %s' FETCH_HEAD)"
+          npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const s = readFileSync('test/edit-kept.mjs', 'utf8'), head = s.slice(0, s.indexOf("  await part('files'")), full = s.split('\n').find((l) => l.includes('const full = ')), a = s.indexOf("    await open(); await chat(T); const id"), b = s.indexOf('    // The main window still has what it knew before.')
+          if (!head || !full || a < 0 || b < 0) throw Error('not found')
+          writeFileSync('test/zz-race.mjs', head + full + `
+            await part('forced', async () => {
+          ` + s.slice(a, b) + `
+              for (const late of [false, true]) for (const disk of ['free', 'full']) {
+                await open(); await chat(T); await pencil(1); await ready(); await add(' OLD'); await p.run(() => document.querySelector('.chat .box textarea').focus())
+                if (disk === 'full') await full()
+                // late: "it's back" comes before the list that opening sends, as when this test is a moment too quick.
+                await p.run((task, draft, late) => { const came = () => { window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task, draft, then: 'open' }) }, push = Array.prototype.push; window.asked.push = function (w) { const n = push.call(this, w); if (w.do === 'open') { if (late) came(); else setTimeout(came, 100) } return n } }, id, reply.draft, late)
+                await p.key('n', { ctrl: true, shift: true }); await wait(1200)
+                const at = await p.run(() => localStorage.view), field1 = await field()
+                await p.run(() => window.fromWindow({ is: 'list', all: [] })); await chat(T); await wait(300)
+                console.log('FORCED', late ? 'list-after-back' : 'normal-order', disk, 'view=' + at, 'field-there=' + !!field1, '| in the chat again: edit=' + JSON.stringify((await field())?.slice(-20)), 'box=' + JSON.stringify(await box()))
+              }
+            })
+          ` + s.slice(s.indexOf('  if (failed.length)')))
+          P
+          node zz-make.mjs
+          timeout 200 node test/zz-race.mjs 2>&1 | cut -c1-400 | head -30
+          for i in 1 2 3 4 5; do c=0; timeout 200 node test/edit-kept.mjs window > log.txt 2>&1 || c=$?; echo "NATURAL $i exit=$c $(grep -m1 -oE 'Waited too long for: .*' log.txt || true)"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "win22 / race eb4c1eb9"
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "race eb4c1eb9"
+        run: |
+          cd ui
+          C=eb4c1eb9cbe2988484fd5b5931a3812fdc83f31c
+          git fetch -q --depth=1 origin $C
+          git rm -rq --cached src test; rm -rf src test; git checkout -q FETCH_HEAD -- src test
+          echo "TESTED $(git log -1 --format='%h %s' FETCH_HEAD)"
+          npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const s = readFileSync('test/edit-kept.mjs', 'utf8'), head = s.slice(0, s.indexOf("  await part('files'")), full = s.split('\n').find((l) => l.includes('const full = ')), a = s.indexOf("    await open(); await chat(T); const id"), b = s.indexOf('    // The main window still has what it knew before.')
+          if (!head || !full || a < 0 || b < 0) throw Error('not found')
+          writeFileSync('test/zz-race.mjs', head + full + `
+            await part('forced', async () => {
+          ` + s.slice(a, b) + `
+              for (const late of [false, true]) for (const disk of ['free', 'full']) {
+                await open(); await chat(T); await pencil(1); await ready(); await add(' OLD'); await p.run(() => document.querySelector('.chat .box textarea').focus())
+                if (disk === 'full') await full()
+                // late: "it's back" comes before the list that opening sends, as when this test is a moment too quick.
+                await p.run((task, draft, late) => { const came = () => { window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task, draft, then: 'open' }) }, push = Array.prototype.push; window.asked.push = function (w) { const n = push.call(this, w); if (w.do === 'open') { if (late) came(); else setTimeout(came, 100) } return n } }, id, reply.draft, late)
+                await p.key('n', { ctrl: true, shift: true }); await wait(1200)
+                const at = await p.run(() => localStorage.view), field1 = await field()
+                await p.run(() => window.fromWindow({ is: 'list', all: [] })); await chat(T); await wait(300)
+                console.log('FORCED', late ? 'list-after-back' : 'normal-order', disk, 'view=' + at, 'field-there=' + !!field1, '| in the chat again: edit=' + JSON.stringify((await field())?.slice(-20)), 'box=' + JSON.stringify(await box()))
+              }
+            })
+          ` + s.slice(s.indexOf('  if (failed.length)')))
+          P
+          node zz-make.mjs
+          timeout 200 node test/zz-race.mjs 2>&1 | cut -c1-400 | head -30
+          for i in 1 2 3 4 5; do c=0; timeout 200 node test/edit-kept.mjs window > log.txt 2>&1 || c=$?; echo "NATURAL $i exit=$c $(grep -m1 -oE 'Waited too long for: .*' log.txt || true)"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p4:
+    name: "win22 / race 50cf2b0d"
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "race 50cf2b0d"
+        run: |
+          cd ui
+          C=50cf2b0d2868de850bac4bebe16cb207c59e5da0
+          git fetch -q --depth=1 origin $C
+          git rm -rq --cached src test; rm -rf src test; git checkout -q FETCH_HEAD -- src test
+          echo "TESTED $(git log -1 --format='%h %s' FETCH_HEAD)"
+          npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const s = readFileSync('test/edit-kept.mjs', 'utf8'), head = s.slice(0, s.indexOf("  await part('files'")), full = s.split('\n').find((l) => l.includes('const full = ')), a = s.indexOf("    await open(); await chat(T); const id"), b = s.indexOf('    // The main window still has what it knew before.')
+          if (!head || !full || a < 0 || b < 0) throw Error('not found')
+          writeFileSync('test/zz-race.mjs', head + full + `
+            await part('forced', async () => {
+          ` + s.slice(a, b) + `
+              for (const late of [false, true]) for (const disk of ['free', 'full']) {
+                await open(); await chat(T); await pencil(1); await ready(); await add(' OLD'); await p.run(() => document.querySelector('.chat .box textarea').focus())
+                if (disk === 'full') await full()
+                // late: "it's back" comes before the list that opening sends, as when this test is a moment too quick.
+                await p.run((task, draft, late) => { const came = () => { window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task, draft, then: 'open' }) }, push = Array.prototype.push; window.asked.push = function (w) { const n = push.call(this, w); if (w.do === 'open') { if (late) came(); else setTimeout(came, 100) } return n } }, id, reply.draft, late)
+                await p.key('n', { ctrl: true, shift: true }); await wait(1200)
+                const at = await p.run(() => localStorage.view), field1 = await field()
+                await p.run(() => window.fromWindow({ is: 'list', all: [] })); await chat(T); await wait(300)
+                console.log('FORCED', late ? 'list-after-back' : 'normal-order', disk, 'view=' + at, 'field-there=' + !!field1, '| in the chat again: edit=' + JSON.stringify((await field())?.slice(-20)), 'box=' + JSON.stringify(await box()))
+              }
+            })
+          ` + s.slice(s.indexOf('  if (failed.length)')))
+          P
+          node zz-make.mjs
+          timeout 200 node test/zz-race.mjs 2>&1 | cut -c1-400 | head -30
+          for i in 1 2 3 4 5; do c=0; timeout 200 node test/edit-kept.mjs window > log.txt 2>&1 || c=$?; echo "NATURAL $i exit=$c $(grep -m1 -oE 'Waited too long for: .*' log.txt || true)"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-4-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p5:
+    name: "win22 / race c4d7cc6a"
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "race c4d7cc6a"
+        run: |
+          cd ui
+          C=c4d7cc6a6409656c7efcf3ca9fded5e96506b12f
+          git fetch -q --depth=1 origin $C
+          git rm -rq --cached src test; rm -rf src test; git checkout -q FETCH_HEAD -- src test
+          echo "TESTED $(git log -1 --format='%h %s' FETCH_HEAD)"
+          npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const s = readFileSync('test/edit-kept.mjs', 'utf8'), head = s.slice(0, s.indexOf("  await part('files'")), full = s.split('\n').find((l) => l.includes('const full = ')), a = s.indexOf("    await open(); await chat(T); const id"), b = s.indexOf('    // The main window still has what it knew before.')
+          if (!head || !full || a < 0 || b < 0) throw Error('not found')
+          writeFileSync('test/zz-race.mjs', head + full + `
+            await part('forced', async () => {
+          ` + s.slice(a, b) + `
+              for (const late of [false, true]) for (const disk of ['free', 'full']) {
+                await open(); await chat(T); await pencil(1); await ready(); await add(' OLD'); await p.run(() => document.querySelector('.chat .box textarea').focus())
+                if (disk === 'full') await full()
+                // late: "it's back" comes before the list that opening sends, as when this test is a moment too quick.
+                await p.run((task, draft, late) => { const came = () => { window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task, draft, then: 'open' }) }, push = Array.prototype.push; window.asked.push = function (w) { const n = push.call(this, w); if (w.do === 'open') { if (late) came(); else setTimeout(came, 100) } return n } }, id, reply.draft, late)
+                await p.key('n', { ctrl: true, shift: true }); await wait(1200)
+                const at = await p.run(() => localStorage.view), field1 = await field()
+                await p.run(() => window.fromWindow({ is: 'list', all: [] })); await chat(T); await wait(300)
+                console.log('FORCED', late ? 'list-after-back' : 'normal-order', disk, 'view=' + at, 'field-there=' + !!field1, '| in the chat again: edit=' + JSON.stringify((await field())?.slice(-20)), 'box=' + JSON.stringify(await box()))
+              }
+            })
+          ` + s.slice(s.indexOf('  if (failed.length)')))
+          P
+          node zz-make.mjs
+          timeout 200 node test/zz-race.mjs 2>&1 | cut -c1-400 | head -30
+          for i in 1 2 3 4 5; do c=0; timeout 200 node test/edit-kept.mjs window > log.txt 2>&1 || c=$?; echo "NATURAL $i exit=$c $(grep -m1 -oE 'Waited too long for: .*' log.txt || true)"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-5-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p6:
+    name: "win22 / race 96582cec"
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "race 96582cec"
+        run: |
+          cd ui
+          C=96582cecb6f606ebf5cd1bfcc610461f15bc4a6a
+          git fetch -q --depth=1 origin $C
+          git rm -rq --cached src test; rm -rf src test; git checkout -q FETCH_HEAD -- src test
+          echo "TESTED $(git log -1 --format='%h %s' FETCH_HEAD)"
+          npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn
+          cat > zz-make.mjs <<'P'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const s = readFileSync('test/edit-kept.mjs', 'utf8'), head = s.slice(0, s.indexOf("  await part('files'")), full = s.split('\n').find((l) => l.includes('const full = ')), a = s.indexOf("    await open(); await chat(T); const id"), b = s.indexOf('    // The main window still has what it knew before.')
+          if (!head || !full || a < 0 || b < 0) throw Error('not found')
+          writeFileSync('test/zz-race.mjs', head + full + `
+            await part('forced', async () => {
+          ` + s.slice(a, b) + `
+              for (const late of [false, true]) for (const disk of ['free', 'full']) {
+                await open(); await chat(T); await pencil(1); await ready(); await add(' OLD'); await p.run(() => document.querySelector('.chat .box textarea').focus())
+                if (disk === 'full') await full()
+                // late: "it's back" comes before the list that opening sends, as when this test is a moment too quick.
+                await p.run((task, draft, late) => { const came = () => { window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task, draft, then: 'open' }) }, push = Array.prototype.push; window.asked.push = function (w) { const n = push.call(this, w); if (w.do === 'open') { if (late) came(); else setTimeout(came, 100) } return n } }, id, reply.draft, late)
+                await p.key('n', { ctrl: true, shift: true }); await wait(1200)
+                const at = await p.run(() => localStorage.view), field1 = await field()
+                await p.run(() => window.fromWindow({ is: 'list', all: [] })); await chat(T); await wait(300)
+                console.log('FORCED', late ? 'list-after-back' : 'normal-order', disk, 'view=' + at, 'field-there=' + !!field1, '| in the chat again: edit=' + JSON.stringify((await field())?.slice(-20)), 'box=' + JSON.stringify(await box()))
+              }
+            })
+          ` + s.slice(s.indexOf('  if (failed.length)')))
+          P
+          node zz-make.mjs
+          timeout 200 node test/zz-race.mjs 2>&1 | cut -c1-400 | head -30
+          for i in 1 2 3 4 5; do c=0; timeout 200 node test/edit-kept.mjs window > log.txt 2>&1 || c=$?; echo "NATURAL $i exit=$c $(grep -m1 -oE 'Waited too long for: .*' log.txt || true)"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-6-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
