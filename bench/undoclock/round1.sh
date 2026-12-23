@@ -4,13 +4,14 @@
 #   red            the tests on the version without the repairs: ten have to fail. One of them has to
 #                  show that what the user wrote is gone
 #   red2           what a second reader found, on the version before those repairs: each of those tests has to fail
+#   check          only if all of this and the engine compiles, without a word from clippy. First, and on one system
 #   tests          the same tests with the repairs, and everything else of this crate that touches them
 #   clock          sets the real clock back during a command. Only Linux
 #   down           data that goes to 0.1.2 and back again
 #   engine         the parts of the engine that use this. Only Linux
 #   cost <commit>  a look with 20,000 files, that version and this one in turns
 set -euo pipefail
-what="${1:?red, red2, tests, clock, down, engine or cost}"
+what="${1:?check, red, red2, tests, clock, down, engine or cost}"
 mkdir -p out
 out="$PWD/out/undoclock-$what.txt"
 {
@@ -29,6 +30,9 @@ one() { # one <test>: exactly this one ran and is right
   tail -4 "$out" | grep -q '^test result: ok. 1 passed' || bad=1
 }
 case "$what" in
+check)
+  part cargo clippy --locked -p git -p engine --all-targets -- -D warnings
+  ;;
 red)
   cargo test --locked -p git --lib --no-run
   cargo test --locked -p git --lib desk::clock_tests:: 2>&1 | tee -a "$out" || true
