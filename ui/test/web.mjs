@@ -10,7 +10,7 @@ await withEdge(async (p) => {
   const n = (s) => p.run(`document.querySelectorAll(${str(s)}).length`)
   const sees = (t, s) => until(p, `(document.querySelector(${str(s)})?.innerText ?? '').replace(/\\s+/g, ' ').includes(${str(t)})`, `${t} in ${s}`)
   const spot = (s, t = '') => `[...document.querySelectorAll(${str(s)})].find((e) => e.checkVisibility() && (e.ariaLabel || e.title || e.innerText || '').trim().startsWith(${str(t)}))`
-  const at = async (s, t) => { await until(p, spot(s, t), `${s} ${t}`); await wait(350); return p.run(`(() => { const r = ${spot(s, t)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`) }
+  const at = async (s, t) => { await until(p, spot(s, t), `${s} ${t}`); await p.settled(); return p.run(`(() => { const r = ${spot(s, t)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`) }
   const press = async (x, y, x2 = x, y2 = y) => { const m = (type, x, y) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && x2 === x && y2 === y ? 'none' : 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }); await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await m('mousePressed', x, y); if (x2 !== x || y2 !== y) { await m('mouseMoved', (x + x2) / 2, (y + y2) / 2); await m('mouseMoved', x2, y2) } await m('mouseReleased', x2, y2) }
   const click = async (s, t) => press(...(await at(s, t)))
   const shot = async (name) => { if (shots) writeFileSync(join(shots, name + '.png'), await p.shot()) }
@@ -45,8 +45,7 @@ await withEdge(async (p) => {
   console.log('ok  its place')
 
   // Sizes, address, back, zoom.
-  await click('.web-h .b', 'Size'); await click('.menu .mi', 'Phone'); await until(p, fits, 'a phone'); await wait(300); await shot('phone')
-  const r = await p.run(`(() => { const r = document.querySelector('.web-v').getBoundingClientRect(); return r.width / r.height })()`); assert.ok(Math.abs(r - 390 / 844) < 0.01)
+  await click('.web-h .b', 'Size'); await click('.menu .mi', 'Phone'); await until(p, `(() => { const r = document.querySelector('.web-v').getBoundingClientRect(); return Math.abs(r.width / r.height - 390 / 844) < 0.01 })()`, 'the shape of a phone'); await until(p, fits, 'a phone'); await shot('phone')
   await click('.web-h .b', 'Size'); await click('.menu .mi', 'As wide'); await until(p, fits, 'full')
   const go = async (t) => { await click('.web-a input'); await p.run(`document.querySelector('.web-a input').select()`); await p.type(t); await p.key('Enter'); await wait(250) }
   await go('localhost:5173/cart'); assert.equal((await asked('open')).at(-1).url, 'http://localhost:5173/cart'); await go('8080'); assert.equal((await asked('open')).at(-1).url, 'http://localhost:8080/')
