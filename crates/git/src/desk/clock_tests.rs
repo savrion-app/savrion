@@ -261,18 +261,22 @@ fn copy_of(p: &Place, text: &str) -> PathBuf {
 }
 
 /// As a fault of the disk does it. `gone`: the whole copy is away.
-#[allow(clippy::permissions_set_readonly_false)]
 fn damage(p: &Place, text: &str, gone: bool) {
     let copy = copy_of(p, text);
     let size = fs::metadata(&copy).unwrap().len() as usize;
+    put_over(&copy, (!gone).then(|| vec![7; size]));
+}
+
+#[allow(clippy::permissions_set_readonly_false)]
+fn put_over(copy: &Path, bytes: Option<Vec<u8>>) {
     if cfg!(windows) {
-        let mut may = fs::metadata(&copy).unwrap().permissions();
+        let mut may = fs::metadata(copy).unwrap().permissions();
         may.set_readonly(false);
-        fs::set_permissions(&copy, may).unwrap();
+        fs::set_permissions(copy, may).unwrap();
     }
-    fs::remove_file(&copy).unwrap();
-    if !gone {
-        fs::write(&copy, vec![7; size]).unwrap();
+    fs::remove_file(copy).unwrap();
+    if let Some(bytes) = bytes {
+        fs::write(copy, bytes).unwrap();
     }
 }
 
@@ -352,6 +356,179 @@ fn an_undo_that_was_cut_off_doesnt_wait_for_a_damaged_copy() {
     // What came back by that Undo isn't a change of the task anymore.
     let did = p.git.desk_did(&p.desk, &A.to_string(), None).unwrap();
     assert!(!did.files.iter().any(|f| f.path == name(3)), "{:?}", did.no_undo);
+}
+
+/// Git can still unpack it, so only the number of the copy says that it isn't what it was.
+#[test]
+fn a_copy_with_other_bytes_is_never_put_back() {
+    let p = new();
+    p.edit(1, "by the agent 1\n", 0);
+    p.edit(3, "by the agent 3\n", 0);
+    let other = fs::read(copy_of(&p, "by the agent 3\n")).unwrap();
+    put_over(&copy_of(&p, "file 1\n"), Some(other));
+    let undo = p.undo(&[]);
+    assert_eq!((undo.back.clone(), left(&undo)), (vec![name(3)], vec![name(1).as_str()]), "{undo:?}");
+    assert_eq!((p.text(1).as_str(), p.text(3).as_str()), ("by the agent 1\n", "file 3\n"));
+}
+
+/// As if Savrion stopped just before it wrote down that the Undo was over.
+fn cut_off(p: &Place) {
+    let log = p.git.desk_dir(&p.desk.key).join("log");
+    let text = fs::read_to_string(&log).unwrap();
+    let end = text.trim_end().rfind('\n').unwrap() + 1;
+    assert!(text[end..].contains("undone"), "{}", &text[end..]);
+    fs::write(&log, &text[..end]).unwrap();
+}
+
+/// The only good text of the user is in the folder, because our copy of it is damaged.
+#[test]
+fn a_cut_off_undo_keeps_the_last_good_text_of_an_edit() {
+    let p = new();
+    p.edit(1, "by the agent\n", 0);
+    assert_eq!(p.undo(&[]).back, [name(1)]);
+    cut_off(&p);
+    damage(&p, "file 1\n", false);
+    let _ = p.git.desk_look(&p.desk, None);
+    assert_eq!(p.text(1), "file 1\n");
+}
+
+/// The agent gave a file of the user another name, and maybe changed it. One of the two texts can't be read anymore.
+#[test]
+fn a_cut_off_undo_keeps_the_last_good_text_of_a_new_name() {
+    for (text, damaged) in
+        [("file 2\n", "file 2\n"), ("file 2\nand more\n", "file 2\n"), ("file 2\nand more\n", "file 2\nand more\n")]
+    {
+        let p = new();
+        let (old, new) = (name(2), "other name.txt".to_string());
+        let (files, task) = ([old.clone(), new.clone()], A.to_string());
+        p.git.desk_before(&p.desk, &files).unwrap();
+        p.git.desk_begin(&p.desk, &task, "e", &files).unwrap();
+        fs::remove_file(p.top.join(&old)).unwrap();
+        fs::write(p.top.join(&new), text).unwrap();
+        p.git.desk_end(&p.desk, &task, "e", &files).unwrap();
+        p.undo(&[]);
+        assert_eq!((p.text(2).as_str(), p.top.join(&new).exists()), ("file 2\n", false));
+        cut_off(&p);
+        damage(&p, damaged, false);
+        let _ = p.git.desk_look(&p.desk, None);
+        let is = fs::read_to_string(p.top.join(&old)).unwrap_or_default();
+        assert_eq!(is, "file 2\n", "the text of the user is gone: {text:?}, {damaged:?}");
+    }
+}
+
+/// The first one who hears it can be something that nobody sees, such as the daily clean-up. So it stays in the list.
+#[test]
+fn what_a_cut_off_undo_left_behind_is_said_until_somebody_sees_it() {
+    let p = new();
+    p.edit(1, "by the agent\n", 0);
+    p.undo(&[]);
+    cut_off(&p);
+    fs::write(p.top.join(name(1)), "file 1\nagent\n").unwrap();
+    damage(&p, "by the agent\n", false);
+    assert!(p.git.desk_tidy(&p.desk).is_err());
+    // Savrion starts again, and the user works on.
+    let git = Git::new(p.top.parent().unwrap().join("data")).unwrap();
+    for _ in 0..2 {
+        git.desk_look(&p.desk, None).unwrap();
+        let did = git.desk_did(&p.desk, &A.to_string(), None).unwrap();
+        let says: Vec<_> = did.no_undo.iter().map(|l| (l.path.as_str(), l.why.contains("cut off"))).collect();
+        assert_eq!(says, [(name(1).as_str(), true)], "{:?}", did.no_undo);
+    }
+    let undo = p.undo(&[]);
+    assert_eq!((undo.back.len(), left(&undo)), (0, vec![name(1).as_str()]), "{undo:?}");
+    assert_eq!(p.text(1), "file 1\nagent\n");
+}
+
+/// Another program has our copy open for a moment. That isn't damage, so it has to be tried again.
+#[cfg(windows)]
+#[test]
+fn a_copy_that_is_locked_for_a_moment_is_not_damaged() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let p = new();
+    p.edit(1, "by the agent\n", 0);
+    let hold = |text| File::options().read(true).share_mode(0).open(copy_of(&p, text)).unwrap();
+    let held = hold("file 1\n");
+    let undo = p.undo(&[]);
+    assert!(undo.back.is_empty() && undo.left[0].why.contains("Try again"), "{undo:?}");
+    drop(held);
+    assert_eq!(p.undo(&[]).back, [name(1)]);
+    cut_off(&p);
+    fs::write(p.top.join(name(1)), "fil").unwrap();
+    let held = hold("by the agent\n");
+    assert!(p.git.desk_look(&p.desk, None).is_err());
+    drop(held);
+    p.git.desk_look(&p.desk, None).unwrap();
+    assert_eq!(p.text(1), "by the agent\n");
+}
+
+/// Git LFS has the file, and the user's Git only a note about it. Somebody touches it, such as a backup.
+#[test]
+fn a_file_of_lfs_that_is_only_touched_did_not_change() {
+    let mut p = new();
+    let git = |args: &[&str]| {
+        let o = sys::command(Path::new("git")).current_dir(&p.top).args(args).output().unwrap();
+        assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+    };
+    fs::write(p.top.join(".gitattributes"), "*.bin filter=lfs\n").unwrap();
+    fs::write(p.top.join("film.bin"), "the film itself, that is not in Git\n").unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    git(&["config", "filter.lfs.clean", "cat >/dev/null; echo version https://git-lfs.github.com/spec/v1"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "film"]);
+    // A desk that begins now, so it takes the film from the list of Git.
+    p.desk = Desk { key: "q".into(), top: p.top.clone() };
+    p.git.sit(&p.desk, &A.to_string()).unwrap();
+    p.git.desk_look(&p.desk, Some(&A.to_string())).unwrap();
+    p.git.desk_ready(&p.desk, &mut |_, _| true).unwrap();
+    let film = p.top.join("film.bin");
+    p.command(|| set_time(&film, time_of(&film)));
+    // Also when a command names it.
+    p.git.desk_begin_command(&p.desk, &A.to_string(), "n", &["film.bin".to_string()]).unwrap();
+    set_time(&film, time_of(&film));
+    p.git.desk_end(&p.desk, &A.to_string(), "n", &[]).unwrap();
+    p.git.desk_look(&p.desk, None).unwrap();
+    let did = p.git.desk_did(&p.desk, &A.to_string(), None).unwrap();
+    assert!(did.files.is_empty() && did.no_undo.is_empty(), "{:?} {:?}", did.files, did.no_undo);
+}
+
+/// A command ran, and something touched every file. Measured, not judged.
+#[test]
+#[ignore = "takes long"]
+fn how_long_a_look_takes_after_a_command_and_a_touch() {
+    let p = new();
+    let file = |i: usize| p.top.join(format!("in/{}", i / 200)).join(name(i));
+    for i in 0..20_000 {
+        fs::create_dir_all(file(i).parent().unwrap()).unwrap();
+        fs::write(file(i), format!("file {i}\n").repeat(500)).unwrap();
+    }
+    p.git.desk_ready(&p.desk, &mut |_, _| true).unwrap();
+    p.command(|| {});
+    (0..20_000).for_each(|i| set_time(&file(i), time_of(&file(i))));
+    for turn in 1..4 {
+        let begin = std::time::Instant::now();
+        p.git.desk_look(&p.desk, Some(&A.to_string())).unwrap();
+        println!("MEASURED look {turn} after a command and a touch of all: {} ms", begin.elapsed().as_millis());
+    }
+}
+
+/// An Undo of many files, with the question before it. Measured, not judged.
+#[test]
+#[ignore = "takes long"]
+fn how_long_an_undo_takes() {
+    for files in [10, 1000] {
+        let p = new();
+        let file = |i: usize| p.top.join("in").join(name(i));
+        fs::create_dir(p.top.join("in")).unwrap();
+        (0..files).for_each(|i| fs::write(file(i), format!("file {i}\n").repeat(500)).unwrap());
+        p.git.desk_ready(&p.desk, &mut |_, _| true).unwrap();
+        p.command(|| (0..files).for_each(|i| fs::write(file(i), format!("agent {i}\n").repeat(500)).unwrap()));
+        for (what, look) in [("the question before an Undo", true), ("an Undo", false)] {
+            let begin = std::time::Instant::now();
+            let (undo, _) = p.git.desk_undo(&p.desk, &A.to_string(), None, None, look).unwrap();
+            println!("MEASURED {what} of {files} files: {} ms", begin.elapsed().as_millis());
+            assert_eq!(undo.back.len(), files);
+        }
+    }
 }
 
 /// Says how long a look takes with many files, to compare two versions. Measured, not judged.

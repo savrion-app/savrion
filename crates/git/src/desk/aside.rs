@@ -10,6 +10,7 @@
 
 use super::Room;
 use super::book::{Line, One, Side, now};
+use super::look::Ended;
 use super::store::{From, Kept, Rank};
 use super::worth::{LOOK, files_until, inside, whole};
 use crate::{Desk, Git, delete, file_name, other, plain_path, problem, text_file};
@@ -145,7 +146,8 @@ impl Git {
             let known = room.book.table.keys().filter(|k| **k == rel || k.starts_with(&under));
             let known: Vec<String> = known.cloned().collect();
             if !known.is_empty() {
-                room.note(Some(task), &known, u64::MAX)?;
+                // Nothing says how a step left them, so all that changed until now counts.
+                room.note(Some(Ended { task, left: &[], at: u64::MAX }), &known)?;
             }
             went.push(rel);
         }

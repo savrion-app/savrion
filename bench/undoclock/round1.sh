@@ -3,13 +3,14 @@
 # GitHub.
 #   red            the tests on the version without the repairs: ten have to fail. One of them has to
 #                  show that what the user wrote is gone
+#   red2           what a second reader found, on the version before those repairs: each of those tests has to fail
 #   tests          the same tests with the repairs, and everything else of this crate that touches them
 #   clock          sets the real clock back during a command. Only Linux
 #   down           data that goes to 0.1.2 and back again
 #   engine         the parts of the engine that use this. Only Linux
 #   cost <commit>  a look with 20,000 files, that version and this one in turns
 set -euo pipefail
-what="${1:?red, tests, clock, down, engine or cost}"
+what="${1:?red, red2, tests, clock, down, engine or cost}"
 mkdir -p out
 out="$PWD/out/undoclock-$what.txt"
 {
@@ -35,6 +36,16 @@ red)
   # Not only that it fails: the file has the text from before the user, and Undo said that this is right.
   grep -A2 'the words of the user are gone: Undo { back: \["file 1.txt"\]' "$out" | grep -qF 'left: "file 1\n"'
   grep -q '^test desk::clock_tests::a_file_that_is_only_touched_did_not_change ... ok' "$out"
+  ;;
+red2)
+  cargo test --locked -p git --lib --no-run
+  cargo test --locked -p git --lib desk::clock_tests:: 2>&1 | tee -a "$out" || true
+  for t in a_copy_with_other_bytes_is_never_put_back a_cut_off_undo_keeps_the_last_good_text_of_an_edit \
+    a_cut_off_undo_keeps_the_last_good_text_of_a_new_name a_file_of_lfs_that_is_only_touched_did_not_change \
+    what_a_cut_off_undo_left_behind_is_said_until_somebody_sees_it \
+    $([ -z "${WINDIR:-}" ] || echo a_copy_that_is_locked_for_a_moment_is_not_damaged); do
+    grep -q "^test desk::clock_tests::$t ... FAILED" "$out" || { echo "$t didn't fail" | tee -a "$out"; bad=1; }
+  done
   ;;
 tests)
   part cargo clippy --locked -p git --all-targets -- -D warnings
@@ -76,12 +87,12 @@ cost)
       if [ "$turn" = build ]; then
         (cd "$at" && cargo test --release --locked -p git --lib --no-run)
       else
-        (cd "$at" && cargo test --release --locked -p git --lib -- --ignored --nocapture --exact \
-          desk::clock_tests::how_long_a_look_takes) 2>&1 | tee -a "$out"
+        (cd "$at" && cargo test --release --locked -p git --lib -- --ignored --nocapture --test-threads=1 \
+          desk::clock_tests::how_long) 2>&1 | tee -a "$out"
       fi
     done
   done
-  [ "$(grep -c '^test result: ok. 1 passed' "$out")" = 6 ]
+  [ "$(grep -c '^test result: ok. 3 passed' "$out")" = 6 ]
   ;;
 esac
 exit $bad
