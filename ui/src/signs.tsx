@@ -1,16 +1,26 @@
 import { lazy, Suspense } from 'react'
 import type { Seen } from './accounts'
 import { B } from './kit/kit'
-import { shell } from './store'
+import { ask, shell, world } from './store'
 import { systemName } from './startup-label'
 
 const on = () => (systemName() ? ` on ${systemName()}` : '')
+/// Once its guide was open, Savrion looks for that agent when you come back to the window, until it's there.
+const waits = new Set<string>()
+let last = 0
+const look = () => {
+  for (const k of waits) if (world.all.some((a) => a.kind === k && a.found)) waits.delete(k)
+  if (!waits.size) return removeEventListener('focus', look)
+  if (Date.now() - last > 10_000) { last = Date.now(); void ask({ cmd: 'agents.check', args: {} }).catch(() => {}) }
+}
+const guide = (kind: string, url: string) => { shell()?.openUrl(url); waits.add(kind); addEventListener('focus', look) }
+
 export function GetCodex() {
-  return <B h={28} icon="external-link" title={`Open OpenAI’s instructions for installing Codex CLI${on()}`} onClick={() => shell()?.openUrl('https://learn.chatgpt.com/docs/codex/cli')}>Get Codex CLI</B>
+  return <B h={28} icon="external-link" title={`Open OpenAI’s instructions for installing Codex CLI${on()}`} onClick={() => guide('codex', 'https://learn.chatgpt.com/docs/codex/cli')}>Get Codex CLI</B>
 }
 
 export function GetClaude() {
-  return <B h={28} icon="external-link" title={`Open Anthropic’s guide for installing Claude Code${on()}`} onClick={() => shell()?.openUrl('https://code.claude.com/docs/en/setup')}>Get Claude Code</B>
+  return <B h={28} icon="external-link" title={`Open Anthropic’s guide for installing Claude Code${on()}`} onClick={() => guide('claude', 'https://code.claude.com/docs/en/setup')}>Get Claude Code</B>
 }
 
 /// The sign-in of an agent, read only when one isn't signed in.

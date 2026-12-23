@@ -12,7 +12,7 @@ import { icons } from './mode'
 import { brief, ModeList } from './modemenu'
 import { keyOf } from './theme'
 import { MenuResets } from './resets'
-import { GetCodex, SignB } from './signs'
+import { GetClaude, GetCodex, SignB } from './signs'
 import { agentName, agentPrefs, effortName, modelOf, settingName, useSignal, useWorld } from './store'
 import type { AgentInfo, AgentKind, Effort, Model } from './types'
 import { go, scale } from './ui'
@@ -88,10 +88,10 @@ function HelperModels({ a, helpers }: { a: Seen; helpers: NonNullable<ModelMenuP
 function Fix({ a }: { a: Seen }) {
   const [busy, setBusy] = useState(false)
   const again = () => { setBusy(true); void tell({ cmd: 'agents.check', args: {} }).finally(() => setBusy(false)) }
-  const out = a.version !== null
+  const out = a.version !== null, get = !a.found && (a.kind === 'claude' || a.kind === 'codex')
   return <div className="pk-st" role="note" title={out ? undefined : howToSetUp(a) || undefined}>
-    <span>{out ? 'Sign in to use it' : a.kind === 'codex' && !a.found ? 'Install Codex CLI, then check again' : howToSetUp(a) || 'Savrion found it, but it doesn’t answer yet'}</span>
-    {out ? <SignB a={a} h={26} /> : a.kind === 'codex' && !a.found ? <GetCodex /> : <B k="gho" h={26} off={busy} onClick={again}>{busy ? 'Checking' : 'Check again'}</B>}
+    <span>{out ? 'Sign in to use it' : get ? `${a.old ? 'Install or update' : 'Install'} ${a.kind === 'codex' ? 'Codex CLI' : 'Claude Code'}` : howToSetUp(a) || 'Savrion found it, but it doesn’t answer yet'}</span>
+    {out ? <SignB a={a} h={26} /> : get ? (a.kind === 'codex' ? <GetCodex /> : <GetClaude />) : <B k="gho" h={26} off={busy} onClick={again}>{busy ? 'Checking' : 'Check again'}</B>}
   </div>
 }
 
