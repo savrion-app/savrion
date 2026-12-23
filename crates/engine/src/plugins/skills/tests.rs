@@ -1097,7 +1097,7 @@ async fn a_look_at_a_link_never_holds_the_end_of_savrion() {
         let _ = goes.recv_timeout(std::time::Duration::from_secs(30));
         offline(&[])
     };
-    let from = link("https://github.com/some/skills");
+    let from = from_link("https://github.com/some/skills");
     let look = tokio::spawn(async move { look_with(&e, from, net).await });
     tokio::task::spawn_blocking(move || asked.recv_timeout(std::time::Duration::from_secs(20)))
         .await
@@ -1117,4 +1117,65 @@ async fn a_look_at_a_link_never_holds_the_end_of_savrion() {
     go.send(()).unwrap();
     assert!(look.await.unwrap().is_err());
     assert!(free, "the engine would wait for the answer");
+}
+
+fn all_of(folder: &Path) -> Vec<String> {
+    let mut all: Vec<String> = on_disk(folder)
+        .unwrap()
+        .unwrap()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    all.sort();
+    all
+}
+
+/// A program has one file of the skill open, so Windows doesn't let the folder move.
+#[cfg(windows)]
+#[test]
+fn a_skill_that_is_in_use_stays_whole_when_it_is_taken_out() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let place = Homes::new();
+    let p = place.plugins();
+    let net = hub(&[
+        ("SKILL.md", text("tool", "one").as_str()),
+        ("a.md", "first"),
+        ("z.md", "last"),
+    ]);
+    let plan = p
+        .look(&from_link("https://github.com/some/skills"), &net)
+        .unwrap();
+    add(&p, &plan, &[AgentKind::Claude]).unwrap();
+    let folder = place.at("claude/skills/tool");
+    let before = all_of(&folder);
+    let open = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(folder.join("SKILL.md"))
+        .unwrap();
+    let why = p.take_out("skill:tool").unwrap_err().text;
+    assert!(why.contains("in use"), "{why}");
+    drop(open);
+    assert_eq!(all_of(&folder), before);
+    // Nothing stays behind, and it still is the one that was added, so now it goes.
+    assert_eq!(fs::read_dir(place.at("claude/skills")).unwrap().count(), 1);
+    p.take_out("skill:tool").unwrap();
+    assert!(!folder.exists());
+}
+
+/// Where a folder can't simply move, such as to another disk, it's copied first and then goes in one step.
+#[test]
+fn a_folder_that_is_copied_leaves_nothing_behind_and_a_part_never_goes_alone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (from, to) = (tmp.path().join("a/one"), tmp.path().join("b/two"));
+    for (name, text) in [("SKILL.md", "x"), ("more/notes.md", "y")] {
+        fs::create_dir_all(from.join(name).parent().unwrap()).unwrap();
+        fs::write(from.join(name), text).unwrap();
+    }
+    // A place with something in it: no system moves a folder over that.
+    fs::create_dir_all(&to).unwrap();
+    fs::write(to.join("own.txt"), "z").unwrap();
+    shift(&from, &to).unwrap();
+    assert_eq!(fs::read_dir(tmp.path().join("a")).unwrap().count(), 0);
+    assert_eq!(all_of(&to), ["SKILL.md", "more/notes.md", "own.txt"]);
 }
