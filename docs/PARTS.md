@@ -32,7 +32,7 @@ Claude Code and Codex, on until the user turns it off in Settings > Agents (`age
 
 A click on Update has the way back too when the installer is known. Tests: `crates/engine/tests/whole/self_update.rs` (`SAVRION_FAKE_NEWEST` says the newest version, `SAVRION_FAKE_INSTALL` makes the installer unknown), `before.rs`, `outside.rs` and `ui/test/agents-new.mjs`.
 
-With real agents, only on a clean machine of GitHub and never in the normal checks: `packaging/test-agent-updates.mjs <engine> [npm|own|all]`. It installs older versions with the official commands and lets the engine update them with a short clock (`SAVRION_AGENTS_EVERY`, in ms): busy, updated, a broken new version, a download cut halfway, and the computer going off. It refuses to start anywhere else.
+With real agents, only on a clean machine of GitHub and never in the normal checks: `packaging/test-agent-updates.mjs <engine> [npm|own|all]`. It installs older versions with the official commands and lets the engine update them with a short clock (`SAVRION_AGENTS_EVERY`, in ms, only in a debug build of the engine): busy, updated, a broken new version, a download cut halfway, and the computer going off. It refuses to start anywhere else.
 
 ## What a new task starts with
 

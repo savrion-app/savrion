@@ -177,19 +177,25 @@ pub fn start(e: &Arc<Engine>) {
     });
 }
 
+/// `SAVRION_AGENTS_EVERY`, in ms: the short clock of packaging/test-agent-updates.mjs, which runs with real agents on a clean
+/// computer. Only in an engine that is built for tests, as that one is: a released one keeps its own pace, whatever it's told.
+fn short_clock(for_tests: bool, said: Option<String>) -> Option<Duration> {
+    let ms = said?.parse().ok().filter(|ms| *ms > 0)?;
+    for_tests.then(|| Duration::from_millis(ms))
+}
+
 async fn run(e: Arc<Engine>) {
     // A pretend Savrion asks nobody. A test says itself which version is the newest.
     let pretend = std::env::var("SAVRION_FAKE_NEWEST").ok();
     if e.fake && pretend.is_none() {
         return;
     }
-    // `SAVRION_AGENTS_EVERY`, in ms: the short clock of packaging/test-agent-updates.mjs, which runs with real agents on a
-    // clean computer.
-    let short = std::env::var("SAVRION_AGENTS_EVERY").ok();
-    let short = short.and_then(|v| v.parse().ok()).filter(|ms| *ms > 0);
     let quick = match e.fake {
         true => Some(Duration::from_millis(200)),
-        false => short.map(Duration::from_millis),
+        false => short_clock(
+            cfg!(debug_assertions),
+            std::env::var("SAVRION_AGENTS_EVERY").ok(),
+        ),
     };
     let mut pause = quick.unwrap_or(FIRST);
     loop {
@@ -457,6 +463,20 @@ fn pretend_parts(e: &Engine) -> Option<Parts> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_released_engine_has_no_short_clock() {
+        let said = |v: &str| Some(v.to_owned());
+        assert_eq!(short_clock(false, said("3000")), None);
+        assert_eq!(
+            short_clock(true, said("3000")),
+            Some(Duration::from_secs(3))
+        );
+        for odd in ["0", "-1", "", "soon"] {
+            assert_eq!(short_clock(true, said(odd)), None);
+        }
+        assert_eq!(short_clock(true, None), None);
+    }
 
     #[test]
     fn it_is_on_until_the_user_turns_it_off() {
