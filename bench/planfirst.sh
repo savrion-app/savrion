@@ -24,7 +24,7 @@ real() { cargo test -p agents --locked --lib "real_tests::plan::$1" -- --ignored
 unit() { cargo test -p agents --locked --lib "$1"; }
 SEEN='seen_with_a_line_beside_it seen_before_the_start_and_after_a_change seen_when_it_was_only_in_the_input asked_for_again_when_there_is_none known_after_a_restart'
 FAILS='old_file_and_the_new_plan_is_an_answer old_file_that_is_never_written_again old_file_and_savrion_is_new old_file_and_the_new_plan_is_in_the_input'
-OLD="$FAILS old_file_that_is_written_again_at_once old_file_that_is_still_the_plan old_file_and_a_few_words"
+OLD="$FAILS old_file_that_is_written_again_at_once old_file_that_is_still_the_plan old_file_and_a_few_words new_file_and_a_few_words_in_the_input"
 # What Claude Code says about ExitPlanMode, word for word: does it put its file in there, and does it name it.
 raw() { sed -i 's|^    pub fn line(&mut self, line: &str) {$|&\n        if line.contains("ExitPlanMode") \&\& (line.contains("tool_input") \|\| line.contains("can_use_tool") \|\| line.contains("\\"type\\":\\"assistant\\"")) { println!("ROW raw {}", line.chars().take(1200).collect::<String>()); }|' crates/agents/src/chat.rs; grep -q 'ROW raw' crates/agents/src/chat.rs; }
 case "${1:-}" in
