@@ -9,7 +9,7 @@
 
 use super::Shell;
 use super::names::{
-    HOLE, MANY, TOP, braces, brackets, cmd_pieces, cmd_words, join, like, straight, whole,
+    HOLE, MANY, TOP, braces, brackets, cmd_pieces, cmd_words, join, like, parted, straight, whole,
 };
 use super::parts::{Join, List, Node, Part, Words, parts, plain};
 use std::collections::HashMap;
@@ -81,7 +81,7 @@ impl World for Here<'_> {
     fn top(&self, path: &str) -> Option<String> {
         let at = self.at(path);
         let top = at.ancestors().find(|a| a.join(".git").exists())?;
-        Some(top.to_string_lossy().replace('\\', "/"))
+        Some(git::slashes(&top.to_string_lossy()))
     }
 
     fn real(&self, path: &str) -> Option<String> {
@@ -90,7 +90,7 @@ impl World for Here<'_> {
         if !at.ancestors().any(link) {
             return None;
         }
-        let real = at.canonicalize().ok()?.to_string_lossy().replace('\\', "/");
+        let real = git::slashes(&at.canonicalize().ok()?.to_string_lossy());
         Some(match real.strip_prefix("//?/UNC/") {
             Some(rest) => format!("//{rest}"),
             None => real.trim_start_matches("//?/").to_string(),
@@ -226,7 +226,7 @@ pub fn gone(command: &str, shell: Shell, folder: &str, world: &dyn World) -> Gon
     let mut at = State {
         shell,
         began: None,
-        cwd: Some(folder.replace('\\', "/").trim_end_matches('/').to_string()),
+        cwd: Some(parted(folder, shell).trim_end_matches('/').to_string()),
         old: None,
         stack: vec![],
         vars: HashMap::new(),

@@ -9,7 +9,7 @@ use super::look::online;
 use super::store::BIG;
 use super::{Room, excludes};
 use crate::tree::{ignored, look};
-use crate::{Desk, Git, delete, plain_path, sys};
+use crate::{Desk, Git, delete, plain_path, slashes, sys};
 use protocol::{Id, LeftAlone, Lost, Problem};
 use std::collections::HashSet;
 use std::fs;
@@ -329,7 +329,7 @@ impl Git {
 /// names that begin with a dot, as PowerShell does and a Unix shell doesn't. With a `/` behind a link it's what is in the
 /// folder that the link leads to, because that is what a command deletes then.
 pub fn matching(top: &Path, pattern: &str, dots: bool) -> Vec<PathBuf> {
-    let pattern = plain_name(pattern.trim().trim_matches(['"', '\'']).replace('\\', "/"));
+    let pattern = plain_name(slashes(pattern.trim().trim_matches(['"', '\''])));
     let whole = Path::new(&pattern);
     let mut found = vec![if whole.is_absolute() { PathBuf::new() } else { top.to_path_buf() }];
     let parts = whole.components().map(|c| c.as_os_str().to_string_lossy().into_owned());

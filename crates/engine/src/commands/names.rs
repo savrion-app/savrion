@@ -172,9 +172,17 @@ pub fn straight(path: &str) -> String {
     }
 }
 
+/// With a `/` between its parts. In a Unix shell on Mac and Linux a `\` is a letter in a name.
+pub fn parted(path: &str, shell: Shell) -> String {
+    match shell {
+        Shell::PowerShell => path.replace('\\', "/"),
+        Shell::Bash => git::slashes(path),
+    }
+}
+
 /// A `/` at the end stays: behind a link it's something else than without.
 pub fn join(cwd: &str, to: &str, shell: Shell, world: &dyn World) -> String {
-    let mut to = to.replace('\\', "/");
+    let mut to = parted(to, shell);
     if let Some(own) = to.strip_prefix(TOP) {
         return own.strip_prefix('/').unwrap_or(own).to_string();
     }
