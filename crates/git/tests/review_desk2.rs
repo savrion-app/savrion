@@ -58,6 +58,7 @@ impl Room {
     }
     fn restart(&mut self) {
         self.w.git = Git::new(self.w.dir.path().join("data")).unwrap();
+        self._awake = self.w.git.desk_awake(&self.desk);
         for t in [A, B] {
             self.w.git.desk_over(&self.desk, &t.to_string(), true).unwrap();
         }

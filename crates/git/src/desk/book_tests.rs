@@ -466,3 +466,130 @@ fn how_long_one_tick_is() {
     }
     println!("300 times written, {} different times", times.len());
 }
+
+/// Twenty lines, some of them written by somebody. `tail`: so many bytes after them that nobody touches.
+fn twenty(with: &[(usize, &str)], tail: usize) -> String {
+    let line = |i: usize| with.iter().find(|w| w.0 == i).map_or(format!("line {i}"), |w| w.1.to_string());
+    let mut text = (0..20).map(|i| line(i) + "\n").collect::<String>();
+    text += &"the same text again and again\n".repeat(tail / 30);
+    text
+}
+
+fn users_git(top: &Path, args: &[&str]) {
+    let who = ["-c", "user.name=Jan", "-c", "user.email=jan@example.invalid", "-c", "core.autocrlf=false"];
+    let o = sys::command(Path::new("git")).current_dir(top).args(who).args(args).output().unwrap();
+    assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+}
+
+/// The agent edits, something happens, the agent edits again. Undo takes out both edits and nothing else. Small files go past
+/// Git before the second edit, files above 1 MB don't.
+#[test]
+fn whatever_happens_between_two_edits() {
+    type Between = fn(&Place, &str, usize);
+    let user = |p: &Place, f: &str, tail| write(&p.top, f, &twenty(&[(2, "agent"), (10, "user")], tail));
+    // What happens, and what has to be there after the Undo: with the line of the user or not.
+    let ways: [(&str, Between, bool); 8] = [
+        ("nothing", |_, _, _| {}, false),
+        ("clean-up", |p, _, _| p.git.desk_tidy(&p.desk).unwrap(), false),
+        ("the list is dropped", |p, _, _| p.git.shelf.forget(&p.desk.key), false),
+        (
+            "stash and pop",
+            |p, _, _| ["stash", "stash pop"].iter().for_each(|c| users_git(&p.top, &c.split(' ').collect::<Vec<_>>())),
+            false,
+        ),
+        ("checkout", |p, f, _| users_git(&p.top, &["checkout", "--", f]), false),
+        (
+            "commit, other branch and back",
+            |p, _, _| {
+                users_git(&p.top, &["switch", "-q", "-c", "side"]);
+                users_git(&p.top, &["commit", "-q", "-a", "-m", "side"]);
+                users_git(&p.top, &["switch", "-q", "main"]);
+                users_git(&p.top, &["merge", "-q", "side"]);
+            },
+            false,
+        ),
+        ("the user saves", |_, _, _| {}, true),
+        ("clean-up, and the user saves", |p, _, _| p.git.desk_tidy(&p.desk).unwrap(), true),
+    ];
+    for tail in [0, 2 << 20] {
+        for (what, between, saves) in ways {
+            let (p, file) = (new(), name(1));
+            write(&p.top, &file, &twenty(&[], tail));
+            users_git(&p.top, &["commit", "-q", "-a", "-m", "twenty lines"]);
+            let _awake = p.git.desk_awake(&p.desk);
+            p.git.desk_look(&p.desk, Some(&A.to_string())).unwrap();
+            edit(&p.git, &p.desk, A, &file, &twenty(&[(2, "agent")], tail));
+            between(&p, &file, tail);
+            if saves {
+                // The time of a file can be a moment behind the time of the step that just ended.
+                std::thread::sleep(Duration::from_millis(100));
+                user(&p, &file, tail);
+            }
+            let now = fs::read_to_string(p.top.join(&file)).unwrap();
+            edit(&p.git, &p.desk, A, &file, &now.replace("line 18\n", "agent again\n"));
+            check(&p.git, &p.desk, what);
+            let (undo, _) = p.git.desk_undo(&p.desk, &A.to_string(), None, None, false).unwrap();
+            let want = twenty(if saves { &[(10, "user")] } else { &[] }, tail);
+            let is = fs::read_to_string(p.top.join(&file)).unwrap();
+            assert!(is == want, "{what}, {tail} more bytes: {undo:?}\n{}", &is[..is.len().min(300)]);
+        }
+    }
+}
+
+/// Really at the same time, each with its own list in memory.
+#[test]
+fn two_engines_at_the_same_time() {
+    let p = new();
+    let (one, two) = (&p.git, &Git::new(p.data.clone()).unwrap());
+    let _awake = (one.desk_awake(&p.desk), two.desk_awake(&p.desk));
+    one.desk_look(&p.desk, None).unwrap();
+    std::thread::scope(|s| {
+        for (git, task, from) in [(one, A, 0), (two, B, 6)] {
+            let desk = &p.desk;
+            s.spawn(move || {
+                for n in 0..30 {
+                    edit(git, desk, task, &name(from + n % 6), &format!("{task} {n}\n"));
+                    if n % 7 == 6 {
+                        git.desk_look(desk, None).unwrap();
+                    }
+                }
+            });
+        }
+    });
+    check(one, &p.desk, "the first engine");
+    check(two, &p.desk, "the second engine");
+    for (git, task) in [(two, A), (one, B)] {
+        git.desk_undo(&p.desk, &task.to_string(), None, None, false).unwrap();
+    }
+    for i in 0..FILES {
+        assert_eq!(fs::read_to_string(p.top.join(name(i))).unwrap(), format!("file {i}\n"), "{}", name(i));
+    }
+}
+
+/// Needs a real small disk that is named in SAVRION_SMALL_DISK.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs a small disk"]
+fn a_disk_that_is_full_halfway_a_line() {
+    let small = PathBuf::from(std::env::var_os("SAVRION_SMALL_DISK").unwrap());
+    let dir = small.join("desk");
+    fs::create_dir(&dir).unwrap();
+    let line = |n: usize| {
+        let one = super::book::One { path: "x".repeat(n), ..Default::default() };
+        Line::Look { at: book::now(), snap: None, full: false, dids: vec![one] }
+    };
+    let mut book = Book::open(&dir).unwrap();
+    book.add(line(10), true).unwrap();
+    let (had, size) = (book.lines().to_vec(), fs::metadata(dir.join("log")).unwrap().len());
+    let mut fill = File::create(small.join("fill")).unwrap();
+    while fill.write_all(&[7; 4096]).is_ok() {}
+    drop(fill);
+    assert!(book.add(line(20_000), true).is_err() && !book.can_stay());
+    assert!(fs::metadata(dir.join("log")).unwrap().len() > size, "nothing was written, so this says little");
+    // Also with the disk still full.
+    assert!(Book::open(&dir).unwrap().lines() == had);
+    fs::remove_file(small.join("fill")).unwrap();
+    let mut again = Book::open(&dir).unwrap();
+    again.add(line(20_000), true).unwrap();
+    assert_eq!(Book::open(&dir).unwrap().lines().len(), 2);
+}

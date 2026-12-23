@@ -3,9 +3,10 @@
 # of GitHub.
 #   tests   what can go wrong with it, and everything else of these two crates that touches it
 #   speed   old and new in turns, in one program. More words: how many files, such as 1000,20000
+#   disk    a disk that is really full halfway a line. Only Linux
 #   engine  that the engine lets go of it, and commands that wait for copies
 set -euo pipefail
-what="${1:?tests, speed or engine}"
+what="${1:?tests, speed, disk or engine}"
 mkdir -p out
 out="$PWD/out/filelist-round2-$what${2:+-$2}.txt"
 {
@@ -20,6 +21,13 @@ if [ "$what" = speed ]; then
   cargo test --release --locked -p git --lib --no-run
   FILELIST_FILES="${2:-1000,20000,100000}" cargo test --release --locked -p git --lib -- \
     --ignored --nocapture --test-threads=1 --exact desk::book_speed::measures_the_file_list_old_and_new | tee -a "$out"
+  grep -q '^test result: ok. 1 passed' "$out"
+elif [ "$what" = disk ]; then
+  small="$(mktemp -d)"
+  sudo mount -t tmpfs -o size=1m,mode=777 tmpfs "$small"
+  SAVRION_SMALL_DISK="$small" cargo test --locked -p git --lib -- --ignored --exact \
+    desk::book_tests::a_disk_that_is_full_halfway_a_line 2>&1 | tee -a "$out"
+  sudo umount "$small"
   grep -q '^test result: ok. 1 passed' "$out"
 elif [ "$what" = engine ]; then
   cargo build --locked -p agents --examples 2>&1 | tail -3
