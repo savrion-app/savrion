@@ -188,7 +188,8 @@ export function differ(was, is, at = '', out = []) {
 /// The program can only be read by who may run it.
 export function runnable(dir) { for (const n of ['savrion', 'savrion-engine']) if (existsSync(join(dir, n + exe))) chmodSync(join(dir, n + exe), 0o755) }
 /// Makes `to` the same as `from`, also with names and paths that Node itself can't copy on Windows.
-export function mirror(from, to) {
-  if (windows) { try { execFileSync('robocopy', [from, to, '/MIR', '/COPY:DAT', '/DCOPY:DAT', '/SL', '/R:3', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'], { stdio: 'pipe', windowsHide: true }) } catch (e) { if (!(e.status < 8)) throw new Error(`robocopy ${e.status}: ${e.stdout}`) } } else { execFileSync('rm', ['-rf', to]); execFileSync('cp', ['-a', from, to]) }
+/// `running`: without the files that an engine keeps locked.
+export function mirror(from, to, running = false) {
+  if (windows) { try { execFileSync('robocopy', [from, to, '/MIR', '/COPY:DAT', '/DCOPY:DAT', '/SL', '/R:3', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', ...(running ? ['/XD', 'holds'] : [])], { stdio: 'pipe', windowsHide: true }) } catch (e) { if (!(e.status < 8)) throw new Error(`robocopy ${e.status}: ${e.stdout}`) } } else { execFileSync('rm', ['-rf', to]); execFileSync('cp', ['-a', from, to]) }
 }
 export const keep = (name, what) => writeFileSync(join(OUT, name), typeof what === 'string' ? what : JSON.stringify(what, null, 1))
