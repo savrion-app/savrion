@@ -1893,10 +1893,12 @@ impl Chat {
     }
 }
 
-/// Claude stops telling the model about plan mode when it may not attach files by itself.
+/// Claude stops telling the model about plan mode when it may not attach files by itself. Newer ones (seen in 2.1.356) refuse a
+/// plan in the `plan` input and want it in a file of their own. The refusal names that file, and `own_plan_file` lets it through.
 const PLAN_NOTE: &str = "Plan first is on for this message: the user wants a plan before anything changes. Only read and search. \
-Don't change files or run commands: those steps are refused. When the plan is ready, call ExitPlanMode with the whole plan \
-in its `plan` input, so the user can read it and start with it.";
+Don't change files or run commands: those steps are refused. When the plan is ready, call ExitPlanMode, so the user can read \
+it and start with it. Give the whole plan in its `plan` input if it has one. If it has none, call it without input first: it \
+then names its plan file. Write the whole plan to exactly that file, which is allowed, and call it again.";
 
 const AT_NOTE: &str = "Nothing was attached for paths with an at sign in this message, and nothing was read. \
 Read a file with a tool if you need it.";
