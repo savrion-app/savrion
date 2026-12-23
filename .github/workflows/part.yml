@@ -1,0 +1,98 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: release-013-macs"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "mac / build for Apple Silicon"
+    runs-on: macos-15
+    timeout-minutes: 90
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-macos-26-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-macos-26-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "build for Apple Silicon"
+        run: |
+          export ARCH=arm64 TRIPLE=aarch64-apple-darwin; set -euo pipefail
+          # The steps of mac-build.yml, on another kind of Mac. Nothing of the cache is used.
+          rm -rf target; export MACOSX_DEPLOYMENT_TARGET=11.0 CARGO_INCREMENTAL=0
+          sw_vers; uname -m; xcodebuild -version; rustup target add "$TRIPLE"; rustc -vV
+          test -s ui/dist/index.html
+          cargo build --release --locked -j 4 -p engine -p savrion --target "$TRIPLE"
+          work=$(mktemp -d "$RUNNER_TEMP/savrion.XXXXXXXX"); mkdir "$work/app" "$work/out"; app="$work/app/Savrion.app"
+          node packaging/mac/bundle.mjs build --reviewed --applications --with "target/$TRIPLE/release" --out "$app"
+          node packaging/mac/bundle.mjs check --reviewed --applications --with "target/$TRIPLE/release" --out "$app"
+          plutil -lint "$app/Contents/Info.plist"
+          for name in savrion savrion-engine; do xcrun otool -L "$app/Contents/MacOS/$name"; xcrun vtool -show-build "$app/Contents/MacOS/$name"; done
+          bash packaging/mac/package.sh "$app" "$ARCH" "$work/out"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          echo 'Test build from GitHub Actions. Not a release.' > "$work/news"
+          node packaging/mac/manifest.mjs --arch "$ARCH" --archive "$work/out/Savrion-macos-$ARCH.tar.gz" --app "$app" --news "$work/news" --out "$work/out/macos-$ARCH.unsigned.json"
+          mkdir -p out; cp "$work/out/"* out/; ls -l out; cat out/SHA256SUMS-$ARCH.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-mac, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "intel / build for Intel"
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-macos-15-intel-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-macos-15-intel-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "build for Intel"
+        run: |
+          export ARCH=x64 TRIPLE=x86_64-apple-darwin; set -euo pipefail
+          # The steps of mac-build.yml, on another kind of Mac. Nothing of the cache is used.
+          rm -rf target; export MACOSX_DEPLOYMENT_TARGET=11.0 CARGO_INCREMENTAL=0
+          sw_vers; uname -m; xcodebuild -version; rustup target add "$TRIPLE"; rustc -vV
+          test -s ui/dist/index.html
+          cargo build --release --locked -j 4 -p engine -p savrion --target "$TRIPLE"
+          work=$(mktemp -d "$RUNNER_TEMP/savrion.XXXXXXXX"); mkdir "$work/app" "$work/out"; app="$work/app/Savrion.app"
+          node packaging/mac/bundle.mjs build --reviewed --applications --with "target/$TRIPLE/release" --out "$app"
+          node packaging/mac/bundle.mjs check --reviewed --applications --with "target/$TRIPLE/release" --out "$app"
+          plutil -lint "$app/Contents/Info.plist"
+          for name in savrion savrion-engine; do xcrun otool -L "$app/Contents/MacOS/$name"; xcrun vtool -show-build "$app/Contents/MacOS/$name"; done
+          bash packaging/mac/package.sh "$app" "$ARCH" "$work/out"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          echo 'Test build from GitHub Actions. Not a release.' > "$work/news"
+          node packaging/mac/manifest.mjs --arch "$ARCH" --archive "$work/out/Savrion-macos-$ARCH.tar.gz" --app "$app" --news "$work/news" --out "$work/out/macos-$ARCH.unsigned.json"
+          mkdir -p out; cp "$work/out/"* out/; ls -l out; cat out/SHA256SUMS-$ARCH.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-intel, path: out, if-no-files-found: ignore, retention-days: 7 }
