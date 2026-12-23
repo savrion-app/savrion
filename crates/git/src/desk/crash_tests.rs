@@ -143,7 +143,6 @@ enum Act {
 
 #[derive(Debug, Clone)]
 struct Case {
-    what: &'static str,
     /// The number of the file at which it stops.
     crash: usize,
     half: Half,
@@ -188,8 +187,8 @@ impl Work {
                     let damaged: Vec<&str> =
                         texts.iter().enumerate().filter(|(n, _)| (which >> n) & 1 == 1).map(|(_, t)| *t).collect();
                     for stop in [None, Some(0), Some(1), Some(2)] {
-                        let (what, damaged) = (self.what, damaged.clone());
-                        all.push(Case { what, crash, half, act, on, damaged, stop });
+                        let damaged = damaged.clone();
+                        all.push(Case { crash, half, act, on, damaged, stop });
                     }
                 }
             }
@@ -313,6 +312,7 @@ impl Place {
 
     /// False: there is no such case.
     fn check(&self, work: &Work, case: &Case) -> bool {
+        let says = format!("{} {case:?}", work.what);
         let order = self.write(work, case.crash);
         if case.half != Half::No {
             let (path, before, after) = order[case.crash];
@@ -335,40 +335,40 @@ impl Place {
             match self.room(case.stop).finish() {
                 // It was done before that.
                 Ok(()) => return false,
-                Err(e) => assert_eq!(e.text, STOPPED, "stuck without any damage: {case:?} {e:?}"),
+                Err(e) => assert_eq!(e.text, STOPPED, "stuck without any damage: {says} {e:?}"),
             }
         }
         let was = self.all();
         let has = |all: &BTreeMap<String, String>, text: &str| all.values().any(|t| t == text);
         if work.stays && case.act == Act::Nothing {
-            assert!(has(&was, TEXT), "only the store had it: {case:?} {was:?}");
+            assert!(has(&was, TEXT), "only the store had it: {says} {was:?}");
         }
         for text in &case.damaged {
             fs::write(copy_of(&self.store, &sum::of(text.as_bytes())), "damaged").unwrap();
         }
         if let Err(e) = self.room(None).finish() {
-            assert!(!case.damaged.is_empty(), "stuck without any damage: {case:?} {e:?}");
+            assert!(!case.damaged.is_empty(), "stuck without any damage: {says} {e:?}");
         }
         // It says once what is wrong, and then the work goes on.
         let again = self.room(None).finish();
-        assert!(again.is_ok(), "stuck for good: {case:?} {again:?}");
+        assert!(again.is_ok(), "stuck for good: {says} {again:?}");
         let is = self.all();
         let good = |text: &str| is_good(&self.store, &sum::of(text.as_bytes()));
         for text in [TEXT, OTHER] {
             let lost = has(&was, text) && !has(&is, text) && !good(text);
-            assert!(!lost, "the last good text is gone: {case:?} {was:?} {is:?}");
+            assert!(!lost, "the last good text is gone: {says} {was:?} {is:?}");
         }
-        assert!(!has(&was, NEW) || has(&is, NEW), "what the user wrote is gone: {case:?} {was:?} {is:?}");
+        assert!(!has(&was, NEW) || has(&is, NEW), "what the user wrote is gone: {says} {was:?} {is:?}");
         // The next edit writes over it.
         for (path, text) in
             is.iter().filter(|(p, t)| work.files.iter().any(|f| f.0 == *p) && work.texts().contains(&t.as_str()))
         {
-            assert!(good(text), "only the folder has it: {path} {case:?}");
+            assert!(good(text), "only the folder has it: {path} {says}");
         }
         if case.damaged.is_empty() && case.act == Act::Nothing {
             let before: BTreeMap<String, String> =
                 work.files.iter().filter_map(|f| Some((f.0.to_string(), f.1?.to_string()))).collect();
-            assert_eq!(is, before, "it isn't as it was before the Undo: {case:?}");
+            assert_eq!(is, before, "it isn't as it was before the Undo: {says}");
         }
         true
     }

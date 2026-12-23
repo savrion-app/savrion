@@ -523,7 +523,7 @@ fn a_copy_that_may_not_be_read_stops_nothing() {
     p.edit(1, "by the agent\n", 0);
     p.undo(&[]);
     cut_off(&p);
-    fs::set_permissions(copy_of(&p, "by the agent\n"), fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(copy_of(&p, "by the agent\n"), fs::Permissions::from_mode(0o000)).unwrap();
     p.git.desk_look(&p.desk, None).unwrap();
     assert_eq!(p.text(1), "file 1\n");
 }
