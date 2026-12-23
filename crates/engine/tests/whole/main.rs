@@ -16,6 +16,7 @@ mod by_hand;
 mod calls;
 mod caps;
 mod chats;
+mod chosen;
 mod connect;
 mod errand;
 mod files;

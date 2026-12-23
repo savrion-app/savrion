@@ -683,7 +683,7 @@ export type Change = { "is": "project", project: Project, } | { "is": "project_g
 /**
  * Of the message, thinking or step it belongs to. 
  */
-id: string, kind: DeltaKind, add: string, } | { "is": "aside", id: string, add: string, doing: string | null, } | { "is": "suggested", task: string, text: string, } | { "is": "agents", agents: Array<AgentInfo>, } | { "is": "agents_new", new: AgentsNew, } | { "is": "caps", caps: Array<Cap>, } | { "is": "cloning", id: string, phase: string, percent: number | null, } | { "is": "task_files", task: string, files: Array<FileChange>, state: string, } | { "is": "tree", task: string, folder: string, entries: Array<TreeEntry>, } | { "is": "file_at", task: string, path: string, at: FileAt | null, } | { "is": "search", id: string, files: Array<SearchFile>, end: SearchEnd | null, } | { "is": "term", term: TermInfo, } | { "is": "term_gone", id: string, } | { "is": "skills", list: SkillList, } | { "is": "git", problem: Problem | null, } | { "is": "waits", waits: Array<Wait>, } | { "is": "clashes", clashes: Array<TaskClash>, } | { "is": "allowed", allowed: Array<AllowRule>, } | { "is": "old_left", left: number, } | { "is": "auto", auto: Automation, } | { "is": "auto_gone", id: string, } | { "is": "term_output", term: string, at: number, data: string, } | { "is": "github", github: GitHub, } | { "is": "github_signin", code: string | null, url: string | null, done: boolean, problem: Problem | null, } | { "is": "agent_signin", agent: AgentKind, account?: string, url: string | null, code: boolean, wrong: boolean, } | { "is": "plug_signin", id: string, agent: AgentKind, url: string, };
+id: string, kind: DeltaKind, add: string, } | { "is": "aside", id: string, add: string, doing: string | null, } | { "is": "suggested", task: string, text: string, } | { "is": "agents", agents: Array<AgentInfo>, } | { "is": "looking", on: boolean, } | { "is": "agents_new", new: AgentsNew, } | { "is": "caps", caps: Array<Cap>, } | { "is": "cloning", id: string, phase: string, percent: number | null, } | { "is": "task_files", task: string, files: Array<FileChange>, state: string, } | { "is": "tree", task: string, folder: string, entries: Array<TreeEntry>, } | { "is": "file_at", task: string, path: string, at: FileAt | null, } | { "is": "search", id: string, files: Array<SearchFile>, end: SearchEnd | null, } | { "is": "term", term: TermInfo, } | { "is": "term_gone", id: string, } | { "is": "skills", list: SkillList, } | { "is": "git", problem: Problem | null, } | { "is": "waits", waits: Array<Wait>, } | { "is": "clashes", clashes: Array<TaskClash>, } | { "is": "allowed", allowed: Array<AllowRule>, } | { "is": "old_left", left: number, } | { "is": "auto", auto: Automation, } | { "is": "auto_gone", id: string, } | { "is": "term_output", term: string, at: number, data: string, } | { "is": "github", github: GitHub, } | { "is": "github_signin", code: string | null, url: string | null, done: boolean, problem: Problem | null, } | { "is": "agent_signin", agent: AgentKind, account?: string, url: string | null, code: boolean, wrong: boolean, } | { "is": "plug_signin", id: string, agent: AgentKind, url: string, };
 
 /**
  * The last run of a check of this kind. One command of the agent can be several kinds, with one result.
@@ -2916,6 +2916,10 @@ export type When = "now" | "after_step" | "when_done";
 export type WorksIn = "folder" | "copy" | "alone";
 
 export type World = { projects: Array<Project>, tasks: Array<Task>, agents: Array<AgentInfo>, 
+/**
+ * As `Change::Looking`. 
+ */
+looking?: boolean, 
 /**
  * The limits that the user set. 
  */

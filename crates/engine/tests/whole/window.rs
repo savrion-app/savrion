@@ -181,6 +181,7 @@ pub struct Window {
     pub tasks: BTreeMap<Id, Task>,
     pub events: Vec<Event>,
     pub agents: Vec<AgentInfo>,
+    pub looking: bool,
     pub allowed: Vec<AllowRule>,
     pub caps: Vec<Cap>,
     /// The last list of changed files of each task, and how many lists came.
@@ -223,6 +224,7 @@ impl Window {
             write,
             next: 0,
             ready: false,
+            looking: false,
             projects: BTreeMap::new(),
             tasks: BTreeMap::new(),
             events: vec![],
@@ -290,6 +292,7 @@ impl Window {
                     .map(|t| (t.id.clone(), t))
                     .collect();
                 self.agents = snapshot.agents;
+                self.looking = snapshot.looking;
                 self.allowed = snapshot.allowed;
                 self.caps = snapshot.caps;
                 self.skills = snapshot.skills;
@@ -336,6 +339,7 @@ impl Window {
             }
             Change::Suggested { task, text } => drop(self.suggested.insert(task, text)),
             Change::Agents { agents } => self.agents = agents,
+            Change::Looking { on } => self.looking = on,
             Change::Git { problem } => self.no_git = problem,
             Change::Waits { waits } => self.waits = waits,
             Change::Clashes { clashes } => self.clashes = clashes,

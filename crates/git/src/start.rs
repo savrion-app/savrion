@@ -167,7 +167,7 @@ impl Git {
         let file = if here { "always" } else { "never" };
         let to = Address::of(&url, &self.all_settings(&into)?, false);
         let clone = to
-            .tell(self.quick(&into), vec![])
+            .tell(self.quick(&into).anywhere(), vec![])
             .silent(patience())
             .env("GIT_PROXY_COMMAND", "")
             .set("protocol.allow", "never")
