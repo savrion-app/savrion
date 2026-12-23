@@ -13,11 +13,16 @@ if (!process.env.PART) {
   const at = mkdtempSync(join(tmpdir(), 'savrion-same-')), go = (page, part, file) => { const x = spawnSync(process.execPath, [import.meta.filename, old, now, answers, steps], { env: { ...process.env, SAVRION_DEMO: resolve(page), PART: part, FILE: file }, stdio: 'inherit', windowsHide: true, timeout: 1500_000 }); if (x.status) process.exitCode = 1; return !x.status }
   try {
     go(now, 'fresh', '')
-    const a = join(at, 'a'), b = join(at, 'b')
-    if (go(old, 'work', a) && go(now, 'work', b)) {
-      const [x, y] = [a, b].map((f) => JSON.parse(readFileSync(f, 'utf8'))), bad = x.findIndex((s, i) => s.html !== y[i]?.html)
-      if (bad < 0) console.log(`The whole page is the same after each of ${x.length} steps (${new Set(x.map((s) => s.html)).size} different pages)`)
-      else { const p = x[bad].html, q = y[bad].html; let i = 0; while (p[i] === q[i]) i++; console.error(`Not the same after step ${bad}, ${x[bad].did}, and after ${x.filter((s, i) => s.html !== y[i].html).length} of ${x.length}:\nold ${p.slice(Math.max(0, i - 200), i + 300)}\n\nnew ${q.slice(Math.max(0, i - 200), i + 300)}`); process.exitCode = 1 }
+    // The old page twice: what isn't the same between those two says nothing about the new one.
+    const read = (page, name) => (go(page, 'work', join(at, name)) ? JSON.parse(readFileSync(join(at, name), 'utf8')) : null), x = read(old, 'a'), y = x && read(now, 'b'), z = y && read(old, 'c')
+    if (z) {
+      const show = (what, l, m) => {
+        const off = l.flatMap((s, i) => (s.html !== m[i]?.html ? [i] : [])), bad = off[0]
+        if (!off.length) return console.log(`${what}: the whole page is the same after each of ${l.length} steps (${new Set(l.map((s) => s.html)).size} different pages)`), true
+        const p = l[bad].html, q = m[bad].html; let i = 0; while (p[i] === q[i]) i++
+        console.error(`${what}: not the same after ${off.length} of ${l.length} steps (${off.slice(0, 30)}), first after ${l[bad].did}:\n1 ${p.slice(Math.max(0, i - 200), i + 300)}\n\n2 ${q.slice(Math.max(0, i - 200), i + 300)}`)
+      }
+      show('Old and old', x, z); if (!show('Old and new', x, y)) process.exitCode = 1
     }
   } finally { rmSync(at, { recursive: true, force: true }) }
 } else {
