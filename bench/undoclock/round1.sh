@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Undo when a clock is wrong, an old time is put back or a copy is damaged. From the top of the repository, on a computer of
 # GitHub.
-#   red            the tests on the version without the repairs: nine have to fail, and each of them by itself
+#   red            the tests on the version without the repairs: ten have to fail. One of them has to
+#                  show that what the user wrote is gone
 #   tests          the same tests with the repairs, and everything else of this crate that touches them
 #   clock          sets the real clock back during a command. Only Linux
 #   down           data that goes to 0.1.2 and back again
@@ -30,7 +31,9 @@ case "$what" in
 red)
   cargo test --locked -p git --lib --no-run
   cargo test --locked -p git --lib desk::clock_tests:: 2>&1 | tee -a "$out" || true
-  grep -q '^test result: FAILED. 1 passed; 9 failed' "$out"
+  grep -q '^test result: FAILED. 1 passed; 10 failed' "$out"
+  # Not only that it fails: the file has the text from before the user, and Undo said that this is right.
+  grep -A2 'the words of the user are gone: Undo { back: \["file 1.txt"\]' "$out" | grep -qF 'left: "file 1\n"'
   grep -q '^test desk::clock_tests::a_file_that_is_only_touched_did_not_change ... ok' "$out"
   ;;
 tests)
