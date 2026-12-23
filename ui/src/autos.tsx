@@ -89,7 +89,7 @@ const code = (s: string): ReactNode[] => s.split(/`([^`]+)`/).map((x, i) => (i %
 /// Why it started, why it was late, what it used and the raw words, for whoever wants to know.
 export function Details({ r }: { r: AutoRun }) {
   const t = r.task ? world.tasks.get(r.task) : undefined, there = t && !t.deleted, a = autos.get(r.auto)
-  const more = [whyWords(r) + '.', r.late && `It was ${lateWords(r)}. It was planned for ${listed(r.late.planned)}.`, r.skipped > 0 && `Its time came ${r.skipped === 1 ? 'once' : `${r.skipped} times`} more while it still ran, and ${r.skipped === 1 ? 'that one' : 'those'} didn’t start.`,
+  const more = [whyWords(r) + '.', r.late && `It was ${lateWords(r)}. It was planned for ${listed(r.late.planned).replace('Yesterday', 'yesterday')}.`, r.skipped > 0 && `Its time came ${r.skipped === 1 ? 'once' : `${r.skipped} times`} more while it still ran, and ${r.skipped === 1 ? 'that one' : 'those'} didn’t start.`,
     r.decided > 0 && `It made ${r.decided === 1 ? 'one choice' : `${r.decided} choices`} itself, because you weren’t there.`,
     r.used !== null && `It used about ${used(r)} of the plan${r.used_of ? ` (${r.used_of.toLowerCase()})` : ''}.`, r.tokens > 0 && `It used ${r.tokens.toLocaleString('en')} tokens.`, r.lines.files > 0 && `${count(r.lines.files, 'file')} changed.`].filter(Boolean)
   return <div className="au-det">
