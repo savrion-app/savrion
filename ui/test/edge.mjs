@@ -78,8 +78,8 @@ async function drive(use, how) {
       for (const x of all) {
         const m = JSON.parse(x)
         if (m.id) { const w = open.get(m.id); open.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result) }
-        // The app put another frame in the place of this one. What was still asked there gets no answer from Edge any more, so it ends here.
-        else if (m.method === 'Target.detachedFromTarget' && m.params.sessionId !== session) { for (const [id, w] of open) if (w.at === m.params.sessionId) { open.delete(id); w.no(Object.assign(new Error('The frame was replaced'), { replaced: true })) } }
+        // The app put another frame in the place of this one. What was still asked there often gets no answer from Edge any more, so it ends here. A late answer changes nothing.
+        else if (m.method === 'Target.detachedFromTarget' && m.params.sessionId !== session) { for (const w of open.values()) if (w.at === m.params.sessionId) w.no(Object.assign(new Error('The frame was replaced'), { replaced: true })) }
         else if (m.method === 'Inspector.targetCrashed' && m.sessionId === session) crashed?.()
         else if (m.method === 'Page.loadEventFired') loaded()
         // A page that is left while it loads a part of itself says that the part failed. That is not a fault: only what the old

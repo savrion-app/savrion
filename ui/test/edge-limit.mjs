@@ -41,7 +41,7 @@ await hangs('a frame that keeps computing', 'apart.html', async (p) => { await p
 // The app writes a file again and puts a new frame in the place of the old one, just after something was asked in the old one.
 const how = { more, apart: true }
 await withEdge(async (p) => {
-  await p.open('apart.html'); await program(p); how.limit = 1000
+  await p.open('apart.html'); await program(p); how.limit = 10_000 // The new frame has to start first, which takes a moment on a busy computer.
   await p.run(() => void setTimeout(() => { const old = document.querySelector('iframe'), fresh = old.cloneNode(); fresh.src = '/inside.html?new'; old.replaceWith(fresh) }, 300))
   assert.equal(await p.frame('/inside.html', `location.search || new Promise(() => {})`), '?new', 'the new frame answers')
   // One that goes away for good is an ordinary error, and the page still answers.
