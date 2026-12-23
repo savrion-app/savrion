@@ -6,7 +6,7 @@ You can now do more without leaving Savrion: read a PDF, Word file or web page b
 
 Everyone else gets 0.2.0 through Savrion’s own update. It doesn’t restart by itself while an agent works. A `.deb` copy asks for your computer’s password first. Still on 0.1.0? [Read this before you upgrade](https://github.com/savrion-app/savrion/blob/main/docs/guide/what-changed.md#before-you-upgrade-from-010).
 
-## What’s new
+## What’s new since 0.1.3
 
 - **Files beside the chat.** Open PDF, Word, Excel, PowerPoint, pictures, web pages, film and sound next to your chat. Word and PowerPoint show the text, not the layout. Web pages open with scripts and internet off.
 - **Change a text file yourself.** Open it in **Files**, choose the pencil, then **Save**. If an agent changed the same file meanwhile, Savrion asks which text to keep.
@@ -39,11 +39,19 @@ It’s on by default. Turn it off in **Settings → Agents and models**.
 - **Mac and Linux:** after an update, the new window could go on with the old version’s engine. Now the new engine takes over once your agents are done.
 - **Linux:** if Savrion’s engine crashes, the next start ends the agents that it left running.
 - **Linux:** Savrion now also starts on Ubuntu 22.04 and Debian 12. There is an `.rpm` for Fedora.
-- **Plan first:** you see Claude’s plan before Savrion asks if it can start with it. <!-- only if it’s in -->
-- **Edited messages:** what you change in an earlier message is kept until you send it, also after a restart. <!-- only if it’s in -->
-- **Undo:** a clock that was wrong no longer makes Undo miss changes without telling you. Files it can’t be sure about stay as they are, and Savrion names them. <!-- only if it’s in -->
-- **Folders:** when the Git settings of a folder point to another folder, Savrion says so and names it. <!-- only if it’s in -->
-- **Mac:** the window follows the mouse when you drag it by the bar at the top. <!-- only if it’s in -->
+- **Edited messages:** what you change in an earlier message is kept until you send or cancel it, also after a restart.
+- **Undo:** it now also brings back most of an agent’s edits when the clock of your computer or of a network drive is wrong. When Savrion can’t tell who changed a file, it leaves the file as it is and names it.
+- **Plan first:** you see Claude’s newest plan before Savrion asks if it can start. If no plan came with the question, you can ask for it again.
+- **Your choice of agent:** a message goes to the agent you picked, also when Savrion is still looking for it after the start.
+- **Links in answers:** a link whose address comes later in the answer works at once.
+- **Windows:** Savrion finds an old Codex from npm and says that it’s too old. It used to say “Not installed”.
+- **Linux:** Settings says how your copy gets a new version. A `.deb` waits for the Restart button. An `.rpm` you install yourself.
+- **Frozen window:** the window no longer freezes when you scroll up while a message waits. This repair is also in 0.1.3. <!-- only if it’s in: frozen window -->
+- **Folders:** when the Git settings of a folder point to another folder, Savrion says so and names it. <!-- only if it’s in: chosen folder -->
+- **File names:** a file whose name begins with a colon works like any other file. <!-- only if it’s in: colon -->
+- **Mac:** the window follows the mouse when you drag it by the bar at the top. <!-- only if it’s in: Mac drag -->
+- **Mac:** on a macOS older than 13.3, Savrion says at the start what it needs. <!-- only if it’s in: older Macs -->
+- **Sidebar:** a new chat no longer shows twice for a moment. <!-- only if it’s in: double chat -->
 
 ## Download
 
@@ -74,7 +82,7 @@ The app isn’t signed by Apple, so the first time takes a few more steps:
 
 ### Git
 
-Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. A chat without a folder works without Git.
+Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. <!-- only if it’s in: older Git --> A chat without a folder works without Git.
 
 The Git that comes with Ubuntu 22.04 and Debian 12 is too old. To get a newer one:
 

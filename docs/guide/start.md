@@ -25,7 +25,7 @@ You can already send your first message. It waits in its own chat and goes when 
 
 **Other agents** lists the rest. **What each needs** in there compares installation, sign-in, models and payment. If an agent stays missing, see [Set up a coding agent](agents.md).
 
-A first chat needs no folder or Git. Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. If Savrion offers **Get Git**, install it from there.
+A first chat needs no folder or Git. Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. <!-- only if it’s in: older Git --> If Savrion offers **Get Git**, install it from there.
 
 ## 2. Pick the folder and permissions
 
