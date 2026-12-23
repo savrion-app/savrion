@@ -2,12 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { accountName, accountOf } from './accounts'
 import { tell, useOnce } from './ask'
 import { type Choice as Model, giveBack, ModelMenu } from './composer'
+import { editing } from './editkept'
 import { ago, AgentLogo, B, count, cx, Dialog, fileIcon, Icon, Mark, Pick } from './kit/kit'
 import { branch, going, type Going } from './goopen'
 import { bringPart, others } from './goopen-chat'
 import { Path } from './row-tools'
 import { shown } from './shown'
-import { agentName, ask, busy, modelLabel, useTask } from './store'
+import { agentName, ask, busy, chatOf, modelLabel, useTask } from './store'
 import type { BackLook, Problem, Task } from './types'
 import { act, say, speak } from './ui'
 import './folder.css'
@@ -32,10 +33,15 @@ function Back({ task, it }: { task: Task; it: Extract<Going, { is: 'back' }> }) 
   useEffect(() => { let here = true; ask({ cmd: 'task.back.look', args: { task: task.id, message: it.message } }).then((r) => { if (here && r.is === 'back') { setLook(r.look); setWrong(null) } }, (p: Problem) => here && setWrong(p)); return () => { here = false } }, [works, task.lines.files])
   const all = filesOf(look), n = all.length - out.length, can = !!look?.undo, files = can && all.length > 0 && (pick ?? 'files') === 'files', maybe = look?.undo?.maybe ?? [], left = look?.undo?.left ?? []
   const go = () => look && once(async () => {
+    // One further on that you were changing leaves the chat too.
+    const list = chatOf(task).rows.list, at = (m?: string) => list.findIndex((x) => x.k === 'me' && x.id === m), later = at(editing.open(task.id)?.message) > at(it.message)
     const r = await tell({ cmd: 'task.back', args: { task: task.id, message: it.message, files, seen: all, leave: files ? out : [] } })
     if (r?.is === 'back') { setLook(r.look); setNewer(true); return }
     if (r?.is !== 'task') return
-    close(); giveBack(task.id, it.text, it.files); setTimeout(() => act.focus?.())
+    // What you were changing in this message goes to the box. Until now it stood in its field, so closing this window loses nothing.
+    const mine = editing.kept(task.id, it.message) ?? it
+    editing.done(task.id, it.message); if (later) editing.away(task.id, true)
+    close(); giveBack(task.id, mine.text, mine.files); setTimeout(() => act.focus?.())
     // The line in the chat says it. A note would lie over its button.
     speak('You’re back at this message. Your words are in the box')
   })

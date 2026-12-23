@@ -4,7 +4,7 @@ import { readNewAgain, RecoveredStarts } from './start-recovery'
 import type { Hold } from './prompt'
 import type { Call, Problem } from './types'
 import { tell, unanswered } from './ask'
-import { type Also, type Choice, Composer, attachmentDestination, draftDestination, followStart, isReady } from './composer'
+import { type Also, type Choice, Composer, attachmentDestination, draftDestination, followStart, isReady, looking } from './composer'
 import { Chips } from './files'
 import { afterPlan, choseMode, lastChoice } from './first'
 import { AgentLogo, B, Icon, Mark, Pick } from './kit/kit'
@@ -159,7 +159,9 @@ function StartForm({ reset }: { reset: () => void }) {
   const choice: Choice = picked ? chosen : { ...chosen, ...(preset?.agent && { agent: preset.agent, model: preset.model ?? null, effort: preset.effort ?? null }), setting: draftMode(saved?.setting, mine.setting ?? chosen.setting) }
   // A refresh may change the suggestion, but a draft for a chosen agent stays with that agent.
   const kept = (choice.agent === 'fake') === fake && w.agents.some((a) => a.kind === choice.agent && a.version !== null && on(a))
-  const kind = picked === 'agent' || preset || kept || !agent ? choice.agent : agent.kind
+  // The engine still looks for the one you chose last, so another one doesn't take its place meanwhile. Nobody chose: one that is there does.
+  const held = looking(choice.agent, w.all) && !agentPrefs.off.includes(choice.agent) && (!agent || agent.version === null || !!keep.get<Choice | null>('choice', null))
+  const kind = picked === 'agent' || preset || kept || held || !agent ? choice.agent : agent.kind
   // Your message shows at once, while the engine starts the agent. If that fails, it's back in the box.
   const [sent, setSent] = useState<{ text: string; files: string[]; at: string; follow: ReturnType<typeof followStart> } | null>(null), found = w.agents.find((a) => a.kind === kind)
   // Which account, when an agent has more than one. A choice here is for this task: the project has its own.
@@ -203,7 +205,9 @@ function StartForm({ reset }: { reset: () => void }) {
   const now: Choice = missingModel || missingEffort || waiting ? choice : { agent: kind, model: m?.id ?? null, effort: choice.effort && m?.efforts.includes(choice.effort) ? choice.effort : startEffort(kind, m), setting: choice.setting }
   // Send without being signed in: the card above the box says it, not a message that lies over the choice below.
   const [pressed, setPressed] = useState(0)
+  const finding = !!w.all.length && looking(kind, w.all), looks = `Savrion still looks for ${agentName(kind)}. Your message stays here.`
   const unavailable = w.ready && pid && !p ? 'This project is unavailable. Choose a folder or No folder.'
+    : finding ? pressed ? looks : null
     : !w.agents.length ? pressed ? 'No agents are ready yet. Your message stays here.' : null
     : !info || !on(info) ? `${agentName(kind)} is unavailable. Choose another agent in the model menu.`
     : missingAccount ? 'This account is unavailable. Choose again in the model menu.'
@@ -241,12 +245,12 @@ function StartForm({ reset }: { reset: () => void }) {
           {intro && <AgentsAtStart chosen={kind} account={account} />}
         </div>
         {/* The box is in the same place in the window as in a chat, and as wide, so nothing jumps when the chat opens. */}
-        <Composer key="new" id="new" unavailable={!info || !!unavailable || (!!bad && !intro)} unready={!!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={also ? 'Message both' : p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} also={[also, setSecond]} down
+        <Composer key="new" id="new" unavailable={finding && intro ? !!unavailable && unavailable !== looks : !info || !!unavailable || (!!bad && !intro)} unready={!!bad || finding} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={also ? 'Message both' : p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} also={[also, setSecond]} down
           lead={<FolderPick p={p} set={setPid} />} under={<WorksPick agent={kind} p={p} works={how} set={(x) => { if (p) setWorks({ ...works, [p.id]: x }); setOnce('') }} once={() => { if (p) { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) } }} />}
           send={async (text, files, _when, _late, hold, helper, send) => {
             // Nothing is sent that surely fails. It stays in the box until you're signed in.
             // At the first start it becomes a chat at once, which goes by itself when its agent is ready (early.tsx).
-            if (intro && bad && !unavailable && !hold && !also && !spots.to) {
+            if (intro && (bad || finding) && (!unavailable || unavailable === looks) && !hold && !also && !spots.to) {
               const { wait } = await import('./early')
               return wait({ text, files, helper, send: send!, project: p?.id ?? '', works: how, from: beginsAt(p?.id, how), after: afterPlan(mine.setting), ...now, account })
             }

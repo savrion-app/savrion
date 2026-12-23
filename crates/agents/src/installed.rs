@@ -269,14 +269,15 @@ fn in_package(top: &Path, exe: &str) -> Option<PathBuf> {
         let name = format!("{its}-{system}-{cpu}");
         let scope = real.parent()?;
         let inner = real.join("node_modules").join(scope.file_name()?);
-        for package in [inner.join(&name), scope.join(&name)] {
+        let target = match system {
+            "win32" => format!("{long}-pc-windows-msvc"),
+            "darwin" => format!("{long}-apple-darwin"),
+            _ => format!("{long}-unknown-linux-musl"),
+        };
+        // The last one is the package itself: Codex 0.50.0 has the programs of every system in it.
+        for package in [inner.join(&name), scope.join(&name), real.clone()] {
             places.push(package.join(exe));
-            let target = match system {
-                "win32" => format!("{long}-pc-windows-msvc"),
-                "darwin" => format!("{long}-apple-darwin"),
-                _ => format!("{long}-unknown-linux-musl"),
-            };
-            let vendor = package.join("vendor").join(target);
+            let vendor = package.join("vendor").join(&target);
             places.extend([vendor.join("bin").join(exe), vendor.join("codex").join(exe)]);
         }
     }
@@ -607,6 +608,26 @@ mod tests {
             "MZ",
         );
         h.is(Codex, &["my npm"], &codex);
+    }
+
+    /// Seen on a clean Windows with 0.50.0 of npm: Savrion said that Codex isn't installed, and not that it's too old.
+    #[cfg(windows)]
+    #[test]
+    fn an_old_codex_has_its_program_in_the_package_itself() {
+        let h = home();
+        h.put(
+            "my npm/codex.cmd",
+            "\"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js\" %*\r\n",
+        );
+        h.put(&format!("my npm/{CODEX}/bin/codex.js"), "");
+        let codex = h.put(&format!("my npm/{CODEX}/{VENDOR}/codex/codex.exe"), "MZ");
+        h.is(Codex, &["my npm"], &codex);
+        // A newer one in its own package goes first.
+        let new = h.put(
+            &format!("my npm/{CODEX}/node_modules/@openai/codex-win32-x64/{VENDOR}/bin/codex.exe"),
+            "MZ",
+        );
+        h.is(Codex, &["my npm"], &new);
     }
 
     /// Without the script of its package there is only a start in JavaScript. The program is in a package next to it.

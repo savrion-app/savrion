@@ -86,6 +86,7 @@ Tests cover simulated requests for information from tools and simulated provider
 
 - The brief status line uses simulated messages. A summary can be mistaken for an update, and the note before a question may appear only after the answer.
 - Savrion supplies plan mode and skills directly. How well a live model uses these instructions over long conversations is unverified.
+- Plan first asks Claude to write its plan as an answer. That was tested with the real Claude Code and a pretend model only: whether a live model follows it is unverified. When it writes its own plan file instead, or gives the plan in the question, that plan shows. When neither has a plan, you can ask for it again. One rare case can still show an older plan: Claude already has a plan file, gives a new plan only in the question, and its answer comes in one piece instead of bit by bit, for example after a broken connection. Claude Code then hands over the old plan, and Savrion can't see that there is a newer one. What you see is still what Start approves, so read the plan before you start it.
 
 ## Suggested messages, questions on the side and going on after a restart
 - Tested with the test agent only. With a real account still has to be seen: that a copy of a long chat really starts from the cache, what one question costs, that Claude Code and Codex leave no trace of the copy in their lists, and that a copy works while the chat itself is busy.
@@ -162,6 +163,7 @@ What Undo in your own folder can't do:
 - Keep what a *command* writes outside the folder, or an edit outside it by a task in its own copy. An edit outside by a task in the folder, or a chat without one, does come back, but not a file that can hold keys. After such a task moves to a copy, its edits outside are no longer in Undo.
 - Put back a database that the project leaves out and that a command changed without naming it: that can be your own running program. It's in the list, and comes back when you choose it by name.
 - After a crash of the app in the middle of a command Savrion isn't always sure who changed a file, and says "maybe".
+- Say for sure who changed a file when its time means nothing: on a drive of another computer whose clock is ahead or behind, or after the clock of this computer went back. What an agent edits by itself mostly does come back. What a command did then stands under what stayed, together with what you changed yourself in that time, and so can a file that the agent edited twice right after each other. Those come back when you choose them by name. On a Mac, and on some drives of Linux, Savrion only notices a clock that is ahead, at the first edit of an agent; when it's behind, Undo can still miss what a command did without saying so. Only tried with times that a test made, not with a real network drive.
 - Bring back an empty folder. On a Mac and Linux a script that comes back can start again, but a change of only that mark (`chmod`) isn't seen, so it isn't undone either.
 - Nothing of this was tried with a disk that is really full, a power cut, or real OneDrive files: those were imitated.
 - A commit from there runs no hooks and isn't signed. A file of Git LFS doesn't go into a pull request from the folder.
@@ -613,7 +615,9 @@ If setup falls back to an older version, that version still uses its own startup
 - Keys and passwords are found by how they look or what they're called. A password in an ordinary sentence stays in a saved chat. Read it before you share it.
 - A saved chat has no pictures, only their names, and not what commands printed.
 - Edit and send again was only tried on the recording, not with a real agent.
+- What you changed in a message is kept until you send or cancel it. When you go back to a message before that one, it leaves the chat with your changes and comes back with **Bring the newer part back**. Until then nothing shows it, and a quiet update doesn't wait for it. If the page crashes in the moment between Send and the answer, the changed words can still be lost: the engine can't say yet whether such a message still comes, so offering it again could send it twice. That needs an ID for every send, as a new task has. Moving to a window of its own was tested with a pretend desktop window.
 - On a French keyboard Ctrl 6 makes everything smaller, so the sixth chat has no key there until you change one of the two.
+- A chat was once seen twice in the sidebar for a moment, on a busy computer. It never happened in 9 runs on GitHub, also not with the page six times slower. The cause isn't known.
 
 ## Chats in their own window, and side by side
 - Layout presets are unavailable. Use “Back to the main window” or “Put beside the main chat” to return a chat.

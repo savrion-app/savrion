@@ -3,7 +3,7 @@ import { B, clock } from './kit/kit'
 import { Line, Switch } from './setkit'
 import { shell, useWorld } from './store'
 import { Bar, Notes, Orb, Problem, waitsForTask } from './update'
-import { installerAt, installNow, lookNow, openNew, phaseOf, update, type Updates, updatesNow, useUpdates, whyOf } from './updates'
+import { installerAt, installNow, lookNow, looksWords, openNew, phaseOf, update, type Updates, updatesNow, useUpdates, whyOf } from './updates'
 
 /// Settings, General: which version this is, how it goes with a newer one, and what to do next.
 export function UpdateHeader() {
@@ -42,7 +42,7 @@ export function UpdateHeader() {
 export function UpdatePreference() {
   const u = useUpdates()
   if (!u?.can) return null
-  return <Line r={{ t: 'Look for new versions', ...(u.on ? { note: 'Once a day from GitHub. It can install when you quit or when Savrion is idle in the tray', hint: 'It downloads in the background' } : { hint: 'Off: Savrion doesn’t check by itself. Check now above still works' }),
+  return <Line r={{ t: 'Look for new versions', ...(u.on ? looksWords(u) : { hint: 'Off: Savrion doesn’t check by itself. Check now above still works' }),
     ui: <Switch label="Look for new versions" on={u.on} set={(on) => void update({ do: 'on', on })} /> }} />
 }
 function says(u: Updates) {
