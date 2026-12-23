@@ -276,10 +276,12 @@ impl Room<'_> {
             }
             // Not as the step left it: somebody else is in it now. The time alone doesn't say that, because the disk can have
             // another clock than we have.
-            if let Some(left) = ended.as_ref().and_then(|e| e.left.get(n)) {
+            if let Some((left, at)) = ended.as_ref().and_then(|e| Some((e.left.get(n)?, e.at))) {
                 let as_left = match (left, stamp(&full).ok().flatten()) {
                     (Some(left), Some(is)) => left.is_file(&is),
-                    (left, is) => left.is_none() && is.is_none(),
+                    // It's gone, or the disk doesn't say how it is. Then only its time is left.
+                    (None, None) => there.is_none() || time <= at,
+                    _ => false,
                 };
                 if !as_left {
                     continue;
