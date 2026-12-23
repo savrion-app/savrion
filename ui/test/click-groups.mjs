@@ -20,7 +20,7 @@ const tests = [
   'detached-close', 'schedule-destination', 'schedule-returned', 'startup-stall', 'glass-contrast',
   'palette-draft', 'goes', 'search-sidebar', 'follow-clear', 'first-quota', 'first-accepted', 'first-navigation', 'first-send', 'appearance-search', 'subagent-model-attachment', 'account-attachment', 'access-folder', 'sa-providers', 'recovery-width', 'send-restart', 'overview-handoff', 'overview-owner', 'low-chat', 'clock', 'first-press', 'chat-loading', 'chat-news', 'large-text', 'schedule-retry', 'back', 'motion', 'first-crash', 'schedule-damaged', 'recovery-design', 'review-keys', 'ai-review-click',
   'keyboard', 'a11y', 'update-looks', 'as-webkit',
-  'news', 'copy', 'errors', 'waiting', 'sense', 'speak', 'usage-meter', 'firstrun', 'settle', 'aside', 'see', 'smallchat', 'links-click', 'exact', 'menus', 'agents-new', 'mac-lights', 'logo-room', 'no-gap', 'edge-limit',
+  'news', 'copy', 'errors', 'waiting', 'sense', 'speak', 'usage-meter', 'firstrun', 'settle', 'aside', 'see', 'smallchat', 'edit-kept', 'links-click', 'exact', 'menus', 'agents-new', 'mac-lights', 'logo-room', 'no-gap', 'edge-limit',
 ]
 const [mode, part] = process.argv.slice(2)
 const list = mode === '--list'
