@@ -162,6 +162,7 @@ What Undo in your own folder can't do:
 - Keep what a *command* writes outside the folder, or an edit outside it by a task in its own copy. An edit outside by a task in the folder, or a chat without one, does come back, but not a file that can hold keys. After such a task moves to a copy, its edits outside are no longer in Undo.
 - Put back a database that the project leaves out and that a command changed without naming it: that can be your own running program. It's in the list, and comes back when you choose it by name.
 - After a crash of the app in the middle of a command Savrion isn't always sure who changed a file, and says "maybe".
+- Say for sure who changed a file when its time means nothing: on a drive of another computer whose clock is ahead or behind, or after the clock of this computer went back. What an agent edits by itself mostly does come back. What a command did then stands under what stayed, together with what you changed yourself in that time, and so can a file that the agent edited twice right after each other. Those come back when you choose them by name. On a Mac, and on some drives of Linux, Savrion only notices a clock that is ahead, at the first edit of an agent; when it's behind, Undo can still miss what a command did without saying so. Only tried with times that a test made, not with a real network drive.
 - Bring back an empty folder. On a Mac and Linux a script that comes back can start again, but a change of only that mark (`chmod`) isn't seen, so it isn't undone either.
 - Nothing of this was tried with a disk that is really full, a power cut, or real OneDrive files: those were imitated.
 - A commit from there runs no hooks and isn't signed. A file of Git LFS doesn't go into a pull request from the folder.
@@ -614,6 +615,7 @@ If setup falls back to an older version, that version still uses its own startup
 - A saved chat has no pictures, only their names, and not what commands printed.
 - Edit and send again was only tried on the recording, not with a real agent.
 - On a French keyboard Ctrl 6 makes everything smaller, so the sixth chat has no key there until you change one of the two.
+- A chat was once seen twice in the sidebar for a moment, on a busy computer. It never happened in 9 runs on GitHub, also not with the page six times slower. The cause isn't known.
 
 ## Chats in their own window, and side by side
 - Layout presets are unavailable. Use “Back to the main window” or “Put beside the main chat” to return a chat.
