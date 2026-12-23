@@ -267,6 +267,7 @@ fn plan_first_only_reads() {
     // After the plan is accepted, steps ask again.
     let plan =
         json!({ "plan": "# Plan", "allowedPrompts": [{ "tool": "Bash", "prompt": "anything" }] });
+    t.streams_leaving("f", &plan);
     t.hook("f", "ExitPlanMode", plan.clone());
     assert_eq!(t.answers(), answer("h-f", "ask"));
     t.permission("f", "ExitPlanMode", plan);
@@ -352,6 +353,12 @@ impl Test {
 
     /// Claude Code asks with what is in that file, and Claude hears this at once, without a question to the user.
     fn sent_back(&mut self, step: &str, file: &str) -> String {
+        self.streams_leaving(step, &json!({}));
+        self.sent_back_unseen(step, file)
+    }
+
+    /// The same, when the answer of the model came in one piece.
+    fn sent_back_unseen(&mut self, step: &str, file: &str) -> String {
         self.heard();
         self.hook(step, "ExitPlanMode", in_file(file));
         self.permission(step, "ExitPlanMode", in_file(file));
@@ -607,6 +614,34 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
         _ => None,
     });
     assert_eq!(shown.unwrap().parts[0].line, None);
+    // No input at all: some send an empty piece for that, and nothing goes back.
+    let mut t = asked_once();
+    let empty = json!({ "type": "tool_use", "id": "b", "name": "ExitPlanMode", "input": {} });
+    let start = json!({ "type": "content_block_start", "index": 1, "content_block": empty });
+    t.says(json!({ "type": "stream_event", "parent_tool_use_id": null, "event": start }));
+    t.permission("b", "ExitPlanMode", in_file(&one));
+    assert!(t.ask().is_some());
+    // An answer in one piece: a newer plan in the input would be lost, so it goes back once. Then the title is honest.
+    let mut t = asked_once();
+    assert!(
+        t.sent_back_unseen("b", &one)
+            .contains("If your plan changed")
+    );
+    t.permission("c", "ExitPlanMode", in_file(&one));
+    let shown = t.told().into_iter().find_map(|o| match o {
+        Out::Ask { question, .. } => Some(question),
+        _ => None,
+    });
+    let q = shown.unwrap();
+    let from_file = (QuestionKind::Plan, Some(one.as_str()), vec!["start", AGAIN]);
+    assert_eq!(plan_of(&q), from_file);
+    assert!(q.parts[0].title.contains("plan file"));
+    // It wrote the file, so that is the newest.
+    let mut t = asked_once();
+    t.sent_back_unseen("b", &one);
+    t.writes_plan("w", &two);
+    t.permission("c", "ExitPlanMode", in_file(&two));
+    assert!(t.ask().is_some());
     // A write that failed left the file as it was.
     let mut t = asked_once();
     let input =

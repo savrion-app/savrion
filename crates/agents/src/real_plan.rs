@@ -307,6 +307,16 @@ async fn new_file_and_a_few_words_in_the_input() {
     assert!(after_an_old_file(rest, &both(NEW, few), false).await);
 }
 
+/// The same, but its answers come in one piece, so nobody can see that plan pass by. Claude is asked, and writes its file.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn old_file_and_an_answer_in_one_piece() {
+    let mut new = says(vec![leaves(json!({ "plan": NEW }))]);
+    new.error = Some(CUT);
+    let rest = vec![new, writes_new(), says(vec![leaves(json!({}))])];
+    assert!(after_an_old_file(rest, NEW, false).await);
+}
+
 /// Claude's own way: it writes the file again and asks.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts the installed Claude Code"]
