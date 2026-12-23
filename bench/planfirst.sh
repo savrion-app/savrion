@@ -1,50 +1,68 @@
 #!/usr/bin/env bash
 # Only for a test branch, never to merge. Run it from the top of the repository on windows-2025, with the whole history there.
-#   bash bench/planfirst.sh old   without the repair: since which Claude Code a plan is lost, and the new tests have to FAIL
-#   bash bench/planfirst.sh new   with the repair: everything has to pass, in four versions of Claude Code
+#   bash bench/planfirst.sh old   with chat.rs from before the second repair: the tests of an old plan file have to FAIL
+#   bash bench/planfirst.sh new   with the repair: everything has to pass, in five versions of Claude Code
+#   bash bench/planfirst.sh rest  the engine and the window: format, clippy, unit tests, and the clicks in a hidden Edge
 # The real Claude Code, not signed in, with a made-up key, talks to a pretend API on this machine. Nothing is paid.
 # It only ends well when each result is the one that is expected. Results: ./out/rows.txt
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Only on a machine of GitHub'; exit 1; }
 unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN || true
-BASE=60b580b9; OUT="$PWD/out"; mkdir -p "$OUT"; export CARGO_INCREMENTAL=0; end=0
+BEFORE=2e653500; OUT="$PWD/out"; mkdir -p "$OUT"; export CARGO_INCREMENTAL=0; end=0
 say() { echo "$*" | tee -a "$OUT/rows.txt"; }
 install() { npm install --global --no-audit --no-fund "@anthropic-ai/claude-code@$1" >/dev/null; say "=== $(claude --version)"; }
-# what is expected, a name, a command
+# what is expected (either: only its rows count), a name, a command
 want() {
   local hope=$1 name=$2 got=pass; shift 2
   "$@" > "$OUT/$name.txt" 2>&1 || got=fail
   # A test that didn't run proves nothing.
-  if [[ $name == real-* ]] && ! grep -q '^running 1 test' "$OUT/$name.txt"; then got=nothing; fi
+  if [[ $name == real-* || $name == unit-* ]] && ! grep -q '^running 1 test' "$OUT/$name.txt"; then got=nothing; fi
   grep -E '^ROW' "$OUT/$name.txt" | tee -a "$OUT/rows.txt" || true
-  if [ $got = "$hope" ]; then say "ok        $name: $got"; else say "NOT RIGHT $name: $got, expected $hope"; tail -40 "$OUT/$name.txt"; end=1; fi
+  if [ $got = "$hope" ] || { [ "$hope" = either ] && [ $got != nothing ]; }; then say "ok        $name: $got"; else say "NOT RIGHT $name: $got, expected $hope"; tail -40 "$OUT/$name.txt"; end=1; fi
 }
-real() { cargo test -p agents --locked --lib "real_tests::$1" -- --ignored --exact --test-threads=1 --nocapture; }
+real() { cargo test -p agents --locked --lib "real_tests::plan::$1" -- --ignored --exact --test-threads=1 --nocapture; }
+unit() { cargo test -p agents --locked --lib "$1"; }
 SEEN='seen_with_a_line_beside_it seen_before_the_start_and_after_a_change seen_when_it_was_only_in_the_input asked_for_again_when_there_is_none known_after_a_restart'
+FAILS='old_file_and_the_new_plan_is_an_answer old_file_that_is_never_written_again old_file_and_savrion_is_new'
+OLD="$FAILS old_file_and_the_new_plan_is_in_the_input old_file_that_is_written_again_at_once old_file_that_is_still_the_plan old_file_and_a_few_words"
+# What Claude Code says about ExitPlanMode, word for word: does it put its file in there, and does it name it.
+raw() { sed -i 's|^    pub fn line(&mut self, line: &str) {$|&\n        if line.contains("ExitPlanMode") \&\& (line.contains("tool_input") \|\| line.contains("can_use_tool") \|\| line.contains("\\"type\\":\\"assistant\\"")) { println!("ROW raw {}", line.chars().take(1200).collect::<String>()); }|' crates/agents/src/chat.rs; grep -q 'ROW raw' crates/agents/src/chat.rs; }
 case "${1:-}" in
 old)
   git fetch --quiet --unshallow origin 2>/dev/null || true
-  git checkout $BASE -- crates/agents/src/chat.rs crates/agents/src/chat_tests.rs ui/src/rows.ts ui/src/answers.ts ui/src/question.tsx
-  cargo test -p agents --locked --lib --no-run
-  for v in 2.1.270 2.1.272 2.1.274 2.1.276 2.1.278 2.1.280 2.1.281 2.1.282 2.1.283 2.1.284 2.1.285; do
-    install $v; want pass "real-$v-what" real plan::what_a_version_does
-  done
-  for v in 2.1.356 2.1.299 2.1.296; do
+  git checkout $BEFORE -- crates/agents/src/chat.rs
+  for t in an_old_plan_file_never_hides_a_newer_plan only_words_after_the_last_visible_thing_are_the_plan a_short_new_plan_isnt_hidden_by_an_older_one a_message_in_between_doesnt_lose_the_plan; do want fail "unit-$t" unit "$t"; done
+  raw
+  for v in 2.1.356 2.1.352; do
     install $v
-    for t in seen_with_a_line_beside_it seen_before_the_start_and_after_a_change seen_when_it_was_only_in_the_input asked_for_again_when_there_is_none; do want fail "real-$v-$t" real "plan::$t"; done
-  done
-  (cd ui && want fail ui node --test test/unit.mjs); grep -q '^NOT RIGHT' "$OUT/rows.txt" && end=1 ;;
+    for t in $FAILS; do want fail "real-$v-$t" real "$t"; done
+    want either "real-$v-input" real old_file_and_the_new_plan_is_in_the_input
+    want pass "real-$v-at-once" real old_file_that_is_written_again_at_once
+  done ;;
 new)
   want pass format cargo fmt --all --check
   want pass clippy cargo clippy -p agents --all-targets --locked -- -D warnings
   want pass examples cargo build -p agents --examples --locked
   want pass agents cargo test -p agents --locked --lib
-  for v in 2.1.356 2.1.299 2.1.296 2.1.270; do
+  for v in 2.1.356 2.1.352; do
     install $v
-    for t in $SEEN; do want pass "real-$v-$t" real "plan::$t"; done
-    want pass "real-$v-whole" real plan_first_reads_asks_and_then_starts
+    for t in $OLD; do want pass "real-$v-$t" real "$t"; done
   done
-  (cd ui && want pass types npx tsc && want pass ui node --test test/unit.mjs); grep -q '^NOT RIGHT' "$OUT/rows.txt" && end=1 ;;
-*) echo 'old or new'; exit 2 ;;
+  for v in 2.1.356 2.1.352 2.1.299 2.1.296 2.1.270; do
+    install $v
+    for t in $SEEN; do want pass "real-$v-$t" real "$t"; done
+    want pass "real-$v-whole" cargo test -p agents --locked --lib real_tests::plan_first_reads_asks_and_then_starts -- --ignored --exact --test-threads=1 --nocapture
+  done ;;
+rest)
+  want pass clippy cargo clippy -p engine --all-targets --locked -- -D warnings
+  want pass examples cargo build -p agents --examples --locked
+  want pass engine cargo test -p engine --locked --lib
+  cd ui; export SHOTS="$OUT"
+  want pass types npm run check
+  want pass ui node --test test/unit.mjs
+  want pass demo npm run demo
+  want pass clicks node test/plan-click.mjs
+  want pass chat node test/chat.mjs 'a plan' ;;
+*) echo 'old, new or rest'; exit 2 ;;
 esac
 say "end $end"; exit $end
