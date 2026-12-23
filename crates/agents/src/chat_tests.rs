@@ -304,10 +304,33 @@ fn a_plan(name: &str) -> String {
 }
 
 impl Test {
-    /// Claude leaves Plan first. `gave`: what the model put in the input. `file`: what Claude Code makes of that.
+    /// The model writes this, piece by piece.
+    fn streams_leaving(&mut self, step: &str, input: &Value) {
+        let empty = json!({ "type": "tool_use", "id": step, "name": "ExitPlanMode", "input": {} });
+        let input = input.to_string();
+        let (a, b) = input.split_at(input.len() / 2);
+        let piece = |p: &str| json!({ "type": "content_block_delta", "index": 1, "delta": { "type": "input_json_delta", "partial_json": p } });
+        let start = json!({ "type": "content_block_start", "index": 1, "content_block": empty });
+        // Another step in the same message isn't part of it.
+        let other = json!({ "type": "content_block_delta", "index": 2, "delta": { "type": "input_json_delta", "partial_json": "{}" } });
+        for event in [start, piece(a), piece(b), other] {
+            self.says(
+                json!({ "type": "stream_event", "parent_tool_use_id": null, "event": event }),
+            );
+        }
+    }
+
+    /// Claude leaves Plan first. `gave`: what the model put in the input. `file`: what Claude Code makes of that. When it puts
+    /// its file in there, that is also all it says of the step.
     fn leaves_plan(&mut self, step: &str, gave: Value, file: Value) -> (Id, Question) {
+        self.streams_leaving(step, &gave);
+        let told = if file["planFilePath"].is_null() {
+            &gave
+        } else {
+            &file
+        };
         self.says(block(
-            json!({ "type": "tool_use", "id": step, "name": "ExitPlanMode", "input": gave }),
+            json!({ "type": "tool_use", "id": step, "name": "ExitPlanMode", "input": told }),
         ));
         self.hook(step, "ExitPlanMode", file.clone());
         self.permission(step, "ExitPlanMode", file);
@@ -499,12 +522,32 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
     assert_eq!(plan_of(&q), whole(&two));
     let yes = t.says_of_plan(ask, Some("start"), None);
     assert_eq!(yes["updatedInput"]["plan"], json!(two));
-    // It was only a long explanation, and the plan is still the same.
+    // It asks again without writing its file. Only Claude knows if that text was a new plan, so both show and both start.
+    let why = "Why?\n\nThe boat is old.\n\nSo it needs both.";
+    for (said, then) in [
+        (two.as_str(), Some("I can't write that file.")),
+        (why, None),
+    ] {
+        let mut t = asked_once();
+        t.says(words(said));
+        t.sent_back("b", &one);
+        then.into_iter().for_each(|then| t.says(words(then)));
+        let (ask, q) = t.leaves_plan("c", json!({}), in_file(&one));
+        let all: Vec<&str> = [one.as_str(), said].into_iter().chain(then).collect();
+        let all = all.join("\n\n");
+        assert_eq!(plan_of(&q), whole(&all));
+        let yes = t.says_of_plan(ask, Some("start"), None);
+        assert_eq!(yes["updatedInput"]["plan"], json!(all));
+        t.done("c", false);
+    }
+    // It writes its file and sums it up. The summary never takes the place of the plan.
     let mut t = asked_once();
-    t.says(words("Why?\n\nThe boat is old.\n\nSo it needs both."));
-    t.sent_back("b", &one);
-    let (_, q) = t.leaves_plan("c", json!({}), in_file(&one));
-    assert_eq!(plan_of(&q), whole(&one));
+    t.writes_plan("w", &two);
+    t.says(words(why));
+    t.sent_back("b", &two);
+    t.says(words(why));
+    let (_, q) = t.leaves_plan("c", json!({}), in_file(&two));
+    assert_eq!(plan_of(&q), whole(&format!("{two}\n\n{why}")));
     // A few words can be about the plan, or be the new one. Both show, and both are approved.
     let mut t = asked_once();
     t.says(words("Only wash it."));
@@ -513,7 +556,7 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
     assert_eq!(plan_of(&q), whole(&both));
     let yes = t.says_of_plan(ask, Some("start"), None);
     assert_eq!(yes["updatedInput"]["plan"], json!(both));
-    // In the input, while the file is old.
+    // In the input, while the file is old. Claude Code says nothing of that plan, so it comes from what the model streamed.
     let mut t = asked_once();
     let (ask, q) = t.leaves_plan("b", json!({ "plan": two }), in_file(&one));
     assert_eq!(plan_of(&q), whole(&two));

@@ -121,11 +121,16 @@ pub struct Chat {
     said_since: Vec<String>,
     /// The step in which it gave a plan as input, and that plan.
     plan_given: Option<(String, String)>,
+    /// The step in which it leaves Plan first, its place in the message, and its input just as the model wrote it. Claude Code
+    /// puts its plan file over a plan in there without a word, so only the stream still has that one.
+    plan_raw: Option<(String, Value, String)>,
     /// The step that writes Claude's own plan file, and whether that file is newer than what the user last saw or said.
     plan_write: Option<String>,
     plan_written: bool,
     /// A question was sent back because that file was older than what Claude said. Once, so nobody waits forever.
     plan_sent_back: bool,
+    /// What it said when that question went back. Never hidden, also when it doesn't write its file after all.
+    plan_kept: Option<String>,
     /// Claude's own list of what it does. It tells one change at a time.
     pub todos: old::Tasks,
     /// It works on another computer, in this folder. Nothing of its steps is looked up on this one.
@@ -318,9 +323,11 @@ impl Chat {
             leave: None,
             said_since: vec![],
             plan_given: None,
+            plan_raw: None,
             plan_write: None,
             plan_written: false,
             plan_sent_back: false,
+            plan_kept: None,
             todos: Default::default(),
             there: None,
             needs_credit: false,
@@ -935,7 +942,12 @@ impl Chat {
         let event = &v["event"];
         match text(&event["type"]) {
             "content_block_start" => {
-                let kind = match text(&event["content_block"]["type"]) {
+                let block = &event["content_block"];
+                if block["name"] == "ExitPlanMode" {
+                    let (id, at) = (text(&block["id"]).into(), event["index"].clone());
+                    self.plan_raw = Some((id, at, String::new()));
+                }
+                let kind = match text(&block["type"]) {
                     "text" => DeltaKind::Text,
                     "thinking" => DeltaKind::Thinking,
                     _ => return self.block = None,
@@ -944,6 +956,11 @@ impl Chat {
             }
             "content_block_delta" => {
                 let delta = &event["delta"];
+                if let Some((_, at, raw)) = &mut self.plan_raw
+                    && *at == event["index"]
+                {
+                    raw.push_str(text(&delta["partial_json"]));
+                }
                 let add = delta["text"]
                     .as_str()
                     .or(delta["thinking"].as_str())
@@ -1098,6 +1115,7 @@ impl Chat {
         let (tool, ok) = (text(&b["tool_use_id"]), b["is_error"] != true);
         if self.plan_write.take_if(|t| *t == tool).is_some() && ok {
             self.forget_plan();
+            self.plan_kept = None;
             self.plan_written = true;
         }
         self.allowed.remove(tool);
@@ -1695,14 +1713,29 @@ impl Chat {
         self.forget_plan();
         self.plan_written = false;
         self.plan_sent_back = false;
+        self.plan_kept = None;
     }
 
     /// The newest plan of Claude, and whether it is short for one. `file`: what Claude Code says is in its plan file, of any
     /// age. None: that file is older than a whole new text, and only Claude knows if that text is the plan.
     fn plan_now(&mut self, tool: &str, file: &str) -> Option<(String, bool)> {
-        let said = std::mem::take(&mut self.said_since).join("\n\n");
+        let raw = self.plan_raw.take().filter(|(step, _, _)| step == tool);
+        let raw = raw.and_then(|(_, _, raw)| serde_json::from_str::<Value>(&raw).ok());
+        let raw = raw.map(|raw| text(&raw["plan"]).to_string());
+        if let Some(plan) = raw.filter(|p| !p.trim().is_empty()) {
+            self.plan_is_old();
+            return Some((plan, false));
+        }
+        let count = |s: &str| s.lines().filter(|l| !l.trim().is_empty()).count();
+        let mut said = std::mem::take(&mut self.said_since).join("\n\n");
+        // What went back still counts, unless it said a whole text again.
+        let kept = self.plan_kept.take().filter(|_| count(&said) < 3);
+        let again = kept.is_some();
+        if let Some(kept) = kept {
+            said = format!("{kept}\n\n{said}").trim().to_string();
+        }
         let (given, written) = (self.plan_given.take(), self.plan_written);
-        let lines = said.lines().filter(|l| !l.trim().is_empty()).count();
+        let lines = count(&said);
         // A sign of Chinese, Japanese or Korean says about as much as three letters.
         let size = |c: char| -> usize { if c > '\u{2e80}' { 3 } else { 1 } };
         let short = lines < 3 && said.chars().map(size).sum::<usize>() < 160;
@@ -1722,8 +1755,11 @@ impl Chat {
             Some(old) if lines < 3 => (format!("{old}\n\n{said}"), false),
             Some(_) if file.is_some() && !self.plan_sent_back => {
                 self.plan_sent_back = true;
+                self.plan_kept = Some(said);
                 return None;
             }
+            // It can be a new plan, or only more about this one.
+            Some(old) if again || written => (format!("{old}\n\n{said}"), false),
             _ => (said, short),
         };
         self.plan_is_old();

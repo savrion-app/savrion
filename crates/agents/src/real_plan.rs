@@ -186,7 +186,7 @@ async fn known_after_a_restart() {
 async fn after_an_old_file(rest: Vec<Says>, want: &str, restart: bool) -> bool {
     let place = Place::new();
     let write = tool("Write", json!({ "file_path": PLAN_FILE, "content": PLAN }));
-    let first = vec![
+    let first = [
         says(vec![leaves(json!({ "plan": PLAN }))]),
         says(vec![write]),
         says(vec![leaves(json!({}))]),
@@ -285,12 +285,12 @@ async fn old_file_and_savrion_is_new() {
     assert!(after_an_old_file(vec![plan(NEW), plan(NEW)], NEW, true).await);
 }
 
-/// The model gives the new one in the input, as an older Savrion asked for.
+/// The model gives the new one in the input, as an older Savrion asked for. Claude Code puts its old file over it.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts the installed Claude Code"]
 async fn old_file_and_the_new_plan_is_in_the_input() {
     let new = says(vec![leaves(json!({ "plan": NEW }))]);
-    after_an_old_file(vec![new], NEW, false).await;
+    assert!(after_an_old_file(vec![new], NEW, false).await);
 }
 
 /// Claude's own way: it writes the file again and asks.
@@ -301,16 +301,16 @@ async fn old_file_that_is_written_again_at_once() {
     assert!(after_an_old_file(rest, NEW, false).await);
 }
 
-/// The plan stays the same, and Claude only says why.
+/// The plan stays the same, and Claude only says why. Nobody but Claude knows that, so both show.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts the installed Claude Code"]
 async fn old_file_that_is_still_the_plan() {
-    let why = words("It needs both.\n\nThe wood is old.\n\nSo I keep the plan.");
+    let why = "It needs both.\n\nThe wood is old.\n\nSo I keep the plan.";
     let rest = vec![
-        says(vec![why, leaves(json!({}))]),
+        says(vec![words(why), leaves(json!({}))]),
         says(vec![leaves(json!({}))]),
     ];
-    assert!(after_an_old_file(rest, PLAN, false).await);
+    assert!(after_an_old_file(rest, &format!("{PLAN}\n\n{why}"), false).await);
 }
 
 /// A few words can be about the plan or change it. The user sees both, and both are approved.
