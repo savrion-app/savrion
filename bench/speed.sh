@@ -3,7 +3,7 @@
 #   bash bench/speed.sh build                     the programs of this commit, to out/programs
 #   bash bench/speed.sh trial start,rest          the meter itself, in minutes: the released version against itself
 #   bash bench/speed.sh start:10,cold:8           the released version against from/programs (made by build), in so many rounds of four windows
-# Parts: start, cold, rest, zero, ours, use, word, one, five, many. What each measures stands in speed.mjs. Results: out/.
+# Parts: start, cold, rest, zero, ours, asks, use, word, one, five, many. What each measures stands in speed.mjs. Results: out/.
 # Every part runs also when one before it failed.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Only on a machine of GitHub.' >&2; exit 1; }
@@ -70,10 +70,11 @@ else
   sudo apt-get update -qq
   sudo apt-get install --yes -qq --no-install-recommends webkit2gtk-driver xvfb xauth openbox xdotool imagemagick dbus dbus-x11 \
     libegl1 libgl1 libgles2 libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core libsecret-1-0 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 \
-    librsvg2-common gstreamer1.0-plugins-base gstreamer1.0-plugins-good > "$OUT/apt.txt"
+    librsvg2-common libxdamage-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good > "$OUT/apt.txt"
   gcc -O1 -Wall -Wextra -shared -fPIC -o "$WORK/meter.so" bench/meter.c -ldl
   mkdir "$WORK/programs/empty"; gcc -O1 -Wall -Wextra -o "$WORK/programs/empty/savrion" bench/empty.c -l:libwebkit2gtk-4.1.so.0 -l:libgtk-3.so.0 -l:libgobject-2.0.so.0
-  export METER_LIBRARY="$WORK/meter.so"
+  gcc -O1 -Wall -Wextra -o "$WORK/frames" bench/frames.c -lXdamage -lX11
+  export METER_LIBRARY="$WORK/meter.so" METER_FRAMES="$WORK/frames"
 fi
 export METER_SYSTEM
 {

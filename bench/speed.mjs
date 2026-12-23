@@ -9,6 +9,8 @@
 //          a plain page with a text box (box). -flat: WebKitGTK without its layers, so without a graphics card made of processor and memory
 //          Also on Windows (zero-line.rs), so that per system it shows what Savrion itself adds
 //   ours   the new version with one thing of its page switched off at a time, to see what of the memory and the processor at rest that is
+//   asks   how often something is drawn at rest, who asks for it, and which thread pays: with the cursor in the box, and with no box chosen (-blur).
+//          What the threads llvmpipe do is the work of a graphics card. Linux; on a Mac only what the page asks
 //   use    new chat, first word, typing in an empty box and in a long chat, opening chats, moving through one
 //   word   where the time to the first word goes: when the agent had the question and answered, when that came into the window, into the page
 //          and on the screen. In turns with the movements of the page and without them. Also on Windows. -flat as above
@@ -167,6 +169,27 @@ async function starts(v, cold) {
     return { values: { first_picture_ms: r(Math.max(a.paint ?? NaN, a.shown) - w.from), ready_ms: at('typed'), to_program_ms: at('loaded'), to_web_view_ms: at('view'), to_window_ms: at('shown'), to_page_ms: at('page'), to_first_script_ms: at('script'), to_paint_ms: at('paint'), to_box_ms: at('box'), read_mb: r(read) }, facts: a.facts }
   } finally { left = await w.end(); if (left) console.log('     The engine didn’t stop by itself'); await sleep(1500) }
 }
+/// The processor time of every thread of the page's process so far, by name, in ms. The threads of a kind are added up.
+function threads(w) {
+  const o = {}; if (mac || win) return o
+  for (const p of family(every(), w.pid, w.engine, w.before).values()) if (p.role === 'page' || p.role === 'window') for (const t of readdirSync(`/proc/${p.pid}/task`)) {
+    const l = text(`/proc/${p.pid}/task/${t}/stat`), at = l.lastIndexOf(')'); if (at < 0) continue
+    const f = l.slice(at + 2).split(' '), k = `${p.role} ${l.slice(l.indexOf('(') + 1, at).replace(/[-:]?\d+$/, '')}`; o[k] = (o[k] ?? 0) + (+f[11] + +f[12]) * 10
+  }
+  return o
+}
+async function asks(v, name) {
+  const secs = short ? 15 : 60, settle = short ? 15 : 60, w = await open(v, fresh('rest'), { plain: plain(v), ...ASKS[v], count: { from: settle, secs } }, 3000)
+  try {
+    const a = await w.until('done'); if (!plain(v)) sized(a); focus(w.pid); await sleep(settle * 1000)
+    const counts = mac || win ? null : spawn(process.env.METER_FRAMES, [String(secs)], { stdio: ['ignore', 'pipe', 'inherit'] }); let said = ''; counts?.stdout.on('data', (d) => { said += d }); const ended = counts && new Promise((r) => counts.once('close', r))
+    const before = threads(w), p = await processor(w, secs), after = threads(w); await ended; const seen = said ? JSON.parse(said) : null, page = (await w.until('asks')).asks
+    const by = Object.fromEntries(Object.entries(after).map(([k, ms]) => [k, r((ms - (before[k] ?? 0)) / secs / 10, 2)]).filter(([, x]) => x > 0).sort((x, y) => y[1] - x[1])), card = r(Object.entries(by).filter(([k]) => /llvmpipe/.test(k)).reduce((n, [, x]) => n + x, 0), 2)
+    const number = (re) => r(Object.entries(page.count).filter(([k]) => re.test(k)).reduce((n, [, x]) => n + x, 0) / secs, 2)
+    console.log(`     ${v}: ${str({ by, seen, page })}`)
+    return { values: { ...p, ...(seen && { frames_a_second: r(seen.frames / secs, 2), page_ms_a_frame: r(p.cpu_page * secs * 10 / Math.max(seen.frames, 1)), cpu_as_graphics_card: card, cpu_page_and_window_rest: r(p.cpu_page + p.cpu_window - card, 2) }), page_asks_frames_a_second: number(/^requestAnimationFrame/), page_timers_a_second: number(/^(setTimeout|interval)/), page_changes_a_second: number(/^change/), page_animations: page.animations.filter((x) => x.includes(' running')).length }, facts: { ...a.facts, by, seen, page } }
+  } finally { await w.end() }
+}
 async function rest(v, name, secs = short ? 15 : 60) {
   const settle = short ? 15 : 60, w = await open(v, fresh('rest'), { plain: plain(v), ...OFF[v] }, 3000)
   try {
@@ -321,10 +344,11 @@ const OFF = {
   'new-quiet': { quiet: true }, // The other screens aren't read ahead.
   'new-alloff': { quiet: true, css: '.sky, .horizon, .behind { display: none !important } *, *::before, *::after { mask: none !important; -webkit-mask: none !important; filter: none !important; backdrop-filter: none !important; will-change: auto !important; isolation: auto !important; animation: none !important; transition: none !important } textarea, input { caret-color: transparent !important }' },
 }
+const ASKS = { box: {}, 'box-blur': { blur: true }, new: {}, 'new-blur': { blur: true }, 'new-nosky': OFF['new-nosky'], 'new-noglass': OFF['new-noglass'] }
 const OURS = ['new', ...Object.keys(OFF)]
-const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), use, word, 'word-flat': word, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
+const PARTS = { start: (v) => starts(v, false), cold: (v) => starts(v, true), rest, zero: (v, name) => rest(v, name, 20), ours: (v, name) => rest(v, name, 20), asks, use, word, 'word-flat': word, one: writes(1), five: writes(5), 'five-flat': writes(5), many }
 const ZERO = ['empty', 'box', 'old', 'new', ...(mac || win ? [] : ['empty-flat', 'new-flat'])]
-const order = (i) => what === 'ours' ? (short ? OURS : (i % 2 ? [...OURS].reverse() : OURS)) : what === 'zero' ? (short ? ZERO : i % 2 ? [...ZERO].reverse() : ZERO) : (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
+const order = (i) => what === 'asks' ? (i % 2 ? Object.keys(ASKS).reverse() : Object.keys(ASKS)) : what === 'ours' ? (short ? OURS : (i % 2 ? [...OURS].reverse() : OURS)) : what === 'zero' ? (short ? ZERO : i % 2 ? [...ZERO].reverse() : ZERO) : (short ? ['old', 'new'] : i % 2 ? ['new', 'old', 'old', 'new'] : ['old', 'new', 'new', 'old'])
 let failed = 0; console.log(`load at the start: ${loadavg().map((x) => r(x, 2))}`)
 await make()
 all: for (let i = 0; i < +rounds; i++) for (const [k, v] of order(i).entries()) {
@@ -341,7 +365,7 @@ const between = (k, x, y) => {
   const d = [...Array(2000)].map(() => med(draw(b)) - med(draw(a))).sort((p, q) => p - q); return `${r(med(b) - med(a), 2)} (${r(d[50], 2)} to ${r(d[1949], 2)})`
 }
 // The size of the windows is a must for the zero line.
-const cols = what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
+const cols = what === 'asks' ? Object.keys(ASKS) : what === 'ours' ? OURS : what === 'zero' ? ZERO : ['old', 'new'], pairs = what === 'asks' ? [['new', 'new-blur'], ['box', 'new'], ['box', 'box-blur'], ['new', 'new-nosky'], ['new', 'new-noglass']] : what === 'ours' ? Object.keys(OFF).map((v) => ['new', v]) : what === 'zero' ? [['empty', 'new'], ['empty', 'old'], ['box', 'new'], ...(mac || win ? [] : [['empty-flat', 'new-flat']])] : [['old', 'new']]
 if (what === 'zero') console.log('sizes: ' + [...new Set(rows.filter((x) => x.facts?.wide).map((x) => `${x.v} ${x.facts.wide}x${x.facts.high} focus ${x.facts.focus}`))].join(', '))
 const lines = kinds.map((k) => `| ${[k, ...cols.map((v) => say(of(v, k))), ...pairs.map((p) => between(k, ...p))].join(' | ')} |`)
 const table = [`## ${process.env.METER_SYSTEM}: ${what}${short ? ', short trial' : ''}`, '', process.env.METER_PAIR, '', 'Median of the windows (lowest to highest, how many). Last: the difference, and where it lies in 95 of 100 draws.', '', `| ${['', ...cols, ...pairs.map(([a, b]) => `${b} minus ${a}`)].join(' | ')} |`, `|${' --- |'.repeat(1 + cols.length + pairs.length)}`, ...lines, '', failed ? `**${failed} turns failed.**` : 'No turn failed.', ''].join('\n')
