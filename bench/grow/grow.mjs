@@ -55,6 +55,6 @@ await withWindow(() => '<!doctype html>', async (w) => {
   if (windows) { await objects(p, join(out, 'objects-end.json')); await b.send('Memory.simulatePressureNotification', { level: 'critical' }).catch(() => p.send('Memory.simulatePressureNotification', { level: 'critical' })).catch((e) => log('no pressure: ' + e.message)); await measure('after the browser was told that memory is short') }
   await sleep(120_000); await measure('two minutes of rest')
 }, {}, ({ data, top }) => {
-  writeFileSync(join(data, 'agents.json')), str({ own: [{ id: 'soak', name: 'Soak', command: `"${process.execPath}" "${join(soak, 'agent.mjs')}" "${join(top, 'agent.txt')}" "${join(top, 'agent-chats')}"`, on: true }] })); writeFileSync(join(top, 'agent.txt'), '')
+  writeFileSync(join(data, 'agents.json'), str({ own: [{ id: 'soak', name: 'Soak', command: `"${process.execPath}" "${join(soak, 'agent.mjs')}" "${join(top, 'agent.txt')}" "${join(top, 'agent-chats')}"`, on: true }] })); writeFileSync(join(top, 'agent.txt'), '')
   return { SAVRION_FAKE_SPEED: '4', SAVRION_FAKE_SLEEP: '30000' }
 }, { programs: process.argv[2], lost: (l) => { for (const [f, from] of Object.entries(l)) try { copyFileSync(from, join(out, f)) } catch { /* none */ } } })
