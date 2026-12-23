@@ -671,11 +671,15 @@ async fn a_slow_shell_never_makes_claude_code_missing() {
     std::fs::write(&exe, "#!/bin/sh\necho '2.1.355 (Claude Code)'\n").unwrap();
     std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
     let mut w = p.window().await;
+    // Missing from the list, and the window hears why.
+    w.until("it still looks", |w| w.looking).await;
     let began = std::time::Instant::now();
     while claude(&w.agents) != Some(true) {
         assert_ne!(claude(&w.agents), Some(false), "called missing too soon");
+        assert!(w.looking, "looks removed while the shell is slow");
         assert!(began.elapsed().as_secs() < 60 && w.hear().await);
     }
+    w.until("the whole list", |w| !w.looking).await;
 }
 
 /// A shell that never answers. The agent is missing in the end, also after a second look while the shell is asked again.
@@ -686,15 +690,18 @@ async fn a_shell_that_never_answers_leaves_nobody_waiting() {
     let (home, _engine) = with_shell(&p, "sleep 100\n");
     let mut w = p.window().await;
     w.until("Claude Code is missing", |w| {
-        claude(&w.agents) == Some(false)
+        claude(&w.agents) == Some(false) && !w.looking
     })
     .await;
     // As an installer does.
     std::fs::write(home.join(".bashrc"), "sleep 101\n").unwrap();
     let all = agents(&mut w, Call::AgentsCheck {}).await;
     assert_eq!(claude(&all), None, "it's asked again, so nobody knows yet");
-    w.until("missing again", |w| claude(&w.agents) == Some(false))
-        .await;
+    w.until("it looks again", |w| w.looking).await;
+    w.until("missing again", |w| {
+        claude(&w.agents) == Some(false) && !w.looking
+    })
+    .await;
 }
 
 /// A name that only the shell of the user knows, added before that shell answered.

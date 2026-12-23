@@ -1478,7 +1478,15 @@ impl Engine {
         }
         self.accounts.look(self, &mut agents, &known).await;
         self.resets.mark(&mut agents);
+        // Said before a list that isn't whole and after one that is, so no window ever takes a slow shell for a removed agent.
+        let looking = *self.left_out.borrow();
+        if looking {
+            self.hub.change(Change::Looking { on: true });
+        }
         self.hub.checked_agents(&known, &mut agents);
+        if !looking {
+            self.hub.change(Change::Looking { on: false });
+        }
         self.caps.show(self);
         agents
     }

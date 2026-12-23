@@ -48,7 +48,8 @@ await withEdge(async (p) => {
     await p.type(text)
     await until(p, `JSON.parse(localStorage.getItem('draft:new')) === ${JSON.stringify(text)}`, 'saved draft')
   }
-  const refresh = action => p.run(action => {
+  // `looking`: the engine still looks for the ones that aren't in its list.
+  const refresh = (action, looking = false) => p.run((action, looking) => {
     const copy = window.structuredClone
     window.structuredClone = (value, options) => {
       const result = copy(value, options)
@@ -63,10 +64,10 @@ await withEdge(async (p) => {
         claude.models = claude.models.filter(m => m.id !== 'sonnet-5.5')
         if (!claude.models.some(m => m.id === 'opus-5.5' && m.default)) throw Error('expected replacement model')
       } else throw Error('unknown refresh')
-      return { t: 'changes', changes: [{ is: 'agents', agents }] }
+      return { t: 'changes', changes: [{ is: 'looking', on: looking }, { is: 'agents', agents }] }
     }
     window.restart()
-  }, action)
+  }, action, looking)
   await check('a draft started with the default agent keeps it', async () => {
     await p.open('?empty&still')
     await ready()
@@ -84,6 +85,35 @@ await withEdge(async (p) => {
     await send()
     await until(p, () => window.starts.length, 'explicitly chosen agent')
     assert.deepEqual(await p.run(() => window.starts.map(r => [r.agent, r.text])), [['codex', text]])
+  })
+  // With ?full, because at the very first start the message waits in a chat of its own (firstrun.mjs).
+  for (const query of ['?empty&still', '?full&still&copies']) await check('a draft for an agent that is only slow is kept, and it isn’t called removed ' + query, async () => {
+    const box = () => p.run(() => ({ all: document.body.innerText, model: document.querySelector('[aria-label^="Model:"]').innerText, text: document.querySelector('.start .box textarea').value }))
+    await p.open(query)
+    await ready()
+    await until(p, () => document.querySelector('[aria-label^="Model:"]').innerText.includes('Opus 5.5'), 'default Claude')
+    const text = 'Private draft for a slow agent'
+    await writeDraft(text)
+    await observe()
+    await refresh('remove Claude', true)
+    await until(p, () => !document.querySelector('[aria-label^="Model:"]').innerText.includes('Opus 5.5'), 'Claude left out of the list')
+    await frames()
+    let now = await box()
+    assert.doesNotMatch(now.all, /is unavailable|was removed/, 'slow is not removed')
+    assert.doesNotMatch(now.model, /GPT/, 'no other agent takes its place')
+    assert.equal(now.text, text)
+    if (query.includes('full')) {
+      await send()
+      await until(p, () => document.body.innerText.includes('Savrion still looks for Claude'), 'said that it looks')
+      assert.deepEqual(await p.run(() => window.starts), [], 'sent to nobody')
+      assert.equal((await box()).text, text)
+    }
+    await refresh('remove Claude')
+    await until(p, () => /Claude (Code )?is unavailable/.test(document.body.innerText), 'removed after all')
+    now = await box()
+    assert.equal(now.text, text)
+    assert.doesNotMatch(now.model, /GPT/)
+    assert.deepEqual(await p.run(() => window.starts), [])
   })
   await check('a draft for the project account cannot go to the personal account', async () => {
     await p.open('?full&still&copies&accounts')
