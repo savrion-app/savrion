@@ -38,8 +38,8 @@ async function ask(at, method, path, body) {
   return value
 }
 /// One session of WebKitWebDriver at this address.
-export async function driven(at, program) {
-  const s = await ask(at, 'POST', '/session', { capabilities: { alwaysMatch: { 'webkitgtk:browserOptions': { binary: program, args: ['--fake'] } } } }), to = (method, path, body) => ask(at, method, `/session/${s.sessionId}${path}`, body)
+export async function driven(at, program, args = ['--fake']) {
+  const s = await ask(at, 'POST', '/session', { capabilities: { alwaysMatch: { 'webkitgtk:browserOptions': { binary: program, args } } } }), to = (method, path, body) => ask(at, method, `/session/${s.sessionId}${path}`, body)
   await to('POST', '/timeouts', { script: 30_000 })
   // Going into a frame is a state of the session, so one thing at a time.
   let last = Promise.resolve()
@@ -67,12 +67,12 @@ export async function driven(at, program) {
   })
 }
 const freePort = () => new Promise((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)) }) })
-async function onLinux({ program, pids, said, env }) {
+async function onLinux({ program, pids, said, env, args }) {
   const port = await freePort(), at = `http://127.0.0.1:${port}`, fd = openSync(said, 'a')
   const driver = spawn('WebKitWebDriver', [`--port=${port}`, '--host=127.0.0.1'], { stdio: ['ignore', fd, fd], env: { ...env, TAURI_WEBVIEW_AUTOMATION: 'true' } }); closeSync(fd)
   let gone = null; driver.once('error', (e) => { gone = e })
   for (const t = Date.now(); ; await sleep(100)) { if (gone) throw new Error(`WebKitWebDriver didn't start: ${gone.message}`); try { if ((await ask(at, 'GET', '/status')).ready) break } catch { /* not yet */ } if (Date.now() - t > 20_000) throw new Error('WebKitWebDriver gave no answer') }
-  const page = await driven(at, program), [pid] = pids(); if (!pid) throw new Error('the window has no process')
+  const page = await driven(at, program, args), [pid] = pids(); if (!pid) throw new Error('the window has no process')
   // The test asks for a window that leaves the focus alone. A user has it, and WebKit gives some events only then.
   const front = spawnSync('xdotool', ['search', '--all', '--onlyvisible', '--pid', String(pid), '--name', '^Savrion$', 'windowactivate'], { encoding: 'utf8', timeout: 5000 })
   if (front.status !== 0) console.log(`     The window didn't get the focus: ${front.error?.message ?? (front.stderr.trim() || 'xdotool found no window')}`)
@@ -106,10 +106,10 @@ export function passed(socket) {
   const page = pageOf({ tell: (words, body) => tell({ do: 'run', code: body, ...(words !== null && { frame: words }) }), shot: (file) => tell({ do: 'shot', file }), front: () => tell({ do: 'front' }), mouse: (x, y, type = 'click') => page.run(PRESS, x, y, type !== 'click'), right: (x, y) => page.run(RIGHT, x, y), key: (key, m = {}) => page.run(STRIKE, key, m), close: () => socket.end() })
   return page
 }
-async function onMac({ program, top, said, env }) {
+async function onMac({ program, top, said, env, args = ['--fake'] }) {
   const way = join(top, 'drive'), drive = process.env.SAVRION_DRIVE_LIBRARY; if (!drive || !existsSync(drive)) throw new Error('SAVRION_DRIVE_LIBRARY names no library. See ui/test/window/mac-drive.m')
   rmSync(way, { force: true }); const fd = openSync(said, 'a')
-  const child = spawn(program, ['--fake'], { stdio: ['ignore', fd, fd], env: { ...env, DYLD_INSERT_LIBRARIES: drive, SAVRION_DRIVE: way } }); closeSync(fd)
+  const child = spawn(program, args, { stdio: ['ignore', fd, fd], env: { ...env, DYLD_INSERT_LIBRARIES: drive, SAVRION_DRIVE: way } }); closeSync(fd)
   let gone = null; child.once('error', (e) => { gone = e.message }); child.once('exit', (c, s) => { gone = `ended with ${c ?? s}` })
   for (const t = Date.now(); ; await sleep(100)) {
     if (gone) throw new Error(`the window ${gone}`)
@@ -119,7 +119,7 @@ async function onMac({ program, top, said, env }) {
   }
 }
 
-/// Starts `program` and gives its page. `pids()` finds the window itself, which on Linux isn't the program that is started here.
+/// Starts `program` with `args` (the pretend agent when they are left out) and gives its page. `pids()` finds the window itself, which on Linux isn't the program that is started here.
 export async function openWebkit(how) {
   const got = await (process.platform === 'darwin' ? onMac(how) : onLinux(how))
   // The first page can still be on its way, and then it takes the listener along.
