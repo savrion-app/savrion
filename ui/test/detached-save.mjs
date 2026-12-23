@@ -4,23 +4,24 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 
 const source = readFileSync(new URL('../src/windows.tsx', import.meta.url), 'utf8')
-function windowFor(save, flush = async () => {}) {
+function windowFor(save, flush = async () => {}, saved = () => true) {
   const calls = [], notices = []
   const body = source.slice(source.indexOf('const readyToMove'), source.indexOf('/// `mouse`'))
-  const hear = new Function('saveBeforeMove', 'act', 'mine', 'shell', 'localStorage', 'say', 'editingQueue',
+  const hear = new Function('saveBeforeMove', 'act', 'mine', 'shell', 'localStorage', 'say', 'editingQueue', 'editing',
     stripTypeScriptTypes(body.replace('export function hear', 'function hear')) + '\nreturn hear')(
       save, { save: flush }, 'one', () => ({ windows: async message => { calls.push(message) } }),
-      { length: 1, key: () => 'draft:one', getItem: () => '"previous text"' }, text => notices.push(text), () => false)
+      { length: 1, key: () => 'draft:one', getItem: () => '"previous text"' }, text => notices.push(text), () => false, { saved })
   return { close: () => hear({ is: 'close', attempt: 9 }), calls, notices }
 }
 const settle = () => new Promise(resolve => setImmediate(resolve))
 
-for (const [label, save, flush] of [
+for (const [label, save, flush, saved] of [
   ['blocked paste', async () => false],
   ['failed save', async () => { throw Error('save') }],
   ['failed flush', async () => true, async () => { throw Error('flush') }],
+  ['changed message that didn’t fit', async () => true, undefined, () => false],
 ]) test(label + ' must not close the window with old storage', async () => {
-  const w = windowFor(save, flush)
+  const w = windowFor(save, flush, saved)
   w.close()
   await settle()
   assert.deepEqual(w.calls, [{ do: 'blocked', attempt: 9 }])
