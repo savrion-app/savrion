@@ -294,7 +294,7 @@ impl Git {
         let Some(ids) = ids.filter(|i| !i.is_empty()) else { return Ok(()) };
         let names: String = ids.iter().map(|id| format!("{id}\n")).collect();
         let git = self.git.own(&store).env("GIT_DIR", &store).set("pack.threads", "2");
-        let git = git.set("core.bigFileThreshold", "5m").set("core.fsync", "pack,pack-metadata");
+        let git = self.git.lasting(git.set("core.bigFileThreshold", "5m"), "pack,pack-metadata");
         // It fails when one of them isn't there, and then everything stays.
         let new = git.args(["pack-objects", "-q"]).arg(&packs.join("pack")).input(names).text()?;
         let new = new.trim().to_string();

@@ -24,7 +24,8 @@ const ALWAYS: [&str; 22] = [
     "merge.gpgSign=false",
     "tag.gpgSign=false",
     "diff.autoRefreshIndex=false",
-    "core.fsmonitor=false",
+    // Empty and not `false`: before 2.36 that was the name of a program.
+    "core.fsmonitor=",
     "core.longpaths=true",
     "core.pager=cat",
     "core.fsyncMethod=batch",
@@ -82,35 +83,25 @@ struct Found {
     user: PathBuf,
     /// Git itself. On Windows the one on the PATH only starts this one.
     own: PathBuf,
-}
-
-/// If a Git listens to `GIT_NO_LAZY_FETCH`.
-#[derive(Debug, PartialEq)]
-enum Offline {
-    Sure,
-    /// Its number doesn't say it.
-    Ask,
+    version: (u32, u32),
 }
 
 fn found_as(user: &Path, says: &str) -> Option<String> {
     Some(format!("{}\n{}", says.trim(), user.display()))
 }
 
-fn check_version(user: &Path, says: &str) -> Result<Offline, Problem> {
-    // Conflict resolution uses merge-tree -X (2.43). In a partial clone GIT_NO_LAZY_FETCH
-    // keeps a local operation from contacting the remote for missing objects (2.45).
+fn check_version(user: &Path, says: &str) -> Result<(u32, u32), Problem> {
+    // The first with "ort", the way of merging that every later Git has, for all who don't ask for another.
     let version = says.strip_prefix("git version ").and_then(|v| v.split_whitespace().next());
     let numbers = version.and_then(|v| {
         let mut parts = v.split('.');
         Some((parts.next()?.parse::<u32>().ok()?, parts.next()?.parse::<u32>().ok()?))
     });
-    match numbers {
-        Some(v) if v >= (2, 45) => return Ok(Offline::Sure),
-        Some(v) if v >= (2, 43) => return Ok(Offline::Ask),
-        _ => {}
+    if let Some(v) = numbers.filter(|v| *v >= (2, 34)) {
+        return Ok(v);
     }
     let text = format!(
-        "Savrion needs Git 2.43 or newer. It found {}. Update that copy or put the newer Git first in PATH and restart Savrion.",
+        "Savrion needs Git 2.34 or newer. It found {}. Update that copy or put the newer Git first in PATH and restart Savrion.",
         user.display()
     );
     Err(problem(ProblemKind::GitMissing, &text, found_as(user, says)))
@@ -125,7 +116,8 @@ fn not_updated(user: &Path, says: &str) -> Problem {
 }
 
 /// `GIT_NO_LAZY_FETCH` is official since 2.45. The security updates of May 2024 (CVE-2024-32465) brought it to older
-/// versions too: 2.43.4, 2.44.1, and the Git of Ubuntu 24.04, which kept the number 2.43.0. So Git itself is asked, with a
+/// versions too, from 2.39.4 on, and distributions put it in what they have without another number: Ubuntu 24.04 (2.43.0) and
+/// 22.04 (2.34.1). So Git itself is asked, with a
 /// partial clone of ours that misses an object. Only a Git that doesn't listen goes looking for its remote, and it isn't
 /// allowed to reach that either. Every other answer counts as no.
 fn stays_offline(git: Run, home: &Path) -> Result<bool, Problem> {
@@ -168,6 +160,17 @@ impl Programs {
         Ok(found.insert(new).clone())
     }
 
+    /// If what came in this version is there. Without Git too: then that is what the call itself will say.
+    pub fn at_least(&self, major: u32, minor: u32) -> bool {
+        self.get().map_or(true, |f| f.version >= (major, minor))
+    }
+
+    /// What this one writes must still be there after a crash of the whole computer. `what`: the parts, for `core.fsync`. An
+    /// older Git doesn't know that setting and says nothing about it. A newer one warns about the old name.
+    pub fn lasting<'a>(&self, run: Run<'a>, what: &str) -> Run<'a> {
+        if self.at_least(2, 36) { run.set("core.fsync", what) } else { run.set("core.fsyncObjectFiles", "true") }
+    }
+
     fn look(&self) -> Result<Found, Problem> {
         // Never one in a folder of an agent.
         let user = if without() { None } else { computer::git() };
@@ -177,14 +180,21 @@ impl Programs {
         };
         let home = self.empty.parent().unwrap_or(&self.empty);
         let says = Run::new(Ok(&user), home, &self.empty).args(["version"]).text()?;
-        if check_version(&user, &says)? == Offline::Ask && !stays_offline(Run::new(Ok(&user), home, &self.empty), home)?
-        {
+        let mut version = check_version(&user, &says)?;
+        if version < (2, 45) && !stays_offline(Run::new(Ok(&user), home, &self.empty), home)? {
             return Err(not_updated(&user, &says));
         }
         let path = Run::new(Ok(&user), home, &self.empty).args(["--exec-path"]).text()?;
         let own = PathBuf::from(path.trim()).join(if cfg!(windows) { "git.exe" } else { "git" });
         let own = if own.is_file() && computer::allowed(&own) { own } else { user.clone() };
-        Ok(Found { user, own })
+        // For tests: a new Git that is used like an older one.
+        if let Some(as_old) = std::env::var("SAVRION_GIT_AS").ok().and_then(|v| {
+            let (a, b) = v.split_once('.')?;
+            Some((a.parse().ok()?, b.parse().ok()?))
+        }) {
+            version = version.min(as_old);
+        }
+        Ok(Found { user, own, version })
     }
 
     /// In the user's own repository, with the user's own settings. Programs for files that only the repository itself
@@ -818,16 +828,15 @@ mod tests {
     fn git_version_for_projects_reports_the_first_git_on_path() {
         let exe = Path::new(r"C:\Older Git\cmd\git.exe");
         let check = |version: &str| check_version(exe, &format!("git version {version}"));
-        for version in ["2.45.0.windows.1", "2.50.2.windows.2", "3.0.0"] {
-            assert_eq!(check(version).unwrap(), Offline::Sure);
+        for (version, is) in
+            [("2.34.1", (2, 34)), ("2.39.5 (Apple Git-154)", (2, 39)), ("2.45.0.windows.1", (2, 45)), ("3.0.0", (3, 0))]
+        {
+            assert_eq!(check(version).unwrap(), is);
         }
-        for version in ["2.43.0", "2.43.7", "2.44.1.windows.1"] {
-            assert_eq!(check(version).unwrap(), Offline::Ask);
-        }
-        for version in ["2.42.4", "2.39.5", "1.99.0", "unknown", "broken.56.0"] {
+        for version in ["2.33.8", "2.4.11", "1.99.0", "unknown", "broken.56.0"] {
             let p = check(version).unwrap_err();
             names_the_git(&p, &format!("git version {version}"), exe);
-            assert!(p.text.contains("2.43") && p.text.contains("PATH"));
+            assert!(p.text.contains("2.34") && p.text.contains("PATH"));
         }
     }
 

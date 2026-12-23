@@ -103,7 +103,7 @@ impl Room<'_> {
         let import = ["fast-import", "--quiet", "--depth=0", "--done"];
         // A crash of the whole computer must not take the only copy of something.
         let tree = self.tree();
-        let git = tree.run().set("core.fsync", "loose-object,pack,pack-metadata").set("pack.compression", "1");
+        let git = tree.git.lasting(tree.run(), "loose-object,pack,pack-metadata").set("pack.compression", "1");
         let git = git.args(import).args([format!("--export-marks={}", marks.to_string_lossy().replace('\\', "/"))]);
         let (code, err) = git.feed(|out| {
             let mut out = io::BufWriter::with_capacity(1 << 16, out);

@@ -2,6 +2,7 @@
 //! it clashes with commits of the user, or with work they didn't commit, nothing changes and they hear which files.
 
 use crate::merge::{named, who};
+use crate::oldmerge::{self, Rules, Three};
 use crate::push::Net;
 use crate::run;
 use crate::tree::{Tree, point};
@@ -62,23 +63,32 @@ impl Git {
             let (commit, merged) = match own {
                 0 => (new.to_string(), new_tree.to_string()),
                 _ => {
-                    let ask = ["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", &tip.commit, new];
-                    let out = tree.run().args(ask).run()?;
-                    if out.code != 0 && out.code != 1 {
-                        return Err(run::failed(" merge-tree", &out));
-                    }
-                    let mut names = run::split(&out.out);
-                    if out.code == 1 {
+                    let (merged, names) = if oldmerge::wanted(&tree) {
+                        let three = Three { base: None, ours: &tip.commit, theirs: new };
+                        let rules = Rules { outside: tree.dir.clone(), ours: false };
+                        let m = oldmerge::merge(&tree, &three, &rules, false, None)?;
+                        (m.tree, m.places.into_keys().collect())
+                    } else {
+                        let ask =
+                            ["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", &tip.commit, new];
+                        let out = tree.run().args(ask).run()?;
+                        if out.code != 0 && out.code != 1 {
+                            return Err(run::failed(" merge-tree", &out));
+                        }
+                        let mut names = run::split(&out.out);
+                        let merged = names.remove(0);
+                        (merged, if out.code == 1 { names } else { vec![] })
+                    };
+                    if !names.is_empty() {
                         let real = |n: String| {
                             let cut = |c: &str| n.strip_suffix(c)?.strip_suffix('~').map(String::from);
                             cut(&tip.commit).or_else(|| cut(new)).unwrap_or(n.clone())
                         };
-                        let mut names: Vec<String> = names.drain(1..).map(real).collect();
+                        let mut names: Vec<String> = names.into_iter().map(real).collect();
                         names.dedup();
                         let text = format!("Your commits on {branch} and {from} changed the same lines or files");
                         return Err(named(ProblemKind::MergeConflict, &text, names));
                     }
-                    let merged = names.remove(0);
                     let save = ["commit-tree", &merged, "-p", &tip.commit, "-p", new, "-F", "-"];
                     let save = who(&settings)?.into_iter().fold(tree.run().args(save), |r, (n, v)| r.env(n, v));
                     (save.input(format!("Merge {from} into {branch}")).text()?, merged)

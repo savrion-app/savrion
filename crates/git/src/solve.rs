@@ -7,6 +7,7 @@
 
 use crate::marks::unsolved;
 use crate::merge::{blobs, lower, named};
+use crate::oldmerge::{self, Three};
 use crate::push::{Net, Sent};
 use crate::run::{self, Hold, Run};
 use crate::tree::{Entry, Tree, within};
@@ -526,17 +527,23 @@ impl Git {
         let tip = &s.tip.commit;
         let base = tree.commit(s.base, None, "before")?;
         let task = tree.commit(s.task, Some(&base), "after")?;
-        // The rules for merging come from the user's branch, not from the agent.
-        let merge = if t.info.plain { tree.run() } else { self.clean(t).env("GIT_ATTR_SOURCE", tip) };
-        let merge = also(merge, more).set("merge.conflictStyle", "diff3");
-        // Other line ends alone are no reason for a clash.
-        let merge = merge.args(["merge-tree", "--write-tree", "-z", "-X", "ignore-cr-at-eol"]);
-        let out = merge.args([&format!("--merge-base={base}"), tip, &task]).run()?;
-        if out.code != 0 && out.code != 1 {
-            return Err(run::failed(" merge-tree", &out));
-        }
+        let (merged, places, words) = if oldmerge::wanted(&tree) {
+            let three = Three { base: Some(&base), ours: tip, theirs: &task };
+            let m = oldmerge::merge(&tree, &three, &self.merge_rules(t, &tree), true, more)?;
+            (m.tree, m.places, m.words)
+        } else {
+            // The rules for merging come from the user's branch, not from the agent.
+            let merge = if t.info.plain { tree.run() } else { self.clean(t).env("GIT_ATTR_SOURCE", tip) };
+            let merge = also(merge, more).set("merge.conflictStyle", "diff3");
+            // Other line ends alone are no reason for a clash.
+            let merge = merge.args(["merge-tree", "--write-tree", "-z", "-X", "ignore-cr-at-eol"]);
+            let out = merge.args([&format!("--merge-base={base}"), tip, &task]).run()?;
+            if out.code != 0 && out.code != 1 {
+                return Err(run::failed(" merge-tree", &out));
+            }
+            read_merge(&out.out)
+        };
         let numbers = vec![tip.clone(), task.clone(), base];
-        let (merged, places, words) = read_merge(&out.out);
         let mut files = files_of(&numbers, &places, &words);
 
         // What Git mixes by itself and shouldn't, or what can't be in a folder.
@@ -580,7 +587,7 @@ impl Git {
                 }
             }
         }
-        let tree = if put.is_empty() { merged } else { with_these(t, &git, &merged, &put)? };
+        let tree = if put.is_empty() { merged } else { with_these(&t.snaps.join("solve.index"), &git, &merged, &put)? };
         Ok(Fit { tree, files: files.into_values().collect(), numbers })
     }
 
@@ -642,7 +649,7 @@ fn file(path: &str, kind: ClashKind) -> ClashFile {
     ClashFile { path: path.into(), kind, from: None, kept: None, said: None, left: None }
 }
 
-fn also<'a>(run: Run<'a>, more: Option<&Path>) -> Run<'a> {
+pub(crate) fn also<'a>(run: Run<'a>, more: Option<&Path>) -> Run<'a> {
     match more {
         Some(m) => run.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", m),
         None => run,
@@ -650,9 +657,9 @@ fn also<'a>(run: Run<'a>, more: Option<&Path>) -> Run<'a> {
 }
 
 /// What Git says about some paths: the kind of clash.
-type Words = (Vec<String>, String);
+pub(crate) type Words = (Vec<String>, String);
 /// The sides that a name has: 1 is before, 2 the project, 3 the task.
-type Places = BTreeMap<String, HashMap<char, Place>>;
+pub(crate) type Places = BTreeMap<String, HashMap<char, Place>>;
 
 /// `merge-tree --write-tree -z`: the tree, the sides of each file that clashes, and the words.
 fn read_merge(out: &[u8]) -> (String, Places, Vec<Words>) {
@@ -729,15 +736,14 @@ fn twins(all: &HashMap<String, Place>, here: &HashMap<String, Entry>) -> Vec<(St
 }
 
 /// The same tree with these files in it. None: without it.
-fn with_these<'a>(
-    t: &Task,
+pub(crate) fn with_these<'a>(
+    list: &Path,
     git: &dyn Fn() -> Run<'a>,
     tree: &str,
     put: &BTreeMap<String, Option<Place>>,
 ) -> Result<String, Problem> {
-    let list = t.snaps.join("solve.index");
-    let _ = std::fs::remove_file(&list);
-    let index = || git().env("GIT_INDEX_FILE", &list);
+    let _ = std::fs::remove_file(list);
+    let index = || git().env("GIT_INDEX_FILE", list);
     index().args(["read-tree", tree]).ok()?;
     let none = "0".repeat(tree.len());
     let mut lines: Vec<String> = put
@@ -750,7 +756,7 @@ fn with_these<'a>(
     lines.sort_by_key(|l| !l.starts_with("0 "));
     index().args(["update-index", "--add", "--replace", "-z", "--index-info"]).names(&lines).ok()?;
     let tree = index().args(["write-tree"]).text();
-    let _ = std::fs::remove_file(&list);
+    let _ = std::fs::remove_file(list);
     tree
 }
 
@@ -764,7 +770,7 @@ pub(crate) fn entries(tree: &Tree, of: &str, more: Option<&Path>) -> Result<Hash
     Ok(also(tree.look(), more).args(["ls-tree", "-r", "-z", of]).list()?.into_iter().filter_map(one).collect())
 }
 
-fn text_at<'a>(git: &dyn Fn() -> Run<'a>, tree: &str, path: &str) -> Option<(String, Vec<u8>)> {
+pub(crate) fn text_at<'a>(git: &dyn Fn() -> Run<'a>, tree: &str, path: &str) -> Option<(String, Vec<u8>)> {
     let ask = ["ls-tree", "-z", tree, "--", path];
     let line = git().env("GIT_LITERAL_PATHSPECS", "1").args(ask).list().ok()?.into_iter().next()?;
     let mut info = line.split_once('\t')?.0.split(' ');
