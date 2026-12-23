@@ -28,6 +28,7 @@ async function place() {
 }
 
 /// `csp`: the page comes with the policy of the real window. `apart`: a frame can get a program of its own, as in the real window.
+/// `limit`: how many milliseconds one request to the browser may take. Only the test of that limit changes it.
 /// `more`, in `how`: answers addresses that the demo doesn't have. Gives true when it did. Also hears of every page, to add headers to it.
 export async function withEdge(use, how = {}) {
   if (!exe) throw new Error('Edge is needed for this test')
@@ -87,24 +88,38 @@ async function drive(use, how) {
         else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((x) => x.value ?? x.description).join(' ').slice(0, 600))
       }
     })
+    // A browser that hangs says nothing, and the test then stood still until its whole job was stopped. So everything after this asks with a
+    // limit: far above the longest wait inside one request, which is 15 seconds. There is no second try. What comes after it fails at once with
+    // the same error, because many tests ask again when a frame isn't there yet, and would wait for every one of those.
+    let hung
+    const inTime = async (answer, what) => {
+      const limit = how.limit ?? 60_000
+      let timer
+      try {
+        return await Promise.race([answer, new Promise((_, no) => {
+          timer = setTimeout(() => { if (!hung) { hung = Object.assign(new Error(`Edge gave no answer in ${limit / 1000} s to ${what().replace(/\s+/g, ' ').slice(0, 300)}`), { hung: true }); console.error(hung.message) } no(hung) }, limit)
+        })])
+      } finally { clearTimeout(timer) }
+    }
+    const ask = async (method, params = {}, at = session) => { if (hung) throw hung; return inTime(cdp(method, params, at), () => `${method} ${params.expression ?? JSON.stringify(params)}`) }
     const late = setTimeout(() => { console.error('Edge did not start'); process.exit(1) }, 30_000)
     let page
-    while (!(page = (await cdp('Target.getTargets')).targetInfos.find((t) => t.type === 'page'))) await wait(50)
-    session = (await cdp('Target.attachToTarget', { targetId: page.targetId, flatten: true })).sessionId; clearTimeout(late)
-    await cdp('Page.enable'); await cdp('Runtime.enable')
+    while (!(page = (await ask('Target.getTargets')).targetInfos.find((t) => t.type === 'page'))) await wait(50)
+    session = (await ask('Target.attachToTarget', { targetId: page.targetId, flatten: true })).sessionId; clearTimeout(late)
+    await ask('Page.enable'); await ask('Runtime.enable')
     const run = async (f, ...args) => {
-      const r = await cdp('Runtime.evaluate', { expression: typeof f === 'string' ? f : `(${f})(${args.map((a) => JSON.stringify(a)).join(',')})`, awaitPromise: true, returnByValue: true })
+      const r = await ask('Runtime.evaluate', { expression: typeof f === 'string' ? f : `(${f})(${args.map((a) => JSON.stringify(a)).join(',')})`, awaitPromise: true, returnByValue: true })
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
       return r.result.value
     }
     // The same clock and dates on every computer. A test can choose others with `locale`.
-    await cdp('Emulation.setLocaleOverride', { locale: 'en-GB' })
+    await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })
     await use({
-      cdp, run, errors,
+      cdp: ask, run, errors,
       /// Hears an event of the browser, such as the frames of a screencast. Without `f` it stops hearing it.
       on: (method, f) => { if (f) hooks.set(method, f); else hooks.delete(method) },
       crashRenderer: async () => {
-        await cdp('Inspector.enable')
+        await ask('Inspector.enable')
         let timer
         try {
           await new Promise((resolve, reject) => {
@@ -118,16 +133,16 @@ async function drive(use, how) {
       },
       /// Runs something inside a frame whose address has these words, also when the browser gave it a program of its own.
       frame: async (words, expression) => {
-        const own = (await cdp('Target.getTargets')).targetInfos.find((t) => t.type === 'iframe' && t.url.includes(words))
-        const at = own ? (await cdp('Target.attachToTarget', { targetId: own.targetId, flatten: true })).sessionId : session
+        const own = (await ask('Target.getTargets')).targetInfos.find((t) => t.type === 'iframe' && t.url.includes(words))
+        const at = own ? (await ask('Target.attachToTarget', { targetId: own.targetId, flatten: true })).sessionId : session
         try {
-          const seek = (n) => (n.frame.url.includes(words) ? n.frame.id : (n.childFrames ?? []).map(seek).find(Boolean)), frameId = seek((await cdp('Page.getFrameTree', {}, at)).frameTree)
+          const seek = (n) => (n.frame.url.includes(words) ? n.frame.id : (n.childFrames ?? []).map(seek).find(Boolean)), frameId = seek((await ask('Page.getFrameTree', {}, at)).frameTree)
           if (!frameId) throw new Error(`no frame at ${words}`)
-          const { executionContextId } = await cdp('Page.createIsolatedWorld', { frameId }, at)
-          const r = await cdp('Runtime.evaluate', { expression, contextId: executionContextId, awaitPromise: true, returnByValue: true }, at)
+          const { executionContextId } = await ask('Page.createIsolatedWorld', { frameId }, at)
+          const r = await ask('Runtime.evaluate', { expression, contextId: executionContextId, awaitPromise: true, returnByValue: true }, at)
           if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
           return r.result.value
-        } finally { if (own) await cdp('Target.detachFromTarget', { sessionId: at }) }
+        } finally { if (own && !hung) await ask('Target.detachFromTarget', { sessionId: at }) }
       },
       // Only inspect failed local assets on demand. Leave query strings and unrelated requests out of the log.
       failedAssets: () => run(() => performance.getEntriesByType('resource').flatMap((entry) => {
@@ -139,10 +154,10 @@ async function drive(use, how) {
       /// Files whose name fits are held back, as on a slow disk, until this is called without a name.
       held: () => slow.held.length,
       slow: (files = null) => { slow.files = files; if (!files) for (const f of slow.held.splice(0)) f() },
-      size: (width, height, dpr = 1) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: false }),
+      size: (width, height, dpr = 1) => ask('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: false }),
       /// How this computer writes times and dates, from the next page on. Without a name: British, so a test reads the same on every computer.
-      locale: async (locale = 'en-GB') => { await cdp('Emulation.setLocaleOverride'); await cdp('Emulation.setLocaleOverride', { locale }) },
-      media: (f) => cdp('Emulation.setEmulatedMedia', { features: Object.entries(f).map(([name, value]) => ({ name, value })) }),
+      locale: async (locale = 'en-GB') => { await ask('Emulation.setLocaleOverride'); await ask('Emulation.setLocaleOverride', { locale }) },
+      media: (f) => ask('Emulation.setEmulatedMedia', { features: Object.entries(f).map(([name, value]) => ({ name, value })) }),
       /// Every page starts like on a new computer. `keep`: with what the last one saved.
       open: async (query, keep = false) => {
         if (!keep || site < 0) site = (site + 1) % 4
@@ -153,17 +168,17 @@ async function drive(use, how) {
           web.keepAliveTimeout = 0
           await new Promise((resolve, reject) => web.once('error', reject).listen(0, '127.0.0.1', resolve))
         }
-        const at = `http://127.0.0.1:${sites[site].address().port}/`, go = async (url) => { const p = new Promise((r) => { loaded = r }); left = errors.length; await cdp('Page.navigate', { url }); await p }
-        if (!keep) { await go('about:blank'); await cdp('Storage.clearDataForOrigin', { origin: at, storageTypes: 'local_storage' }) }
+        const at = `http://127.0.0.1:${sites[site].address().port}/`, go = async (url) => { const p = new Promise((r) => { loaded = r }); left = errors.length; await ask('Page.navigate', { url }); await inTime(p, () => `the page to load: ${url}`) }
+        if (!keep) { await go('about:blank'); await ask('Storage.clearDataForOrigin', { origin: at, storageTypes: 'local_storage' }) }
         await go(at + query); await run(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))))
       },
       key: async (key, mod = {}) => {
         const modifiers = (mod.alt ? 1 : 0) + (mod.ctrl ? 2 : 0) + (mod.shift ? 8 : 0), text = key === 'Enter' ? '\r' : key.length === 1 && !mod.ctrl && !mod.alt ? key : undefined
         const code = { Enter: 13, Escape: 27, ArrowUp: 38, ArrowDown: 40, Tab: 9, F2: 113, F6: 117, F7: 118, PageUp: 33, PageDown: 34, End: 35, Home: 36, Backspace: 8 }[key] ?? key.toUpperCase().charCodeAt(0)
-        await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key, text, modifiers, windowsVirtualKeyCode: code }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, modifiers, windowsVirtualKeyCode: code })
+        await ask('Input.dispatchKeyEvent', { type: 'keyDown', key, text, modifiers, windowsVirtualKeyCode: code }); await ask('Input.dispatchKeyEvent', { type: 'keyUp', key, modifiers, windowsVirtualKeyCode: code })
       },
-      type: (text) => cdp('Input.insertText', { text }),
-      shot: async () => Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
+      type: (text) => ask('Input.insertText', { text }),
+      shot: async () => Buffer.from((await ask('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
     })
   } finally {
     for (const web of sites) { web.close(); web.closeAllConnections() }
@@ -173,7 +188,9 @@ async function drive(use, how) {
 /// Waits until something is true on the page. Long, because other work on this computer can hold a page up for seconds.
 export async function until(p, f, what, ms = 25_000) {
   const t = Date.now()
-  while (!(await p.run(`!!(${typeof f === "string" ? f : `(${f})()`})`))) {
+  // The page itself can hang too: then the error of that request says what was waited for.
+  const yes = () => p.run(`!!(${typeof f === "string" ? f : `(${f})()`})`).catch((e) => { throw e.hung ? Object.assign(new Error(`${e.message}. It waited for: ${what}`), { hung: true }) : e })
+  while (!(await yes())) {
     if (Date.now() - t > ms) {
       // What was there instead, also in the log of GitHub. With LATE=<folder> a picture of it too.
       console.log(`instead of ${what}: ${await p.run(`JSON.stringify({ view: localStorage.view, title: document.querySelector('.title h1')?.innerText, focus: document.activeElement?.outerHTML.slice(0, 120), boxes: [...document.querySelectorAll('.box textarea')].map((x) => x.value.slice(0, 80)), kept: Object.keys(localStorage).filter((k) => k.startsWith('draft:')).map((k) => k + '=' + localStorage[k].slice(0, 80)), dock: document.querySelector('.dock')?.innerText.slice(0, 300), bar: document.querySelector('.review .bar')?.innerText, layers: document.querySelectorAll('[role=dialog],[role=menu]').length, errors: ${JSON.stringify(JSON.stringify(p.errors ?? []).slice(0, 400))} })`).catch(String)}`)
