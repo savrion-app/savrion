@@ -30,7 +30,7 @@ import { FeedbackHost } from './feedback-open'
 import { GoHost } from './going'
 import { FolderHost, inPlace } from './where'
 import { Safe } from './safe'
-import { ProjectFilter, projectMenu, Sidebar } from './side'
+import { ProjectFilter, projectMenu, Sidebar, Usage } from './side'
 import { chatOf, keep, mine, recall, Signal, sTrouble, sWorld, trouble, use, useSignal, world } from './store'
 import type { BackingUp } from './backing-up'
 import { begin, toldHours, useSettings } from './theme'
@@ -60,7 +60,7 @@ const preload = async () => {
   // A slow history file should not hold up the composer or unrelated screens.
   const history = History.read().then(() => true, () => false)
   const chat = await Promise.allSettled(pieces.map(p => p.wait()))
-  const rest = [...(mine ? [] : [Settings, Overview, OverviewBar, ProjectFilter, Automations, Plugins, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }, { read: () => import('./agents-new').then((m) => m.begin()) }, { read: projectMenu }]), Menu, Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, DiffBox, colours, ...inPlace, { read: readLists }]
+  const rest = [...(mine ? [] : [Settings, Overview, OverviewBar, ProjectFilter, Usage, Automations, Plugins, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }, { read: () => import('./agents-new').then((m) => m.begin()) }, { read: projectMenu }]), Menu, Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, DiffBox, colours, ...inPlace, { read: readLists }]
   // The rest waits for a quiet moment: read at once, all of it stands between a first click and its chat on a slow computer.
   await new Promise((r) => requestIdleCallback(r, { timeout: 2000 }))
   const screens = await Promise.allSettled(rest.map(p => p.read()))
