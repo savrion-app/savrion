@@ -4,9 +4,9 @@ import { createPortal } from 'react-dom'
 import { piece } from './part'
 import { tell, undoMerge, useLeft, useOnce } from './ask'
 import { B, count, cx, Icon, Mark, Pm, Ring } from './kit/kit'
-import { late } from './nav'
+import { hold, late as rested } from './nav'
 import { useFiles } from './panel'
-import { agentName, ask, chatOf, useSignal } from './store'
+import { agentName, ask, chatOf, useSignal, world } from './store'
 import { clashing, intoOf, mergeNow } from './tasks'
 import { keyOf } from './theme'
 import type { Problem, Task } from './types'
@@ -20,12 +20,13 @@ export function MergeLine({ task, chat }: { task: Task; chat?: boolean }) {
   const phase = done ? 3 : counting ? 0 : m && !m.started ? 1 : 2, into = m?.into ?? intoOf(task)
   useEffect(() => { if (!done) speak(m ? `Merging into ${m.into} in 10 seconds. Press ${chat ? shortcutLabel('Ctrl Z') : 'Z'} to undo` : 'Merging') }, [])
   const steps = [['Checks', 1], [`Merge into ${into}`, 2]] as const
-  // Undo and Merge now come where Merge was. The second click of a double click on Merge is not meant for them.
+  // Undo and Merge now come where Merge was, and after Undo the buttons of before come back there. A second press is not meant for them.
+  useLayoutEffect(() => () => { if (world.tasks.get(task.id)?.state === 'ready') hold() }, [])
   return <div className={cx('merging', done && 'done')}>
     {done ? <Mark s="merged" z={22} /> : counting ? <span className="mring" role="timer"><Ring p={(left / 10000) * 100} z={30} w={2.4}>{s}</Ring></span> : <Mark s="work" z={22} />}
     <span><b>{done ? `Merged into ${into}` : counting ? `Merging in ${s} ${s === 1 ? 'second' : 'seconds'}` : mergeNow(task)}</b><small>{done ? (task.lines.files ? `${count(task.lines.files, 'changed file')} ${task.lines.files === 1 ? 'is' : 'are'} in ${into} now` : null) : counting ? 'Nothing is merged yet' : 'This can’t be undone here anymore'}</small></span>
     <ol className="msteps" aria-label="Steps of the merge">{steps.map(([t, at]) => <li key={at} className={phase > at ? 'ok' : phase === at ? 'run' : undefined}><i>{phase > at ? <Icon n="check" z={10} /> : null}</i>{t}</li>)}</ol>
-    {counting && <span className="macts"><B k="pri" icon="undo-2" keys={chat ? 'Ctrl Z' : keyOf('undo-merge')} onClick={late(() => undoMerge(task))}>Undo</B><B k="gho" onClick={late(() => void tell({ cmd: 'task.merge.now', args: { task: task.id } }))}>Merge now</B></span>}
+    {counting && <span className="macts"><B k="pri" icon="undo-2" keys={chat ? 'Ctrl Z' : keyOf('undo-merge')} onClick={rested(() => undoMerge(task))}>Undo</B><B k="gho" onClick={rested(() => void tell({ cmd: 'task.merge.now', args: { task: task.id } }))}>Merge now</B></span>}
   </div>
 }
 
@@ -69,9 +70,9 @@ export function ReadyActs({ task }: { task: Task }) {
     const on = (e: KeyboardEvent) => { if (!appShortcut(e) || e.repeat || layerOpen() || !e.ctrlKey || !e.shiftKey || e.altKey || e.key.toLowerCase() !== 'm') return; e.preventDefault(); act.merge?.() }
     addEventListener('keydown', on); return () => removeEventListener('keydown', on)
   }, [])
-  return <><B k="pri" icon="eye" onClick={() => go({ at: 'review', task: task.id })}>Read the changes</B>
+  return <><B k="pri" icon="eye" onClick={rested(() => go({ at: 'review', task: task.id }))}>Read the changes</B>
     {stuck ? <small className="late">It clashes with {task.solve!.into}</small> : newer ? <small className="late">Files changed since {agentName(task.agent)} was done. Look at them before you merge.</small>
-      : <B icon="git-merge" className="to-main" off={off} title={run ? 'Waits until your checks are done' : git.needsName ? undefined : `Without reading the changes first. You have 10 seconds to undo it`} keys={off || medium() ? undefined : keyOf('merge')} onClick={merge}>{git.needsName ? 'Set Git name' : tight() ? 'Merge' : `Merge into ${into}`}</B>}{git.dialog}</>
+      : <B icon="git-merge" className="to-main" off={off} title={run ? 'Waits until your checks are done' : git.needsName ? undefined : `Without reading the changes first. You have 10 seconds to undo it`} keys={off || medium() ? undefined : keyOf('merge')} onClick={rested(merge)}>{git.needsName ? 'Set Git name' : tight() ? 'Merge' : `Merge into ${into}`}</B>}{git.dialog}</>
 }
 /// Above the message box of a task that is ready or merged, so that the next step is always in sight. `beside`: the changes are open
 /// next to the chat, and what you can do with them stands there.
