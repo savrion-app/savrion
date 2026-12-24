@@ -33,8 +33,7 @@ pub fn look_plain(path: &Path) -> Result<(File, Metadata)> {
     };
     let is = file.metadata()?;
     plain(is.is_file())?;
-    // Reading may wait again: a file that is only online comes in then. To Linux it makes no difference for a plain file.
-    #[cfg(target_os = "macos")]
+    // Reading may wait again: a file that is only online comes in then. Some disks of Linux read less with this too.
     if unsafe { libc::fcntl(std::os::unix::io::AsRawFd::as_raw_fd(&file), libc::F_SETFL, 0) } != 0 {
         return Err(std::io::Error::last_os_error());
     }

@@ -605,3 +605,13 @@ fn a_pipe_is_not_copied() {
     });
     assert_eq!(said.unwrap_err(), "isn't a file.");
 }
+
+/// Its values can't be hidden, so the task stops with a reason. This comes before the files are copied.
+#[cfg(unix)]
+#[test]
+fn a_pipe_with_the_values_of_a_project_stops_with_a_reason() {
+    let tmp = tempfile::tempdir().unwrap();
+    crate::fifo::make(&tmp.path().join(".env"));
+    let said = crate::fifo::in_time(move || env_text(&tmp.path().join(".env")));
+    assert!(said.unwrap_err().text.contains("can't read the .env file"));
+}

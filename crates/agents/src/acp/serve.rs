@@ -617,7 +617,7 @@ impl Talk {
 
     fn read_file(&self, p: &Value) -> Result<String, (i64, String)> {
         let file = self.real(text(&p["path"])).map_err(|why| (-32602, why))?;
-        let bytes = std::fs::read(&file).map_err(|e| {
+        let bytes = computer::read_plain(&file).map_err(|e| {
             let gone = e.kind() == std::io::ErrorKind::NotFound;
             (
                 if gone { -32002 } else { -32603 },

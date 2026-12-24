@@ -4597,7 +4597,7 @@ fn left(leaving: &watch::Sender<u32>) -> impl Future<Output = Result<(), Problem
 
 /// The text of a `.env` file.
 fn env_text(file: &Path) -> Result<String, Problem> {
-    match std::fs::read(file) {
+    match computer::read_plain(file) {
         Ok(bytes) => Ok(files::decode(&bytes)),
         // Then the agent can't read it either.
         Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::PermissionDenied) => {
