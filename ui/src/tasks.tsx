@@ -7,7 +7,7 @@ import { isEarly, sAny, stoppable, Signal, sTask, sWorld, useSignal, world } fro
 import { longDay } from './times'
 import type { Id, Task } from './types'
 import { baseOf, direct } from './works'
-import { act, messages, openTask, say, sToast, view } from './ui'
+import { act, messages, openTask, point, say, view, withUndo } from './ui'
 
 /// What you can do with a task, the same from the title, the sidebar, the overview, the search and a right click.
 
@@ -37,9 +37,11 @@ export function ask(ts: Task[]) {
   asking = ts; sAsking.fire()
   if (ts.length && !sAsking.heard) messages().catch(() => { asking = []; point() })
 }
-const point = () => document.querySelector<HTMLElement>('.lost .b')?.focus()
-/// Only asks first when work would go that isn't merged. Everything else just has Undo, and without a place for Undo it stays.
-export function remove(ts: Task[]) { if (ts.some(left)) ask(ts); else if (sToast.heard) void drop(ts); else messages().then(() => drop(ts), point) }
+/// Only asks first when work would go that isn't merged. Everything else just has Undo.
+export function remove(ts: Task[]) {
+  // The agent can have changed files while the messages were read, and then it asks after all.
+  if (ts.some(left)) ask(ts); else withUndo(() => { const now = ts.map((t) => world.tasks.get(t.id) ?? t); if (now.some(left)) ask(now); else void drop(now) })
+}
 /// Tasks that are on their way out. A working one is stopped first, and the engine says so before it says that it's deleted.
 /// Without this the task would stand there as stopped for a moment, with Continue.
 const going = new Set<Id>()

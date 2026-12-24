@@ -319,6 +319,10 @@ export function say(text: string, o: Omit<Told, 'id' | 'at' | 'text'> = {}) {
 }
 /// The part that shows the messages and asks before deleting, once more when it couldn't be read. It fails when it still can't be.
 export const messages = () => import('./toasts').then(tryAgain)
+/// To the line that says that messages can't be shown.
+export const point = () => document.querySelector<HTMLElement>('.lost .b')?.focus()
+/// For what throws something away without asking: only with a place for its Undo.
+export function withUndo(f: () => unknown) { if (sToast.heard) f(); else messages().then(f, point) }
 export function unsay(id: number) { if (told.some((t) => t.id === id)) { told = told.filter((t) => t.id !== id); sToast.fire() } }
 export function unsayAs(as: string) { if (told.some((t) => t.as === as)) { told = told.filter((t) => t.as !== as); sToast.fire() } }
 /// Read out by a screen reader, never shown.

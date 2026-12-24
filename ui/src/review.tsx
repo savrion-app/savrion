@@ -121,6 +121,12 @@ function Open({ task, file }: { task: Task; file?: string }) {
     const off = () => { const p = place.current; if (!p) return; places.set(me, p); keep.set('review-places', { ...Object.fromEntries(Object.entries(kept()).filter(([id]) => world.tasks.has(id))), [task.id]: p }) }
     addEventListener('pagehide', off); return () => { removeEventListener('pagehide', off); off() }
   }, [])
+  // The words of a comment that is still open. Only those: what was sent or read in the meantime stays as it's kept.
+  const typed = useRef(mine); typed.current = mine
+  useEffect(() => {
+    const off = () => { const now = keep.get<Mine | null>(key, null), open = typed.current.comments.filter((c) => c.open); if (now && open.length) keep.set(key, { ...now, comments: now.comments.map((c) => ({ ...c, text: open.find((o) => o.id === c.id)?.text ?? c.text })) }) }
+    addEventListener('pagehide', off); return () => { removeEventListener('pagehide', off); off() }
+  }, [])
   useEffect(() => {
     const b = box.current!
     const on = () => {

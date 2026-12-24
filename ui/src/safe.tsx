@@ -3,7 +3,7 @@ import { B, cx } from './kit/kit'
 import { stayAway, tryAgain } from './part'
 import { keep, shell } from './store'
 import { settings } from './theme'
-import { leave } from './ui'
+import { leave, messages } from './ui'
 
 /// When one part of the window can't be drawn, the rest still works. Each part gets one of these around it, and one stands around
 /// everything. Nothing here uses the parts themselves, because those may be what broke.
@@ -36,7 +36,9 @@ export class Safe extends Component<Props, { e: Error | null }> {
     // What failed is forgotten here too, so that opening it again reads it again.
     if (off) { off(); tryAgain(); this.retry() } else { this.back?.(); this.back = stayAway(this.retry) }
   }
-  componentDidUpdate(was: Props) { if (this.state.e && was.at !== this.props.at) { tryAgain(); this.setState({ e: null }) } }
+  // Another screen while all is well: a later fault starts with a first try again. The line of the messages stays until their file is
+  // really there, or it would go away for a moment at each screen, and take the focus with it.
+  componentDidUpdate(was: Props) { if (was.at !== this.props.at) { if (!this.state.e) this.tried = 0; else if (this.props.or) void messages().catch(() => {}); else { tryAgain(); this.setState({ e: null }) } } }
   componentWillUnmount() { this.back?.() }
   render() {
     const { e } = this.state, retry = () => { tryAgain(); this.retry() }

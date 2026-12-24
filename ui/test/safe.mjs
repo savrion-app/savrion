@@ -131,9 +131,11 @@ await withEdge(async (p) => {
   const photo = async (name) => { if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/${name}.png`, await p.shot()) }
   // A part that couldn't be read is read again when you ask for it again, without loading the window again.
   // `keep`: the demo throws away what was saved at every start, and the real app doesn't.
-  const lost = async (file, use) => {
-    await open(); await until(p, 'localStorage.world', 'the list is kept'); await wait(500); try { refused = file; asked = 0; await p.open('?full&still&keep', true); await there('.nav.task'); await till(() => asked > 0, 'refused'); await wait(2500); await use(() => { refused = null }) } finally { refused = null }
+  const lost = async (file, use, more = '') => {
+    await open(); await until(p, 'localStorage.world', 'the list is kept'); await wait(500); try { refused = file; asked = 0; await p.open('?full&still&keep' + more, true); await there('.nav.task'); await till(() => asked > 0, 'refused'); await wait(2500); await use(() => { refused = null }) } finally { refused = null }
   }
+  // Delete in the menu of a row, with the real mouse.
+  const remove = async (row) => { const [x, y] = await p.run((row) => { const e = row.startsWith('[') ? document.querySelector(row) : [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(row)); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }, row); await mouse(x, y, 'right'); await there('[role=menu]'); await p.run(() => [...document.querySelectorAll('[role=menu] button, [role=menu] [role=menuitem]')].find((b) => /^(Stop and delete|Delete)/.test(b.innerText)).click()) }
   const keyList = async () => { await p.run(() => document.activeElement?.blur()); await p.key('/', { ctrl: true }) }
   await test('again: the list of shortcuts opens once its file can be read', () => lost(/assets\/shortcuts-/, async (free) => {
     await keyList(); await sees('The list of shortcuts didn’t open'); assert.ok(await has('Load the window again')); await wait(500); const n = asked; await wait(2500); assert.equal(asked, n, 'a file that stays away is not asked for without end')
@@ -151,12 +153,14 @@ await withEdge(async (p) => {
   }))
   await test('again: without the small messages the window stays, says so, and deletes nothing', () => lost(/assets\/toasts-/, async (free) => {
     const line = `document.querySelector('.lost')?.innerText.includes('Messages can’t be shown')`, press = () => p.run(() => document.querySelector('.lost .b').click())
-    await until(p, line, 'the line'); assert.ok(!(await has('The window can’t be shown'))); await photo('lost')
-    // It covers neither the box nor the buttons of the window.
-    assert.ok(await p.run(() => { const r = (e) => e.getBoundingClientRect(), a = r(document.querySelector('.lost')); return [document.querySelector('.box'), document.querySelector('.wins'), document.querySelector('header.title')].filter(Boolean).every((e) => { const b = r(e); return a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top }) }), 'it covers nothing')
+    await until(p, line, 'the line'); assert.ok(!(await has('The window can’t be shown')))
+    // It covers nothing, also in Settings, in the changes and in a small window.
+    const clear = async (at) => assert.deepEqual(await p.run(() => { const e = document.querySelector('.lost'), a = e.getBoundingClientRect(); return [a.bottom <= innerHeight && a.left >= 0 && a.right <= innerWidth ? '' : 'outside the window', ...[...document.querySelectorAll('button, input, textarea, h1, h2, .box, .wins, header.title')].filter((x) => { if (e.contains(x) || !x.checkVisibility()) return false; const b = x.getBoundingClientRect(), c = x.closest('.app > *')?.getBoundingClientRect() ?? b, end = Math.min(b.bottom, c.bottom); return b.width && end > b.top && !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || end <= a.top) }).map((x) => x.ariaLabel || x.innerText || x.className)].filter(Boolean) }), [], at)
+    const still = () => until(p, `(() => { const e = document.querySelector('.lost'); return e && !e.getAnimations().length })()`, 'the line stands still')
+    const both = async (at) => { await wait(400); await still(); await clear(at); await p.size(480, 560); await wait(500); await still(); await clear(at + ', small'); await photo('lost ' + at); await p.size(1440, 900); await wait(400) }
+    await both('new'); await p.key(',', { ctrl: true }); await there('.set-find'); await both('settings'); await p.key('Escape'); await not('.set-find'); await task('Fix double charge'); await there('.review .sect'); await both('changes')
     await task('Upgrade to Vite 8'); await until(p, line, 'the line on another screen'); await focus('.box textarea'); await p.type('half a thought, not sent')
     await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) })
-    const remove = async (t) => { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).scrollIntoView({ block: 'center' }), t); await mouse(...await spot('.nav.task', await p.run((t) => [...document.querySelectorAll('.nav.task')].findIndex((b) => b.title.startsWith(t)), t)), 'right'); await there('[role=menu]'); await p.run(() => [...document.querySelectorAll('[role=menu] button, [role=menu] [role=menuitem]')].find((b) => /^(Stop and delete|Delete)/.test(b.innerText)).click()) }
     // The second one has nothing that isn't merged, so it would only have Undo, and that can't be shown either.
     for (const t of ['Upgrade to Vite 8', 'Where do we']) { await p.run(() => document.activeElement?.blur()); await remove(t); await until(p, `document.activeElement?.closest('.lost')`, 'the line has the keys'); await wait(300); assert.deepEqual(await said('task.delete'), [], 'nothing is deleted') }
     assert.equal(await text(), 'half a thought, not sent')
@@ -165,10 +169,30 @@ await withEdge(async (p) => {
     if (await text() !== 'half a thought, not sent!') await task('Upgrade to Vite 8'); assert.equal(await text(), 'half a thought, not sent!', 'what was typed is still there'); assert.ok(!(await p.run(() => !!document.querySelector('.lost')))); await not('.dialog.going')
   }))
   await test('again: Delete asks, also when the small messages couldn’t be read before', () => lost(/assets\/toasts-/, async (free) => {
-    const remove = async (t) => { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).scrollIntoView({ block: 'center' }), t); const i = await p.run((t) => [...document.querySelectorAll('.nav.task')].findIndex((b) => b.title.startsWith(t)), t); await mouse(...await spot('.nav.task', i), 'right'); await there('[role=menu]'); await p.run(() => [...document.querySelectorAll('[role=menu] button, [role=menu] [role=menuitem]')].find((b) => /^(Stop and delete|Delete)/.test(b.innerText)).click()) }
     free(); await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) }); await remove('Upgrade to Vite 8'); await there('.dialog.going'); assert.deepEqual(await said('task.delete'), [], 'nothing is deleted yet')
     await p.key('Escape'); await not('.dialog.going')
   }))
+  await test('again: when only the question can’t be shown, nothing is deleted and the messages stay', async () => {
+    await open('?full&still'); try { refused = /assets\/deleting-/; asked = 0
+      await remove('Upgrade to Vite 8'); await sees('Nothing is deleted, because the question before it can’t be shown'); assert.ok(asked > 0, 'it was refused'); assert.deepEqual(await said('task.delete'), []); assert.ok(!(await p.run(() => !!document.querySelector('.lost'))))
+      // One that only has Undo goes, and shows it.
+      await remove('Where do we'); await sees('is deleted'); assert.ok(await has('Undo')); assert.equal((await said('task.delete')).length, 1)
+      refused = null; await remove('Upgrade to Vite 8'); await there('.dialog.going'); assert.deepEqual(await said('task.delete'), []); await p.key('Escape'); await not('.dialog.going')
+    } finally { refused = null }
+  })
+  await test('again: an automation stays while its Undo can’t be shown', () => lost(/assets\/toasts-/, async (free) => {
+    await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r); window.line = document.querySelector('.lost'); [...document.querySelectorAll('.side .nav')].find((b) => b.innerText.startsWith('Automations')).click() }); await there('[data-auto=au2]')
+    await remove('[data-auto=au2]'); await until(p, `document.activeElement?.closest('.lost')`, 'the line has the keys'); await wait(300); assert.deepEqual(await said('auto.delete'), [], 'nothing is deleted'); await there('[data-auto=au2]')
+    assert.ok(await p.run(() => window.line.isConnected), 'the line stays in its place on another screen')
+    free(); await remove('[data-auto=au2]'); await not('[data-auto=au2]'); await sees('is deleted'); assert.ok(await has('Undo'))
+  }, '&autos'))
+  await test('again: a comment you are typing in the changes is still there after loading again', async () => {
+    const box = '.review .comment textarea', words = () => p.run((s) => document.querySelector(s).value, box)
+    await open('?full&still&keep', 'Fix double charge'); await there('.review .num'); await wait(300); await p.run(() => [...document.querySelectorAll('.review .num')].at(3).scrollIntoView({ block: 'center' })); await mouse(...await spot('.review .num', 3)); await there(box); await p.type('Why twice?')
+    await p.run(() => { window.old = true; location.reload() }); await until(p, '!window.old', 'the window again'); await there('.nav.task'); if (!(await p.run(() => !!document.querySelector('.review')))) await task('Fix double charge'); await there(box); assert.equal(await words(), 'Why twice?')
+    // Kept as always, and then only once.
+    await focus(box); await p.key('Enter'); await not(box); assert.equal(await p.run(() => document.querySelectorAll('.review .comment').length), 1)
+  })
   await test('again: a message brings its own part back', () => lost(/assets\/toasts-/, async (free) => {
     free(); await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Where do we')).scrollIntoView({ block: 'center' })); const i = await p.run(() => [...document.querySelectorAll('.nav.task')].findIndex((b) => b.title.startsWith('Where do we')))
     await mouse(...await spot('.nav.task', i), 'right'); await there('[role=menu]'); await p.run(() => [...document.querySelectorAll('[role=menu] button, [role=menu] [role=menuitem]')].find((b) => /^Delete/.test(b.innerText)).click()); await sees('is deleted'); assert.ok(await has('Undo'))

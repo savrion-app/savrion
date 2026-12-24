@@ -14,7 +14,7 @@ import { icons as modeIcons } from './mode'
 import { agentName, autos, modelLabel, sAutos, sWorld, useSignal, world } from './store'
 import { OfferStartup, offerStartup } from './startup'
 import type { Automation, AutoRun, Id, Starts } from './types'
-import { go, openTask, say, speak, view } from './ui'
+import { go, openTask, say, speak, view, withUndo } from './ui'
 
 /// Automations: work that starts by itself. The list with the latest runs is here, one automation is in autoedit.tsx.
 
@@ -39,7 +39,7 @@ export function itemsOf(a: Automation, here = false): MenuItem[] {
     { t: 'Duplicate', icon: 'copy', do: () => void tell({ cmd: 'auto.copy', args: { id: a.id } }).then((r) => { if (r?.is === 'auto') { autos.set(r.auto.id, r.auto); go({ at: 'auto', id: r.auto.id }); say('This copy is off until you switch it on') } }) },
     ...(here ? [] : [{ t: a.on ? 'Switch off' : 'Switch on', icon: a.on ? 'pause' : 'zap', do: () => setOn(a, !a.on) } as const]),
     null,
-    { t: 'Delete', icon: 'trash', red: true, do: () => void remove(a) },
+    { t: 'Delete', icon: 'trash', red: true, do: () => withUndo(() => remove(a)) },
   ]
 }
 async function remove(a: Automation) {
