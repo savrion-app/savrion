@@ -259,7 +259,8 @@ export class Rows {
         break
       }
       // Savrion's own words about the task, such as what its copy can't hold. Never the agent's.
-      case 'note': this.line(e, 'note', '', e.data.text); break
+      // What stands under a line that ends with a colon can be long, such as an old plan. It opens with a click.
+      case 'note': { const [text, ...raw] = e.data.text.split(/(?<=:)\n\n/); this.line(e, 'note', '', text, raw.join('\n\n') || undefined); break }
       // It stands where it began, and what came of it takes its place there.
       case 'made': { let i = this.list.findLastIndex((r) => r.k === 'line' && r.made?.id === e.data.id); if (i < 0) { this.line(e, 'note', 'Made', e.data.about); i = this.list.length - 1 } this.list[i] = { ...this.list[i] as Extract<Row, { k: 'line' }>, made: e.data, at: e.at }; break }
       case 'context.compacted': this.line(e, 'fold', 'Older messages were summed up, to make room'); break

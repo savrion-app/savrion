@@ -516,6 +516,20 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
         t.done("a", true);
         t
     };
+    // A plan that was shown stands in the chat already, so it isn't saved there once more.
+    let mut t = asked_once();
+    t.streams_leaving("b", &json!({ "plan": two }));
+    t.permission("b", "ExitPlanMode", in_file(&one));
+    let note = |o: &Out| {
+        matches!(
+            o,
+            Out::Body {
+                body: Body::Note { .. },
+                ..
+            }
+        )
+    };
+    assert!(!t.told().iter().any(note));
     // The new one is an answer. Claude hears that its file is old, and writes it again.
     let mut t = asked_once();
     t.says(words(&two));
@@ -588,6 +602,25 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
     assert_eq!(plan_of(&q), whole(&two));
     let yes = t.says_of_plan(ask, Some("start"), None);
     assert_eq!(yes["updatedInput"]["plan"], json!(two));
+    // The user never saw what is in that file. It's saved in the chat before anybody can press Start. After that it's there.
+    let mut t = Test::new(Setting::PlanFirst);
+    let unseen = "# Shed\n\n1. Clear the ground\n2. Pour the floor\n3. Put up the walls";
+    let input = json!({ "plan": "In short:\n\n1. Sand\n2. Paint" });
+    for (step, notes) in [("a", 1), ("b", 0)] {
+        t.streams_leaving(step, &input);
+        t.permission(step, "ExitPlanMode", in_file(unseen));
+        let told = t.told();
+        let note = |o: &Out| matches!(o, Out::Body { body: Body::Note { text }, .. } if text.ends_with(unseen));
+        assert_eq!(told.iter().filter(|o| note(o)).count(), notes);
+        let asks = told.iter().position(|o| matches!(o, Out::Ask { .. }));
+        assert!(told.iter().position(note) < asks);
+        let ask = told.into_iter().find_map(|o| match o {
+            Out::Ask { ask, .. } => Some(ask),
+            _ => None,
+        });
+        t.says_of_plan(ask.unwrap(), None, Some("other"));
+        t.done(step, true);
+    }
     // Its whole plan is in the file, and the input is only about it. Or the other way around: the plan is its answer.
     for words_in in ["See the file.", "In short:\n\n1. Sand\n2. Paint"] {
         let mut t = asked_once();
