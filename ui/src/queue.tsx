@@ -123,12 +123,14 @@ export function Waiting({ w, chat, edit, setEdit }: { w: Wait; chat: Chat; edit:
   }
   const drag = (e: React.PointerEvent) => {
     e.preventDefault()
-    const me = pen.current!.closest<HTMLElement>('.q')!, list = me.closest('.rows')!; let before: string | null | undefined
+    const me = pen.current!.closest<HTMLElement>('.q')!, list = me.closest<HTMLElement>('.rows')!; let before: string | null | undefined
     const seen = () => [...list.querySelectorAll<HTMLElement>('[data-q]')].filter((r) => among.includes(r.dataset.q!)), was = seen().indexOf(me), rest = among.filter((id) => id !== q.id)
     me.classList.add('lift'); dragged.set(chat, [...list.querySelectorAll<HTMLElement>('[data-q]')].map((r) => r.dataset.q!))
     // Between two that show others can be folded away, so it goes right behind the one above it, and in its own place it stays where it was.
+    // A row that still slides counts where it comes to rest: on its way it can be above your mouse while its place is below it.
+    const slides = (e: HTMLElement) => new DOMMatrix(getComputedStyle(e).transform).f - new DOMMatrix(e.style.transform).f
     const at = (m: PointerEvent) => {
-      const above = seen().filter((r) => { const b = r.getBoundingClientRect(); return r !== me && b.top + b.height / 2 < m.clientY })
+      const all = slides(list), above = seen().filter((r) => { const b = r.getBoundingClientRect(); return r !== me && b.top + b.height / 2 - all - slides(r.closest<HTMLElement>('.row')!) < m.clientY })
       before = put(above.length === was ? among.indexOf(q.id) : above.length ? rest.indexOf(above.at(-1)!.dataset.q!) + 1 : 0)
     }
     const end = () => { removeEventListener('pointermove', at); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); me.classList.remove('lift'); if (before !== undefined) send(before); else dragged.delete(chat) }
