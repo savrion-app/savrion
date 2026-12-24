@@ -895,7 +895,8 @@ export function demo(): Link {
   return {
     ...(on('nobrowser') ? {} : { browser: web.do, onBrowser: web.on }),
     ...(on('backup') ? { onBackup: backup.onBackup } : {}),
-    attach(f) { send = (p) => { if (late && p.t === 'changes') late.push(p); else queueMicrotask(() => f(structuredClone(p))) }; const first = () => send({ t: 'snapshot', snapshot: world }); if (on('backup')) void backup.ready.then(first); else first() },
+    // For tests: something new comes in, at the moment they choose.
+    attach(f) { (window as { news?: (make: (w: World) => Change[]) => void }).news = (make) => changes(...make(world)); send = (p) => { if (late && p.t === 'changes') late.push(p); else queueMicrotask(() => f(structuredClone(p))) }; const first = () => send({ t: 'snapshot', snapshot: world }); if (on('backup')) void backup.ready.then(first); else first() },
     send(r) { (window as { heard?: (r: Request) => void }).heard?.(r); void inOrder(r, answer(r)).then((ok) => send({ t: 'reply', id: r.id, result: { ok } }), (err: Problem) => send({ t: 'reply', id: r.id, result: { err } })) },
     ...windowsOf(), ...dictationOf(on), ...updatesOf(on, () => world.tasks.find((t) => t.state === 'working')?.title),
     appIcon: async (x) => { ((window as { icons?: Uint8Array[] }).icons ??= []).push(x) },
