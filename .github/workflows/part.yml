@@ -1,0 +1,108 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: test-settings"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / settings"
+    runs-on: windows-2025
+    timeout-minutes: 150
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "settings"
+        run: |
+          mkdir -p out exe
+          cat > out/hold.ps1 <<'H'
+          # Holds each settings file of the tests open, as a Git that reads it does: others can read it, and nobody can put a new one in its place.
+          $held = @{}
+          while (-not (Test-Path 'out/stop')) {
+            foreach ($f in [IO.Directory]::GetFiles([IO.Path]::GetTempPath(), 'savrion-test-*.gitconfig')) {
+              if (-not $held[$f] -and ([IO.FileInfo]$f).Length -gt 0) {
+                try { $held[$f] = [IO.File]::Open($f, 'Open', 'Read', 'Read'); Add-Content out/held.txt $f } catch { }
+              }
+            }
+            Start-Sleep -Milliseconds 2
+          }
+          H
+          build() { # build <commit> <folder>
+            git checkout -q "$1" -- crates; mkdir -p "exe/$2"
+            for t in branches links start; do
+              e=$(cargo test --locked -p git --test $t --no-run --message-format=json-render-diagnostics | grep '"name":"'$t'"' | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)
+              cp "$(echo "$e" | sed 's/\\\\/\//g')" "exe/$2/$t.exe"
+            done
+          }
+          new=$(git rev-parse HEAD); git fetch -q --unshallow 2>/dev/null || true
+          build 39c0970f9448b9fb46a4840dda9a5fa52b6b4d90 old; build "$new" new
+          cd crates/git; go() { "../../exe/$1/$2.exe" > "../../out/$1-$2-$3.txt" 2>&1; }
+          echo '== with a program that holds the settings'
+          (cd ../..; powershell.exe -NoProfile -File out/hold.ps1) & sleep 5
+          for t in branches links start; do
+            if go old $t held; then echo "old $t: green"; else echo "old $t: RED"; grep -E "FAILED|panicked|ermission|could not" "../../out/old-$t-held.txt" -A1 | cut -c1-300 | head -14; fi
+          done
+          bad=0
+          for t in branches links start; do if go new $t held; then echo "new $t: green"; else echo "new $t: RED"; tail -30 "../../out/new-$t-held.txt"; bad=1; fi; done
+          touch ../../out/stop; wait; echo "files held: $(wc -l < ../../out/held.txt)"
+          echo '== 20 rounds of the new ones, the three at the same time'
+          for i in $(seq 1 20); do
+            go new branches $i & a=$!; go new links $i & b=$!; go new start $i & c=$!
+            for p in "branches $a" "links $b" "start $c"; do
+              if wait ${p#* }; then :; else echo "round $i: ${p% *} RED"; tail -30 "../../out/new-${p% *}-$i.txt"; bad=1; fi
+            done
+          done
+          cat ../../out/new-*-[0-9]*.txt | grep "^test result" | awk '{p+=$4;f+=$6}END{print "20 rounds: "NR" times a file, "p" passed, "f" failed"}'
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / git"
+    runs-on: windows-2025
+    timeout-minutes: 150
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "git"
+        run: |
+          cargo clippy --locked --all-targets -p git -- -D warnings
+          cargo test --locked --no-fail-fast -p git
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
