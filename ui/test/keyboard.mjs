@@ -95,6 +95,22 @@ await withEdge(async (p) => {
     if (p.errors.length) throw new Error(p.errors.join('\n'))
   }
 
+  // The row of a plan stands there before its ring. When the ring comes, the keyboard stays on that row, and the list of tasks doesn't take it.
+  await p.media({ 'prefers-reduced-motion': 'reduce' }); p.slow(/side-usage/); await p.open('?full&still')
+  // Something of a task changes, so the list is drawn again.
+  const news = (more) => p.run((more) => window.news((w) => [{ is: 'task', task: { ...structuredClone(w.tasks.find((t) => t.id === document.querySelectorAll('.side-l .nav.task')[1].dataset.key)), ...more } }]), more)
+  const inList = async () => { await p.run(() => document.querySelector('.side-l [data-key][tabindex="0"]').focus()); const on = () => p.run(() => document.activeElement === document.querySelectorAll('.side-l .nav.task')[1]); for (let i = 0; i < 20 && !(await on()); i++) await p.key('ArrowDown'); assert.ok(await on(), 'the keyboard stands on the second task') }
+  const renamed = async () => { await news({ title: 'Another name' }); await until(p, () => document.querySelectorAll('.side-l .nav.task')[1].innerText.includes('Another name'), 'the news in the list') }
+  await until(p, () => document.querySelectorAll('.nav.use').length === 2, 'the rows of the plans'); assert.equal(await p.run(() => document.querySelectorAll('.nav.use .gauge').length), 0, 'the rings are not there yet')
+  await inList(); await p.run(() => document.querySelectorAll('.nav.use')[1].focus())
+  p.slow(); await until(p, () => document.querySelectorAll('.nav.use .gauge').length === 2, 'the rings'); await renamed()
+  assert.deepEqual(await p.run(() => { const e = document.activeElement; return [[...document.querySelectorAll('.nav.use')].indexOf(e), e.matches(':focus-visible'), e.className] }), [1, true, await p.run(() => document.querySelectorAll('.nav.use')[1].className)], 'the keyboard stays on the row of the plan')
+  // Focus that left the list, such as after the last Tab stop, isn't taken back when the list is drawn again. A row that is gone does give it to the list.
+  await p.open('?full&still'); await until(p, () => document.querySelectorAll('.nav.use .gauge').length === 2, 'the rings')
+  await inList(); await p.run(() => document.activeElement.blur()); await renamed()
+  assert.equal(await p.run(() => document.activeElement === document.body), true, 'the list leaves the focus where it went')
+  await inList(); await news({ deleted: new Date().toISOString() }); await until(p, () => document.activeElement?.matches('.side-l'), 'the list has the focus of the row that is gone')
+
   // Agent news is read out: a task that becomes ready is said in the live region.
   await p.media({ 'prefers-reduced-motion': 'reduce' })
   await p.open('?empty&copies&speed=3')
