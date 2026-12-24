@@ -302,8 +302,14 @@ export function Composer(p: Props) {
   const [, again] = useReducer((n: number) => n + 1, 0), { text, files, texts, born } = d.current
   // Quotes at the top of the draft stand as cards above the box; the box itself holds only your own words.
   const { quotes, head, rest } = quotesOf(text)
+  // A letter can stand in the box before we hear of it, and a file that was just read can draw the box again right then. The older words would
+  // write over it, and nobody would ever hear of that letter. So when our words are still the ones drawn last, and the box holds something we
+  // haven't heard of, it stays. A pasted quote was heard of: it becomes a card and leaves the box.
+  const el = useRef<HTMLTextAreaElement>(null), drawn = useRef(rest), heard = useRef<string | undefined>(undefined)
+  const inBox = el.current && rest === drawn.current && el.current.value !== heard.current ? el.current.value : rest
+  useLayoutEffect(() => { drawn.current = rest; if (inBox === rest) heard.current = el.current?.value })
   const [open, setOpen] = useState<'mode' | 'model' | Sheet | null>(null), [over, setOver] = useState(false), [full, setFull] = useState(false), [coming, setComing] = useState(0)
-  const el = useRef<HTMLTextAreaElement>(null), timer = useRef(0), sending = useRef(false), stopped = useRef(0), adding = useRef(new Set<Promise<unknown>>()), toEnd = useRef(true), reads = useRef(new Set<Promise<unknown>>()), gone = useRef(false)
+  const timer = useRef(0), sending = useRef(false), stopped = useRef(0), adding = useRef(new Set<Promise<unknown>>()), toEnd = useRef(true), reads = useRef(new Set<Promise<unknown>>()), gone = useRef(false)
   const [menu, setMenu] = useState<Typed | null>(null), keys = useRef<((e: React.KeyboardEvent) => boolean) | null>(null), plus = useRef<number | null>(null), away = useRef(-1), warm = useRef(0), woke = useRef(0)
   const newTask = p.id === 'new', holdKey = `draft:${p.id}:hold`
   const where = useRef<Destination | undefined>(undefined)
@@ -676,8 +682,8 @@ export function Composer(p: Props) {
       {quotes.length > 0 && <QuoteCards quotes={quotes} out={unquote} el={el} />}
       {early && <div className="box-n"><span>You began this before the question. Enter sends it after.</span>{p.asks!.free && <B k="gho" h={26} onClick={() => void send('after_step', true)}>Send it as the answer</B>}</div>}
       {hold && lists && <lists.Waits hold={hold} clear={() => { setHold(null); el.current?.focus() }} />}
-      <textarea ref={el} data-first rows={1} dir="auto" value={rest} aria-label={p.label} aria-description={offer ? `Suggested: ${offer.text}. Tab puts it in the box` : undefined} placeholder={offer ? '' : over ? 'Let go to add the file' : quotes.length ? 'What do you want to know?' : p.hint} spellCheck={text.length < 5000} onChange={(e) => {
-        const t = e.target.value, by = (e.nativeEvent as InputEvent).inputType?.startsWith('history'); if (by) undid.current = true; if (t) p.offer?.drop(); put({ text: head + t }, by ? 'undone' : 'typed'); if (open) setOpen(null); look(t, e.target.selectionStart)
+      <textarea ref={el} data-first rows={1} dir="auto" value={inBox} aria-label={p.label} aria-description={offer ? `Suggested: ${offer.text}. Tab puts it in the box` : undefined} placeholder={offer ? '' : over ? 'Let go to add the file' : quotes.length ? 'What do you want to know?' : p.hint} spellCheck={text.length < 5000} onChange={(e) => {
+        const t = heard.current = e.target.value, by = (e.nativeEvent as InputEvent).inputType?.startsWith('history'); if (by) undid.current = true; if (t) p.offer?.drop(); put({ text: head + t }, by ? 'undone' : 'typed'); if (open) setOpen(null); look(t, e.target.selectionStart)
         if (p.project && Date.now() - warm.current > 300_000) { warm.current = Date.now(); void readLists().then(() => lists!.warm(p.project!, p.task ?? null), () => {}) }
         // Its agent starts while you type, so that it's ready at Send. Said again now and then, so that it doesn't close meanwhile.
         if (p.task && !p.run && t.trim() && Date.now() - woke.current > 20_000) { woke.current = Date.now(); void ask({ cmd: 'task.warm', args: { task: p.task } }).catch(() => {}) }
