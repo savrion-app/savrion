@@ -1,0 +1,59 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: connect-gate"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / the end of an answer"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "the end of an answer"
+        run: |
+          set +e +o pipefail
+          mkdir -p out; row() { echo "$1" | tee -a out/rows.txt; }
+          python - <<'P'
+          import io
+          def sub(p,a,b):
+              s=io.open(p,encoding='utf8',newline='').read(); assert s.count(a)==1,(p,s.count(a)); io.open(p,'w',encoding='utf8',newline='').write(s.replace(a,b))
+          sub('crates/connect/src/web.rs','let code = child.wait().await.ok().and_then(|s| s.code());','let code = child.wait().await.ok().and_then(|s| s.code()); if code != Some(0) { eprintln!("CURL ENDED {code:?}"); }')
+          sub('crates/connect/src/tests.rs','let _ = to.read_to_end(&mut all).await;','if let Err(e) = to.read_to_end(&mut all).await { eprintln!("SEND BROKE {e:?}"); }')
+          P
+          [ $? = 0 ] && row "ok patched" || { row "NOT RIGHT patch"; exit 1; }
+          cargo test -p connect --lib --locked --no-run > out/build.txt 2>&1 || { row "NOT RIGHT build"; tail -30 out/build.txt; exit 1; }
+          b=$(ls -t target/debug/deps/connect-*.exe | head -1); row "$b"; curl --version | head -1 | tee -a out/rows.txt; /c/Windows/System32/curl.exe --version | head -1 | tee -a out/rows.txt
+          one() { for i in $(seq 1 60); do "$b" > out/w$1-$i.txt 2>&1 || true; done; }
+          for k in 1 2 3 4 5 6; do one $k & done; wait
+          row "whole runs: $(ls out/w*.txt | wc -l), red: $(grep -l 'FAILED' out/w*.txt | wc -l)"
+          grep -h '^test .*FAILED$' out/w*.txt | sort | uniq -c | tee -a out/rows.txt
+          for f in $(grep -l 'uses_openrouter_without_the_key ... FAILED' out/w*.txt); do sed -n '/^---- tests::an_agent_uses/,/^failures/p' $f | grep -E 'CURL|SEND|panicked' >> out/rows.txt; done; tail -20 out/rows.txt
+          for f in out/w*.txt; do grep -q FAILED $f || rm $f; done
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
