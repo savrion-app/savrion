@@ -1,0 +1,56 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: chat-window"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / chat 1 of 2, 10 times"
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "chat 1 of 2, 10 times"
+        run: |
+          set +e; cd ui; npm run demo > /dev/null; mkdir -p ../out; bad=0
+          for t in chat; do red=0; s=$SECONDS
+          for i in $(seq 1 10); do node test/$t.mjs > log.txt 2>&1; c=$?; grep SLOW log.txt | sed "s/^/$t $i/" || true; [ $c = 0 ] || { red=$((red+1)); echo "RED $t round $i, exit $c"; grep -vE "^ +at " log.txt | tail -25 | cut -c1-400; cp log.txt ../out/$t-$i.txt; }; done
+          echo "COUNT $t: $red of 10 red, $(( (SECONDS-s)/10 )) s each"; [ $red = 0 ] || bad=1; done; exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / chat 2 of 2, 10 times"
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "chat 2 of 2, 10 times"
+        run: |
+          set +e; cd ui; npm run demo > /dev/null; mkdir -p ../out; bad=0
+          for t in chat; do red=0; s=$SECONDS
+          for i in $(seq 1 10); do node test/$t.mjs > log.txt 2>&1; c=$?; grep SLOW log.txt | sed "s/^/$t $i/" || true; [ $c = 0 ] || { red=$((red+1)); echo "RED $t round $i, exit $c"; grep -vE "^ +at " log.txt | tail -25 | cut -c1-400; cp log.txt ../out/$t-$i.txt; }; done
+          echo "COUNT $t: $red of 10 red, $(( (SECONDS-s)/10 )) s each"; [ $red = 0 ] || bad=1; done; exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
