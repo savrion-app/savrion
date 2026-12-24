@@ -32,6 +32,10 @@ pub fn program(exe: impl AsRef<std::ffi::OsStr>) -> Command {
 }
 
 /// Nothing here may see or change the Git settings of whoever runs the tests.
+///
+/// All tests of one file share these, at the same moment, and Windows can't put a new file in the place of one that another Git
+/// reads. So nobody writes in it later on. The filter `stops` is always there: one of the user, as Git LFS is, that can't
+/// give a file. It does nothing without a `.gitattributes` that names it.
 pub fn own_settings() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
@@ -45,7 +49,9 @@ pub fn own_settings() {
             .into_temp_path()
             .keep()
             .unwrap();
-        fs::write(&file, "[user]\n\tname = Jan de Tester\n\temail = jan@example.invalid\n").unwrap();
+        let user = "[user]\n\tname = Jan de Tester\n\temail = jan@example.invalid\n";
+        let filter = "[filter \"stops\"]\n\tclean = cat\n\tsmudge = false\n\trequired = true\n";
+        fs::write(&file, format!("{user}{filter}")).unwrap();
         // SAFETY: every test comes here before it does anything else, and all others wait until this is done.
         unsafe {
             std::env::set_var("GIT_CONFIG_GLOBAL", file);
