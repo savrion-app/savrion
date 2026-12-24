@@ -28,7 +28,25 @@ Yes, with [Ollama or LM Studio through OpenCode](agents.md#local-models-with-oll
 
 ### Why can’t I open a project?
 
-Projects and Undo need Git 2.45 or newer. Use **Get Git** if offered and then **Check again**. A chat without a folder works without Git.
+Projects and Undo need Git. A chat without a folder works without it.
+
+- **Windows:** use the newest Git for Windows. We tested with 2.56.1.
+- **Mac:** Apple’s own Git is enough. We tested 2.39.5, on Apple Silicon and on Intel. You don’t need Homebrew for it.
+- **Ubuntu 22.04, Ubuntu 24.04 and Debian 12:** the Git of your system is enough, once its updates are installed.
+- **Another system:** Git 2.45.1 or newer, or an older one from 2.34 on that has the security update of May 2024.
+
+If Savrion offers **Get Git**, use that and then **Check again**.
+
+### Why does Savrion refuse my Git?
+
+There are two reasons, and Savrion says which one it is.
+
+- **It’s too old.** Before 2.34, Git misses things that Savrion needs to put work together.
+- **It misses a security update.** In May 2024 Git repaired security holes. Savrion opens folders that can come from other people, so it wants that repair. The number doesn’t always show it: Ubuntu 22.04 kept 2.34.1 and only added the repair. So Savrion tries it out instead of looking at the number.
+
+Git 2.45.0 is refused too, although it looks new. It came out just before that update.
+
+On Ubuntu and Debian this brings the update: `sudo apt update && sudo apt install git`. Then choose **Check again**.
 
 ### How do I see GitHub issues and pull requests?
 

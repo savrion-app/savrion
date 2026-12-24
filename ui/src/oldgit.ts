@@ -2,7 +2,7 @@ import { systemName } from './startup-label'
 import type { Problem } from './types'
 
 /// A Git that is there, but that projects can't use: too old, or without a security update (crates/git/src/run.rs). Then "get Git"
-/// isn't enough: on Ubuntu before 24.04 and on a Mac the usual way brings the old one again.
+/// alone isn't enough: each has steps of its own.
 /// "security update", the version after it and the two lines of `detail` are read from there.
 /// `how` is what to do, `type` a command for the terminal and `at` the program that was found. Null: there is no Git at all.
 /// The steps are those of Git's own pages (git-scm.com/install, read on 23 December 2026).

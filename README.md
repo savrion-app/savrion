@@ -69,7 +69,7 @@ Install the agents you want separately. [Setup steps per agent](docs/guide/agent
 
 Mac and Linux builds were tested in a real window on GitHub’s Macs (Apple Silicon and Intel) and on Ubuntu, but nobody has reported on their own Mac or Linux PC yet. Expect rough edges and please [report what you find](CONTRIBUTING.md).
 
-Projects and Undo need Git 2.45 or newer. A first chat needs no folder or Git.
+Projects and Undo need Git. The one you have is probably fine: 2.45.1 or newer, or an older one from 2.34 on that has the security update of May 2024. The Git of Ubuntu 22.04, Ubuntu 24.04 and Debian 12 has it once your system is up to date, and Apple’s Git 2.39.5 works too. A first chat needs no folder or Git.
 
 ### Windows
 
@@ -113,6 +113,8 @@ The AppImage and .tar.gz use the system’s WebKitGTK 4.1 and GTK 3:
 sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0t64 libayatana-appindicator3-1 libxdo3 git     # Ubuntu
 sudo dnf install webkit2gtk4.1 gtk3 libayatana-appindicator-gtk3 libxdo fuse3 git            # Fedora
 ```
+
+The Git that comes with Ubuntu 22.04, Ubuntu 24.04 and Debian 12 works, once its updates are installed: `sudo apt update && sudo apt install git`.
 
 Ubuntu 22.04 and older can’t start these builds. There is no .rpm yet: on Fedora, use the AppImage or the .tar.gz.
 

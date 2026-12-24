@@ -25,7 +25,7 @@ You can already send your first message. It waits in its own chat and goes when 
 
 **Other agents** lists the rest. **What each needs** in there compares installation, sign-in, models and payment. If an agent stays missing, see [Set up a coding agent](agents.md).
 
-A first chat needs no folder or Git. Projects and Undo need Git 2.45 or newer. If Savrion offers **Get Git**, install it from there.
+A first chat needs no folder or Git. Projects and Undo need Git, and the one of your system is often enough: [which Git works](faq.md#why-cant-i-open-a-project). If Savrion offers **Get Git**, install it from there.
 
 ## 2. Pick the folder and permissions
 

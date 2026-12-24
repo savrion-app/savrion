@@ -39,7 +39,7 @@ await withEdge(async (p) => {
   // The usual way can bring the same old one again, so each system has its own words, and none is about PATH. One that only misses
   // its security update isn't called old: the updates of the system are enough.
   await part('oldgit', async () => {
-    const old = 'Git 2.34.1 is too old for projects', behind = 'Git 2.43.0 misses a security update'
+    const old = 'Git 2.25.1 is too old for projects', behind = 'Git 2.43.0 misses a security update'
     for (const [q, platform, title, words, type] of [
       ['oldgit', 'Linux x86_64', old, 'On Ubuntu', 'ppa:git-core/ppa'], ['oldgit', 'MacIntel', old, 'With Homebrew', 'brew install git'], ['oldgit', 'Win32', old, 'run its setup', ''],
       ['gitupdate', 'Linux x86_64', behind, 'and so does Git 2.45.1 or newer', 'sudo apt update && sudo apt install git'], ['gitupdate', 'MacIntel', behind, 'With Homebrew', 'brew install git'], ['gitupdate', 'Win32', behind, 'The newest one has it', ''],
