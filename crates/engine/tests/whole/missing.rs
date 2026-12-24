@@ -135,13 +135,25 @@ async fn work_that_waits_for_another_git_is_shown_and_stops() {
     let waiting = |wait: &Wait| wait.text.contains("Waiting for other work");
     w.until("the folder lock notice", |w| w.waits.iter().any(waiting))
         .await;
-    let id = w.waits.iter().find(|n| waiting(n)).unwrap().id.clone();
+    // Other work can wait for this folder too, with a notice of its own and the same words. Stop ends only its own, and
+    // nothing says which one is the diff. So each of them is stopped, until the diff has its answer.
     tokio::time::timeout(Duration::from_secs(20), async {
-        w.ask(Call::WaitStop { id: id.clone() }).await.unwrap();
-        w.until("the diff stopped while the folder is still locked", |w| {
-            w.replies.contains_key(&9001) && !w.waits.iter().any(|n| n.id == id)
-        })
-        .await;
+        loop {
+            w.until("the diff stopped, or something that waits", |w| {
+                w.replies.contains_key(&9001) || w.waits.iter().any(waiting)
+            })
+            .await;
+            if w.replies.contains_key(&9001) {
+                break;
+            }
+            let id = w.waits.iter().find(|n| waiting(n)).unwrap().id.clone();
+            // It can have ended just now.
+            let _ = w.ask(Call::WaitStop { id: id.clone() }).await;
+            w.until("the stopped work is gone from the list", |w| {
+                !w.waits.iter().any(|n| n.id == id)
+            })
+            .await;
+        }
         let error = w.replies.remove(&9001).unwrap().unwrap_err();
         assert!(error.text.contains("You stopped"), "{error:?}");
         w.ask(Call::GitCheck {}).await.unwrap();
