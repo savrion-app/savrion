@@ -1,12 +1,13 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { tell } from './ask'
 import { count, signOf } from './kit/kit'
+import { later } from './part'
 import { shownText } from './shown'
 import { isEarly, sAny, stoppable, Signal, sTask, sWorld, useSignal, world } from './store'
 import { longDay } from './times'
 import type { Id, Task } from './types'
 import { baseOf, direct } from './works'
-import { act, openTask, say, view } from './ui'
+import { act, messages, openTask, point, say, view, withUndo } from './ui'
 
 /// What you can do with a task, the same from the title, the sidebar, the overview, the search and a right click.
 
@@ -31,9 +32,16 @@ export const mergeNow = (t: Task, into = intoOf(t)) => (t.merge && !t.merge.star
 export const left = (t: Task) => t.lines.files > 0 && t.state !== 'merged' && !direct(t)
 let asking: Task[] = []
 const sAsking = new Signal()
-export const ask = (ts: Task[]) => { asking = ts; sAsking.fire() }
+/// The question stands with the small messages. When those can't be shown nothing is deleted, and the line that says so gets the keys.
+export function ask(ts: Task[]) {
+  asking = ts; sAsking.fire()
+  if (ts.length && !sAsking.heard) messages().catch(() => { asking = []; point() })
+}
 /// Only asks first when work would go that isn't merged. Everything else just has Undo.
-export function remove(ts: Task[]) { if (ts.some(left)) ask(ts); else void drop(ts) }
+export function remove(ts: Task[]) {
+  // The agent can have changed files while the messages were read, and then it asks after all.
+  if (ts.some(left)) ask(ts); else withUndo(() => { const now = ts.map((t) => world.tasks.get(t.id) ?? t); if (now.some(left)) ask(now); else void drop(now) })
+}
 /// Tasks that are on their way out. A working one is stopped first, and the engine says so before it says that it's deleted.
 /// Without this the task would stand there as stopped for a moment, with Continue.
 const going = new Set<Id>()
@@ -59,5 +67,5 @@ export const goneOn = (t: Task) => day(Date.parse(t.deleted!))
 
 export const deleteWord = (ts: Task[]) => (ts.some(stoppable) ? 'Stop and delete' : 'Delete')
 /// Says what goes and what stays, before work goes that isn't merged.
-const DeletingLater = lazy(() => import('./deleting').then((m) => ({ default: m.DeletingDialog })))
+const DeletingLater = later(() => import('./deleting').then((m) => ({ default: m.DeletingDialog })))
 export function Deleting() { useSignal(sAsking); return asking.length ? <Suspense fallback={null}><DeletingLater asking={asking} /></Suspense> : null }

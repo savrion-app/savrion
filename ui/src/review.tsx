@@ -127,6 +127,13 @@ function Open({ task, file }: { task: Task; file?: string }) {
     const off = () => { const p = place.current; if (!p) return; places.set(me, p); keep.set('review-places', { ...Object.fromEntries(Object.entries(kept()).filter(([id]) => world.tasks.has(id))), [task.id]: p }) }
     addEventListener('pagehide', off); return () => { removeEventListener('pagehide', off); off() }
   }, [])
+  // What is kept, with the words of a comment that is still open. Only those: what was sent or read in the meantime stays as it's kept.
+  const typed = useRef(mine); typed.current = mine
+  const keptNow = (): Mine => { const now = keep.get<Mine>(key, { read: [], comments: [] }), open = typed.current.comments.filter((c) => c.open); return { ...now, comments: now.comments.map((c) => ({ ...c, text: open.find((o) => o.id === c.id)?.text ?? c.text })) } }
+  useEffect(() => {
+    const off = () => { const now = keptNow(); if (now.comments.some((c) => c.open)) keep.set(key, now) }
+    addEventListener('pagehide', off); return () => { removeEventListener('pagehide', off); off() }
+  }, [])
   useEffect(() => {
     const b = box.current!
     const on = () => {
@@ -162,7 +169,6 @@ function Open({ task, file }: { task: Task; file?: string }) {
   const acts = useRef<Acts>(null!), to = useRef<Acts>({ show: (path) => acts.current.show(path), mark: (path) => acts.current.mark(path), pick: (path, a, b, done) => acts.current.pick(path, a, b, done), change: (c, old) => acts.current.change(c, old) }).current
   acts.current = { show, change, mark: (path) => { const f = files?.find((x) => x.path === path); if (f) read(f) }, pick: (path, a, b, done) => { if (done) comment(path, a, b); else setCur({ file: path, a, b }) } }
   const onWay = useRef(false)
-  const keptNow = () => keep.get<Mine>(key, { read: [], comments: [] })
   /// Sends these as one message. Its number stays with them until the engine answers, also when the window closes.
   const post = async (list: Comment[], again?: Mine['sent']) => {
     const text = again?.text ?? list.map(asMessage).join('\n\n'), send = (world.once && again?.send) || number()
@@ -176,13 +182,15 @@ function Open({ task, file }: { task: Task; file?: string }) {
   const send = async () => {
     // A second press while the first is on its way would send everything twice.
     if (!unsent.length || onWay.current) return
+    // As they are at the press: the words of one that is still open can change while they are on their way.
+    const all = unsent.map((c) => ({ ...c }))
     onWay.current = true; setSending(true)
     // Those that may have arrived go first, with the number they had: the engine knows what came of it. When you changed or
     // took away one of them since, the chat tells whether they arrived, and what is left goes as a new message.
-    const was = keptNow().sent, old = was ? unsent.filter((c) => was.of.some(alike(c))) : []
+    const was = keptNow().sent, old = was ? all.filter((c) => was.of.some(alike(c))) : []
     const whole = !!was && old.length === was.of.length, there = !!was && !whole && await arrived(task, was.send)
     if (there === null) { onWay.current = false; setSending(false); say('Savrion couldn’t look whether your comments arrived. They are still here, so try it again.', { bad: true }); return }
-    const rest = whole || there ? unsent.filter((c) => !old.includes(c)) : unsent
+    const rest = whole || there ? all.filter((c) => !old.includes(c)) : all
     if (there) { const { sent: _, ...now } = keptNow(); save({ ...now, comments: now.comments.filter((c) => !old.some(alike(c))) }) }
     const r = (!whole || await post(old, was)) && (!rest.length || await post(rest))
     onWay.current = false; setSending(false)
@@ -191,7 +199,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
     const later = busy(task) ? ', for after this step' : ''
     // The agent can be at work on the first ones already, so you hear that those were there.
     if (there) say(rest.length ? `Your first message had arrived. Only what is new or changed went to ${who} now${later}` : 'Your first message had arrived, so nothing went now')
-    else say(`${unsent.length === 1 ? 'Your comment went' : `${unsent.length} comments went`} to ${who}${later}`)
+    else say(`${all.length === 1 ? 'Your comment went' : `${all.length} comments went`} to ${who}${later}`)
     const v = view(); if (!more.length && 'task' in v && v.task === task.id) go({ at: 'chat', task: task.id })
   }
   /// What changed after you looked: the engine then doesn't merge, and says which files. Also when that happened during the 10 seconds.
@@ -220,7 +228,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
   useEffect(() => {
     if (!newer) return
     readAgain()
-    const now = keep.get<Mine>(key, { read: [], comments: [] }); save({ ...now, read: now.read.filter((x) => !fresh.some((f) => x.startsWith(f + ' '))) })
+    const now = keptNow(); save({ ...now, read: now.read.filter((x) => !fresh.some((f) => x.startsWith(f + ' '))) })
   }, [newer])
   const showNew = () => { const f = files?.find((f) => fresh.includes(f.path)); if (f) { if (other.includes(f)) setRest(true); show(f.path); setCur(null); void diffOf(f).then((d) => { const i = d ? d.sign.findIndex((s) => s === '+' || s === '-') : -1; if (d && i >= 0) toLine(f.path, i, d) }) } }
 

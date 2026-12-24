@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom'
 import { undoMerge, useLeft } from './ask'
 import { fit, merging, slots, toastPlace } from './frame'
 import { B, Mark, Ring } from './kit/kit'
+import { Safe } from './safe'
 import { keep, sAny, useSignal, world } from './store'
-import { Deleting, intoOf, mergeNow } from './tasks'
+import { ask, Deleting, intoOf, mergeNow } from './tasks'
 import type { Task } from './types'
 import { say, speak, sToast, type Told, told, unsay, useCol, useUi, useView, view } from './ui'
 
@@ -25,6 +26,8 @@ function Merge({ t, done }: { t: Task; done: boolean }) {
   return <div className="toast"><span className="toast-m">{done ? <Mark s="merged" z={16} /> : runs ? <Mark s="work" z={16} /> : <Ring p={s * 10} z={16} />}</span><span title={t.title}><b dir="auto">{t.title}</b><i>{done ? `merged into ${into}` : runs ? mergeNow(t, into) : `merges into ${into} in ${s} ${s === 1 ? 'second' : 'seconds'}`}</i></span>
     {!done && !runs && <B k="pri" h={26} icon="undo-2" keys="Ctrl Z" onClick={() => undoMerge(t)}>Undo</B>}</div>
 }
+/// The question before deleting can't be shown. The messages stay, and the question is over, or it would break again at each new one.
+const unasked = () => { ask([]); say('Nothing is deleted, because the question before it can’t be shown', { bad: true, act: { t: 'Load the window again', do: () => location.reload() } }) }
 export function Toast() {
   useSignal(sToast); useSignal(sAny); useView(); useUi(); useCol()
   const toasts = toastPlace()
@@ -75,5 +78,5 @@ export function Toast() {
   const own = (t: Task) => ('task' in v && v.task === t.id) || seen.split(' ').includes(t.id)
   return <>{createPortal(<>{now.filter((t) => !own(t)).map((t) => <Merge key={t.id} t={t} done={false} />)}
     {done.map((id) => world.tasks.get(id)).filter((t): t is Task => t?.state === 'merged' && !own(t)).map((t) => <Merge key={t.id} t={t} done />)}
-    {told.map((t) => <Small key={t.id} t={t} />)}</>, toasts)}<Deleting /></>
+    {told.map((t) => <Small key={t.id} t={t} />)}</>, toasts)}<Safe part="extra" name="deleting" off={unasked}><Deleting /></Safe></>
 }

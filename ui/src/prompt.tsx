@@ -25,7 +25,7 @@ import type { Context, Hit, Id, Problem, Task } from './types'
 import { fullest, limitWord } from './usage'
 import { usePassed } from './schedule-time'
 import { holdLabel, localTime, nextLocal } from './schedule'
-import { go, say, type SetPage, speak, useLayer, useUi } from './ui'
+import { go, say, type SetPage, speak, useLayer, useUi, withUndo } from './ui'
 import { giveAny } from './works'
 
 /// What opens from the message box: files and folders behind `@`, everything else behind `/` and the plus, and what those lead
@@ -227,7 +227,7 @@ export function SavedPrompts({ close }: { close: () => void }) {
     <h2>Your prompts</h2><p>Type / and the name to put one in your message. They stay on this computer.</p>
     <div className="saved-l" ref={end}>
       {list.map((s, i) => <div key={s.id}><header><input value={s.name} aria-label="Name" placeholder="Name" maxLength={80} onChange={(e) => put(list.map((x) => (x === s ? { ...x, name: e.target.value } : x)))} />
-        <B k="gho" h={26} icon="trash" lab={`Delete ${s.name || 'this prompt'}`} onClick={() => { put(list.filter((x) => x !== s)); say('Prompt deleted', { undo: () => { const l = [...prompts()]; l.splice(i, 0, s); put(l) } }) }} /></header>
+        <B k="gho" h={26} icon="trash" lab={`Delete ${s.name || 'this prompt'}`} onClick={() => withUndo(() => { put(list.filter((x) => x !== s)); say('Prompt deleted', { undo: () => { const l = [...prompts()]; l.splice(i, 0, s); put(l) } }) })} /></header>
         <textarea value={s.text} aria-label={`Text of ${s.name || 'this prompt'}`} placeholder="What it should say" rows={1} dir="auto" onChange={(e) => put(list.map((x) => (x === s ? { ...x, text: e.target.value } : x)))} /></div>)}
       {!list.length && <p className="none">You have none yet. Write a message you use often, then choose “Keep this as a prompt”. Or make one here.</p>}
     </div>

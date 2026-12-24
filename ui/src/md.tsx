@@ -1,12 +1,12 @@
 import { openHere } from './browse'
-import { createContext, lazy, memo, type ReactNode, Suspense, useContext, useEffect, useMemo, useReducer, useState } from 'react'
+import { createContext, memo, type ReactNode, Suspense, useContext, useEffect, useMemo, useReducer, useState } from 'react'
 import type { Token, Tokens } from 'marked'
 import { B, cx } from './kit/kit'
 // Small, and there at once: a block keeps its shape while what draws it comes.
 import './codebox.css'
 import { shownName, shownText } from './shown'
 import { closed, type Kind, kindOf, room, titleOf, unsure } from './drawnkind'
-import { part } from './part'
+import { later, part } from './part'
 import { named, type Where } from './path'
 import type { Formula } from './mathin'
 import { keep, shell, Signal } from './store'
@@ -42,7 +42,7 @@ export const asksFirst = (href: string) => { const h = hostOf(href).toLowerCase(
 /// Whether the text of a link already is its address, so that the host needn't stand next to it.
 export const sameAsText = (href: string, text: string) => { const bare = (x: string) => x.trim().replace(/^(https?:\/\/|mailto:)/i, '').replace(/\/$/, '').toLowerCase(); return bare(text) === bare(href) }
 /// Asks before a website opens that you never went to from here.
-const AskLater = lazy(() => import('./mdmore').then((m) => ({ default: m.AskSite })))
+const AskLater = later(() => import('./mdmore').then((m) => ({ default: m.AskSite })))
 export const AskSite = (p: { href: string; close: () => void }) => <Suspense fallback={null}><AskLater {...p} /></Suspense>
 export function Link({ href, text, children }: { href: string; text: string; children: ReactNode }) {
   const [ask, setAsk] = useState(false), file = useContext(InFile)
@@ -119,7 +119,7 @@ export function CopyB({ lab, text, h = 26, word, md }: { lab: string; text: () =
 }
 export const copy = (t: string, md?: boolean) => { void put(t, md).then(() => say('Copied', { as: 'copy' }), () => say('Couldn’t copy', noCopy)) }
 
-const CopyTable = lazy(() => import('./mdmore').then((m) => ({ default: m.CopyTable })))
+const CopyTable = later(() => import('./mdmore').then((m) => ({ default: m.CopyTable })))
 
 const Block = memo(({ t }: { t: Token }): ReactNode => {
   switch (t.type) {

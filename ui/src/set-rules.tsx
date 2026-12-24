@@ -5,7 +5,7 @@ import { Found, More, Switch } from './setkit'
 import { shownName } from './shown'
 import { shell, useWorld } from './store'
 import type { HouseRule, Id, Problem, Project } from './types'
-import { say, useLayer } from './ui'
+import { say, useLayer, withUndo } from './ui'
 import './set-rules.css'
 
 /// Settings, Rules: what agents follow, and where each rule comes from. Yours: Savrion gives them along with your next message.
@@ -36,11 +36,11 @@ function Edit({ r, done }: { r: HouseRule; done: (r: HouseRule | null) => void }
 export function RuleRow({ r, q, edit }: { r: HouseRule; q?: string; edit?: () => void }) {
   const w = useWorld(), [menu, setMenu] = useState(false), all = house.rules ?? []
   const put = (c: Partial<HouseRule>) => void keepThem(all.map((x) => (x.id === r.id ? { ...x, ...c } : x)))
-  const remove = () => { const i = all.findIndex((x) => x.id === r.id); void keepThem(all.filter((x) => x.id !== r.id)); say('Rule deleted', { undo: () => { const now = house.rules ?? []; void keepThem([...now.slice(0, i), r, ...now.slice(i)]) } }) }
+  const remove = () => { const all = house.rules ?? [], i = all.findIndex((x) => x.id === r.id); void keepThem(all.filter((x) => x.id !== r.id)); say('Rule deleted', { undo: () => { const now = house.rules ?? []; void keepThem([...now.slice(0, i), r, ...now.slice(i)]) } }) }
   return <div className={cx('rule', !r.on && 'off')}>
     {edit ? <button type="button" className="rule-t" title="Change this rule" onClick={edit}><b><Found t={r.text} q={q} /></b><Icon n="pencil" z={13} className="rule-pen" /></button> : <b><Found t={r.text} q={q} /></b>}
     {edit ? <Where of={r.projects} set={(projects) => put({ projects })} label={`Where it counts: ${where(r, (id) => w.projects.get(id)?.name)}`} /> : <small>{where(r, (id) => w.projects.get(id)?.name)}</small>}
-    {edit && <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for “${r.text.slice(0, 40)}”`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} />{menu && <Menu className="end" label="More" close={() => setMenu(false)} items={[{ t: 'Change', icon: 'pencil', do: edit }, { t: 'Delete', icon: 'trash', do: remove }]} />}</span>}
+    {edit && <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for “${r.text.slice(0, 40)}”`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} />{menu && <Menu className="end" label="More" close={() => setMenu(false)} items={[{ t: 'Change', icon: 'pencil', do: edit }, { t: 'Delete', icon: 'trash', do: () => withUndo(remove) }]} />}</span>}
     <Switch label={`Use this rule: ${r.text.slice(0, 60)}`} on={r.on} set={(on) => put({ on })} /></div>
 }
 

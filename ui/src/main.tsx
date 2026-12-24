@@ -12,7 +12,7 @@ import { SetupHost } from './setup-open'
 import { Chips } from './files'
 import { part, piece } from './part'
 import { moreIcons } from './kit/icons'
-import { Menu } from './kit/kit'
+import { B, Menu } from './kit/kit'
 // Of the code in a message (md.tsx). In the first styles, or a chat would wait for them before its own file is even asked for.
 import './codebox.css'
 import { readLists } from './composer'
@@ -79,8 +79,10 @@ function Computer() { useSignal(sWorld); useSignal(sTrouble); return world.waits
 /// What is new in a new version of Savrion.
 const NewVersion = part(() => import('./update').then((m) => m.NewVersion)), NewHost = () => <Suspense fallback={null}><NewVersion /></Suspense>
 
+/// Instead of the small messages, when their file can't be read while somebody works. It takes nothing away, and it's not in that file.
+const Lost = () => <div className="toast lost" role="alert">Messages can’t be shown.<B h={26} onClick={() => location.reload()}>Load the window again</B></div>
 /// Each of these by itself: when one can't be drawn it stays away until the next screen, and nothing else notices.
-const Extras = ({ at, folder }: { at: string; folder?: boolean }) => <>{([['toast', Toast], ...(mine ? [] : [['computer', Computer] as const, ['new', NewHost] as const]), ['speak', Speak], ['shortcuts', Shortcuts], ['find', Find], ['later', Shelf], ['menus', RightClick], ['checks', ChecksHost], ['go', GoHost], ['feedback', FeedbackHost], ['setup', SetupHost], ...(folder ? [['folder', FolderHost] as const] : [])] as const).map(([name, X]) => <Safe key={name} at={at} part="extra" name={name}><X /></Safe>)}</>
+const Extras = ({ at, folder }: { at: string; folder?: boolean }) => <>{([['toast', Toast], ...(mine ? [] : [['computer', Computer] as const, ['new', NewHost] as const]), ['speak', Speak], ['shortcuts', Shortcuts], ['find', Find], ['later', Shelf], ['menus', RightClick], ['checks', ChecksHost], ['go', GoHost], ['feedback', FeedbackHost], ['setup', SetupHost], ...(folder ? [['folder', FolderHost] as const] : [])] as const).map(([name, X]) => <Safe key={name} at={at} part="extra" name={name} or={name === 'toast' && <Lost />}><X /></Safe>)}</>
 /// Also on the screens before the first list. Without this, a file of the shortcuts that couldn't be read took the whole window.
 /// Not so for Toast: without it there is no Undo and no question before deleting, so then the window has to say that it broke.
 const Keys = () => <Safe part="extra" name="shortcuts"><Shortcuts /></Safe>

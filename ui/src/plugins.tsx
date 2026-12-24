@@ -18,7 +18,7 @@ import { Found, roam, Seg, Switch } from './setkit'
 import { shown, shownName } from './shown'
 import { ask, shell, useSignal, useWorld } from './store'
 import type { AgentKind, ConnectService, Id, Plug, PlugKind, PlugPage, PlugPlan, Problem, SkillFrom } from './types'
-import { before, go, say, step, useLayer, view, type View } from './ui'
+import { before, go, say, step, useLayer, view, type View, withUndo } from './ui'
 import { onWindows } from './startup-label'
 
 /// Plugins: everything agents can use. The skills, apps (MCP servers) and plugins that Claude Code and Codex have, with a switch for
@@ -465,7 +465,7 @@ export function Plugins({ item }: { item?: string }) {
   }
   const openKey = (to: string) => { if (!item) { mem.top = box.current?.scrollTop ?? 0; mem.from = to } show(to) }, open = (x: m.Item) => openKey(x.key)
   const act: Act = {
-    project, where, busy, pending, failed, q: q.trim(), page: put, remove: (x) => void remove(x), look: () => setLook(true), add: setAdding, known: setKnown, skill: (from, o) => { setAdding(null); setSkill({ from, o }) }, open,
+    project, where, busy, pending, failed, q: q.trim(), page: put, remove: (x) => withUndo(() => remove(x)), look: () => setLook(true), add: setAdding, known: setKnown, skill: (from, o) => { setAdding(null); setSkill({ from, o }) }, open,
     sign: (x) => void sign(x), signOut: (x, a) => void signOut(x, a),
     turn: (k, p, to) => void turn(k, p, to), check: (l) => void check(l),
     menu: (e, x) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), key = !e.clientX && !e.clientY; setMenu({ x: key ? r.left + 40 : e.clientX, y: key ? r.bottom + 4 : e.clientY, it: x }) },

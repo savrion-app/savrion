@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { appShortcut, toComposer } from './command'
 import { escStops } from './composer'
-import { keysOpen, undoLast } from './frame'
+import { openKeys, undoLast } from './frame'
 import { openSearch, searchKeys } from './nav'
 import { aimed, archive, chosen, laterBox, pin } from './putaway'
 import { mine, shell, world } from './store'
@@ -30,7 +30,7 @@ function pressed(e: KeyboardEvent): boolean {
   // the 1 is a +, and on a French one the 6 is a -.
   const n = c && !e.shiftKey && (/^Digit([1-9])$/.exec(e.code)?.[1] ?? /^[1-9]$/.exec(k)?.[0])
   if (n) { if (layerOpen() && document.querySelector('[role=dialog][aria-modal]')) return false; const t = e.repeat ? undefined : world.tasks.get(chosen.order()[+n - 1]); if (t) openTask(t); return true }
-  if (c && k === '/') { keysOpen.f?.(null); return true }
+  if (c && k === '/') { openKeys(null); return true }
   if (c && (k === '+' || k === '=')) { zoom(0.1); return true }
   if (c && k === '-') { zoom(-0.1); return true }
   if (c && k === '0') { zoom(0); return true }

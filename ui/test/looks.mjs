@@ -9,7 +9,7 @@ const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws
 test.after(() => vite.close())
 const { shownText, shownName } = await vite.ssrLoadModule('/src/shown.tsx'), { placeOf } = await vite.ssrLoadModule('/src/md.tsx'), { Diff } = await vite.ssrLoadModule('/src/diff.tsx'), { fold } = await vite.ssrLoadModule('/src/nav.tsx')
 // Everything is read before the first test: Vite closes as soon as the tests that are known by then are done.
-const store = await vite.ssrLoadModule('/src/store.ts'), tasks = await vite.ssrLoadModule('/src/tasks.tsx')
+const store = await vite.ssrLoadModule('/src/store.ts'), tasks = await vite.ssrLoadModule('/src/tasks.tsx'), ui = await vite.ssrLoadModule('/src/ui.ts')
 
 test('emoji show as they are in text, and every hidden sign shows in names', () => {
   for (const s of ['I ❤️ this', 'family 👨‍👩‍👧 here', 'flag 🇳🇱', 'thumbs 👍🏽', 'keycap 1️⃣']) assert.equal(shownText(s), s)
@@ -35,10 +35,11 @@ test('search letters keep their place', () => {
 const aTask = (o = {}) => ({ id: 't1', project: 'p1', title: 'Fix it', agent: 'claude', model: 'm1', effort: 'high', setting: 'automatic', state: 'working', since: '2026-12-15T00:00:00Z', created: '2026-12-15T00:00:00Z', lines: { files: 0, added: 0, removed: 0 }, question: null, problem: null, queue: [], context: { used: 0, max: 1 }, merge: null, seq: 1, chat: 'c1', deleted: null, now: null, ...o })
 test('Stop and delete takes the task away at once, also while the engine still says that it stopped', async () => {
   store.world.projects.set('p1', { id: 'p1', name: 'notes', folder: 'C:\\notes', base: null, tasks: 1, used: '' }); store.world.tasks.set('t1', aTask())
-  tasks.remove([store.world.tasks.get('t1')])
+  // The small messages are there, so there is a place for Undo.
+  const off = ui.sToast.sub(() => {}); tasks.remove([store.world.tasks.get('t1')])
   assert.ok(store.world.tasks.get('t1').deleted, 'gone at once')
   store.receive({ t: 'changes', changes: [{ is: 'task', task: aTask({ state: 'stopped' }) }] }); await new Promise((r) => setTimeout(r, 400))
-  assert.ok(store.world.tasks.get('t1').deleted, 'and the stop on the way doesn’t bring it back')
+  assert.ok(store.world.tasks.get('t1').deleted, 'and the stop on the way doesn’t bring it back'); off()
 })
 test('a folder without Git is merged into the folder, by its name', () => {
   store.world.projects.set('p2', { id: 'p2', name: 'notes', folder: 'C:\\notes', base: null, tasks: 1, used: '' })

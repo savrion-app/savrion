@@ -134,6 +134,26 @@ await withEdge(async (p) => {
     window.restart()
   }, problem)
 
+  await part('open comment', async () => {
+    const box = '.review .comment textarea'
+    // One is kept, and one still stands open in its box. They go together, and the open one doesn't stay behind to go again.
+    await open('?full&still'); await task('Fix double charge'); await there('.review .num')
+    await press(await nth('.review .num', 3)); await there(box); await p.type('Why twice?'); await p.key('Enter'); await wait(150)
+    await press(await nth('.review .num', 6)); await there(box); await p.type('One place for the key')
+    // Something else is drawn, and with it the button.
+    await p.run(() => { const e = document.querySelector('.review-d'); e.scrollTop = 40 }); await wait(400); await p.size(1430, 900); await wait(300)
+    await asked(); await click('.review .bar .b', 'Send back 2'); await sees('2 comments went to Claude'); const sent = (await asked()).filter((r) => r.cmd === 'task.send')
+    assert.equal(sent.length, 1); assert.match(sent[0].args.text, /Why twice\?[\s\S]*One place for the key/)
+    await task('Fix double charge'); await until(p, () => !!document.querySelector('.review .num, .chat'), 'the task'); await wait(300)
+    assert.deepEqual(await p.run(() => Object.keys(localStorage).filter((k) => k.startsWith('review:')).map((k) => JSON.parse(localStorage[k]).comments.map((c) => c.text)).flat()), [], 'nothing is left to send again')
+    // A merge that is refused because files changed keeps the words that are still being typed.
+    await open('?full&still&keep'); await task('Fix double charge'); await there('.review .num'); await wait(300)
+    await press(await nth('.review .num', 3)); await there(box); await p.type('Half a comm')
+    await withProblem({ kind: 'other', text: '1 file changed since you looked. Look at the changes again, then merge.', detail: 'payments/keys.ts' }); await until(p, 'window.ready', 'the changed files'); await sees('1 file changed since you looked'); await wait(300)
+    await p.run(() => { window.old = true; location.reload() }); await until(p, () => !window.old, 'the window again'); await there('.nav.task'); if (!(await p.run(() => !!document.querySelector('.review')))) await task('Fix double charge'); await there(box)
+    assert.equal(await p.run((s) => document.querySelector(s).value, box), 'Half a comm')
+  })
+
   await part('overview merge waits for review', async () => {
     await open('?full&still'); await until(p, 'window.savrionDemo && document.querySelector(".nav.task")', 'the demo')
     await withProblem({ kind: 'other', text: '1 file changed since you looked. Look at the changes again, then merge.', detail: 'payments/keys.ts' }); await until(p, 'window.ready', 'the changed files')
