@@ -52,6 +52,12 @@ await withWindow(() => '<!doctype html>', async (w) => {
   }
   const again = async (l) => { for (const c of l) { const row = `.nav.task[data-key="${c.task}"]`; if (!(await t.run(`!!document.querySelector(${str(row)})`))) continue; await t.click(row); await t.until(`document.querySelector('.nav.task.on')?.dataset.key === ${str(c.task)} && !!document.querySelector('[data-chat]')`, 'the chat'); await sleep(350); await t.run(`(() => { const c = document.querySelector('[data-chat]'); if (c) c.scrollTop = 0 })()`); await sleep(350) } }
   await t.engine('away.set', { waits: true }); await t.folder(dir, 'shop')
+  if (process.env.OPENS === 'flow') {
+    // Answers that are written while you look: every new line moves the page a little.
+    await measure('at the start')
+    for (let i = 1; i <= +(process.env.BLOCKS ?? 4); i++) { for (let k = 0; k < 8; k++) await chat('stream 100'); await fresh(); await measure(`${i * 8} answers of 100 lines watched`) }
+    return
+  }
   if (process.env.OPENS) {
     // The page opens its own chats, without a question of the test in between: does that go on growing, and does the size of a chat matter?
     for (const k of process.env.OPENS === 'small' ? Array(6).fill('stream 5') : ['stream 40', 'long 300', 'stream 40', 'long 300', 'stream 40', 'long 300']) await chat(k); await fresh(); await measure('six chats')
