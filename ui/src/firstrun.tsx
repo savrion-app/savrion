@@ -159,7 +159,7 @@ export function Examples({ project }: { project: string | null }) {
     const box = () => document.querySelector<HTMLTextAreaElement>('.start .box textarea')
     const f = () => setEmpty(!box()?.value.trim())
     f(); const t = setTimeout(f, 200)
-    document.addEventListener('input', f, true); return () => { clearTimeout(t); document.removeEventListener('input', f, true) }
+    document.addEventListener('input', f); return () => { clearTimeout(t); document.removeEventListener('input', f) }
   }, [])
   if (!empty && !there) return null
   return <div className={empty ? 'fr-ex' : 'fr-ex away'} inert={!empty} role="group" aria-label="Examples for a first message">
