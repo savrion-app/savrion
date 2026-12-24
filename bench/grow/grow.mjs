@@ -44,7 +44,13 @@ await withWindow(() => '<!doctype html>', async (w) => {
   }
   const again = async (l) => { for (const c of l) { const row = `.nav.task[data-key="${c.task}"]`; if (!(await t.run(`!!document.querySelector(${str(row)})`))) continue; await t.click(row); await t.until(`document.querySelector('.nav.task.on')?.dataset.key === ${str(c.task)} && !!document.querySelector('[data-chat]')`, 'the chat'); await sleep(350); await t.run(`(() => { const c = document.querySelector('[data-chat]'); if (c) c.scrollTop = 0 })()`); await sleep(350) } }
   await t.engine('away.set', { waits: true }); await t.folder(dir, 'shop')
-  if (process.env.SPEED) for (const k of ['long 300', 'long 300', 'long 300', 'visual', 'long 300', 'long 300', 'long 300']) await chat(k)
+  if (process.env.WHY) {
+    // Does my own asking make it grow? The page does nothing here. Then chats of one kind at a time.
+    await measure('at the start'); let asks = 0; const ask = async (f) => { for (const s0 = Date.now(); Date.now() - s0 < 180_000; await sleep(20)) { await t.run(f(asks++)) } log(`asked ${asks} times`) }
+    await ask(() => `!!document.querySelector('.never')`); await measure('three minutes of the same question'); await ask((n) => `!!document.querySelector('.never${n}')`); await measure('three minutes of ever another question')
+    for (const k of ['stream 40', 'long 300', 'steps', 'file', 'visual', 'stream 40']) { for (let i = 0; i < 12; i++) await chat(k); await fresh(); await measure(`twelve of: ${k}`) }
+    for (let i = 0; i < 6; i++) { await fresh(); await sleep(300) } for (let i = 0; i < 40; i++) await again(made.slice(-6)); await fresh(); await measure('the last six opened forty times more')
+  } else if (process.env.SPEED) for (const k of ['long 300', 'long 300', 'long 300', 'visual', 'long 300', 'long 300', 'long 300']) await chat(k)
   else {
   await measure('at the start'); await sleep(30_000); await measure('nothing done, half a minute later')
   if (windows) await objects(p, join(out, 'objects-start.json'))
