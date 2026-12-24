@@ -4,7 +4,11 @@ import { join } from 'node:path'
 import { assert, shop, sleep, str } from './lib.mjs'
 
 /// The pretend clock: a UTC time and how many minutes the local time is ahead. The engine reads it once it ends with a newline.
-const clock = (file, at) => { writeFileSync(file + '.new', `${at} 60\n`); renameSync(file + '.new', file) }
+/// Windows doesn't replace a file at the moment that Savrion reads it, so then it's tried again.
+const clock = (file, at) => {
+  writeFileSync(file + '.new', `${at} 60\n`)
+  for (let n = 0; ; n++) try { return renameSync(file + '.new', file) } catch (e) { if (n > 200 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25) }
+}
 
 export default [
   ['automation fires', async (t) => {
@@ -13,7 +17,7 @@ export default [
     await t.click('.nav', 'Automations')
     await t.until(`!!document.querySelector('[aria-label="What should happen by itself?"]')`, 'the first question')
     await t.run(`document.querySelector('[aria-label="What should happen by itself?"]').focus()`)
-    await t.w.main.send('Input.insertText', { text: 'fix the total' }); await t.key('Enter')
+    await t.main.type('fix the total'); await t.key('Enter')
     await t.until(`!!document.querySelector('.au-e')`, 'the editor')
     const when = await t.run(`document.querySelector('[aria-label^="When it starts:"]')?.ariaLabel`)
     assert.match(when ?? '', /8(:00| AM)/, 'weekdays at 8 by default: ' + when)
