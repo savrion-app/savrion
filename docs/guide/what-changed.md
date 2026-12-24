@@ -47,6 +47,7 @@ The search in Settings and **Ctrl K** also find most of them by the old name.
 ### What works differently
 
 - Codex can search the web with **Full access** and **Automatic**. With **Ask me** and **Plan first** it can’t. We haven’t tried a real search with an account yet.
+- Aider doesn’t start in a project with settings that Savrion doesn’t accept from a project. The message names the file and, where it can, the line. [What to do](agents.md#aider).
 - Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed.
 - The Linux downloads work from Ubuntu 22.04 and Debian 12 on.
 
@@ -58,8 +59,10 @@ The search in Settings and **Ctrl K** also find most of them by the old name.
 - A message goes to the agent you picked, also when Savrion is still looking for it after the start.
 - In Bash, quotes around a name that starts with `~`, as in `rm -rf "~/old"`, mean a folder inside your project. Savrion took it for the one in your user folder and moved that one aside. Undo could bring it back. Now Savrion takes the right one.
 - A link whose address comes later in the answer works at once.
+- In the search, a click on the question under a chat’s name opens that chat.
 - On Windows, Savrion finds an old Codex from npm and says that it’s too old. It used to say “Not installed”.
 - On Linux, **Settings → General → Look for new versions** says how your copy gets a new version: a .deb waits for the Restart button, and an .rpm you install yourself.
+- On Linux, opening many chats no longer fills the memory.
 - The repair of 0.1.3, below, is in 0.2.0 too.
 - When you come back to Savrion after installing an agent, it looks again within ten seconds, also after a quick install.
 - If your Git is too old, Savrion says which one it found and what to do on your system. Apple’s own Git on a Mac can be too old, such as 2.39.5. Savrion then gives the command to install a newer one with Homebrew.

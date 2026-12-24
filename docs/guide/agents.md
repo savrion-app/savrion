@@ -118,6 +118,7 @@ Aider has no ACP mode, so Savrion runs `aider --message-file` in the task's fold
 What to expect:
 
 - **Permissions.** Aider is marked **Acts without asking**. It changes files that are already in its chat without asking, even with **Ask me**. When it wants to edit a file that isn't in its chat yet, or create a file, Savrion shows the usual approval card. Savrion answers yes when Aider wants to add a project file to its chat or fix its own lint errors. It answers no to every other question, such as signing in through the browser, installing packages or opening a page, and the chat says so.
+- **Settings of a project.** Aider doesn’t start in a project with settings that Savrion doesn’t accept from a project. The message names the file and, where it can, the line. Take that line out, or use another agent.
 - **Settings Savrion passes.** Aider doesn't commit (`--no-auto-commits`, `--no-dirty-commits`), doesn't suggest commands, doesn't fetch the links in your message, and doesn't add its files to `.gitignore`. It also doesn't check for updates and doesn't send analytics.
 - **Files Aider leaves behind.** Its repository map cache, `.aider.tags.cache.v4`, can appear in the project. Aider keeps the chat history in `savrion-aider` in the Windows temporary folder, so a task can go on later.
 - **Not available.** There is no list of models, no plan step and no MCP servers. Steps show the file, not the diff. Use **Changes** to see the diff.

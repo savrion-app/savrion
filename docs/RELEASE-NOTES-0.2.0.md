@@ -30,6 +30,7 @@ It’s on by default. Turn it off in **Settings → Agents and models**.
 ## What works differently
 
 - **Codex can search the web** with **Full access** and **Automatic**. With **Ask me** and **Plan first** it can’t.
+- **Aider** doesn’t start in a project with settings that Savrion doesn’t accept from a project. The message names the file and, where it can, the line.
 
 ## Repaired
 
@@ -44,8 +45,10 @@ It’s on by default. Turn it off in **Settings → Agents and models**.
 - **Your choice of agent:** a message goes to the agent you picked, also when Savrion is still looking for it after the start.
 - **Delete commands with `~` in quotes:** in Bash, `rm -rf "~/old"` means a folder inside your project. Savrion took it for the one in your user folder and moved that one aside. Undo could bring it back. Now Savrion takes the right one.
 - **Links in answers:** a link whose address comes later in the answer works at once.
+- **Search:** a click on the question under a chat’s name opens that chat.
 - **Windows:** Savrion finds an old Codex from npm and says that it’s too old. It used to say “Not installed”.
 - **Linux:** Settings says how your copy gets a new version. A `.deb` waits for the Restart button. An `.rpm` you install yourself.
+- **Linux:** opening many chats no longer fills the memory.
 - **Frozen window:** the window no longer freezes when you scroll up while a message waits. This repair is also in 0.1.3.
 - **A new agent:** when you come back to Savrion after installing one, it looks again within ten seconds, also after a quick install.
 - **An old Git:** Savrion says which Git it found and what to do on your system. Apple’s own Git on a Mac can be too old, such as 2.39.5. Savrion then gives the command to install a newer one with Homebrew.
