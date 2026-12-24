@@ -1,0 +1,58 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: walk3-merge"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / merge, old test and new"
+    runs-on: windows-2025
+    timeout-minutes: 50
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "merge, old test and new"
+        run: |
+          mkdir -p out
+          git fetch -q --depth 1 origin efbd47449f414402ca16b2ee1d3951e4ad2c89c1
+          git worktree add -q ../base efbd47449f414402ca16b2ee1d3951e4ad2c89c1
+          npm --prefix ../base/ui ci --no-audit --no-fund > out/ci.txt 2>&1
+          (cd ui && npx vite build --mode demo --outDir "$RUNNER_TEMP/demo-mine" --emptyOutDir --logLevel error)
+          (cd ../base/ui && npx vite build --mode demo --outDir "$RUNNER_TEMP/demo-base" --emptyOutDir --logLevel error)
+          MINE="$(cygpath -w "$RUNNER_TEMP/demo-mine")"; OLD="$(cygpath -w "$RUNNER_TEMP/demo-base")"
+          cd ui
+          cat > proof.mjs <<'X'
+          // Both misses on purpose: animations five times slower around the first merges, and the file of Review held back two days later.
+          import { readFileSync, writeFileSync } from 'node:fs'
+          for (const [from, to] of [[process.argv[2], 'test/merge-old-slow.mjs'], [process.argv[3], 'test/merge-new-slow.mjs']]) for (const what of ['news', 'row']) {
+            let s = readFileSync(from, 'utf8'); const sub = (a, b) => { if (s.split(a).length !== 2) throw Error(a); s = s.replace(a, () => b) }
+            if (what === 'news') { sub('await note(); await press', "await p.cdp('Animation.enable'); await p.cdp('Animation.setPlaybackRate', { playbackRate: 0.2 }); await note(); await press"); sub("'old news is gone');", "'old news is gone'); console.log('PASSED the news'); process.exit(0);") }
+            else { const a = s.indexOf('\n  for (const [w, h] of [['), b = s.indexOf('  // Two days later.'); s = s.slice(0, a) + '\n  await p.size(1440, 900); p.slow(/review/)\n  await p.cdp(\'Animation.enable\'); await p.cdp(\'Animation.setPlaybackRate\', { playbackRate: 20 })\n' + s.slice(b); const c = s.indexOf("  await p.run(`document.querySelector('.side-l .nav.quiet').click()`)"); if (c < 0) throw Error('row'); s = s.slice(0, c) + "  console.log('PASSED the row, files held:', p.held()); process.exit(0)\n" + s.slice(c) }
+            writeFileSync(to.replace('.mjs', `-${what}.mjs`), s)
+          }
+          X
+          node proof.mjs ../../base/ui/test/merge.mjs test/merge.mjs
+          bad=0
+          for w in base mine; do
+            [ $w = mine ] && export SAVRION_DEMO="$MINE" || export SAVRION_DEMO="$OLD"
+            for t in old new; do for x in news row; do for i in 1 2 3; do r=0; timeout 120 node test/merge-$t-slow-$x.mjs > one.txt 2>&1 || r=$?; echo "PROOF page of $w, $t test, $x: exit $r $(grep -hE 'PASSED|AssertionError|Waited' one.txt | tail -1)"; [ $t = new ] && [ $r != 0 ] && bad=1; done; done; done
+            for i in 1 2 3 4 5; do r=0; node test/merge.mjs > one.txt 2>&1 || { r=$?; bad=1; }; echo "WHOLE page of $w, new test: exit $r $(grep -hE 'AssertionError|Waited|works' one.txt | tail -1)"; done
+          done
+          exit $bad
+          
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
