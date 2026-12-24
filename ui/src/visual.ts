@@ -68,13 +68,23 @@ export function tooMuch(d: Pick<Document, 'documentElement' | 'getElementById'>)
   return false
 }
 
+/// The same page, with its `<html>` written before anything else. While a page has no element yet, the browser goes through all of its
+/// comments again for each next one, so thirty thousand of them held the whole app up for seconds, each time their chat opened. A page gets
+/// that element anyway. Only its doctype has to stay in front, or it's read by older rules.
+const BEFORE = /[\t\n\f\r ]*(?:(<!doctype[^>]*>)|<!--(?:-?>|[^]*?--!?>)|<(?:!(?!--)|\?|\/(?![a-z]))[^>]*>)/iy
+export function opened(t: string): string {
+  BEFORE.lastIndex = 0
+  for (let m; (m = BEFORE.exec(t)); ) if (m[1]) return m[1] + '<html>' + t
+  return '<html>' + t
+}
+
 /// `moves`: something in it answers to the mouse, so the frame has to get it. `own`: it goes with the colours of the app.
 export type Ready = { body: string; css: string; title: string; svg: boolean; moves: boolean; own: boolean }
 const NOT = (s: string) => ({ why: `This visual can’t be shown: ${s}, so here is its code.` })
 export function ready(text: string): Ready | { why: string } {
   if (text.length > LETTERS) return NOT('it’s too large')
   // Read apart from the page: nothing in it runs or is fetched.
-  const parse = (s: string) => new DOMParser().parseFromString(s, 'text/html'), d = parse(text.replace(/^\s*<\?xml[^>]*>/i, '')), all = allOf(d)
+  const parse = (s: string) => new DOMParser().parseFromString(opened(s), 'text/html'), d = parse(text.replace(/^\s*<\?xml[^>]*>/i, '')), all = allOf(d)
   if (all.length > ELEMENTS || tooMuch(d)) return NOT('it’s too large')
   if (all.some((e) => e.localName === 'script' || e.getAttributeNames().some((n) => /^on/i.test(n)))) return NOT('it needs a script, and Savrion doesn’t run scripts from answers')
   const title = (d.querySelector('title')?.textContent ?? d.querySelector('svg')?.getAttribute('aria-label') ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)

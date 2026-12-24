@@ -42,6 +42,11 @@ test('how much a visual draws is counted without breaking', () => {
   assert.equal(v.tooMuch(page(el({ id: 'a' }, Array.from({ length: 4000 }, () => el({})))) ), false); assert.equal(v.tooMuch(page(el({ id: 'a' }, Array.from({ length: 4000 }, () => el({}))), ...Array.from({ length: 5 }, () => el({ filter: 'url(#a)' })))), true)
 })
 test('the colours and the movement of a visual', () => { for (const [name, t] of Object.entries(texts)) { quick(`colours: ${name}`, () => v.ownColours(t, false)); quick(`moves: ${name}`, () => v.answersMouse(t)); quick(`picture: ${name}`, () => v.isPicture('data:image/png;base64,' + t)) } })
+test('a page gets its first element before its comments, and keeps the rules it is read by', () => {
+  for (const [name, t] of Object.entries(texts)) for (const x of [t, t + '<!doctype html>']) quick(`opened: ${name}`, () => v.opened(x))
+  const D = '<!DOCTYPE html>'
+  for (const [t, first] of [['<p>x', ''], ['', ''], [D + '<p>', D], [`\n<!-- a > b --><!--> <!---><!a><?b></ ></>${D}<p>`, D], [`<!-- ${D} --><p>`, ''], [`<!-- ${D}`, ''], [`<!--a--!>${D}`, D], [`<p>${D}`, ''], [`x${D}`, ''], [`</p>${D}`, ''], ['<!doctype', ''], [`<!doctype svg>${D}`, '<!doctype svg>']]) assert.equal(v.opened(t), first + '<html>' + t, t)
+})
 test('the data of a chart', () => {
   for (const [name, t] of Object.entries(texts)) for (const x of [{ type: 'bar', title: t, unit: t, labels: [t], values: [1] }, { type: 'line', labels: ['a'], series: [{ name: t, values: [1] }] }, { type: t, labels: ['a'], values: [1] }]) {
     const text = JSON.stringify(x); quick(`read: ${name}`, () => { const r = c.read(text); if (!('why' in r)) { c.inWords(r); c.asMarkdown(r); c.rows(r); c.onAxis(1, 1, r.unit) } })

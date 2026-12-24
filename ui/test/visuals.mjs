@@ -90,6 +90,21 @@ await withEdge(async (p) => {
     for (const k of [0, 1]) { const hs = [...new Set(all.map((x) => x.y[k]).filter(Boolean))]; assert.ok(hs.length <= 3, `the place of ${k ? 'the drawing' : 'the chart'} is known early: ${hs}`) }
     assert.equal(all.at(-1).y[0], 300)
   })
+  await part('a drawing under thousands of comments holds the app up no longer than one above them', async () => {
+    // Behind the first element they never were slow, so that is what they are held against, on the same computer.
+    const c = '<!--a-->'.repeat(30_000), x = '<p>x</p>', all = {}
+    const still = async (go) => { await p.run(() => { const w = window.stood = { most: 0 }; let a = performance.now(); const t = () => { if (window.stood !== w) return; const n = performance.now(); w.most = Math.max(w.most, n - a); a = n; setTimeout(t, 5) }; t() }); await go(); return Math.round(await p.run(() => { const m = window.stood.most; window.stood = null; return m })) }
+    const last = (n) => `(() => { const s = [...document.querySelectorAll('[data-chat] .say')].at(-1); return s?.innerText.startsWith(${str(n)}) && s.querySelector('.drawn iframe') })()`, to = (t) => p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t)
+    const other = await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => !b.title.startsWith('Charts in answers')).title)
+    for (const [name, html] of [['Above', x + c], ['Under', c + x], ['Doctype', '<!doctype html>' + c + x]]) {
+      const answer = `${name}\n\n\`\`\`visual 200\n${html}\n\`\`\``
+      const first = await still(async () => { await p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), answer); await until(p, last(name), name); await wait(300) })
+      await to(other); await until(p, `!(${last(name)})`, 'another chat'); await wait(300)
+      all[name] = [first, await still(async () => { await to('Charts in answers'); await until(p, last(name), name + ' again'); await wait(300) })]
+    }
+    console.log(`    stood still, first and when its chat opens again: ${Object.entries(all).map(([k, v]) => `${k} ${v.join(' and ')} ms`).join(', ')}`)
+    for (const k of ['Under', 'Doctype']) all[k].forEach((ms, i) => assert.ok(ms < 3 * all.Above[i] + 300, `${k}: ${ms} ms, above the comments ${all.Above[i]} ms`))
+  })
   await part('light, narrow, and long names', async () => {
     await open({ theme: 'light' }); for (const [t, n] of [['Lessons booked', 'line'], ['Visitors a day in each', 'bars'], ['Space used', 'area'], ['Income', 'share'], ['How a booking', 'drawing'], ['Three prices', 'page']]) { await show(t); await shot(n + '-light') }
     for (const theme of ['dark', 'light']) { await open({ theme, w: 420, h: 760 }); for (const [t, n] of [['Visitors a day', 'bars'], ['Visitors a day in each', 'groups'], ['Income', 'share'], ['How a booking', 'drawing']]) {
