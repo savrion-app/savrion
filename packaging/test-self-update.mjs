@@ -380,7 +380,7 @@ async function olderMac() {
     })
     await step('started again it asks again, and again nothing changes', async () => { run('open', target); const again = await asking(); await quit(again); await sleep(2000); assert.deepEqual(kept(), before.had) })
     const oldBack = async () => { rmSync(target, { recursive: true }); run('tar', '-xzf', resolve(released), '-C', apps); assert.ok(!isNew()); t = await open() }
-    await step(`${OLD}, put back by hand, opens the same data and goes on`, async () => {
+    await step(`${OLD}, put back by hand, opens the same data, with the chat and the draft`, async () => {
       mode = 'nothing'; await oldBack(); await until(async () => (await state()).problem, 'what it says about the update', 20_000); const s = await state(); assert.equal(s.version, OLD); say(`${OLD} then says: ${s.problem} It has ${s.ready ? `${s.ready.version} ready` : 'nothing ready'}`)
       assert.match(s.problem, /couldn’t be installed/); await same(t, '2 the old version again')
     })
