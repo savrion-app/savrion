@@ -1,0 +1,132 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: motion-safe"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / safe 1"
+    runs-on: windows-2025
+    timeout-minutes: 70
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "safe 1"
+        run: |
+          PWD0="$PWD"; mk() { (cd ui && npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel error) && rm -rf "$1" && mv ui/node_modules/.demo "$1"; }
+          mk now-demo; export SAVRION_DEMO="$PWD/now-demo"
+          go() { node ui/test/visual-safe.mjs > s.txt 2>&1 && echo "SAFE $1 green" | tee -a all.txt || echo "SAFE $1 RED" | tee -a all.txt; grep -E "app answers|stands still|still busy|AssertionError" s.txt | sort -u | sed 's/^/SAFE /' || true; }
+          vis() { node ui/test/visuals.mjs > v.txt 2>&1 && echo "SAFE visuals $1 green" | tee -a all.txt || { echo "SAFE visuals $1 RED" | tee -a all.txt; grep -m3 rror v.txt | sed 's/^/SAFE /'; }; grep "stood still" v.txt | sed 's/^/SAFE /' || true; }
+          vis now; for i in 1 2 3 4 5 6; do go "round $i"; done
+          echo "SAFE results $(wc -l < all.txt) of 7"; [ "$(wc -l < all.txt)" -eq 7 ] || exit 1; if grep -q " RED$" all.txt; then echo "SAFE JOB: not as it has to be"; exit 1; fi; echo "SAFE JOB: all as it has to be"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / safe 2"
+    runs-on: windows-2025
+    timeout-minutes: 70
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "safe 2"
+        run: |
+          PWD0="$PWD"; mk() { (cd ui && npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel error) && rm -rf "$1" && mv ui/node_modules/.demo "$1"; }
+          mk now-demo; export SAVRION_DEMO="$PWD/now-demo"
+          go() { node ui/test/visual-safe.mjs > s.txt 2>&1 && echo "SAFE $1 green" | tee -a all.txt || echo "SAFE $1 RED" | tee -a all.txt; grep -E "app answers|stands still|still busy|AssertionError" s.txt | sort -u | sed 's/^/SAFE /' || true; }
+          vis() { node ui/test/visuals.mjs > v.txt 2>&1 && echo "SAFE visuals $1 green" | tee -a all.txt || { echo "SAFE visuals $1 RED" | tee -a all.txt; grep -m3 rror v.txt | sed 's/^/SAFE /'; }; grep "stood still" v.txt | sed 's/^/SAFE /' || true; }
+          vis now; for i in 1 2 3 4 5 6; do go "round $i"; done
+          echo "SAFE results $(wc -l < all.txt) of 7"; [ "$(wc -l < all.txt)" -eq 7 ] || exit 1; if grep -q " RED$" all.txt; then echo "SAFE JOB: not as it has to be"; exit 1; fi; echo "SAFE JOB: all as it has to be"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / safe 3"
+    runs-on: windows-2025
+    timeout-minutes: 70
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "safe 3"
+        run: |
+          PWD0="$PWD"; mk() { (cd ui && npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel error) && rm -rf "$1" && mv ui/node_modules/.demo "$1"; }
+          mk now-demo; export SAVRION_DEMO="$PWD/now-demo"
+          go() { node ui/test/visual-safe.mjs > s.txt 2>&1 && echo "SAFE $1 green" | tee -a all.txt || echo "SAFE $1 RED" | tee -a all.txt; grep -E "app answers|stands still|still busy|AssertionError" s.txt | sort -u | sed 's/^/SAFE /' || true; }
+          vis() { node ui/test/visuals.mjs > v.txt 2>&1 && echo "SAFE visuals $1 green" | tee -a all.txt || { echo "SAFE visuals $1 RED" | tee -a all.txt; grep -m3 rror v.txt | sed 's/^/SAFE /'; }; grep "stood still" v.txt | sed 's/^/SAFE /' || true; }
+          vis now; for i in 1 2 3 4 5 6; do go "round $i"; done
+          echo "SAFE results $(wc -l < all.txt) of 7"; [ "$(wc -l < all.txt)" -eq 7 ] || exit 1; if grep -q " RED$" all.txt; then echo "SAFE JOB: not as it has to be"; exit 1; fi; echo "SAFE JOB: all as it has to be"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "windows / safe 4"
+    runs-on: windows-2025
+    timeout-minutes: 70
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "safe 4"
+        run: |
+          PWD0="$PWD"; mk() { (cd ui && npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel error) && rm -rf "$1" && mv ui/node_modules/.demo "$1"; }
+          mk now-demo; export SAVRION_DEMO="$PWD/now-demo"
+          go() { node ui/test/visual-safe.mjs > s.txt 2>&1 && echo "SAFE $1 green" | tee -a all.txt || echo "SAFE $1 RED" | tee -a all.txt; grep -E "app answers|stands still|still busy|AssertionError" s.txt | sort -u | sed 's/^/SAFE /' || true; }
+          vis() { node ui/test/visuals.mjs > v.txt 2>&1 && echo "SAFE visuals $1 green" | tee -a all.txt || { echo "SAFE visuals $1 RED" | tee -a all.txt; grep -m3 rror v.txt | sed 's/^/SAFE /'; }; grep "stood still" v.txt | sed 's/^/SAFE /' || true; }
+          vis now; for i in 1 2 3 4 5 6; do go "round $i"; done
+          echo "SAFE results $(wc -l < all.txt) of 7"; [ "$(wc -l < all.txt)" -eq 7 ] || exit 1; if grep -q " RED$" all.txt; then echo "SAFE JOB: not as it has to be"; exit 1; fi; echo "SAFE JOB: all as it has to be"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p4:
+    name: "windows / it has to be red"
+    runs-on: windows-2025
+    timeout-minutes: 70
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "it has to be red"
+        run: |
+          PWD0="$PWD"; mk() { (cd ui && npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel error) && rm -rf "$1" && mv ui/node_modules/.demo "$1"; }
+          mk now-demo; export SAVRION_DEMO="$PWD/now-demo"
+          go() { node ui/test/visual-safe.mjs > s.txt 2>&1 && echo "SAFE $1 green" | tee -a all.txt || echo "SAFE $1 RED" | tee -a all.txt; grep -E "app answers|stands still|still busy|AssertionError" s.txt | sort -u | sed 's/^/SAFE /' || true; }
+          vis() { node ui/test/visuals.mjs > v.txt 2>&1 && echo "SAFE visuals $1 green" | tee -a all.txt || { echo "SAFE visuals $1 RED" | tee -a all.txt; grep -m3 rror v.txt | sed 's/^/SAFE /'; }; grep "stood still" v.txt | sed 's/^/SAFE /' || true; }
+          cp ui/test/visual-safe.mjs keep.mjs
+          sed -i "s/await p.run((h) => window.rawVisual(h), html); ms/await p.run((h) => window.rawVisual(h), html); if (name === 'deep') await p.run(() => { setTimeout(() => { const e = performance.now() + 2000; while (performance.now() < e); }, 5) }); ms/" ui/test/visual-safe.mjs; git diff --stat | sed 's/^/SAFE /'; go "with a slow app"
+          cp keep.mjs ui/test/visual-safe.mjs; sed -i "s/ || tooManyComments(text)//" ui/src/visual.ts; git diff --stat | sed 's/^/SAFE /'; mk now-demo; for i in 1 2 3; do go "without the count"; vis "without the count"; done
+          sed -i "s/spaces: 200, /spaces: 200, comments: 200, /" ui/test/visual-safe.mjs; for i in 1 2; do go "without the count, only the time"; done
+          echo "SAFE results $(wc -l < all.txt) of 9"; [ "$(wc -l < all.txt)" -eq 9 ] || exit 1; if grep -q " green$" all.txt; then echo "SAFE JOB: not as it has to be"; exit 1; fi; echo "SAFE JOB: all as it has to be"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-4-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
