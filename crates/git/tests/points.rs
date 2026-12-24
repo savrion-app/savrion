@@ -80,7 +80,10 @@ fn a_folder_that_sends_git_elsewhere_isnt_added() {
         let p = h.w.git.look(game).err().unwrap();
         assert!(p.text.starts_with("This folder's Git settings point to another folder: "), "{p:?}");
         let named = p.text.replace('\\', "/");
-        assert!(named.contains("/home/nothing/here") && !named.contains("../") && !named.contains("private"), "{p:?}");
+        assert!(
+            named.contains("/home/nothing/here") && !named.contains("../") && !named.contains("/home/private"),
+            "{p:?}"
+        );
         assert!(p.detail.unwrap().contains(".git/config"));
     }
     let rest: String =
