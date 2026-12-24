@@ -1,0 +1,46 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: terminal-file"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / terminal file"
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "terminal file"
+        run: |
+          set +e +o pipefail
+          mkdir -p out; end=0
+          cargo clippy -p engine --all-targets --locked -- -D warnings > out/clippy.txt 2>&1 && echo ok clippy >> out/rows.txt || { echo NOT RIGHT clippy >> out/rows.txt; tail -30 out/clippy.txt; end=1; }
+          cargo build --workspace --examples --locked > out/ex.txt 2>&1; cargo test -p engine --test whole --locked --no-run > out/build.txt 2>&1 || { echo NOT RIGHT build >> out/rows.txt; tail -30 out/build.txt; end=1; }
+          g=0; r=0; for i in $(seq 1 40); do if cargo test -p engine --test whole --locked -- --exact chosen::everything_stays_in_the_folder_that_was_chosen > out/t$i.txt 2>&1 && grep -q '1 passed' out/t$i.txt; then g=$((g+1)); else r=$((r+1)); end=1; grep -A3 'panicked at' out/t$i.txt >> out/rows.txt; fi; done
+          echo "$g green, $r red" >> out/rows.txt; cat out/rows.txt; exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
