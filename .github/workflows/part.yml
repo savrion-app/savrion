@@ -1,0 +1,48 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: walk3-search"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / a click on the question in the search"
+    runs-on: windows-2025
+    timeout-minutes: 50
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "a click on the question in the search"
+        run: |
+          mkdir -p out
+          git fetch -q --depth 1 origin 39c0970f9448b9fb46a4840dda9a5fa52b6b4d90
+          git worktree add -q ../base 39c0970f9448b9fb46a4840dda9a5fa52b6b4d90
+          npm --prefix ../base/ui ci --no-audit --no-fund > out/ci.txt 2>&1
+          (cd ui && npx vite build --mode demo --outDir "$RUNNER_TEMP/demo-mine" --emptyOutDir --logLevel error)
+          (cd ../base/ui && npx vite build --mode demo --outDir "$RUNNER_TEMP/demo-base" --emptyOutDir --logLevel error)
+          MINE="$(cygpath -w "$RUNNER_TEMP/demo-mine")"; OLD="$(cygpath -w "$RUNNER_TEMP/demo-base")"
+          cd ui
+          bad=0
+          r=0; SAVRION_DEMO="$OLD" node test/search-sidebar.mjs > one.txt 2>&1 || r=$?; echo "SEARCH old page: exit $r $(grep -E '^Error|Assertion' one.txt | head -1)"; [ $r = 0 ] && bad=1
+          export SAVRION_DEMO="$MINE"
+          for i in 1 2 3 4 5; do r=0; node test/search-sidebar.mjs > one.txt 2>&1 || { r=$?; bad=1; }; echo "SEARCH new page $i: exit $r $(grep -E '^Error|Assertion' one.txt | head -1)"; done
+          for t in palette-draft chats speak; do r=0; node test/$t.mjs > one.txt 2>&1 || { r=$?; bad=1; }; echo "OTHER $t: exit $r $(grep -E '^Error|Assertion' one.txt | head -1)"; done
+          r=0; node test/sizes.mjs search > one.txt 2>&1 || { r=$?; bad=1; }; echo "OTHER sizes of the search: exit $r $(tail -1 one.txt)"
+          r=0; npm test > one.txt 2>&1 || { r=$?; bad=1; }; echo "OTHER npm test: exit $r $(grep -E 'first script' one.txt)"
+          exit $bad
+          
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
