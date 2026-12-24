@@ -37,6 +37,9 @@ const askedReady = (q?: Question) => !!q && !q.parts[0]?.free && q.parts[0].answ
 
 /// Turns saved events and text that is still being written into the rows of a chat.
 /// A row that changes becomes a new object, so only that row is drawn again.
+/// An older plan that Savrion kept, in the words of `OLD_STAYS` in `crates/agents/src/chat.rs`. It can be long, so it opens with a click.
+const OLD_PLAN = /^(When you start with the plan below[^\n]*:)\n\n([^]+)$/
+
 export class Rows {
   list: Row[] = []
   /// The agent's own list of what it does, and that it can't reach its company right now.
@@ -209,10 +212,12 @@ export class Rows {
         this.close(e.at, 'done')
         if (q.kind === 'plan') {
           // Claude writes its plan as an answer, in one or more pieces, and then asks. It stands there once, as the plan.
+          const end = this.list.at(-1), old = end?.k === 'line' && end.icon === 'note' && end.raw ? this.list.pop() : undefined
           for (let i = this.list.length - 1, all = ''; this.list[i]?.k === 'say'; i--) {
             all = (this.list[i] as { text: string }).text.trim() + (all && '\n\n' + all)
             if (all === q.parts[0]?.line?.trim()) { this.list.splice(i); break }
           }
+          if (old) this.list.push(old)
           this.list.push({ k: 'plan', key: 'p' + key, title: q.parts[0]?.title ?? 'Plan', text: q.parts[0]?.line ?? '' }); this.segAt = this.list.length
         }
         break
@@ -259,8 +264,7 @@ export class Rows {
         break
       }
       // Savrion's own words about the task, such as what its copy can't hold. Never the agent's.
-      // What stands under a line that ends with a colon can be long, such as an old plan. It opens with a click.
-      case 'note': { const [text, ...raw] = e.data.text.split(/(?<=:)\n\n/); this.line(e, 'note', '', text, raw.join('\n\n') || undefined); break }
+      case 'note': { const old = OLD_PLAN.exec(e.data.text); this.line(e, 'note', '', old?.[1] ?? e.data.text, old?.[2]); break }
       // It stands where it began, and what came of it takes its place there.
       case 'made': { let i = this.list.findLastIndex((r) => r.k === 'line' && r.made?.id === e.data.id); if (i < 0) { this.line(e, 'note', 'Made', e.data.about); i = this.list.length - 1 } this.list[i] = { ...this.list[i] as Extract<Row, { k: 'line' }>, made: e.data, at: e.at }; break }
       case 'context.compacted': this.line(e, 'fold', 'Older messages were summed up, to make room'); break

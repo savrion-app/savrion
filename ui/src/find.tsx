@@ -159,13 +159,13 @@ const stepName = (it: Extract<Item, { k: 'step' }>) => {
   const { step: s, state } = it, f = s.kind === 'edit' ? s.file ?? s.title : null
   return f ? `${state === 'run' ? 'Writing ' : state === 'cut' ? 'Was writing ' : state === 'fail' ? 'Couldn’t change ' : state === 'not' ? 'Didn’t change ' : 'Changed '}${shownName(f)}` : s.kind === 'read' ? `${state === 'run' ? 'Reading ' : state === 'not' ? 'Didn’t read ' : 'Read '}${shownName(s.title)}` : s.kind === 'page' ? shownName(pageLine(s.title, state)) : s.why ?? shownName(called(s))
 }
-function piecesOf(r: Row): Piece[] {
+export function piecesOf(r: Row): Piece[] {
   const in1 = (sel: string) => (row: Element) => row.querySelector(sel)
   switch (r.k) {
     case 'me': return [{ text: r.text, part: in1('.bubble'), open: [] }]
     case 'say': return [{ text: plainText(r.text), part: in1('.say'), open: [] }]
     case 'plan': return [{ text: `${r.title}\n${plainText(r.text)}`, part: in1('.say'), open: [] }]
-    case 'line': return [{ text: `${r.soft} ${shown(r.text)}`, part: in1('.info'), open: [] }]
+    case 'line': return [{ text: `${r.soft} ${shown(r.text)}`, part: in1('.info'), open: [] }, ...(r.icon === 'note' && r.raw ? [{ text: r.raw, part: in1('.raw'), open: [r.key] }] : [])]
     case 'foot': case 'pics': return []
     case 'ready': return r.items.flatMap((it, k): Piece[] => {
       const of = (sel: string) => (row: Element) => row.querySelector('.ready-l')?.children[k]?.querySelector(sel), open = [r.key]
