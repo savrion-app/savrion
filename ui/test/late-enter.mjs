@@ -46,12 +46,11 @@ await withEdge(async (p) => {
     const rest = all.slice((await p.run(() => window.sentNow[0].text)).length)
     await until(p, `!document.querySelector('.box.waits') && document.querySelector('.dock .box textarea')?.value.trim() === ${JSON.stringify(rest.trim())}`, `${name}: “${rest}” in the box`, 60_000)
     if (rest.trim()) { await p.run(() => document.querySelector('.dock .box textarea').focus()); await p.key('Enter'); await until(p, () => window.sentNow.length > 1, `${name}: the second message goes`, 60_000) }
-    await wait(600)
+    // The box saves a moment after the last change. A draft that belongs nowhere never goes away, so this waits long.
+    await until(p, () => !Object.entries(localStorage).some(([k, v]) => /^draft:(new|t\d+|interrupted)$/.test(k) && /First|econd|words/.test(v)), `${name}: no draft stays behind`, 60_000)
     const sent = await p.run(() => window.sentNow)
     assert.equal(sent.map((x) => x.text).join('').replaceAll(' ', ''), all.replaceAll(' ', ''), `${name}: every letter goes, once`)
     assert.deepEqual(sent.map((x) => x.files), [what === 'an attachment' ? 1 : 0, 0].slice(0, sent.length), `${name}: the attachment goes once, with the first message`)
-    const left = await p.run(() => Object.entries(localStorage).filter(([k, v]) => /^draft:(new|t\d+|interrupted)$/.test(k) && !['null', '""'].includes(v)).filter(([, v]) => /First|econd|words/.test(v)))
-    assert.deepEqual(left, [], `${name}: no draft stays behind`)
     console.log(`${name}: whole (${sent.map((x) => x.text).join(' | ')})`)
   }
 })
