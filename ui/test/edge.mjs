@@ -208,6 +208,16 @@ async function drive(use, how) {
     end(); process.off('exit', end); process.off('SIGINT', stop); process.off('SIGTERM', stop)
   }
 }
+/// Says what came, but took more than 5 seconds. The waits are long, so without this nobody would see that something became slow.
+export const late = (since, what) => { const ms = Date.now() - since; if (ms > 5000) console.log(`     SLOW: ${what} took ${(ms / 1000).toFixed(1)} s`) }
+
+/// Waits until something is true here in the test, such as in a frame or on its server. `what` can be made when it fails.
+export async function till(f, what, ms = 25_000) {
+  const t = Date.now(), name = () => (typeof what === 'function' ? what() : what)
+  while (!(await f())) { if (Date.now() - t > ms) throw new Error(`Waited too long for: ${name()}`); await wait(50) }
+  late(t, name())
+}
+
 /// Waits until something is true on the page. Long, because other work on this computer can hold a page up for seconds.
 export async function until(p, f, what, ms = 25_000) {
   const t = Date.now()
@@ -222,4 +232,5 @@ export async function until(p, f, what, ms = 25_000) {
     }
     await wait(60)
   }
+  late(t, what)
 }

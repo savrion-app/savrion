@@ -78,4 +78,4 @@ export const usagePeek = (l: Limit, now = usageNow()) => `${Math.round(l.used)}%
 export const savedLine = ({ resets: r }: Pick<AgentInfo, 'resets'>) => { const by = r?.list[0]?.until; return r?.count ? `${count(r.count, 'saved reset')}${by ? `, ${r.count > 1 ? 'the first ' : ''}to use by ${clock(by)}` : ''}` : '' }
 /// Only current limits belong in the ring's title.
 export const usageTitle = (a: Pick<AgentInfo, 'limits' | 'resets'>) => [...a.limits.filter(current).map((x) => `${x.name}: ${Math.round(x.used)}% used${x.resets ? `, starts again at ${clock(x.resets)}` : ''}`), savedLine(a)].filter(Boolean).join('\n')
-export { heldWords, movingWhen, planNow, validHoldTime } from './usage-held'
+export { heldWords, limitWord, movingWhen, planNow, validHoldTime } from './usage-held'

@@ -30,17 +30,19 @@ await withEdge(async (p) => {
   for (const theme of ['dark', 'light']) await test(`a picture stands in the answer, ${theme}`, async () => {
     await p.media({ 'prefers-color-scheme': theme, 'prefers-reduced-motion': 'reduce' }); await open('?full&still&made', REPORT)
     await until(p, `[...document.querySelectorAll('.say-p img')].filter((i) => i.naturalWidth > 0).length === 2`, 'both pictures')
+    // The one that is gone is still a picture until the disk has answered.
+    await until(p, `document.querySelector('.say .pic-no')?.innerText.includes('last year')`, 'the one that is gone')
     assert.deepEqual(await p.run(() => [...document.querySelectorAll('.say-p')].map((b) => b.getAttribute('aria-label'))), ['Open High water in each month', 'Open From the sensor to the report'])
     // From the internet: a link, and nothing was asked of that site. Gone or outside: words, never an address.
     assert.equal(await p.run(() => document.querySelector('.say a[href]').href), 'https://example.com/tides.png'); assert.ok(await p.run(() => performance.getEntriesByType('resource').every((e) => !e.name.includes('example.com'))))
-    assert.ok(await p.run(() => [...document.images].every((i) => !/private|server|share/.test(i.src)))); await until(p, `document.querySelector('.say .pic-no')?.innerText.includes('last year')`, 'the one that is gone')
+    assert.ok(await p.run(() => [...document.images].every((i) => !/private|server|share/.test(i.src))))
     // It never gets wider than the text, and black lines on nothing get a light ground in the dark only.
     assert.ok(await p.run(() => [...document.querySelectorAll('.say-p')].every((b) => b.offsetWidth <= b.closest('.md').offsetWidth)))
     await until(p, `document.querySelectorAll('.say-p')[1].classList.contains('ink-dark')`, 'the ground'); assert.equal(await p.run(() => getComputedStyle(document.querySelectorAll('.say-p')[1]).backgroundColor), theme === 'dark' ? 'rgb(244, 244, 245)' : 'rgba(0, 0, 0, 0)')
     await p.run(() => document.querySelector('.say-p').scrollIntoView({ block: 'start' })); await shot(`files-1-answer-${theme}`)
     // The keyboard opens it, the arrows go through the chat, and Esc gives you back your place.
     await p.run(() => document.querySelector('.say-p').focus()); await p.key('Enter'); await there('.pic img'); assert.match((await text('.pic header'))[0], /^tides\.png 1 of 2/)
-    await p.key('ArrowRight'); assert.match((await text('.pic header'))[0], /^plan\.svg 2 of 2/); await until(p, `document.querySelector('.pic img.ink-dark')`, 'the ground, large'); await shot(`files-3-viewer-drawing-${theme}`)
+    await p.key('ArrowRight'); await until(p, `/^plan\\.svg 2 of 2/.test(document.querySelector('.pic header')?.innerText.replace(/\\s+/g, ' '))`, 'the next picture'); await until(p, `document.querySelector('.pic img.ink-dark')`, 'the ground, large'); await shot(`files-3-viewer-drawing-${theme}`)
     await p.key('Escape'); await wait(100); assert.ok(await p.run(() => document.activeElement?.classList.contains('say-p')))
   })
 
@@ -57,6 +59,8 @@ await withEdge(async (p) => {
     await open('?full&still&made', 'A price list'); await there('.made-in'); assert.deepEqual(await text('.made-in .made-b b'), ['Prices 2027.pdf'], 'also in a copy')
     await mouse('.made-in [aria-haspopup=menu]'); await there('[role=menu]'); assert.deepEqual(await text('[role=menuitem]'), ['Open', 'Show in folder', 'Save as'], 'a copy has its own Undo'); await p.key('Escape'); await shot(`files-2-cards-copy-${theme}`)
     await open('?full&still&made', 'Pictures of every'); await there('.made-in'); assert.deepEqual(await text('.made-in .made-b b'), ['January.png', 'February.png', 'March.png']); await shot(`files-2-cards-many-${theme}`)
+    // Ten changed files or more: the names of the tabs beside it are still whole.
+    await there('.panel .tabs'); assert.deepEqual(await p.run(() => [...document.querySelectorAll('.panel .tabs span')].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.innerText)), [], 'whole tab names')
     await mouse('.made-m'); assert.equal((await text('.made-in .made-b b')).length, 7, 'without what tools keep for themselves'); assert.equal((await text('.made-m'))[0], 'Show fewer')
     // Only code: no card at all.
     await open('?full&still&folder', 'Charge an order'); await wait(600); assert.equal(await p.run(() => document.querySelectorAll('.made-in').length), 0)

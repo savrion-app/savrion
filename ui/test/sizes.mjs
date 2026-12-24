@@ -210,6 +210,19 @@ const screens = {
   'subagents, none yet': ['full', task('Upgrade'), 200, "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))", 300, { text: 'Subagents' }, 200, "document.querySelector('.hit')?.click()", 400],
 }
 
+// The hour never decides what is found. A time gets its date in front when it falls on another day ("Dec 24, 12:10 AM"), so late in the
+// evening what still comes is longer, and early in the morning what was. Here every time is on another day, at every hour, so each screen is
+// measured with its longest text. These are measured with the times of today as well, because other words stand there then.
+const todayToo = ['waiting messages, held', 'new task', 'overview', 'overview, merged', 'overview, calm, merged', 'overview, wait until', 'pull requests', 'pull requests, merged', 'automations', 'settings, usage']
+for (const x of todayToo) if (!screens[x]) throw new Error(`No screen is called ${x}`)
+/// Runs in the page before anything else: the clock starts at 22:40, or at 14:40 for today, and then goes on.
+const clock = (today) => `if (window === top) { const Real = Date, ahead = new Real(2026, 11, 23, ${today ? 14 : 22}, 40) - Real.now(); let n = 0
+  window.Date = class Date extends Real {
+    constructor(...a) { if (a.length) super(...a); else super(Real.now() + ahead) }
+    static now() { return Real.now() + ahead }
+    ${today ? '' : 'toDateString() { return `${super.toDateString()} ${n++}` } // never the same day as another'}
+  } }`
+
 /// Runs in the page. Gives back what is wrong, in words.
 function measure({ roomy, low }) {
   const out = new Set(), W = innerWidth, H = innerHeight
@@ -275,7 +288,9 @@ function measure({ roomy, low }) {
   if (card) {
     whole(card, 'the question')
     const t = card.querySelector('h2').getBoundingClientRect(), hit = document.elementFromPoint(t.x + 8, t.y + 8); if (!low && hit && !card.contains(hit) && layer(hit) === layer(card)) out.add('something lies over the question')
-    for (const a of card.querySelectorAll('.card > .acts .b')) whole(a, 'an answer')
+    // Before a task starts the answers stand in the card, and its two quiet buttons may come after a scroll.
+    const own = card.closest('.setup-q') ? card.querySelectorAll('.answers .answer') : []
+    for (const a of own.length ? own : card.querySelectorAll('.card > .acts .b')) whole(a, 'an answer')
     // In a small window the middle may scroll. In a normal one everything has to be there at once.
     const m = card.querySelector('.card-b'); if (roomy && m.scrollHeight > m.clientHeight + 1) out.add('the question scrolls, but there is room')
   }
@@ -305,10 +320,16 @@ const began = Date.now()
 await withEdge(async (p) => {
   // American times are the longest ("Dec 21, 10:52 PM"), and this way every computer finds the same.
   await p.locale('en-US')
+  let kept
+  const setClock = async (today = false) => {
+    if (kept?.today === today) return
+    if (kept) await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: kept.identifier })
+    kept = { today, ...await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: clock(today) }) }
+  }
   for (const [screen, [query, ...todo]] of selected) {
     if (total > 1) console.log(screen)
     if (only && !only.split('|').some((o) => screen.includes(o))) continue
-    for (const w of ways) try {
+    for (const w of todayToo.includes(screen) ? [...ways, ...ways.map((x) => ({ ...x, name: `${x.name}, times of today`, today: true }))] : ways) try {
       if (way && (way[0] === '=' ? w.name !== way.slice(1) : !w.name.includes(way))) continue
       await p.media({ 'prefers-color-scheme': w.scheme ?? 'dark', 'forced-colors': w.forced ? 'active' : 'none', 'prefers-reduced-motion': 'reduce' })
       const load = async () => {
@@ -318,6 +339,7 @@ await withEdge(async (p) => {
         await until(p, `document.querySelector(${JSON.stringify(query.startsWith('empty') ? '.start h1, .hello h1' : query.includes('chat=') ? '.title h1' : '.side')})`, screen)
         await until(p, `document.documentElement.dataset.parts !== undefined`, 'the other screens')
       }
+      await setClock(w.today)
       // Set the side before startup. Reloading a throwaway page can cancel pending imports.
       await p.size(1440, 900, w.dpr ?? 1)
       if (w.right) {

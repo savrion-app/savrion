@@ -66,9 +66,11 @@ const Why = ({ l }: { l: LeftAlone[] }) => <ul className="why-l">{l.map((x) => <
 function Left({ task, from, files, undo: u }: { task: Task; from: string | null; files: string[] | null; undo: Undo }) {
   // What changed while a command ran can be what you saved yourself at that moment. Only you know, so each can be left out.
   const maybe = u.maybe ?? [], [out, setOut] = useState<string[]>([]), all = backs(u), n = all - out.length, close = () => asked.set(null), one = u.left.length === 1, left = u.left.length > 0
+  // A folder that Git leaves out comes as one line, with thousands of files in it.
+  const dirs = u.left.filter((x) => x.path.endsWith('/')).length, what = !dirs ? 'file' : dirs === u.left.length ? 'folder' : 'place'
   // What can't go back is named as well, so that the line in the chat still says it.
   const go2 = () => { close(); void now(task, from, out.length ? [...u.back, ...u.part, ...u.left.map((x) => x.path)].filter((p) => !out.includes(p)) : files) }
-  const title = !left ? `Undo ${count(all, 'file')}?` : all ? `${count(u.left.length, 'file')} can’t be put back` : one ? 'This file can’t be put back' : 'These files can’t be put back'
+  const title = !left ? `Undo ${count(all, 'file')}?` : all ? `${count(u.left.length, what)} can’t be put back` : one ? `This ${what} can’t be put back` : `These ${what}s can’t be put back`
   return <Dialog label={title} close={close} className="fold-d"><h2>{title}</h2>
     {left && <Why l={u.left} />}
     {maybe.length > 0 && <div role="group" aria-labelledby="may-t"><p id="may-t">{maybe.length === 1 ? 'This one changed while a command ran. If you saved it yourself, leave it out.' : 'These changed while a command ran. If you saved one of them yourself, leave it out.'}</p>

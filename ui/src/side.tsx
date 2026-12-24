@@ -329,9 +329,10 @@ export function Sidebar() {
         onKeyDown={(e) => { const d = (e.key === 'ArrowLeft' ? -24 : e.key === 'ArrowRight' ? 24 : 0) * out; if (d) { e.preventDefault(); set('sideW', Math.min(520, Math.max(220, sideWidth() + d))) } }} />}
       <SideTop />
       <button type="button" className={cx('nav', marked === 'new' && 'on')} aria-current={marked === 'new' || undefined} onClick={() => go({ at: 'new' })}><Icon n="square-pen" z={18} /><span>New task</span><small>{keyOf('new')}</small></button>
-      <OverviewNav />{w.clashes.length > 0 && <Suspense fallback={null}><PairNav skip={listed ? nested : undefined} /></Suspense>}
+      <OverviewNav />
       <button type="button" className={cx('nav side-plugins', marked === 'plugins' && 'on')} aria-current={marked === 'plugins' || undefined} onClick={() => go({ at: 'plugins' })}><Icon n="blocks" z={18} /><span>Plugins</span></button>
       <button type="button" className="nav side-more" aria-haspopup="menu" onClick={(e) => open(later((m) => m.moreItems()), e)}><Icon n="ellipsis" z={18} /><span>More</span></button>
+      {w.clashes.length > 0 && <Suspense fallback={null}><PairNav skip={listed ? nested : undefined} /></Suspense>}
       {listed ? <List it={it.current} cur={cur} setCur={setCur} /> : <Projects />}
       <div className="side-b">
         <Suspense fallback={null}><UpdateLine /></Suspense>

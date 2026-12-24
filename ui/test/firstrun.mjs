@@ -1,12 +1,12 @@
 // The first start: one line for the agent of the box, the rest behind Other agents, examples under the box, a first message
 // that waits as a chat, offline, and what each agent needs. With the demo, headless: SAVRION_DEMO=<demo build> node test/firstrun.mjs
 import assert from 'node:assert/strict'
-import { until, wait, withEdge } from './edge.mjs'
+import { late, until, wait, withEdge } from './edge.mjs'
 
 const only = process.argv[2], failed = []
 await withEdge(async (p) => {
   const has = (t) => `document.body.innerText.includes(${JSON.stringify(t)})`
-  const open = async (q) => { await p.open('?' + q); await until(p, `document.querySelector('.fr') && document.querySelector('.start .box textarea')`, 'the first start') }
+  const open = async (q) => { const t = Date.now(); await p.open('?' + q); await until(p, `document.querySelector('.fr') && document.querySelector('.start .box textarea')`, 'the first start'); late(t, `the load of ${q}`) }
   const asks = () => p.run(() => { window.asked = []; window.heard = (r) => window.asked.push(r) }), asked = (cmd) => p.run((cmd) => window.asked.filter((r) => r.cmd === cmd).map((r) => r.args), cmd)
   const stand = (k) => p.run((k) => document.querySelector(`.fr-a[data-agent="${k}"]`)?.dataset.stand ?? null, k)
   const tip = (k) => p.run((k) => document.querySelector(`.fr-a[data-agent="${k}"]`)?.title ?? '', k), said = () => p.run(() => document.querySelector('.fr').getAttribute('aria-label'))
@@ -33,7 +33,7 @@ await withEdge(async (p) => {
   const pickBtn = () => p.run(() => { const b = document.querySelector('.start .box [data-shot=pick]'); return { label: b.getAttribute('aria-label'), text: b.innerText.trim(), logo: b.querySelector('svg[role=img]')?.getAttribute('aria-label') ?? '' } })
   await test('beside Settings stands only an agent that is connected', async () => {
     const rows = () => p.run(() => [...document.querySelectorAll('.side-b .nav')].map((b) => b.querySelector(':scope > span')?.innerText))
-    for (const [q, is] of [['empty', ['Claude', 'Codex', 'Settings']], ['empty&codexout', ['Claude', 'Settings']], ['empty&signedout', ['Settings']], ['empty&noagent', ['Settings']]]) { await open(q); await wait(200); assert.deepEqual(await rows(), is, q) }
+    for (const [q, is] of [['empty', ['Claude', 'Codex', 'Settings']], ['empty&codexout', ['Claude', 'Settings']], ['empty&signedout', ['Settings']], ['empty&noagent', ['Settings']]]) { await open(q); await until(p, `JSON.stringify([...document.querySelectorAll('.side-b .nav')].map((b) => b.querySelector(':scope > span')?.innerText)) === ${JSON.stringify(JSON.stringify(is))}`, `the rows of ${q}`).catch(async (e) => { if (!e.hung) assert.deepEqual(await rows(), is, q); throw e }); await wait(200); assert.deepEqual(await rows(), is, q) }
     // It comes as soon as you are signed in.
     await open('empty&signedout'); await press('.fr-a button', 'Sign in to Claude'); await until(p, () => [...document.querySelectorAll('.side-b .nav')].some((b) => b.innerText.startsWith('Claude')), 'the row of Claude')
   })

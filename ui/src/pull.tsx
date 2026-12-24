@@ -198,10 +198,10 @@ function Whole({ page, p, g, problem, again }: { page: PullPage; p: Pull; g: Git
   const bar = !open ? <><small>{p.state === 'merged' ? `Merged${p.merged_by ? ` by ${p.merged_by === g.me ? 'you' : person(p.merged_by)}` : ''}${p.merged ? `, ${when(p.merged)}` : ''}` : 'This pull request is closed'}</small><span className="gap" />{t && <B k="gho" icon="message-square" onClick={() => openTask(t)}>Go to its task</B>}</>
     : p.merging ? <div className="gh-merging"><MergeSays g={g} p={p} /></div> : <>
       <B k="gho" icon={t ? 'message-square' : 'square-pen'} onClick={() => (t ? openTask(t) : onTask(g, p))}>{t ? 'Go to its task' : 'Open as a task'}</B>
-      {talks.length > 0 && <B k="gho" icon="arrow-down" keys="J" onClick={nextTalk}>Next comment</B>}
+      {talks.length > 0 && <B k="gho" icon="arrow-down" keys={medium() ? undefined : 'J'} onClick={nextTalk}>Next comment</B>}
       <span className="gap" />
       {p.mine ? <>{!medium() && <small>{whyNot}</small>}<B k="gho" onClick={() => setPosts('comment')}>Comment</B>{p.state === 'draft' ? <ReadyB g={g} p={p} /> : <MergeB g={g} p={p} go={doMerge} />}</>
-        : <>{!medium() && <small>Your answer is posted on GitHub in your name</small>}<B k="gho" onClick={() => setPosts('comment')}>Comment</B><B k={ready.length ? 'def' : 'pri'} onClick={sure(() => setPosts('approved'))}>Approve</B><B k={ready.length ? 'pri' : 'def'} keys="S" onClick={sure(() => setPosts('changes_asked'))}>Ask for changes</B>{!p.asks_me && (canMerge(g, p) || canWait(g, p)) && <MergeB g={g} p={p} go={doMerge} />}</>}</>
+        : <>{!medium() && <small>Your answer is posted on GitHub in your name</small>}<B k="gho" onClick={() => setPosts('comment')}>Comment</B><B k={ready.length ? 'def' : 'pri'} onClick={sure(() => setPosts('approved'))}>Approve</B><B k={ready.length ? 'pri' : 'def'} keys={medium() ? undefined : 'S'} onClick={sure(() => setPosts('changes_asked'))}>Ask for changes</B>{!p.asks_me && (canMerge(g, p) || canWait(g, p)) && <MergeB g={g} p={p} go={doMerge} />}</>}</>
   const words = [...page.reviews.filter((r) => r.said.text.trim() || r.kind !== 'comment').map((r) => ({ said: r.said, says: `${when(r.said.at)}, ${{ comment: 'commented', approved: 'approved it', changes_asked: 'asked for changes', dismissed: 'a review that no longer counts' }[r.kind]}` })), ...page.comments.map((c) => ({ said: c, says: when(c.at) }))].sort((a, b) => a.said.at.localeCompare(b.said.at))
   return <div className="review gh-p">
     <div className="review-m">

@@ -2,15 +2,14 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { until as waitForWindow, wait, withEdge } from './edge.mjs'
+import { late, until, wait, withEdge } from './edge.mjs'
 
 // The version this copy is, from the one place it stands, as the build reads it.
 const V = /^version = "([^"]+)"/m.exec(readFileSync(new URL('../../Cargo.toml', import.meta.url), 'utf8'))[1].replaceAll('.', '\\.')
 const SHOTS = process.env.SHOTS; if (SHOTS) mkdirSync(SHOTS, { recursive: true })
-const until = async (p, js, what) => { for (let i = 0; i < 100; i++) { if (await p.run(`!!(${js})`)) return; await wait(50) } throw new Error(`${what} never came`) }
 await withEdge(async (p) => {
   const load = async (q) => {
-    await p.open(q)
+    const t = Date.now(); await p.open(q)
     // The box can appear well before the last background import. A separate chat skips the update lookup.
     const state = () => ({
       parts: document.documentElement.dataset.parts !== undefined,
@@ -18,7 +17,7 @@ await withEdge(async (p) => {
       updates: typeof window.askTyped === 'function' && (new URLSearchParams(location.search).has('chat') || !!window.updatesAsked?.some((w) => w.do === 'state')),
     })
     try {
-      await waitForWindow(p, `Object.values((${state})()).every(Boolean)`, 'the update window')
+      await until(p, `Object.values((${state})()).every(Boolean)`, 'the update window'); late(t, `the load of ${q}`)
     } catch (e) {
       throw new Error(`${e.message} (${q}): ${JSON.stringify(await p.run(state))}, errors: ${JSON.stringify(p.errors)}`)
     }
