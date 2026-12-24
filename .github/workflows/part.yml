@@ -1,0 +1,61 @@
+# Only on a test branch: one Mac job of Checks or of the Mac desktop verification.
+name: 'Mac round: rustintel-on-macos-15-intel'
+'on':
+  push:
+    branches:
+    - test/part-mac022-rustintel-on-macos-15-intel
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  RUST: 1.97.0
+  CARGO_TERM_COLOR: always
+jobs:
+  mac:
+    name: Rust on macos-15-intel
+    runs-on: macos-15-intel
+    timeout-minutes: 170
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Rust
+      run: rustup toolchain install "$RUST" --profile minimal --component rustfmt,clippy && rustup default "$RUST"
+    - name: Packages for the window on Linux
+      if: runner.os == 'Linux'
+      run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: '~/.cargo/registry/index
+
+          ~/.cargo/registry/cache
+
+          target
+
+          '
+        key: rust-v2-macos-15-intel-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: rust-v2-macos-15-intel-
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version: 24
+        package-manager-cache: false
+    - run: npm --prefix ui ci --no-audit --no-fund
+    - name: Build the interface before embedding it in the window
+      id: page
+      run: npm --prefix ui run build
+    - name: Build the pretend programs for the tests
+      id: pretend
+      if: ${{ !cancelled() && steps.page.outcome == 'success' }}
+      run: cargo build --workspace --examples --locked
+    - name: Tests
+      if: ${{ !cancelled() && steps.pretend.outcome == 'success' }}
+      run: 'sw_vers; uname -m; git --version; /usr/bin/git --version
+
+        cargo test -p git -p engine --locked --no-fail-fast'
