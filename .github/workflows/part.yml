@@ -1,0 +1,117 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: offline-ready2"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / why"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "why"
+        run: |
+          mkdir -p out; cd ui
+          cat > test/probe.mjs <<'J'
+          import { until, wait, withEdge } from './edge.mjs'
+          await withEdge(async (p) => {
+            await p.size(1280, 800)
+            await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{ window.heard = []; for (const n of ['addEventListener', 'removeEventListener']) { const real = window[n]; window[n] = function (k, ...a) { if (k === 'online' || k === 'offline') heard.push(Math.round(performance.now()) + ' ' + n.slice(0, 3) + ' ' + k); return real.call(this, k, ...a) } } }` })
+            for (let i = 0; i < 6; i++) {
+              await p.open('?full&still'); await until(p, 'document.documentElement.dataset.parts !== undefined', 'every screen read', 15000)
+              await p.run(() => { heard.push(Math.round(performance.now()) + ' click'); [...document.querySelectorAll('.nav.task')].find((x) => x.innerText.trim().startsWith('Upgrade')).click() })
+              await until(p, `document.querySelector('.chat .box textarea')`, 'a chat'); await wait(300)
+              await p.run(() => document.querySelector('.chat .box textarea').focus()); if (i % 2) await p.type('half a sent')
+              await p.run(() => { heard.push(Math.round(performance.now()) + ' OFFLINE'); Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }); dispatchEvent(new Event('offline')) }); await wait(2500)
+              console.log('PROBE', i % 2 ? 'typed' : 'not typed', JSON.stringify(await p.run(() => ({ lines: [...document.querySelectorAll('.off-l, .off-r')].map((x) => x.innerText.slice(0, 30)), chats: document.querySelectorAll('.chat').length, heard }))))
+            }
+          })
+          J
+          say() { tee -a ../out/rows.txt; }
+          runs() { node test/probe.mjs 2>&1 | grep -E "^PROBE|Error" | say; for i in 1 2 3; do echo "run $i of $1" | say; node test/offline.mjs 2>&1 | grep -E "^ok|Error" | say; done; }
+          npm run demo > ../out/demo.txt 2>&1; echo "== the new window, the new test" | say; runs new
+          git fetch -q --depth 1 origin 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0; git checkout -q 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 -- src/firstrun.tsx
+          npm run demo > ../out/demo2.txt 2>&1; echo "== the old window, the new test" | say; runs new
+          echo "== the old window, only the new part of the test" | say; cp test/offline.mjs keep.mjs
+          sed -i -e "/textarea').focus()); await p.type('half a sent')/d" -e "/await net(false); assert.equal(await comes('a chat'), first)/d" -e "/typing goes on/d" test/offline.mjs; for i in 1 2 3; do node test/offline.mjs 2>&1 | grep -E "^ok|Error" | say; done
+          git checkout -q 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 -- test/offline.mjs; echo "== the old window, the old test" | say; for i in 1 2 3; do node test/offline.mjs 2>&1 | grep -E "^ok|Error" | say; done
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / window"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "window"
+        run: |
+          mkdir -p out; end=0; cd ui
+          :
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          t() { local n=$1; shift; if "$@" > ../out/$n.txt 2>&1; then echo "ok $n" | tee -a ../out/rows.txt; else echo "NOT RIGHT $n" | tee -a ../out/rows.txt; grep -E "^not ok|^FAIL|Error" ../out/$n.txt | head -20 | tee -a ../out/rows.txt; tail -30 ../out/$n.txt; end=1; fi; }
+          t check npm run check
+          t demo npm run demo
+          t unit npm test
+          for n in offline offline-send firstrun pulls news chats offline offline; do t $n node test/$n.mjs; done
+          grep -h "^ok" ../out/offline.txt >> ../out/rows.txt || true
+          echo "RED is right from here: the window before, with the new test" | tee -a ../out/rows.txt
+          git fetch -q --depth 1 origin 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0; git checkout -q 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 -- src/firstrun.tsx; git diff --cached --stat | tee -a ../out/rows.txt
+          npm run demo > ../out/demo2.txt 2>&1
+          node test/offline.mjs > ../out/red.txt 2>&1 && echo "GREEN, so the test proves nothing" >> ../out/rows.txt || grep -E "^ok|Error" ../out/red.txt | head -8 | tee -a ../out/rows.txt
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "intel / window"
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "window"
+        run: |
+          mkdir -p out; end=0; cd ui
+          sed -i '' "s#^const exe = \[#&'/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', #" test/edge.mjs; grep -c 'Microsoft Edge.app' test/edge.mjs | tee -a ../out/rows.txt
+          t() { local n=$1; shift; if "$@" > ../out/$n.txt 2>&1; then echo "ok $n" | tee -a ../out/rows.txt; else echo "NOT RIGHT $n" | tee -a ../out/rows.txt; grep -E "^not ok|^FAIL|Error" ../out/$n.txt | head -20 | tee -a ../out/rows.txt; tail -30 ../out/$n.txt; end=1; fi; }
+          t check npm run check
+          t demo npm run demo
+          t unit npm test
+          for n in offline offline-send firstrun pulls news chats offline offline; do t $n node test/$n.mjs; done
+          grep -h "^ok" ../out/offline.txt >> ../out/rows.txt || true
+          echo "RED is right from here: the window before, with the new test" | tee -a ../out/rows.txt
+          git fetch -q --depth 1 origin 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0; git checkout -q 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 -- src/firstrun.tsx; git diff --cached --stat | tee -a ../out/rows.txt
+          npm run demo > ../out/demo2.txt 2>&1
+          node test/offline.mjs > ../out/red.txt 2>&1 && echo "GREEN, so the test proves nothing" >> ../out/rows.txt || grep -E "^ok|Error" ../out/red.txt | head -8 | tee -a ../out/rows.txt
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-intel, path: out, if-no-files-found: ignore, retention-days: 7 }
