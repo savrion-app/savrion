@@ -1309,8 +1309,12 @@ async fn signing_in_shows_the_code_and_never_a_key() {
 }
 
 async fn solved(w: &mut Window, task: &Id) {
-    w.until("that it works", |w| w.task(task).state != TaskState::Ready)
-        .await;
+    w.until("that it works", |w| {
+        w.tasks
+            .get(task)
+            .is_some_and(|t| t.state != TaskState::Ready)
+    })
+    .await;
     w.allow_all(task, TaskState::Ready).await;
     w.until("that it's solved", |w| {
         let t = w.task(task);
