@@ -209,6 +209,17 @@ await withEdge(async (p) => {
     await kinds('&webkit'); await file('report.html'); await there('.see-l'); assert.equal(await text('.see-l .b'), 'Open in your browser')
   })
 
+  // One yes lets scripts run, the other lets the page reach the internet. So neither ever takes the place of the other under a press.
+  await part('page-steady', async () => {
+    await kinds()
+    await p.run(() => { window.bars = []; const see = () => { const t = document.querySelector('.see-l')?.innerText.split(' for this page')[0] ?? ''; if (t !== window.bars.at(-1)) window.bars.push(t) }; see(); new MutationObserver(see).observe(document.body, { subtree: true, childList: true, characterData: true }) })
+    const both = 'Scripts and the internet are off', bars = () => p.run('window.bars')
+    await file('report.html'); await sees(both); await wait(800); assert.deepEqual(await bars(), ['', both], 'both at once')
+    // The page only tries the internet later. Then the line goes at once, and comes back with both.
+    await file('trapped.html'); await sees('Scripts are off'); await wait(300); await p.run('window.bars.splice(0, window.bars.length - 1)'); await p.frame('/page/', `parent.postMessage({ savrion: 'page', held: 'net' }, '*')`)
+    await sees(both); assert.deepEqual(await bars(), ['Scripts are off', '', both], 'the old line went first')
+  })
+
   await part('play', async () => {
     await kinds(); await file('Clip.mp4'); await until(p, `document.querySelector('.mp video')?.readyState >= 1 && document.querySelector('.mp-t').innerText.includes('0:08')`, 'the film'); if (process.platform === 'linux') assert.equal(ranges.length, 0, 'the whole film at once: WebKit on Linux can’t play from our address'); else assert.ok(ranges.length > 0, 'in parts'); assert.ok(await p.run(`document.querySelector('.mp video').paused`), 'nothing plays by itself')
     await p.run(`document.querySelector('.mp video').muted = true`); await p.run(`document.querySelector('.mp').focus()`); await p.key('ArrowRight'); await until(p, `document.querySelector('.mp video').currentTime >= 4.9`, '5 seconds on'); await shot('film-dark'); await click('.mp-c [aria-label^=Play]'); await until(p, `!document.querySelector('.mp video').paused`, 'it plays'); await click('.mp-c [aria-label^=Pause]'); await until(p, `document.querySelector('.mp video').paused`, 'and stops')

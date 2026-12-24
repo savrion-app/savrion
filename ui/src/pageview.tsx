@@ -14,10 +14,15 @@ type FromPage = { savrion?: 'page'; held?: 'script' | 'net'; link?: string; esc?
 
 /// More messages than this in a second, or more milliseconds of it to read them, and the page is only there to hold the app up.
 const MOST = 200, BUSY = 300
+/// The page tells about its scripts and about the internet apart. A line with a button waits so long for news, so that no other button
+/// ever comes in the place where you were about to press.
+const CALM = 400
 
 export default function Page({ path, size, stamp, add }: Seen) {
   const task = useContext(Of), see = shell()?.see, el = useRef<HTMLIFrameElement>(null), [visit, ask] = useLinks()
   const [allow, setAllow] = useState({ scripts: false, net: false }), [held, setHeld] = useState({ script: false, net: false }), [src, setSrc] = useState<string | null>(null), [no, setNo] = useState<string | null>(see ? null : 'A web page can’t be shown in this window.'), [there, setThere] = useState(false)
+  const [calm, setCalm] = useState(held)
+  useEffect(() => { const t = setTimeout(() => setCalm(held), CALM); return () => clearTimeout(t) }, [held])
   const heard = useRef(0), loads = useRef(0), later = useRef(0), asked = useRef({ last: 0, open: new Set<number>() }), sent = useRef({ from: 0, n: 0, ms: 0 })
   // Each question has a number. Only an answer to one that is still open counts: whatever else a page sends says nothing about how it is.
   const question = () => { const q = asked.current; q.open.add(++q.last); el.current?.contentWindow?.postMessage({ there: q.last }, '*') }
@@ -72,7 +77,7 @@ export default function Page({ path, size, stamp, add }: Seen) {
   // Rules can stop what a script asks for, but no browser stops it from connecting to a site at all.
   const once = see?.alone ? ' Once scripts run, the page can let a website know that you opened it.' : ''
   const script = held.script && !allow.scripts, net = held.net && !allow.net, says = script && net ? `Scripts and the internet are off for this page.${once}` : script ? `Scripts are off for this page.${once}` : 'This page wants something from the internet. That’s off.'
-  return <>{(script || net) && !no && <div className="see-l" role="status"><Icon n="shield-check" z={14} /><span>{says}</span>
+  return <>{(script || net) && calm === held && !no && <div className="see-l" role="status"><Icon n="shield-check" z={14} /><span>{says}</span>
     <div>{script && (see?.alone ? <B k="gho" h={26} title="Only for this page, until you close it. They can’t reach your files or Savrion." onClick={() => setAllow((a) => ({ ...a, scripts: true }))}>Run scripts</B> : <B k="gho" h={26} icon="external-link" title="On this system scripts only run in your browser" onClick={() => openOwn(task, path)}>Open in your browser</B>)}
     {net && <B k="gho" h={26} icon="globe" title="Only for this page, until you close it. Sites can see that you opened it." onClick={() => setAllow((a) => ({ ...a, net: true }))}>Allow internet</B>}</div></div>}
     <div className="see-in">{src && !no && <iframe key={src} ref={el} className="see-f fp-s" src={src} sandbox="allow-scripts" referrerPolicy="no-referrer" onLoad={loaded} title={nameOf(path)} style={{ background: '#fff' }} />}
