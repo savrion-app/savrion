@@ -55,7 +55,7 @@ await withWindow(() => '<!doctype html>', async (w) => {
   if (process.env.OPENS) {
     // The page opens its own chats, without a question of the test in between: does that go on growing, and does the size of a chat matter?
     for (const k of process.env.OPENS === 'small' ? Array(6).fill('stream 5') : ['stream 40', 'long 300', 'stream 40', 'long 300', 'stream 40', 'long 300']) await chat(k); await fresh(); await measure('six chats')
-    for (let i = 1; i <= 4; i++) {
+    for (let i = 1; i <= +(process.env.BLOCKS ?? 4); i++) {
       const n = await t.run(`(() => { window.opens = 0; const l = ${str(made.map((c) => c.task))}; const go = () => { if (window.opens >= 300) return; document.querySelector('.nav.task[data-key="' + l[window.opens++ % l.length] + '"]')?.click(); setTimeout(() => { const c = document.querySelector('[data-chat]'); if (c) c.scrollTop = 0; setTimeout(go, 150) }, 150) }; go(); return l.length })()`)
       await sleep(300 * 310 + 8000); log(`opened ${await t.run('window.opens')} times, moving now: ${await t.run('document.getAnimations().length')}, look: ${str(await t.run('({ ...document.documentElement.dataset })'))}, of ` + n); await fresh(); await measure(`opened ${i * 300} times by the page itself`)
     }
