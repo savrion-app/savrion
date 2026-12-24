@@ -145,7 +145,8 @@ function gap() {
 }
 /// As a user: the line in the sidebar, and the button in what is new.
 async function restart(t) {
-  if (!(await page.run(`!!document.querySelector('.upd-d')`))) await t.click('.nav.upd')
+  // What just opened takes no press for 0.6 seconds (`late` in ui/src/nav.tsx, from 0.2.0 on).
+  if (!(await page.run(`!!document.querySelector('.upd-d')`))) { await t.click('.nav.upd'); await sleep(1000) }
   await t.click('.upd-d .acts .b.pri')
 }
 
