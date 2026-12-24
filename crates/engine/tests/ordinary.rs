@@ -347,3 +347,15 @@ async fn a_name_with_a_space_or_a_question_mark_is_kept() {
     ])
     .await;
 }
+
+/// The folder before the unknown part ends at a `/` there, and not at a `\`.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unknown_name_behind_a_backslash_is_not_missed() {
+    keeps(&[(
+        r#"n=$(cat name.txt); rm "raw/old\\$n""#,
+        r"raw/old\film.mov",
+        r"raw/old/film.mov",
+    )])
+    .await;
+}

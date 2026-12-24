@@ -2052,7 +2052,8 @@ impl Walk<'_> {
         }
         if let Some(hole) = a.hole {
             // The folder that it's in, when that much is there.
-            let folder = a.text[..hole].rfind(['/', '\\']).map(|n| &a.text[..=n]);
+            let ends = |c| c == '/' || c == '\\' && (cfg!(windows) || at.power());
+            let folder = a.text[..hole].rfind(ends).map(|n| &a.text[..=n]);
             let under = folder.filter(|_| !a.new).and_then(|u| self.path(u, at));
             let under = under.or_else(|| at.cwd.clone().filter(|_| a.inside).map(here));
             let under = under.or_else(|| a.under.clone());
