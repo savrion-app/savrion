@@ -18,11 +18,11 @@ mkdir -p "$TOP/programs"; cp "target/release/savrion$end" "target/release/savrio
 if [ "$RUNNER_OS" = Windows ]; then
   python -m pip install --quiet --disable-pip-version-check psutil==7.0.0 Pillow
   powershell -NoProfile -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force' || true
-  node bench/grow/grow.mjs programs out || echo 'The run broke' | tee -a "$OUT/broke.txt"
+  node bench/grow/${SCRIPT:-grow}.mjs programs out || echo 'The run broke' | tee -a "$OUT/broke.txt"
 else
   cat > "$RUNNER_TEMP/session.sh" <<'SESSION'
 openbox &
-node bench/grow/grow.mjs programs out || echo 'The run broke' | tee -a out/broke.txt
+node bench/grow/${SCRIPT:-grow}.mjs programs out || echo 'The run broke' | tee -a out/broke.txt
 SESSION
   export XDG_RUNTIME_DIR; XDG_RUNTIME_DIR=$(mktemp -d)
   # `python` of the setup has no psutil, the one of the system does.
@@ -30,5 +30,5 @@ SESSION
 
   xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' dbus-run-session -- bash "$RUNNER_TEMP/session.sh"
 fi
-cat "$OUT/grow.txt"
+cat "$OUT"/*.txt
 [ ! -f "$OUT/broke.txt" ]

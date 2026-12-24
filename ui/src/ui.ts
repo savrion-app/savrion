@@ -337,6 +337,6 @@ export const DUR = { quick: 120, base: 200, slow: 320 } as const
 export function move(el: Element | null | undefined, f: Keyframe[], duration: number, o: KeyframeAnimationOptions = {}) {
   if (!el || calm()) return
   const a = el.animate(f, { duration, easing: EASE, ...o })
-  if (o.fill !== 'forwards') a.addEventListener('finish', () => a.cancel())
+  if (o.fill !== 'forwards') a.addEventListener('finish', () => { if (a.playState === 'finished') a.cancel() })
   return a
 }
