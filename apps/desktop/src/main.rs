@@ -170,6 +170,8 @@ fn main() {
         std::process::exit(1);
     }
     let data = place::data();
+    #[cfg(target_os = "linux")]
+    linux_drawing::decide();
     // A launcher may repeat our main profile in the environment. WebView2
     // would then force the page browser into it too, despite its own path.
     #[cfg(windows)]
@@ -584,8 +586,6 @@ fn open(
         })
         .on_permission_request(|page, kind| dictation::allow(&page, kind))
         .build()?;
-    #[cfg(target_os = "linux")]
-    linux_drawing::ready(&window);
     dictation::ready(&window);
     std::sync::LazyLock::force(&WAYLAND);
     #[cfg(target_os = "macos")]

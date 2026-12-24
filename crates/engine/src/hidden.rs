@@ -7,11 +7,22 @@ use std::process::Command;
 #[cfg(windows)]
 pub const NO_TERMINAL: u32 = 0x0800_0000;
 
+/// How Savrion tells WebKit in its own window to paint without a graphics card (apps/desktop/src/linux_drawing.rs). WebKit takes any
+/// value but 0, so this one says that it is ours and not the choice of the user.
+#[cfg(target_os = "linux")]
+pub const PAINTS: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+#[cfg(target_os = "linux")]
+pub const OURS: &str = "savrion";
+
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     #[allow(unused_mut)]
     let mut c = Command::new(program);
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut c, NO_TERMINAL);
+    #[cfg(target_os = "linux")]
+    if std::env::var_os(PAINTS).is_some_and(|v| v == OURS) {
+        c.env_remove(PAINTS);
+    }
     computer::equip(&mut c);
     c
 }

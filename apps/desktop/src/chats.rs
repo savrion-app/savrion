@@ -388,8 +388,6 @@ fn build(app: &AppHandle, label: &str, focus: bool) -> tauri::Result<WebviewWind
         })
         .on_permission_request(|page, kind| crate::dictation::allow(&page, kind))
         .build()?;
-    #[cfg(target_os = "linux")]
-    crate::linux_drawing::ready(&window);
     crate::dictation::ready(&window);
     #[cfg(target_os = "macos")]
     crate::mac_window::begin(&window);

@@ -6,9 +6,6 @@ use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::os::fd::AsRawFd;
 use std::path::Path;
-use std::sync::LazyLock;
-use tauri::WebviewWindow;
-use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
 
 /// How somebody tells WebKit to draw. Whoever set one of these, to whatever, has chosen.
 const CHOSEN: [&str; 4] = [
@@ -20,19 +17,13 @@ const CHOSEN: [&str; 4] = [
 /// Cards that work without a file in /dev/dri: NVIDIA's own driver, Windows below WSL, and those of ARM and Qualcomm.
 const OTHERS: [&str; 4] = ["nvidiactl", "dxg", "mali0", "kgsl-3d0"];
 
-static PAINTS: LazyLock<bool> =
-    LazyLock::new(|| paints(Path::new("/dev"), |name| std::env::var_os(name), draws));
-
-/// Only for this window. A variable would reach the agents, the terminals and every program started from them too.
-pub fn ready(window: &WebviewWindow) {
-    if !*PAINTS {
-        return;
+/// Called before anything else runs in this process: WebKit reads the variable once, with its first page. Its setting for one window
+/// isn't used, because the program of the page crashes when that changes after the window was made (WebKitGTK 2.52.6).
+pub fn decide() {
+    if paints(Path::new("/dev"), |name| std::env::var_os(name), draws) {
+        // SAFETY: no other thread is there yet. Programs that Savrion starts don't get it (hidden.rs).
+        unsafe { std::env::set_var(crate::hidden::PAINTS, crate::hidden::OURS) };
     }
-    let _ = window.with_webview(|v| {
-        if let Some(settings) = WebViewExt::settings(&v.inner()) {
-            settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
-        }
-    });
 }
 
 fn paints(
