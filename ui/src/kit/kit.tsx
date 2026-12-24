@@ -3,7 +3,7 @@ import type { AgentKind, TaskState } from '../types'
 import { agentName, presetOf, Signal, useSignal } from '../store'
 import { useLayer, useUi } from '../ui'
 import { piece } from '../part'
-import { icons, type IconName, logos } from './icons'
+import { icons, type IconName, late, logos } from './icons'
 import { shortcutLabel } from '../command'
 export { base, Card, dir, fileIcon, groups, Over, Pm, Ring } from './more'
 
@@ -12,9 +12,13 @@ export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Bool
 /// How thick the lines of an icon are, on its grid of 24. On the screen they look the same at every size: 1.5 px at 18, 1.35 at 14.
 /// A tiny arrow only says that something opens, so it stays thinner.
 export const lineOf = (z: number, n = '') => (z < 15 && /^(chevron|arrow)/.test(n) ? 2 : Math.round((19.8 / z + 0.9) * 100) / 100)
-export const Icon = ({ n, z = 16, className, label, s }: { n: IconName; z?: number; className?: string; label?: string; s?: Sign }) => (
+type IconProps = { n: IconName; z?: number; className?: string; label?: string; s?: Sign }
+/// One of icons-more.ts that isn't there yet keeps its place, and is drawn as soon as it is.
+export const Icon = (p: IconProps) => (late.all || p.n in icons ? <Drawn {...p} /> : <Late {...p} />)
+function Late(p: IconProps) { useSignal(late.s); return <Drawn {...p} /> }
+const Drawn = ({ n, z = 16, className, label, s }: IconProps) => (
   <svg data-s={s} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className={cx('i', className)} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth={lineOf(z, n)} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: icons[n] }} />
+    strokeWidth={lineOf(z, n)} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: icons[n as keyof typeof icons] ?? late.all?.[n] ?? '' }} />
 )
 let brands: typeof import('../agent-brands').brands | null = null, loading = false
 const sBrands = new Signal()
