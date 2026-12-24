@@ -27,6 +27,8 @@ type Wait = {
   edit?: string[] | null
   /// It was given to the engine, and no answer came yet. `began`: since when. `follow`: what you typed meanwhile, for the box of the real chat.
   tried?: boolean; began?: string; follow?: string
+  /// The words as the engine got them with this number. Its task has those, whatever you made of them here since then.
+  gave?: { text: string; files: string[] }
   problem?: string
 }
 const key = 'early', draftKey = (w: Wait) => 'draft:' + w.id, s = new Signal()
@@ -35,8 +37,8 @@ let list = keep.get<Wait[]>(key, []).filter((w) => w && isEarly(w.id ?? '') && t
 const of = (id: Id | undefined) => list.find((w) => w.id === id)
 const save = () => keep.set(key, list.length ? list : null)
 /// The ones that start now. `writing`: an input method still makes a word in the box. `lists`: how many full lists had come from the
-/// engine by then. `lost`: it restarted before it answered.
-const going = new Map<Id, { lists: number; lost?: boolean; writing?: Promise<void>; end?: () => void }>()
+/// engine by then. `lost`: it restarted before it answered. `answer`: it did, whatever it said.
+const going = new Map<Id, { lists: number; lost?: boolean; writing?: Promise<void>; end?: () => void; answer?: Promise<void> }>()
 let lists = 0
 /// The tasks they became, with the task of the engine while its chat is being read.
 const now = new Map<Id, Id>(), coming = new Map<Id, Task>()
@@ -83,32 +85,45 @@ function check() {
     if (has && isReady(asAccount(a, w.account))) void start(w)
   }
 }
-/// What you typed meanwhile goes with it, so that nothing is lost.
-function failed(w: Wait, problem: string) {
+/// What you typed meanwhile goes with it, so that nothing is lost. `never`: the engine said itself that it started nothing with this number.
+function failed(w: Wait, problem: string, never = false) {
   const more = w.follow?.trim(); going.delete(w.id)
-  change(w, { tried: false, follow: undefined, ...(more && { text: `${w.text}\n${more}` }), problem })
+  change(w, { tried: false, follow: undefined, ...(more && { text: `${w.text}\n${more}` }), ...(never && { gave: undefined }), problem })
 }
 async function start(w: Wait) {
   const a = asAccount(world.agents.find((x) => x.kind === w.agent)!, w.account)
   // Before the agent was there its models weren't known, so the usual one counts now.
   const m = modelOf(w.agent, w.model ?? agentPrefs.model[w.agent] ?? null, a.models) ?? (w.model ? undefined : modelOf(w.agent, null, a.models))
   if (w.model && !m) return void change(w, { problem: 'Its model isn’t available any more. Send it again to use the usual one.', model: null, effort: null })
-  going.set(w.id, { lists })
-  change(w, { tried: true, began: new Date().toISOString(), model: m?.id ?? null, effort: w.effort && m?.efforts.includes(w.effort) ? w.effort : startEffort(w.agent, m) })
+  const first = !w.gave, given = { text: w.text, files: w.files }, began = new Date().toISOString()
+  let answered = () => {}
+  going.set(w.id, { lists, answer: new Promise((yes) => { answered = yes }) })
+  change(w, { tried: true, began, gave: w.gave ?? given, model: m?.id ?? null, effort: w.effort && m?.efforts.includes(w.effort) ? w.effort : startEffort(w.agent, m) })
   let why: Problem | undefined
   const helper = w.helper && helperModels(w.agent, w.account).some((x) => x.id === w.helper) ? w.helper : null
   const r = await tell({ cmd: 'task.start', args: { ...(helper && { subagent_model: helper }), send: w.send, project: w.project, text: w.text, files: w.files, agent: w.agent, account: w.account, model: w.model, effort: w.effort, setting: w.setting, after_plan: w.after, works: w.works, ...(w.from && { from: w.from }) } }, undefined, (p) => { why = p })
+  // An older task is of an earlier try, so that one has the earlier words.
+  if (r?.is === 'task' && r.task.created >= began) w.gave = given
+  answered()
   if (r?.is === 'task') return become(w, r.task)
   if (!list.includes(w) || coming.has(w.id)) return
   const g = going.get(w.id)
   if (g && why && unanswered(why)) { g.lost = true; return check() }
-  failed(w, why?.text ?? 'It couldn’t start.')
+  failed(w, why?.text ?? 'It couldn’t start.', first)
+}
+/// What the engine doesn't have: what you added or changed after it got the message, and what you typed since.
+function rest(w: Wait) {
+  const g = w.gave, text = w.edit ? keep.get(draftKey(w), w.text) : w.text, files = w.edit ?? w.files
+  const more = !g || text === g.text ? '' : text.startsWith(g.text + '\n') ? text.slice(g.text.length + 1) : text
+  return { more, text: [more, w.follow ?? ''].filter((x) => x.trim()).join('\n'), files: g ? files.filter((f) => !g.files.includes(f)) : [] }
 }
 /// The engine has it: its task takes the place of the waiting one in the list and on the screen, in one go.
 async function become(w: Wait, t: Task) {
   // Not next to each other in the list, not even for a moment.
   world.tasks.delete(t.id)
-  const first = !coming.has(w.id)
+  const other = coming.get(w.id), first = !other
+  // An older engine made two: one of each try.
+  if (other && other.id !== t.id) world.tasks.set(other.id, other)
   coming.set(w.id, t)
   if (!first) return
   const v = view(), c = chatOf(t)
@@ -118,11 +133,14 @@ async function become(w: Wait, t: Task) {
     await Promise.race([read().catch(() => {}), new Promise((yes) => setTimeout(yes, 700))])
     await going.get(w.id)?.writing
   }
-  const real = coming.get(w.id)!, follow = w.follow
+  // Sent again with other words: only the answer tells which ones the task has.
+  if (rest(w).more || rest(w).files.length) await going.get(w.id)?.answer
+  const real = coming.get(w.id)!, left = rest(w)
   coming.delete(w.id); going.delete(w.id); now.set(w.id, real.id); early.was.add(w.id).add(real.id)
   list = list.filter((x) => x !== w); save(); keep.set(draftKey(w), null)
   world.tasks.delete(w.id); world.tasks.set(real.id, w.name ? { ...real, title: w.name } : real)
-  if (follow?.trim()) giveBack(real.id, follow, [])
+  if (left.text || left.files.length) giveBack(real.id, left.text, left.files)
+  if (left.more || left.files.length) say('Your message had started already. What you changed is in the box')
   became(w.id, real.id); s.fire(); sWorld.fire(); sAny.fire(); sTask(real.id).fire()
   if (w.name) void tell({ cmd: 'task.set', args: { task: real.id, title: w.name, setting: null, model: null, effort: null } })
   if (w.pinned) void tell({ cmd: 'task.pin', args: { task: real.id, pinned: true } })
