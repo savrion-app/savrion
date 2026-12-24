@@ -1,0 +1,39 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: second-press4"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / five times and the old page"
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "five times and the old page"
+        run: |
+          cd ui; npm run demo; bad=
+          for n in 1 2 3 4 5; do node test/second-press.mjs || { echo RED; bad=1; }; done
+          git fetch -q --depth=1 https://github.com/savrion-app/savrion 23208ca73f0be0b62806530b7417249c89113cec
+          git checkout -q FETCH_HEAD -- src
+          npx vite build --mode demo --outDir node_modules/.demo-old --emptyOutDir --logLevel warn
+          export SAVRION_DEMO=$(cygpath -w "$PWD/node_modules/.demo-old")
+          echo OLD PAGE; node test/second-press.mjs && { echo 'NOT RED'; bad=1; }
+          [ -z "$bad" ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
