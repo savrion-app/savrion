@@ -127,7 +127,7 @@ export async function withWindow(web, use, env = {}, seed, { programs = from, lo
     if (!windows) { const got = await startWebkit({ bin, top, said, env: all }); p = got.child; own = got.pid; return got.page }
     p = start(); own = p.pid; const main = await cdp(await port('webview'), ok); await main.send('Emulation.setFocusEmulationEnabled', { enabled: true }); return main
   }
-  const ready = (main) => main.until(`document.querySelector('textarea')`, 'the start screen', 40_000).catch(async (e) => { throw new Error(e.message + ': ' + (await main.run('location.href + " " + document.body.innerText.slice(0, 900)')) + (await main.wrong()).join()) })
+  const ready = (main) => main.until(process.env.DEMO ? `document.querySelector('.side')` : `document.querySelector('textarea')`, 'the start screen', 40_000).catch(async (e) => { throw new Error(e.message + ': ' + (await main.run('location.href + " " + document.body.innerText.slice(0, 900)')) + (await main.wrong()).join()) })
   const forget = async () => { const f = join(data, 'webview/EBWebView/DevToolsActivePort'); for (const t = Date.now(); Date.now() - t < 10_000 && existsSync(f); await sleep(100)) try { rmSync(f) } catch { /* still in use */ } }
   try {
     const main = await (async () => { try { const m = await begin(); await ready(m); return m } catch (e) { try { await lost?.(logs) } catch { /* then only the words */ } throw e } })()
