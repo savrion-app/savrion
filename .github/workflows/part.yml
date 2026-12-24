@@ -1,0 +1,164 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: send-once-2"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / engine"
+    runs-on: windows-2025
+    timeout-minutes: 100
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "engine"
+        run: |
+          mkdir -p out; end=0
+          t() { local n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "ok $n" | tee -a out/rows.txt; else echo "NOT RIGHT $n" | tee -a out/rows.txt; tail -60 out/$n.txt; end=1; fi; grep -E "^test result|^running|FAILED$|failed$|already saved" out/$n.txt | tee -a out/rows.txt || true; }
+          t examples cargo build --workspace --examples --locked
+          t bins cargo test -p engine --locked --bins
+          t store cargo test -p store --locked
+          t once cargo test -p engine --locked --test whole once:: -- --nocapture
+          t whole cargo test -p engine --locked --test whole
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / engine"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "engine"
+        run: |
+          mkdir -p out; end=0
+          t() { local n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "ok $n" | tee -a out/rows.txt; else echo "NOT RIGHT $n" | tee -a out/rows.txt; tail -60 out/$n.txt; end=1; fi; grep -E "^test result|^running|FAILED$|failed$|already saved" out/$n.txt | tee -a out/rows.txt || true; }
+          t format cargo fmt --all --check
+          t clippy cargo clippy --workspace --all-targets --locked -- -D warnings
+          t types cargo test -p protocol --locked
+          t same git diff --exit-code -- ui/src/protocol.ts
+          t examples cargo build --workspace --examples --locked
+          t bins cargo test -p engine --locked --bins
+          t store cargo test -p store --locked
+          t once cargo test -p engine --locked --test whole once:: -- --nocapture
+          t whole cargo test -p engine --locked --test whole
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "linux / versions"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "versions"
+        run: |
+          mkdir -p out; end=0
+          t() { local n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "ok $n" | tee -a out/rows.txt; else echo "NOT RIGHT $n" | tee -a out/rows.txt; tail -60 out/$n.txt; end=1; fi; grep -E "^test result|^running|FAILED$|failed$|already saved" out/$n.txt | tee -a out/rows.txt || true; }
+          root=$PWD
+          git fetch -q --depth 1 origin ad95476f24a558e0987fed3cb4010d444c404c1b && git worktree add -q ../base ad95476f24a558e0987fed3cb4010d444c404c1b
+          git fetch -q --depth 1 origin cfe3c168bf37b1a7c23ac9e04cffbe244c30830e && git worktree add -q ../old cfe3c168bf37b1a7c23ac9e04cffbe244c30830e
+          mkdir -p ../base/ui/dist ../old/ui/dist
+          t examples cargo build --workspace --examples --locked
+          t build cargo build -p engine --locked
+          t build_base bash -c "cd ../base && cargo build -p engine --locked"
+          t build_old bash -c "cd ../old && cargo build --workspace --examples --locked && cargo build -p engine --locked"
+          new=$root/target/debug/savrion-engine base=$root/../base/target/debug/savrion-engine old=$root/../old/target/debug/savrion-engine
+          cp $new out-new-engine; new=$root/out-new-engine
+          export SAVRION_OLDER_ENGINE=$old
+          t update cargo test -p engine --locked --test whole once::an_update -- --ignored
+          echo "RED is right from here: the new tests with the engine before this change, and with 0.1.2" | tee -a out/rows.txt
+          for n in base old; do SAVRION_TEST_ENGINE=${!n} cargo test -p engine --locked --test whole once:: > out/red_$n.txt 2>&1 || true; echo "== $n"; grep -E "^test |^test result" out/red_$n.txt; done | tee -a out/rows.txt
+          echo "The window of 0.1.2 (its own tests) with the engine before this change, and with the new one" | tee -a out/rows.txt
+          for n in base new; do (cd ../old && SAVRION_TEST_ENGINE=${!n} cargo test -p engine --locked --test whole) > out/oldwindow_$n.txt 2>&1 || true; grep -E "^test .*(FAILED|failed)|^test result" out/oldwindow_$n.txt | sed -E 's/finished in.*//' | sort -u > out/oldwindow_$n.rows; echo "== $n"; cat out/oldwindow_$n.rows; done | tee -a out/rows.txt
+          echo "Without the look just before the save" | tee -a out/rows.txt
+          sed -i 's/self.started_with(task.send.as_deref(), extra.said)?/None::<Task>/' crates/engine/src/engine.rs; git diff --stat | tee -a out/rows.txt
+          (cargo test -p engine --locked --bins two_starts || true; cargo test -p engine --locked --test whole once::two_windows_at || true) 2>&1 | tee out/late.txt | grep -E "^test " | tee -a out/rows.txt
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "windows / window"
+    runs-on: windows-2025
+    timeout-minutes: 100
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "window"
+        run: |
+          mkdir -p out; end=0; cd ui
+          npm run demo > ../out/demo.txt 2>&1
+          npm test > ../out/unit.txt 2>&1 && echo "ok unit" | tee -a ../out/rows.txt || { end=1; echo "NOT RIGHT unit" | tee -a ../out/rows.txt; grep -E "^not ok|not ok" ../out/unit.txt | head -20; }
+          for n in send-restart firstrun first-send first-crash first-accepted smallchat ai-review-click check-results review-keys chat waiting follow box edit-kept back recovery-design recovery-width pulls goes; do
+          if node test/$n.mjs > ../out/$n.txt 2>&1; then echo "ok $n" | tee -a ../out/rows.txt; else end=1; echo "NOT RIGHT $n" | tee -a ../out/rows.txt; tail -30 ../out/$n.txt; fi; done
+          grep -hE "^(ok|NOT)" ../out/send-restart.txt ../out/firstrun.txt >> ../out/rows.txt
+          echo "RED is right from here: the window before all of this" | tee -a ../out/rows.txt
+          git fetch -q --depth 1 origin ad95476f24a558e0987fed3cb4010d444c404c1b; git checkout -q ad95476f24a558e0987fed3cb4010d444c404c1b -- src/early.tsx src/store.ts src/chat.tsx src/unsent.tsx src/editme.tsx src/queue.tsx src/review.tsx src/checks.tsx src/ghstart.tsx src/ai-review-list.tsx src/recovery-card.tsx
+          npm run demo > ../out/demo2.txt 2>&1
+          for n in send-restart firstrun; do node test/$n.mjs > ../out/old-$n.txt 2>&1 || true; grep -hE "^(ok|NOT)" ../out/old-$n.txt | grep -E "^NOT|numbers" | tee -a ../out/rows.txt || true; done
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
