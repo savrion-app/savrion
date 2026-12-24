@@ -88,7 +88,7 @@
 /* Checks and programs in the column keep the sidebar's grid; their buttons are ghost, as all but one are. */
 .review-l .checks { margin-top: var(--sp-2) } .review-l .checks > .nav { width: calc(100% - 2 * var(--sp-2)); margin: 2px var(--sp-2) } .review-l .checks .chk { width: calc(100% - 2 * var(--sp-2)); margin: 0 var(--sp-2); padding-left: 10px }
 /* Why to set up checks is said when you point at the button. */
-.review-l .checks .own-first p { display: none } .review-l .checks :is(.own-first, .own-acts) { padding: 0 var(--sp-2) var(--sp-1) }
+.review-l .checks .own-first p { display: none } .review-l .checks :is(.own-first, .own-acts) { padding: 0 var(--sp-2) var(--sp-1) } .review-l .checks .own-acts > .own-note { padding-left: 10px }
 /* Set up checks is a row like Tests passed: its icon where the chevron is, its words where those words start. */
 .review-l .checks .own-first .b { width: 100%; height: 30rem; justify-content: flex-start; gap: 10px; padding: 0 10px }
 .review-l .checks .b.def, .checks-s .checks .b.def { background: none; color: var(--s); margin-left: 0 } .review-l .checks .b.def:hover, .checks-s .checks .b.def:hover { background: var(--h); color: var(--t); filter: none }

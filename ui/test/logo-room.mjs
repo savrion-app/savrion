@@ -23,6 +23,9 @@ await withEdge(async (p) => {
       assert.deepEqual(bad, [], `${width} wide, ${scheme}, ${what}: every icon is inside the chat`)
       const at = await p.run(() => { const a = document.querySelector('[data-chat] .turn-a'), row = a.parentElement, s = getComputedStyle(row), r = row.getBoundingClientRect(); return { gap: Math.round(r.left + parseFloat(s.paddingLeft) - a.getBoundingClientRect().right), side: parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), free: r.left - row.parentElement.getBoundingClientRect().left } })
       assert.equal(at.gap, 8, 'the logo keeps its distance from the text'); if (at.free > 17) assert.ok(Math.abs(at.side) < 0.1, `${width} wide: with room beside the column nothing moves`)
+      // Your message above the answer stays at the top while you scroll, and starts where the words under it start.
+      const off = await p.run(() => { const own = document.querySelector('.own i'), row = document.querySelector('[data-chat] .turn-a').parentElement; return own ? Math.abs(own.getBoundingClientRect().left - row.getBoundingClientRect().left - parseFloat(getComputedStyle(row).paddingLeft)) : 0 })
+      assert.ok(off < 2, `${width} wide, ${what}: your message at the top is ${off} px off`)
       if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/logo-${width}-${scheme}-${what.replaceAll(' ', '-')}.png`, await p.shot())
     }
     assert.deepEqual(p.errors, [])

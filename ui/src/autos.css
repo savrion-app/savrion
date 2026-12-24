@@ -6,8 +6,8 @@
 .au-g > * { min-width: 0 }
 .au-id { display: flex; flex-direction: column; align-items: flex-start } .au-id > .au-name { max-width: 100% }
 /* With little room the project gives way first, with dots, and then the line wraps, so what it may do can always be read. Every part has a dot in front;
-   the one that starts a line falls outside the clip. */
-.au-sub { --dot: 14rem; display: flex; flex-wrap: wrap; width: calc(100% + var(--dot)); margin-left: calc(-1 * var(--dot)); clip-path: inset(0 0 0 var(--dot)); font-size: var(--fs-1); line-height: 18rem; color: var(--d) } .au-sub > span { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow-wrap: anywhere } .au-sub > span::before { content: '·'; display: inline-block; width: var(--dot); text-align: center }
+   the one that starts a line falls outside the clip. A part of two lines keeps that room on both, so no letter falls outside it. */
+.au-sub { --dot: 14rem; display: flex; flex-wrap: wrap; width: calc(100% + var(--dot)); margin-left: calc(-1 * var(--dot)); clip-path: inset(0 0 0 var(--dot)); font-size: var(--fs-1); line-height: 18rem; color: var(--d) } .au-sub > span { flex: 0 1 auto; min-width: 0; max-width: 100%; padding-left: var(--dot); overflow-wrap: anywhere } .au-sub > span::before { content: '·'; display: inline-block; width: var(--dot); margin-left: calc(-1 * var(--dot)); text-align: center }
 .au-sub > .c-pro { flex: 1 1 90rem; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .au-l0 > .au-row:first-child::before { display: none } .au-sub svg, .au-sub .i { display: inline-block; vertical-align: -2px; margin-right: 5px }
 /* The key of the bars: a line under the list, at its end, where the bars stand. */
