@@ -106,22 +106,32 @@ await withEdge(async (p) => {
   console.log('ok  in an answer nothing gets out, and nothing is even left to try it with')
 
   // Too much. The app goes on answering, and the chat stays as high as it was going to be.
-  const answers = async () => { let most = 0; for (let i = 0, end = Date.now() + 20_000; i < 25 && Date.now() < end; i++) { const t = Date.now(); await p.run(`new Promise((r) => requestAnimationFrame(() => setTimeout(r)))`); most = Math.max(most, Date.now() - t); await wait(40) } return most }
+  const once = async () => { const t = Date.now(); await p.run(`new Promise((r) => requestAnimationFrame(() => setTimeout(r)))`); return Date.now() - t }
+  const answers = async () => { let most = 0; for (let i = 0, end = Date.now() + 20_000; i < 25 && Date.now() < end; i++) { most = Math.max(most, await once()); await wait(40) } return most }
+  // Two things can make somebody wait. The app itself stands still: that is counted inside it, all the time, so also while a drawing comes in.
+  // Or the browser around it is busy: only a question from outside shows that. A bomb that nobody cleaned keeps the browser busy for seconds
+  // after it is gone, and then the next drawing got the blame. So each one starts when the browser is done with the one before.
+  await p.run(() => { let a = performance.now(); window.stood = 0; const t = () => { const n = performance.now(); window.stood = Math.max(window.stood, n - a); a = n; setTimeout(t, 5) }; t() })
+  const stood = () => p.run(() => { const m = Math.round(window.stood); window.stood = 0; return m })
+  const rest = async (after) => { const t = Date.now(); for (let good = 0; good < 8; await wait(40)) { good = await once() < calm + 100 ? good + 1 : 0; assert.ok(Date.now() - t < 60_000, `${after}: a minute after it was gone the browser is still busy`) } return Date.now() - t }
   let bomb = '<svg width="600" height="300"><defs><g id="a0"><rect width="1" height="1"/></g>'; for (let i = 1; i < 9; i++) bomb += `<g id="a${i}">${`<use href="#a${i - 1}" x="1"/>`.repeat(10)}</g>`; bomb += '</defs><use href="#a8"/></svg>'
   const chain = (n) => `<svg width="600" height="300"><defs>${Array.from({ length: n }, (_, i) => `<use id="u${i}" href="#u${i + 1}"/>`).join('')}<rect id="u${n}" width="9" height="9"/></defs><use href="#u0"/></svg>`
   const heavy = { bomb, 'as long a chain as goes': chain(190), 'too long a chain': chain(2400), comments: '<!--a-->'.repeat(30_000) + '<p>x</p>', spaces: `<p color=${' '.repeat(250_000)}1>x</p>`, deep: '<div>'.repeat(60_000) + 'x', many: '<p>x</p>'.repeat(60_000), long: `<p>${'x'.repeat(2_000_000)}</p>`, high: '<div style="height:99999999px;width:99999999px">x</div>', busy: `<style>@keyframes a{to{filter:blur(90px);transform:rotate(9turn)}}p{animation:a 1s infinite;box-shadow:0 0 900px red}</style>${'<p>x</p>'.repeat(900)}` }
-  await p.run(() => document.querySelector('[data-chat]').scrollTo(0, 1e9)); const calm = await answers()
+  await p.run(() => document.querySelector('[data-chat]').scrollTo(0, 1e9)); const calm = await answers(); await stood()
   for (const [name, html] of Object.entries(heavy)) {
     if (only && !name.includes(only)) continue
     await p.run((h) => window.rawVisual(h), html); const ms = await answers(); await p.run(() => document.querySelector('#raw').remove())
+    const busy = await rest(name), alone = await stood()
     // Without a graphics card (as on GitHub) every browser draws a moving blur slowly, so that one is held against a plain page, below.
-    const moves = name === 'busy'; if (!moves) assert.ok(ms < calm + 1500, `${name}: the app answers after ${ms} ms while the frame alone draws it (${calm} ms without)`)
+    const moves = name === 'busy'; if (!moves) assert.ok(alone < 1500, `${name}: the app stands still for ${alone} ms while the frame alone draws it`)
+    // No answer ever gets the bomb into a frame: it's refused, below. So what it does to the browser is only told.
+    if (!moves && name !== 'bomb') assert.ok(ms < calm + 1500, `${name}: the app answers after ${ms} ms while the frame alone draws it (${calm} ms without)`)
     // Elsewhere in this test nothing moves. What moves by itself has to be measured as somebody sees it.
     if (moves) { await p.media({ 'prefers-reduced-motion': 'no-preference' }); await p.run(() => { document.documentElement.dataset.motion = 'full' }) } // a Windows server has motion off
     await p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Heavy ${name}\n\n\`\`\`visual 200\n${html}\n\`\`\``)
     const last = `[...document.querySelectorAll('[data-chat] .say')].at(-1)`; await until(p, `${last}?.innerText.startsWith('Heavy ${name}') && ${last}.querySelector('.drawn iframe, .vz-no .codebox')`, name)
     if (moves) assert.ok(await p.run(`(() => { const f = ${last}.querySelector('iframe'); f.scrollIntoView({ block: 'center' }); return !/animation:none/.test(f.srcdoc) })()`), 'it moves in the answer')
-    const h = await p.run(`${last}.querySelector('iframe')?.getBoundingClientRect().height ?? 0`), after = await answers()
+    const h = await p.run(`${last}.querySelector('iframe')?.getBoundingClientRect().height ?? 0`), after = await answers(), itself = await stood()
     assert.equal(h, { high: 200, busy: 200, comments: 200, spaces: 200, 'as long a chain as goes': 300 }[name] ?? 0, `${name}: ${h}`)
     let most = calm + 1500
     if (moves) {
@@ -129,8 +139,9 @@ await withEdge(async (p) => {
       const plain = await answers(); most = Math.max(most, 3 * plain); console.log(`    ${name}: a plain page with the same answers within ${plain} ms`)
       assert.ok(ms < most, `${name}: the app answers after ${ms} ms while the frame alone draws it, a plain page after ${plain} ms`)
     }
-    assert.ok(after < most, `${name}: ${after} ms in an answer`)
-    console.log(`    ${name}: the app answers within ${ms} ms, in an answer ${after} ms (${calm} ms at rest)`)
+    assert.ok(after < most, `${name}: ${after} ms in an answer`); assert.ok(itself < most, `${name}: the app stands still for ${itself} ms while it draws the answer`)
+    console.log(`    ${name}: the app answers within ${ms} ms, in an answer ${after} ms (${calm} ms at rest). It stands still for ${alone} ms, in an answer ${itself} ms. The browser is done after ${busy} ms`)
+    if (!moves) await rest(name + ', in an answer')
   }
   console.log('ok  large and endless content stays in its place, and the app goes on')
   assert.deepEqual(p.errors.filter((e) => !/Content Security Policy|Blocked script|sandbox/i.test(e)), [])
