@@ -5,11 +5,27 @@ use protocol::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// Windows says "access denied" about a file or folder that is just being removed, until it's really gone.
+fn settled<T>(look: impl Fn() -> std::io::Result<T>) -> std::io::Result<T> {
+    let since = std::time::Instant::now();
+    loop {
+        match look() {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::PermissionDenied
+                    && since.elapsed().as_secs() < 5 =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(20))
+            }
+            said => return said,
+        }
+    }
+}
+
 fn all(top: &Path) -> BTreeMap<String, Vec<u8>> {
     fn add(top: &Path, dir: &Path, all: &mut BTreeMap<String, Vec<u8>>) {
         // A Git that a killed engine started can still take something away. What is gone between the list and the look is gone.
         let gone = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
-        let list = match std::fs::read_dir(dir) {
+        let list = match settled(|| std::fs::read_dir(dir)) {
             Err(e) if gone(&e) && dir != top => return,
             list => list.unwrap(),
         };
@@ -19,7 +35,7 @@ fn all(top: &Path) -> BTreeMap<String, Vec<u8>> {
                 add(top, &path, all);
             } else {
                 let name = path.strip_prefix(top).unwrap().to_string_lossy();
-                match std::fs::read(&path) {
+                match settled(|| std::fs::read(&path)) {
                     Err(e) if gone(&e) => {}
                     said => drop(all.insert(name.replace('\\', "/"), said.unwrap())),
                 }
