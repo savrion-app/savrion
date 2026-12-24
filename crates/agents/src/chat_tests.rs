@@ -506,7 +506,8 @@ fn a_line_alone_isnt_taken_for_a_plan() {
 /// Claude Code puts the plan file in its question, whatever its age. What shows is what Start approves.
 #[test]
 fn an_old_plan_file_never_hides_a_newer_plan() {
-    let (one, two) = (a_plan("One"), a_plan("Two"));
+    // No other test has these: Savrion says the same words once in a chat, and all tests are the same chat.
+    let (one, two) = (a_plan("One in a file"), a_plan("Two in a file"));
     let asked_once = || {
         let mut t = Test::new(Setting::PlanFirst);
         t.writes_plan("w", &one);

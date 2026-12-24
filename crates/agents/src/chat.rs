@@ -2109,6 +2109,7 @@ const GAVE_NONE: &str = "Claude is ready to start, but no plan came with its que
 const IS_SHORT: &str = "This is short for a plan. Start with it?";
 const NO_PLAN: &str = "The user saw no plan, because none came with this. Write the whole plan as your answer, and right after \
 it call ExitPlanMode again, without input.";
+/// The window folds it by its first words: `OLD_PLAN` in `ui/src/rows.ts`.
 const OLD_STAYS: &str = "When you start with the plan below, it takes the place of the one in Claude's plan file. The old one is \
 kept here:";
 const WHOLE_PLAN: &str = "The user wants to see the whole plan again. Write it to your plan file. Then call ExitPlanMode again, \
