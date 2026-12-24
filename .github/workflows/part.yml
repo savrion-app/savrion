@@ -1,0 +1,187 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: next022-step"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / npm test"
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "npm test"
+        run: |
+          mkdir -p out; end=0
+          t() { local n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "ok $n" | tee -a out/rows.txt; else echo "NOT RIGHT $n" | tee -a out/rows.txt; tail -80 out/$n.txt; end=1; fi; { grep -E "^test result|FAILED$|^error" out/$n.txt || true; } | tee -a out/rows.txt; }
+          t formulas node ui/test/math-font.mjs ui/dist
+          t unit npm --prefix ui test
+          { grep -h 'first script' out/unit.txt || true; } | tee -a out/rows.txt
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / npm test"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "npm test"
+        run: |
+          mkdir -p out; end=0
+          t() { local n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "ok $n" | tee -a out/rows.txt; else echo "NOT RIGHT $n" | tee -a out/rows.txt; tail -80 out/$n.txt; end=1; fi; { grep -E "^test result|FAILED$|^error" out/$n.txt || true; } | tee -a out/rows.txt; }
+          t formulas node ui/test/math-font.mjs ui/dist
+          t unit npm --prefix ui test
+          { grep -h 'first script' out/unit.txt || true; } | tee -a out/rows.txt
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / clippy, the desktop and the rest"
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "clippy, the desktop and the rest"
+        run: |
+          mkdir -p out; end=0
+          t() { local n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "ok $n" | tee -a out/rows.txt; else echo "NOT RIGHT $n" | tee -a out/rows.txt; tail -80 out/$n.txt; end=1; fi; { grep -E "^test result|FAILED$|^error" out/$n.txt || true; } | tee -a out/rows.txt; }
+          t format cargo fmt --all --check
+          t clippy cargo clippy --workspace --all-targets --locked -- -D warnings
+          t examples cargo build --workspace --examples --locked
+          t rest cargo test --workspace --exclude engine --exclude git --locked --no-fail-fast
+          t protocol git diff --exit-code -- ui/src/protocol.ts
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "linux / clippy, the desktop and the rest"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "clippy, the desktop and the rest"
+        run: |
+          mkdir -p out; end=0
+          t() { local n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "ok $n" | tee -a out/rows.txt; else echo "NOT RIGHT $n" | tee -a out/rows.txt; tail -80 out/$n.txt; end=1; fi; { grep -E "^test result|FAILED$|^error" out/$n.txt || true; } | tee -a out/rows.txt; }
+          t format cargo fmt --all --check
+          t clippy cargo clippy --workspace --all-targets --locked -- -D warnings
+          t examples cargo build --workspace --examples --locked
+          t rest cargo test --workspace --exclude engine --exclude git --locked --no-fail-fast
+          t protocol git diff --exit-code -- ui/src/protocol.ts
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p4:
+    name: "windows / the texts, windows and waiting messages"
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "the texts, windows and waiting messages"
+        run: |
+          mkdir -p out; end=0
+          t() { local n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "ok $n" | tee -a out/rows.txt; else echo "NOT RIGHT $n" | tee -a out/rows.txt; tail -80 out/$n.txt; end=1; fi; { grep -E "^test result|FAILED$|^error" out/$n.txt || true; } | tee -a out/rows.txt; }
+          npm --prefix ui run demo > out/demo.txt 2>&1
+          for f in work edit-kept windows waiting waiting-scroll second-press ; do for i in 1 2; do t $f-$i node ui/test/$f.mjs; done; done
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-4-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p5:
+    name: "win22 / every flow in the real window"
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "every flow in the real window"
+        run: |
+          mkdir -p out; end=0
+          t() { local n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "ok $n" | tee -a out/rows.txt; else echo "NOT RIGHT $n" | tee -a out/rows.txt; tail -80 out/$n.txt; end=1; fi; { grep -E "^test result|FAILED$|^error" out/$n.txt || true; } | tee -a out/rows.txt; }
+          python -m pip install --disable-pip-version-check --quiet psutil Pillow
+          t page npm --prefix ui run build
+          t window cargo build --release --locked -j 4 -p engine -p savrion
+          t agent cargo build --release --locked -j 4 -p agents --example pretend-acp
+          export E2E_OUT="$PWD/out/e2e"
+          t flows node ui/test/e2e/run.mjs target/release
+          { grep -E '^(ok|NOT|skip)|flows went well' out/flows.txt || true; } | cut -c1-200 | tee -a out/rows.txt
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-5-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
