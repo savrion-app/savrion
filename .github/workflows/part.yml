@@ -1,0 +1,42 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: send-once-ui"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "linux / window"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "window"
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; mkdir -p out; end=0; cd ui
+          npm run demo > ../out/demo.txt 2>&1
+          npm test > ../out/unit.txt 2>&1 && echo "ok unit" >> ../out/rows.txt || { end=1; echo "NOT RIGHT unit" >> ../out/rows.txt; grep -E "^not ok" ../out/unit.txt | head; }
+          for n in send-restart review-keys check-results ai-review-click chat recovery-design; do if node test/$n.mjs > ../out/$n.txt 2>&1; then echo "ok $n" | tee -a ../out/rows.txt; else end=1; echo "NOT RIGHT $n" | tee -a ../out/rows.txt; tail -30 ../out/$n.txt; fi; done
+          for k in 2 3; do node test/send-restart.mjs > ../out/send-restart$k.txt 2>&1 && echo "ok send-restart $k" >> ../out/rows.txt || { end=1; echo "NOT RIGHT send-restart $k" >> ../out/rows.txt; }; done
+          grep -hE "^(ok|NOT)" ../out/send-restart.txt >> ../out/rows.txt || true
+          echo "RED is right from here: the window before the second review" >> ../out/rows.txt
+          git fetch -q --depth 1 origin 21cf67917373699fa7303cc037f4b2ccfda11e80; git checkout -q 21cf67917373699fa7303cc037f4b2ccfda11e80 -- src/review.tsx src/once.ts src/checks.tsx
+          npm run demo > ../out/demo2.txt 2>&1
+          node test/send-restart.mjs > ../out/old-send-restart.txt 2>&1 || true; grep -hE "^NOT" ../out/old-send-restart.txt >> ../out/rows.txt || true
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
