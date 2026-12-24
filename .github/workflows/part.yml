@@ -1,0 +1,118 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: motion-feel"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / what a person feels 1"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "what a person feels 1"
+        run: |
+          npm --prefix ui run demo
+          cat > ui/test/feel.mjs <<'EOF'
+          import { until, wait, withEdge } from './edge.mjs'
+          const nest = (deep, by) => { let s = '<svg width="600" height="300"><defs><g id="a0"><rect width="1" height="1"/></g>'; for (let i = 1; i <= deep; i++) s += `<g id="a${i}">${`<use href="#a${i - 1}" x="1"/>`.repeat(by)}</g>`; return s + `</defs><use href="#a${deep}"/></svg>` }
+          const bomb = nest(8, 10)
+          await withEdge(async (p) => {
+            const fresh = async () => { await p.size(1200, 900); await p.open('?full&still&visuals'); await until(p, `window.rawVisual && document.querySelector('.nav.task')`, 'the app'); await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Charts in answers')).click()); await until(p, `document.querySelector('[data-chat] .drawn') && document.querySelector('.box textarea')`, 'the chat'); await wait(1500) }
+            // The longest time without a turn for the page itself, the longest time without a new frame, and how long a typed letter takes to its frame.
+            const watch = () => p.run(() => { const w = window.w_ = { on: true, turn: 0, frame: 0 }; let a = performance.now(), b = a; const t = () => { const n = performance.now(); w.turn = Math.max(w.turn, n - a); a = n; if (w.on) setTimeout(t, 5) }, f = () => { const n = performance.now(); w.frame = Math.max(w.frame, n - b); b = n; if (w.on) requestAnimationFrame(f) }; t(); f() })
+            const letters = async (n) => { let most = 0; const all = []; for (let i = 0; i < n; i++) { const done = p.run(() => new Promise((r) => { const e = document.querySelector('.box textarea'); e.focus(); const t = performance.now(); e.addEventListener('input', () => requestAnimationFrame(() => setTimeout(() => r(performance.now() - t))), { once: true }) })); await wait(5); await p.type('x'); const ms = await done; all.push(Math.round(ms)); most = Math.max(most, ms); await wait(60) } return all }
+            const line = async (name) => { const l = await letters(25), w = await p.run(() => { window.w_.on = false; return window.w_ }); console.log('FEEL', name, '| the page itself without a turn', Math.round(w.turn), 'ms | without a new frame', Math.round(w.frame), 'ms | letters', Math.max(...l), 'ms at most, first ten', l.slice(0, 10).join(' ')) }
+            for (let round = 1; round <= 3; round++) {
+              await fresh(); await watch(); await line(`${round} nothing`)
+              for (const [name, svg] of [['bomb in an answer', bomb], ['the heaviest that is allowed', null]]) {
+                let use = svg; await fresh()
+                if (!use) for (const [d, b] of [[4, 10], [3, 16], [3, 13], [3, 10], [2, 16], [2, 10]]) { await p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Try ${d} ${b}\n\n\`\`\`visual 200\n${nest(d, b)}\n\`\`\``); await wait(1200); if (await p.run(() => !![...document.querySelectorAll('[data-chat] .say')].at(-1).querySelector('.drawn iframe'))) { use = nest(d, b); console.log('FEEL allowed:', b ** d, 'shapes'); break } }
+                await fresh(); await watch(); await p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Look\n\n\`\`\`visual 200\n${use}\n\`\`\``); await line(`${round} ${name}`)
+                console.log('FEEL   drawn:', await p.run(() => { const l = [...document.querySelectorAll('[data-chat] .say')].at(-1); return l.querySelector('.drawn iframe') ? 'yes' : 'no, it says: ' + (l.querySelector('.vz-no p')?.innerText ?? '?') }))
+              }
+              await fresh(); await watch(); await p.run((h) => window.rawVisual(h), bomb); await line(`${round} the bomb itself, which only this test can draw`)
+              await p.run(() => document.querySelector('#raw').remove()); await watch(); await line(`${round} right after the bomb is taken away`)
+            }
+          }, { apart: true })
+          EOF
+          node ui/test/feel.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / what a person feels 2"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "what a person feels 2"
+        run: |
+          npm --prefix ui run demo
+          cat > ui/test/feel.mjs <<'EOF'
+          import { until, wait, withEdge } from './edge.mjs'
+          const nest = (deep, by) => { let s = '<svg width="600" height="300"><defs><g id="a0"><rect width="1" height="1"/></g>'; for (let i = 1; i <= deep; i++) s += `<g id="a${i}">${`<use href="#a${i - 1}" x="1"/>`.repeat(by)}</g>`; return s + `</defs><use href="#a${deep}"/></svg>` }
+          const bomb = nest(8, 10)
+          await withEdge(async (p) => {
+            const fresh = async () => { await p.size(1200, 900); await p.open('?full&still&visuals'); await until(p, `window.rawVisual && document.querySelector('.nav.task')`, 'the app'); await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Charts in answers')).click()); await until(p, `document.querySelector('[data-chat] .drawn') && document.querySelector('.box textarea')`, 'the chat'); await wait(1500) }
+            // The longest time without a turn for the page itself, the longest time without a new frame, and how long a typed letter takes to its frame.
+            const watch = () => p.run(() => { const w = window.w_ = { on: true, turn: 0, frame: 0 }; let a = performance.now(), b = a; const t = () => { const n = performance.now(); w.turn = Math.max(w.turn, n - a); a = n; if (w.on) setTimeout(t, 5) }, f = () => { const n = performance.now(); w.frame = Math.max(w.frame, n - b); b = n; if (w.on) requestAnimationFrame(f) }; t(); f() })
+            const letters = async (n) => { let most = 0; const all = []; for (let i = 0; i < n; i++) { const done = p.run(() => new Promise((r) => { const e = document.querySelector('.box textarea'); e.focus(); const t = performance.now(); e.addEventListener('input', () => requestAnimationFrame(() => setTimeout(() => r(performance.now() - t))), { once: true }) })); await wait(5); await p.type('x'); const ms = await done; all.push(Math.round(ms)); most = Math.max(most, ms); await wait(60) } return all }
+            const line = async (name) => { const l = await letters(25), w = await p.run(() => { window.w_.on = false; return window.w_ }); console.log('FEEL', name, '| the page itself without a turn', Math.round(w.turn), 'ms | without a new frame', Math.round(w.frame), 'ms | letters', Math.max(...l), 'ms at most, first ten', l.slice(0, 10).join(' ')) }
+            for (let round = 1; round <= 3; round++) {
+              await fresh(); await watch(); await line(`${round} nothing`)
+              for (const [name, svg] of [['bomb in an answer', bomb], ['the heaviest that is allowed', null]]) {
+                let use = svg; await fresh()
+                if (!use) for (const [d, b] of [[4, 10], [3, 16], [3, 13], [3, 10], [2, 16], [2, 10]]) { await p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Try ${d} ${b}\n\n\`\`\`visual 200\n${nest(d, b)}\n\`\`\``); await wait(1200); if (await p.run(() => !![...document.querySelectorAll('[data-chat] .say')].at(-1).querySelector('.drawn iframe'))) { use = nest(d, b); console.log('FEEL allowed:', b ** d, 'shapes'); break } }
+                await fresh(); await watch(); await p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Look\n\n\`\`\`visual 200\n${use}\n\`\`\``); await line(`${round} ${name}`)
+                console.log('FEEL   drawn:', await p.run(() => { const l = [...document.querySelectorAll('[data-chat] .say')].at(-1); return l.querySelector('.drawn iframe') ? 'yes' : 'no, it says: ' + (l.querySelector('.vz-no p')?.innerText ?? '?') }))
+              }
+              await fresh(); await watch(); await p.run((h) => window.rawVisual(h), bomb); await line(`${round} the bomb itself, which only this test can draw`)
+              await p.run(() => document.querySelector('#raw').remove()); await watch(); await line(`${round} right after the bomb is taken away`)
+            }
+          }, { apart: true })
+          EOF
+          node ui/test/feel.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "linux / see"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "see"
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm --prefix ui run demo
+          for i in 1 2 3; do node ui/test/see.mjs > o.txt 2>&1 && echo "SEE green" || { echo "SEE red"; grep -E "Error|instead" o.txt | cut -c1-300; tail -3 o.txt; }; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
