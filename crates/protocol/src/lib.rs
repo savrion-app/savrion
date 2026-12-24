@@ -647,6 +647,8 @@ pub enum Call {
         /// None: what the project uses.
         #[serde(default)] #[ts(optional = nullable)] account: Option<Id>,
         /// The window's own ID for this send, kept on the task as `Task::send`. The window finds the task by it after a crash.
+        /// The same ID again starts nothing: the reply is the task that it started, also when that is deleted now. With other
+        /// words or files it's refused.
         #[serde(default)] #[ts(optional = nullable)] send: Option<String>,
         /// Only with an own copy: the branch it begins at, and merges into. None: `Project::base`. One that is only on a remote
         /// also becomes a branch on this computer. Nothing is opened in the user's folder.
@@ -712,7 +714,10 @@ pub enum Call {
     /// Deletes it for good, after the user agreed. The reply is `Done`.
     #[serde(rename = "held.delete")] HeldDelete { id: Id },
     /// `until` and `limit` hold it back, as `queue.hold` does: also when the agent has nothing to do.
-    #[serde(rename = "task.send")] TaskSend { task: Id, text: String, files: Vec<String>, when: When, #[serde(default)] #[ts(optional = nullable)] until: Option<Time>, #[serde(default)] #[ts(optional = nullable)] limit: Option<String> },
+    /// `send`: the window's own ID for this message, 26 letters and digits that begin with the time, as the engine's own IDs.
+    /// It becomes the ID in the queue and in the chat. The same ID again sends nothing: the reply is the task when the message
+    /// is there, and a problem when the user has it back or when the words are others. Only when `World::once` says so.
+    #[serde(rename = "task.send")] TaskSend { task: Id, text: String, files: Vec<String>, when: When, #[serde(default)] #[ts(optional = nullable)] until: Option<Time>, #[serde(default)] #[ts(optional = nullable)] limit: Option<String>, #[serde(default)] #[ts(optional = nullable)] send: Option<Id> },
     /// The user types in this chat. When its agent isn't there it starts now, so that it's ready at `task.send`. No message
     /// goes and nothing of a plan is used, and nothing shows it. When that can't be, nothing happens. The reply is `Done`.
     #[serde(rename = "task.warm")] TaskWarm { task: Id },
@@ -976,7 +981,7 @@ pub enum Call {
     #[serde(rename = "github.quote")] GithubQuote { project: Id, part: GitHubPart },
     /// A new task from an issue, or on the branch of a pull request (`pull`). `quote`: the `path` of a `Quote`. The rest is
     /// as in `task.start`. Nothing is posted. The reply is `Task`.
-    #[serde(rename = "github.task")] GithubTask { project: Id, number: u32, pull: bool, title: String, quote: Option<String>, text: String, files: Vec<String>, agent: AgentKind, model: Option<String>, effort: Option<Effort>, setting: Setting, #[serde(default)] #[ts(optional = nullable)] after_plan: Option<Setting>, /** It clashes with the branch it goes into: the agent puts them together first, as `task.solve` does. */ #[serde(default)] #[ts(as = "Option<bool>", optional)] solve: bool },
+    #[serde(rename = "github.task")] GithubTask { project: Id, number: u32, pull: bool, title: String, quote: Option<String>, text: String, files: Vec<String>, agent: AgentKind, model: Option<String>, effort: Option<Effort>, setting: Setting, #[serde(default)] #[ts(optional = nullable)] after_plan: Option<Setting>, /** It clashes with the branch it goes into: the agent puts them together first, as `task.solve` does. */ #[serde(default)] #[ts(as = "Option<bool>", optional)] solve: bool, /** As in `task.start`. Only when `World::once` says so. */ #[serde(default)] #[ts(optional = nullable)] send: Option<String> },
     /// Suggests a branch, title and text for the pull request of a task. The reply is `PullDraft`.
     #[serde(rename = "github.draft")] GithubDraft { task: Id },
     /// Commits what `seen` names, pushes it to `branch_repo` and opens the pull request. `leave`: files that stay out. Only
@@ -1343,7 +1348,10 @@ pub struct World { pub projects: Vec<Project>, pub tasks: Vec<Task>, pub agents:
     #[serde(default)] pub git: Option<Problem>,
     #[serde(default)] pub waits: Vec<Wait>,
     /// Tasks that change the same lines.
-    #[serde(default)] #[ts(as = "Option<Vec<TaskClash>>", optional)] pub clashes: Vec<TaskClash> }
+    #[serde(default)] #[ts(as = "Option<Vec<TaskClash>>", optional)] pub clashes: Vec<TaskClash>,
+    /// This engine knows `send` in `task.send` and `github.task`, so a message that comes again isn't sent twice. An older one says nothing and
+    /// takes no notice of it.
+    #[serde(default)] #[ts(as = "Option<bool>", optional)] pub once: bool }
 
 #[serde(tag = "is", rename_all = "snake_case")]
 pub enum Change {

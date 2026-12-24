@@ -2,7 +2,8 @@ import './ai-review.css'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { answerWords, asks, catchUp, type Done, fixWords, look, lookers, lookOf, mark, sLooks, stopLook, weightName, whereOf } from './ai-review'
-import { tell, useOnce } from './ask'
+import { useOnce } from './ask'
+import { sendOnce } from './once'
 import { AgentLogo, B, base, count, cx, Icon, Mark, Menu } from './kit/kit'
 import { Markdown } from './md'
 import { shown, shownName } from './shown'
@@ -27,7 +28,7 @@ export function AiReviewPart({ task, state, jump }: { task: Task; state: string;
   const r = kept?.review, all = r?.findings ?? [], done = kept?.done ?? {}, left = all.map((_, i) => i).filter((i) => !done[i])
   const agents = lookers(task)
   const send = (text: string, which: number[]) => once(async () => {
-    const ok = await tell({ cmd: 'task.send', args: { task: task.id, text, files: [], when: 'after_step' } })
+    const ok = await sendOnce({ task: task.id, text, files: [], when: 'after_step' })
     if (!ok) return
     mark(task.id, which, 'sent'); say(`Sent to ${who}`)
   })

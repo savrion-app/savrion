@@ -1,6 +1,7 @@
 import './review.css'
 import { memo, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { tell, undoMerge } from './ask'
+import { undoMerge } from './ask'
+import { arrived, number, sendOnce } from './once'
 import { MergeLine, offer, useMerge } from './merge'
 import { type Diff, flowOf, Lines } from './diff'
 import { Finding, type Hit, type Look, spots } from './find'
@@ -29,7 +30,11 @@ const AiReviewPart = piece(() => import('./ai-review-list').then((m) => m.AiRevi
 type At = { line: number; sign: string }
 type Comment = At & { id: number; file: string; /** The last line, when there are more. */ to?: At; code: string; text: string; fix: boolean; open: boolean }
 /// What you read and wrote stays on this computer until you send it.
-type Mine = { read: string[]; comments: Comment[] }
+/// `sent`: the comments that went without an answer, with their number. After a restart they can be there already.
+type Mine = { read: string[]; comments: Comment[]; sent?: { send: string; text: string; of: Said[] } }
+/// What a comment says to the agent. When one of these changed it is another message.
+type Said = Pick<Comment, 'id' | 'text' | 'fix'>
+const alike = (a: Said) => (b: Said) => a.id === b.id && a.text === b.text && a.fix === b.fix
 const stamp = (f: FileChange) => `${f.path} ${f.added} ${f.removed} ${f.state}`
 /// Files that a person rarely has to read. They stand under the others and don't count as unread.
 const dull = (f: FileChange) => f.binary || /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|go\.sum|composer\.lock|Gemfile\.lock)$|\.(snap|min\.js|map)$/i.test(f.path)
@@ -153,17 +158,36 @@ function Open({ task, file }: { task: Task; file?: string }) {
   }
   const change = (c: Comment | null, old: Comment) => save({ ...mine, comments: c ? mine.comments.map((x) => (x.id === old.id ? c : x)) : mine.comments.filter((x) => x.id !== old.id) })
   const onWay = useRef(false)
+  const keptNow = () => keep.get<Mine>(key, { read: [], comments: [] })
+  /// Sends these as one message. Its number stays with them until the engine answers, also when the window closes.
+  const post = async (list: Comment[], again?: Mine['sent']) => {
+    const text = again?.text ?? list.map(asMessage).join('\n\n'), send = (world.once && again?.send) || number()
+    if (send && !again) save({ ...keptNow(), sent: { send, text, of: list.map((c) => ({ id: c.id, text: c.text, fix: c.fix })) } })
+    const over = () => { const { sent: _, ...rest } = keptNow(); return rest }
+    if (!await sendOnce({ task: task.id, text, files: [], when: 'after_step' }, send, () => save(over()))) return false
+    // What you wrote in the meantime wasn't sent, so that stays.
+    const now = over(); save({ ...now, comments: now.comments.filter((c) => !list.some(alike(c))) })
+    return true
+  }
   const send = async () => {
     // A second press while the first is on its way would send everything twice.
     if (!unsent.length || onWay.current) return
     onWay.current = true; setSending(true)
-    const r = await tell({ cmd: 'task.send', args: { task: task.id, text: unsent.map(asMessage).join('\n\n'), files: [], when: 'after_step' } })
+    // Those that may have arrived go first, with the number they had: the engine knows what came of it. When you changed or
+    // took away one of them since, the chat tells whether they arrived, and what is left goes as a new message.
+    const was = keptNow().sent, old = was ? unsent.filter((c) => was.of.some(alike(c))) : []
+    const whole = !!was && old.length === was.of.length, there = !!was && !whole && await arrived(task, was.send)
+    if (there === null) { onWay.current = false; setSending(false); say('Savrion couldn’t look whether your comments arrived. They are still here, so try it again.', { bad: true }); return }
+    const rest = whole || there ? unsent.filter((c) => !old.includes(c)) : unsent
+    if (there) { const { sent: _, ...now } = keptNow(); save({ ...now, comments: now.comments.filter((c) => !old.some(alike(c))) }) }
+    const r = (!whole || await post(old, was)) && (!rest.length || await post(rest))
     onWay.current = false; setSending(false)
     if (!r) return
-    // What you wrote in the meantime wasn't sent, so that stays.
-    const now = keep.get<Mine>(key, { read: [], comments: [] }), more = now.comments.filter((c) => !unsent.some((u) => u.id === c.id && u.text === c.text))
-    save({ ...now, comments: more })
-    say(`${unsent.length === 1 ? 'Your comment went' : `${unsent.length} comments went`} to ${who}${busy(task) ? ', for after this step' : ''}`)
+    const more = keptNow().comments.filter((c) => c.text.trim())
+    const later = busy(task) ? ', for after this step' : ''
+    // The agent can be at work on the first ones already, so you hear that those were there.
+    if (there) say(rest.length ? `Your first message had arrived. Only what is new or changed went to ${who} now${later}` : 'Your first message had arrived, so nothing went now')
+    else say(`${unsent.length === 1 ? 'Your comment went' : `${unsent.length} comments went`} to ${who}${later}`)
     const v = view(); if (!more.length && 'task' in v && v.task === task.id) go({ at: 'chat', task: task.id })
   }
   /// What changed after you looked: the engine then doesn't merge, and says which files. Also when that happened during the 10 seconds.

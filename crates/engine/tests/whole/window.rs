@@ -182,6 +182,8 @@ pub struct Window {
     pub events: Vec<Event>,
     pub agents: Vec<AgentInfo>,
     pub looking: bool,
+    /// The engine knows the numbers of messages.
+    pub once: bool,
     pub allowed: Vec<AllowRule>,
     pub caps: Vec<Cap>,
     /// The last list of changed files of each task, and how many lists came.
@@ -225,6 +227,7 @@ impl Window {
             next: 0,
             ready: false,
             looking: false,
+            once: false,
             projects: BTreeMap::new(),
             tasks: BTreeMap::new(),
             events: vec![],
@@ -293,6 +296,7 @@ impl Window {
                     .collect();
                 self.agents = snapshot.agents;
                 self.looking = snapshot.looking;
+                self.once = snapshot.once;
                 self.allowed = snapshot.allowed;
                 self.caps = snapshot.caps;
                 self.skills = snapshot.skills;
@@ -559,6 +563,7 @@ pub fn send_call(task: &Id, text: &str, when: When) -> Call {
         when,
         until: None,
         limit: None,
+        send: None,
     }
 }
 

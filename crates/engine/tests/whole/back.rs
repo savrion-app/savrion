@@ -78,7 +78,7 @@ async fn swapped(w: &mut Window, t: Task) -> Task {
     t
 }
 
-async fn bring(w: &mut Window, task: &Id, kept: &Id) -> Task {
+pub async fn bring(w: &mut Window, task: &Id, kept: &Id) -> Task {
     match w
         .ask(Call::TaskBackUndo {
             task: task.clone(),
