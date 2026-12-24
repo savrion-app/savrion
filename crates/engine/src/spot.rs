@@ -334,6 +334,9 @@ pub(crate) const NOT_THERE: &str = "This task works on another computer, and the
                                     Choose another model.";
 
 fn start(e: &Arc<Engine>, call: Call) -> Result<Reply, Problem> {
+    if let Some(task) = e.started(&call)? {
+        return Ok(Reply::Task { task });
+    }
     let Call::TaskStartAt {
         on,
         folder,

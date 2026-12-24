@@ -77,6 +77,7 @@ impl Hub {
             git: s.git.clone(),
             waits: s.waits.clone(),
             clashes: s.clashes.clone(),
+            once: true,
         };
         window.send(&Push::Snapshot { snapshot });
         for l in &s.live {
@@ -342,6 +343,17 @@ impl Hub {
             .values()
             .find(|t| t.chat == chat)
             .map(|t| t.id.clone())
+    }
+
+    /// The task that this number of a window started, also a deleted one. The oldest: a branch of an older Savrion kept
+    /// the number of its task.
+    pub fn task_of_send(&self, send: &str) -> Option<Task> {
+        lock(&self.0)
+            .tasks
+            .values()
+            .filter(|t| t.send.as_deref() == Some(send))
+            .min_by(|a, b| a.created.cmp(&b.created))
+            .cloned()
     }
 
     pub fn has_chat(&self, chat: &str) -> bool {

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SetupCard } from './setup-open'
 import { type Asking, canUndo, doingOf, HaltCard, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useOnce } from './ask'
+import { number, sendOnce } from './once'
 import { Busy, Ghosts, History, Moving, Panel, Sheet, Todo, Under } from './chat-parts'
 export { Busy, editing, editingQueue, History, Todo, Under } from './chat-parts'
 import { lastOf } from './cancelled'
@@ -131,7 +132,7 @@ function Open({ task }: { task: Task }) {
               if (q && api.current && !late && (q.kind !== 'choice' || q.parts[partOf(q)]?.free)) return api.current.words([text, ...f].filter(Boolean).join('\n'))
               // A message that couldn't be saved stays in the chat, with Retry and Copy, and the box is free. Not one with a time.
               let why: Problem | null = null
-              const waits = !!hold || (when !== 'now' && (run || !!q)), off = chat.show(text, f, waits, when), shown = chat.mine.at(-1)!, r = await tell({ cmd: 'task.send', args: { task: task.id, text, files: f, when, until: hold?.until ?? null, limit: hold?.limit ?? null } }, undefined, hold ? undefined : (p) => { why = p })
+              const waits = !!hold || (when !== 'now' && (run || !!q)), n = hold ? undefined : number(), off = chat.show(text, f, waits, when, n), shown = chat.mine.at(-1)!, r = hold ? await sendOnce({ task: task.id, text, files: f, when, until: hold.until ?? null, limit: hold.limit ?? null }) : await tell({ cmd: 'task.send', args: { task: task.id, text, files: f, when, until: null, limit: null, ...(n && { send: n }) } }, undefined, (p) => { why = p })
               if (r) setTimeout(off, waits ? 400 : 5000)
               else if (why) {
                 // After a restart nobody can tell yet whether it arrived. The card says so, and looks before a Retry.

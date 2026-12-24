@@ -8,7 +8,7 @@ use crate::engine::{Asker, Engine, blocking, disk};
 use crate::hub::{busy, lock};
 use crate::rules::{self, Place, Verdict};
 use crate::tree::Trees;
-use crate::{checks, files};
+use crate::{checks, files, once};
 use crate::{problem, time};
 use agents::{In, Out, Session, Start};
 use git::Merged;
@@ -47,6 +47,7 @@ mod pull;
 mod put;
 mod ready;
 mod rescue;
+mod sent;
 mod shift;
 pub mod solve;
 mod subagents;
@@ -1158,12 +1159,21 @@ impl Worker {
                 return false;
             };
             (row.until, row.limit, row.offline) = (None, None, None);
-            if self.publish().is_err() {
+            // For a task at rest this goes in one save with "Working", see below. In between it would wait for nothing.
+            if (self.turn || self.task.state == TaskState::Working) && self.publish().is_err() {
                 return false;
             }
         }
         if q.schedule.is_some() && !self.confirm_handoff(&q) {
             return false;
+        }
+        // First the disk knows that the agent works, and then it gets the message. So a message that waits in a task at rest
+        // never went to the agent, also after a crash. `lies_still` counts on that.
+        if !self.turn && self.task.state != TaskState::Working {
+            self.state(TaskState::Working, None);
+            if self.task.state != TaskState::Working {
+                return false;
+            }
         }
         self.e.again.begins(&self.task.id);
         self.sent.insert(q.id.clone());
@@ -1201,6 +1211,7 @@ impl Worker {
             files,
             when: q.when,
         });
+        once::end_at(&self.e, "after the agent got a message");
         true
     }
 
@@ -1461,7 +1472,13 @@ impl Worker {
         self.task.now = None;
         self.task.keeping = None;
         self.task.asked_by = self.asking_subagent();
+        if sending {
+            once::end_at(&self.e, "before a message is saved");
+        }
         let saved = self.e.store.put_task(&self.task, &self.extra).map_err(disk);
+        if sending {
+            once::end_at(&self.e, "after a message is saved");
+        }
         self.task.now = self
             .running
             .last()
@@ -2542,6 +2559,7 @@ impl Worker {
                         when,
                         until,
                         limit,
+                        send,
                         ..
                     } = call
                     else {
@@ -2550,9 +2568,13 @@ impl Worker {
                     if self.pending_schedule().is_some() {
                         return Err(schedule::review());
                     }
+                    // The same one can have been a moment earlier, while GitHub was asked.
+                    if let Some(there) = self.sent_before(send.as_ref(), &text, &files) {
+                        return there;
+                    }
                     let e = self.e.clone();
                     e.pulls.send_checked(&e, checked, &self.task.clone(), || {
-                        self.send(text, files, when, (until, limit))
+                        self.send(text, files, when, (until, limit), send)
                     })
                 }));
             }
@@ -2656,6 +2678,7 @@ impl Worker {
             ) {
                 return;
             }
+            once::end_at(&self.e, "after a message is read");
             self.task.queue.remove(i);
             if self.extra.interrupted_chat.as_ref() == Some(&self.task.chat) {
                 self.extra.interrupted_chat = None;
@@ -2845,6 +2868,14 @@ impl Worker {
 
     fn dispatch(&mut self, call: Call, to: Asker) {
         use Call::*;
+        // First of all: what would refuse it now doesn't matter for a message that is there already.
+        if let TaskSend {
+            send, text, files, ..
+        } = &call
+            && let Some(there) = self.sent_before(send.as_ref(), text, files)
+        {
+            return to.reply(there);
+        }
         if self.delivery.is_some() && matches!(call, TaskSet { .. } | ProjectMove { .. }) {
             return to.reply(Err(schedule::review()));
         }
@@ -2908,8 +2939,9 @@ impl Worker {
                 when,
                 until,
                 limit,
+                send,
                 ..
-            } => self.send(text, files, when, (until, limit)),
+            } => self.send(text, files, when, (until, limit), send),
             TaskWarm { .. } => {
                 self.warm();
                 Ok(Reply::Done)
@@ -3169,6 +3201,7 @@ impl Worker {
         files: Vec<String>,
         when: When,
         (until, limit): (Option<String>, Option<String>),
+        number: Option<Id>,
     ) -> Result<Reply, Problem> {
         if self.task.state == TaskState::Merging {
             return Err(problem(
@@ -3183,6 +3216,9 @@ impl Worker {
             ));
         }
         let mut q = message(text, files, when)?;
+        if let Some(id) = number.filter(|id| time::made(id).is_some()) {
+            q.id = id;
+        }
         q.until = self.moment(until, limit.as_deref())?;
         q.limit = limit;
         q.offline = self.waits_at_once(&q).then_some(true);
@@ -3283,12 +3319,16 @@ impl Worker {
         if let Some(at) = marker {
             self.extra.removing.remove(at);
         }
+        let gone = self.extra.gone.clone();
+        once::forget_old(&mut self.extra.gone);
+        self.extra.gone.push(id.clone());
         self.publish_queue(None, |w| {
             w.task.queue.insert(i, removed);
             if let Some(at) = marker {
                 w.extra.removing.insert(at, id);
-                lock(&w.e.extras).insert(w.task.id.clone(), w.extra.clone());
             }
+            w.extra.gone = gone;
+            lock(&w.e.extras).insert(w.task.id.clone(), w.extra.clone());
         })?;
         if let Some(q) = cancelled {
             self.cancelled.push(Cancelled {
@@ -3329,9 +3369,13 @@ impl Worker {
         }
         let (goes, held) = (c.auto && (works || waits), c.held);
         self.task.queue.insert(i, q);
+        let gone = self.extra.gone.clone();
+        self.extra.gone.retain(|g| g != id);
         self.publish_queue(None, |w| {
             w.task.queue.remove(i);
             w.cancelled.push(c);
+            w.extra.gone = gone;
+            lock(&w.e.extras).insert(w.task.id.clone(), w.extra.clone());
         })?;
         if held {
             self.held.push(id.clone());
@@ -4806,7 +4850,7 @@ mod tests {
         let (mut w, mut orders, _says) = worker(tmp.path());
         w.net_said(true);
         std::fs::write(tmp.path().join("pretend-offline"), "").unwrap();
-        w.send("later".into(), vec![], When::AfterStep, (None, None))
+        w.send("later".into(), vec![], When::AfterStep, (None, None), None)
             .unwrap();
         assert_eq!(w.task.queue[0].offline, Some(true));
         assert!(!w.can_go(&w.task.queue[0]) && w.job.is_none());
@@ -5062,10 +5106,12 @@ mod tests {
 
     #[tokio::test]
     async fn due_follow_up_is_not_armed_again_after_interrupted_handoff() {
-        for worker_only in [false, true] {
+        // A chat that has had a turn, and one that hasn't.
+        for (worker_only, turn) in [(false, 0), (true, 0), (false, 1)] {
             let tmp = tempfile::tempdir().unwrap();
             let (mut w, mut orders, _says) = worker(tmp.path());
             w.task.state = TaskState::Answered;
+            w.extra.turn = turn;
             // A first-beta timer in an existing chat, not a scheduled new task.
             let mut q = message("Run once".into(), vec![], When::WhenDone).unwrap();
             q.until = Some("2020-01-01T00:00:00Z".into());
@@ -5073,24 +5119,44 @@ mod tests {
             w.publish_with(Some(q.clone())).unwrap();
             assert!(w.can_go(&q));
             w.snaps.insert(q.id.clone(), Ok("0".repeat(40)));
+            let saves = || std::fs::read_to_string(tmp.path().join("list.jsonl")).unwrap();
+            let before = saves().lines().count();
             assert!(w.give(q.clone()));
             assert!(
                 std::iter::from_fn(|| orders.try_recv().ok())
                     .any(|x| matches!(x, In::Send { id, .. } if id == q.id))
             );
-            // Two crash points: before next() saves Working, or after it but
-            // before the provider acknowledges the message.
-            if worker_only {
-                w.state(TaskState::Working, None);
-            }
+            // Never at rest without the timer, or a crash right then leaves it waiting for nothing.
+            let after = saves();
+            let mut new = after.lines().skip(before).peekable();
+            assert!(new.peek().is_some());
+            assert!(new.all(|l| l.contains(r#""state":"working""#)), "{after}");
+            // The disk knew that it works before the agent got the message. Then the
+            // worker or the whole engine ends before the agent says that it read it.
+            assert_eq!(w.task.state, TaskState::Working);
             let e = w.e.clone();
             drop(w);
             if worker_only {
                 crate::recover::worker_broke(&e, &"t".into(), "interrupted".into());
             }
-            let (task, extra) = e.store.tasks().unwrap().pop().unwrap();
+            let (mut task, mut extra) = e.store.tasks().unwrap().pop().unwrap();
+            if !worker_only {
+                // As the engine does at its next start.
+                assert!(busy(task.state));
+                crate::recover::after_restart(&e, &mut task, &mut extra).unwrap();
+            }
             assert!(!busy(task.state));
             assert!(!crate::hub::Hub::waits(&task), "old timer would wake again");
+            if turn > 0 {
+                // The words go back to the user.
+                let (events, _) = e.store.read(&"c".into(), None, 100).unwrap();
+                let back = |e: &&Event| matches!(&e.body, Body::Unsent { id, .. } if *id == q.id);
+                assert_eq!(
+                    (task.queue.len(), events.iter().filter(back).count()),
+                    (0, 1)
+                );
+                continue;
+            }
             let again = Worker::new(e, task, extra);
             assert_eq!(again.task.queue.len(), 1);
             let saved = &again.task.queue[0];
@@ -5273,7 +5339,7 @@ mod tests {
                     assert!(again.go_on().is_err());
                 } else {
                     again
-                        .send("New request".into(), vec![], When::Now, (None, None))
+                        .send("New request".into(), vec![], When::Now, (None, None), None)
                         .unwrap();
                     assert!(again.can_go(&again.task.queue[1]));
                 }
@@ -5933,7 +5999,15 @@ mod tests {
         // message to the draft, so a retry must not also release a second copy from the queue.
         let list = std::fs::File::open(tmp.path().join("list.jsonl")).unwrap();
         list.lock().unwrap();
-        let send = |w: &mut Worker| w.send("Retry me".into(), vec![], When::WhenDone, (None, None));
+        let send = |w: &mut Worker| {
+            w.send(
+                "Retry me".into(),
+                vec![],
+                When::WhenDone,
+                (None, None),
+                None,
+            )
+        };
         assert!(send(&mut w).is_err());
         drop(list);
         assert_eq!(w.task.state, TaskState::Failed);
@@ -5943,6 +6017,30 @@ mod tests {
         send(&mut w).unwrap();
         let texts: Vec<_> = w.task.queue.iter().map(|q| q.text.as_str()).collect();
         assert_eq!(texts, ["Earlier", "Retry me"]);
+    }
+
+    /// Otherwise a crash right then leaves a task at rest, and a message that seems to have gone nowhere.
+    #[tokio::test(flavor = "multi_thread")]
+    #[cfg(windows)]
+    async fn the_agent_gets_nothing_before_the_disk_knows_that_it_works() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        // Otherwise it starts another agent first.
+        w.plugs = w.stamp();
+        let q = message("Go".into(), vec![], When::AfterStep).unwrap();
+        w.auto.insert(q.id.clone());
+        w.snaps.insert(q.id.clone(), Ok("0".repeat(40)));
+        w.task.queue.push(q.clone());
+        w.publish().unwrap();
+        assert_eq!(w.task.state, TaskState::Ready);
+        let list = std::fs::File::open(tmp.path().join("list.jsonl")).unwrap();
+        list.lock().unwrap();
+        w.next();
+        drop(list);
+        let got = std::iter::from_fn(|| orders.try_recv().ok());
+        assert_eq!(got.filter(|o| matches!(o, In::Send { .. })).count(), 0);
+        assert_eq!(w.task.state, TaskState::Failed);
+        assert_eq!(w.task.queue, [q]);
     }
 
     #[tokio::test(flavor = "multi_thread")]

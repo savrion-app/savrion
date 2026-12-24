@@ -356,6 +356,8 @@ fn the_list_survives_and_shrinks() {
         at: None,
         kept: vec![],
         going: None,
+        said: Some(7),
+        gone: vec!["m1".into()],
     };
     for n in ["a", "b", "c"] {
         s.put_task(&task(n), &x).unwrap();

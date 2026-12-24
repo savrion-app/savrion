@@ -366,6 +366,7 @@ async fn an_older_savrion_keeps_what_was_sent_to_a_task_of_another_branch() {
         when: When::WhenDone,
         until: None,
         limit: None,
+        send: None,
     };
     w.ask(more).await.unwrap();
     assert_eq!(list(&kept[1]), format!("{}\n\n", task.id));

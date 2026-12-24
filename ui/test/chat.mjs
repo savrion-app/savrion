@@ -289,7 +289,7 @@ await withEdge(async (p) => {
     await p.run(() => { const t = document.querySelector('.box textarea'); t.focus(); t.select() }); await p.key('Backspace'); await until(p, `!document.querySelector('.box textarea').value`, 'box empty again')
     const mode = () => p.run(() => document.querySelector('.box [data-shot=pick]').getAttribute('aria-label').split('Setting: ')[1]); const was = await mode()
     await press('[aria-label^=Model]'); await press('.mode-r'); await press('.mode', 2); assert.equal(await mode(), 'Ask me'); await wait(900); assert.equal(await mode(), was)
-    await open('?full&refuse'); await p.type('A new one'); await p.key('Enter'); await wait(150); assert.equal(await p.run(() => document.querySelector('.bubble')?.textContent), 'A new one'); await until(p, `document.querySelector('.start .box textarea')?.value === 'A new one'`, 'back, with your words')
+    await open('?full&refuse'); await p.type('A new one'); await p.key('Enter'); await until(p, () => document.querySelector('.bubble')?.textContent === 'A new one', 'it shows at once', 550); await until(p, `document.querySelector('.start .box textarea')?.value === 'A new one'`, 'back, with your words')
   })
   await test('one press is one press', async () => {
     await open('?full&speed=1', 'Rewrite'); await wait(700)
