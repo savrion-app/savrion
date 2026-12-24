@@ -392,12 +392,12 @@ fn a_very_large_change_is_not_kept() {
             w.git.all_at_once(true);
             let before = w.git.came();
             assert!(ask(first) > 0);
-            let kept = w.git.kept();
+            let kept = w.git.bytes_kept();
             println!("{what}, {first} first: {kept} bytes are kept");
             assert!(kept < 20_000_000, "{what}, {first} first: {kept} bytes are kept");
             if first == "a.txt" {
                 assert!(ask("b.log") > 60_000_000);
-                assert!(w.git.kept() < 20_000_000);
+                assert!(w.git.bytes_kept() < 20_000_000);
             }
             let now = w.git.came();
             assert_eq!((now.0 - before.0, now.1 - before.1), came, "{what}, {first} first");

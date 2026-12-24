@@ -591,7 +591,7 @@ impl Git {
 
     /// For tests: how many bytes of changes are kept, once no Git reads any longer.
     #[doc(hidden)]
-    pub fn kept(&self) -> usize {
+    pub fn bytes_kept(&self) -> usize {
         self.sheets.kept()
     }
 
