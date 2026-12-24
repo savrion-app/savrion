@@ -302,6 +302,7 @@ export function Composer(p: Props) {
   const [, again] = useReducer((n: number) => n + 1, 0), { text, files, texts, born } = d.current
   // Quotes at the top of the draft stand as cards above the box; the box itself holds only your own words.
   const { quotes, head, rest } = quotesOf(text)
+  ;(window as any).log?.push(Math.round(performance.now()) + ' RENDER ' + rest.slice(-7))
   const [open, setOpen] = useState<'mode' | 'model' | Sheet | null>(null), [over, setOver] = useState(false), [full, setFull] = useState(false), [coming, setComing] = useState(0)
   const el = useRef<HTMLTextAreaElement>(null), timer = useRef(0), sending = useRef(false), stopped = useRef(0), adding = useRef(new Set<Promise<unknown>>()), toEnd = useRef(true), reads = useRef(new Set<Promise<unknown>>()), gone = useRef(false)
   const [menu, setMenu] = useState<Typed | null>(null), keys = useRef<((e: React.KeyboardEvent) => boolean) | null>(null), plus = useRef<number | null>(null), away = useRef(-1), warm = useRef(0), woke = useRef(0)
@@ -349,6 +350,7 @@ export function Composer(p: Props) {
   /// `typed`: the browser can undo it. `undone`: it is an undo itself.
   const put = (c: Partial<Draft>, how?: 'typed' | 'undone') => {
     const was = d.current, had = was.text.trim() !== '' || was.files.length > 0
+    ;(window as any).log?.push(Math.round(performance.now()) + ' PUT ' + Object.keys(c).join() + ' ' + (c.text ?? '').slice(-7) + ' was ' + was.text.slice(-7) + ' ' + (how ?? ''))
     d.current = { ...was, ...c, born: c.born !== undefined ? c.born : had ? was.born : p.asks?.key ?? null }
     if (c.text !== undefined && how !== 'undone') wrote(p.id, was.text, c.text, how === 'typed')
     // Also while you go on typing, so that a crash of the page takes less than a word.
