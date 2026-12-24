@@ -266,6 +266,16 @@ fn serve(stream: TcpStream, all: &Mutex<Vec<Heard>>) {
 
 struct Reply(TcpStream);
 
+/// Says that this was all, and waits until the other side has gone. Closing at once is now and then a broken connection on
+/// Windows, and an answer without a length has no other end.
+impl Drop for Reply {
+    fn drop(&mut self) {
+        let _ = self.0.shutdown(std::net::Shutdown::Write);
+        let _ = self.0.set_read_timeout(Some(Duration::from_secs(5)));
+        let _ = std::io::copy(&mut self.0, &mut std::io::sink());
+    }
+}
+
 impl Reply {
     fn head(&mut self, status: &str, more: &str) {
         let _ = self
