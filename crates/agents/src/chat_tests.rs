@@ -267,6 +267,7 @@ fn plan_first_only_reads() {
     // After the plan is accepted, steps ask again.
     let plan =
         json!({ "plan": "# Plan", "allowedPrompts": [{ "tool": "Bash", "prompt": "anything" }] });
+    t.streams_leaving("f", &plan);
     t.hook("f", "ExitPlanMode", plan.clone());
     assert_eq!(t.answers(), answer("h-f", "ask"));
     t.permission("f", "ExitPlanMode", plan);
@@ -352,6 +353,12 @@ impl Test {
 
     /// Claude Code asks with what is in that file, and Claude hears this at once, without a question to the user.
     fn sent_back(&mut self, step: &str, file: &str) -> String {
+        self.streams_leaving(step, &json!({}));
+        self.sent_back_unseen(step, file)
+    }
+
+    /// The same, when the answer of the model came in one piece.
+    fn sent_back_unseen(&mut self, step: &str, file: &str) -> String {
         self.heard();
         self.hook(step, "ExitPlanMode", in_file(file));
         self.permission(step, "ExitPlanMode", in_file(file));
@@ -391,6 +398,11 @@ fn plan_of(q: &Question) -> (QuestionKind, Option<&str>, Vec<&str>) {
 
 fn whole(plan: &str) -> (QuestionKind, Option<&str>, Vec<&str>) {
     (QuestionKind::Plan, Some(plan), vec!["start"])
+}
+
+/// An older plan and what came after it, with a line in between that says so.
+fn both(old: &str, new: &str) -> String {
+    format!("{old}\n\nClaude added this when it asked:\n\n{new}")
 }
 
 /// Claude Code leaves out a plan that isn't in a file of its own. The user never gets that question without the plan.
@@ -479,7 +491,7 @@ fn a_line_alone_isnt_taken_for_a_plan() {
     assert_eq!(no["message"], NO_PLAN);
     // Newer ones refuse a plan in the input. What the model says after that is newer. A line can be about it or replace it, so both show.
     let (plan, two) = (a_plan("One"), a_plan("Two"));
-    let both = format!("{plan}\n\nAgain.");
+    let both = both(&plan, "Again.");
     for (then, line) in [("Again.", both.as_str()), (two.as_str(), two.as_str())] {
         t.says(block(json!({ "type": "tool_use", "id": "b", "name": "ExitPlanMode", "input": { "plan": plan } })));
         t.done("b", true);
@@ -513,19 +525,11 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
     assert_eq!(plan_of(&q), whole(&two));
     let yes = t.says_of_plan(ask, Some("start"), None);
     assert_eq!(yes["updatedInput"]["plan"], json!(two));
-    // It doesn't. Then the newest one shows, and goes along with the yes.
-    let mut t = asked_once();
-    t.says(words(&two));
-    t.sent_back("b", &one);
-    t.says(words(&two));
-    let (ask, q) = t.leaves_plan("c", json!({}), in_file(&one));
-    assert_eq!(plan_of(&q), whole(&two));
-    let yes = t.says_of_plan(ask, Some("start"), None);
-    assert_eq!(yes["updatedInput"]["plan"], json!(two));
     // It asks again without writing its file. Only Claude knows if that text was a new plan, so both show and both start.
     let why = "Why?\n\nThe boat is old.\n\nSo it needs both.";
     for (said, then) in [
         (two.as_str(), Some("I can't write that file.")),
+        (two.as_str(), Some(why)),
         (why, None),
     ] {
         let mut t = asked_once();
@@ -533,12 +537,21 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
         t.sent_back("b", &one);
         then.into_iter().for_each(|then| t.says(words(then)));
         let (ask, q) = t.leaves_plan("c", json!({}), in_file(&one));
-        let all: Vec<&str> = [one.as_str(), said].into_iter().chain(then).collect();
-        let all = all.join("\n\n");
+        let new: Vec<&str> = [said].into_iter().chain(then).collect();
+        let all = both(&one, &new.join("\n\n"));
         assert_eq!(plan_of(&q), whole(&all));
         let yes = t.says_of_plan(ask, Some("start"), None);
         assert_eq!(yes["updatedInput"]["plan"], json!(all));
         t.done("c", false);
+    }
+    // The same text twice stands there once.
+    for said in [two.as_str(), why] {
+        let mut t = asked_once();
+        t.says(words(said));
+        t.sent_back("b", &one);
+        t.says(words(said));
+        let (_, q) = t.leaves_plan("c", json!({}), in_file(&one));
+        assert_eq!(plan_of(&q), whole(&both(&one, said)));
     }
     // It writes its file and sums it up. The summary never takes the place of the plan.
     let mut t = asked_once();
@@ -547,15 +560,15 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
     t.sent_back("b", &two);
     t.says(words(why));
     let (_, q) = t.leaves_plan("c", json!({}), in_file(&two));
-    assert_eq!(plan_of(&q), whole(&format!("{two}\n\n{why}")));
+    assert_eq!(plan_of(&q), whole(&both(&two, why)));
     // A few words can be about the plan, or be the new one. Both show, and both are approved.
     let mut t = asked_once();
     t.says(words("Only wash it."));
     let (ask, q) = t.leaves_plan("b", json!({}), in_file(&one));
-    let both = format!("{one}\n\nOnly wash it.");
-    assert_eq!(plan_of(&q), whole(&both));
+    let all = both(&one, "Only wash it.");
+    assert_eq!(plan_of(&q), whole(&all));
     let yes = t.says_of_plan(ask, Some("start"), None);
-    assert_eq!(yes["updatedInput"]["plan"], json!(both));
+    assert_eq!(yes["updatedInput"]["plan"], json!(all));
     // In the input, while the file is old. Claude Code says nothing of that plan, so it comes from what the model streamed.
     let mut t = asked_once();
     let (ask, q) = t.leaves_plan("b", json!({ "plan": two }), in_file(&one));
@@ -567,16 +580,26 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
         let mut t = asked_once();
         t.writes_plan("w", &two);
         let (ask, q) = t.leaves_plan("b", json!({ "plan": words_in }), in_file(&two));
-        let both = format!("{two}\n\n{words_in}");
-        assert_eq!(plan_of(&q), whole(&both));
+        let all = both(&two, words_in);
+        assert_eq!(plan_of(&q), whole(&all));
         let yes = t.says_of_plan(ask, Some("start"), None);
-        assert_eq!(yes["updatedInput"]["plan"], json!(both));
+        assert_eq!(yes["updatedInput"]["plan"], json!(all));
     }
     let mut t = Test::new(Setting::PlanFirst);
     t.says(words(&two));
     let (_, q) = t.leaves_plan("a", json!({ "plan": "See above." }), json!({}));
     assert_eq!(plan_of(&q), whole(&format!("{two}\n\nSee above.")));
-    // The same plan in both stands there once.
+    // The same plan in both stands there once, also a very short one, and that one is still called short.
+    let mut t = Test::new(Setting::PlanFirst);
+    t.says(words("Rename x.\n\nRun the tests."));
+    let same = json!({ "plan": "Rename x.\n\nRun the tests." });
+    let (_, q) = t.leaves_plan("a", same, json!({}));
+    let short = (
+        QuestionKind::Plan,
+        Some("Rename x.\n\nRun the tests."),
+        vec!["start", AGAIN],
+    );
+    assert_eq!(plan_of(&q), short);
     let mut t = asked_once();
     t.writes_plan("w", &two);
     let (_, q) = t.leaves_plan("b", json!({ "plan": two }), in_file(&two));
@@ -592,6 +615,82 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
         _ => None,
     });
     assert_eq!(shown.unwrap().parts[0].line, None);
+    // No input at all: some send an empty piece for that, and nothing goes back.
+    let mut t = asked_once();
+    let empty = json!({ "type": "tool_use", "id": "b", "name": "ExitPlanMode", "input": {} });
+    let start = json!({ "type": "content_block_start", "index": 1, "content_block": empty });
+    t.says(json!({ "type": "stream_event", "parent_tool_use_id": null, "event": start }));
+    t.permission("b", "ExitPlanMode", in_file(&one));
+    assert!(t.ask().is_some());
+    // An answer in one piece: a newer plan in the input would be lost, so it goes back once. Then the title is honest.
+    let mut t = asked_once();
+    assert!(
+        t.sent_back_unseen("b", &one)
+            .contains("If your plan changed")
+    );
+    t.permission("c", "ExitPlanMode", in_file(&one));
+    let shown = t.told().into_iter().find_map(|o| match o {
+        Out::Ask { question, .. } => Some(question),
+        _ => None,
+    });
+    let q = shown.unwrap();
+    let from_file = (QuestionKind::Plan, Some(one.as_str()), vec!["start", AGAIN]);
+    assert_eq!(plan_of(&q), from_file);
+    assert!(q.parts[0].title.contains("plan file"));
+    // It says why the plan is the same. Start writes what shows over the file, so the plan stays in there.
+    for (said, streams) in [
+        ("The plan is the same.", false),
+        (why, false),
+        ("The plan is the same.", true),
+        (why, true),
+    ] {
+        let mut t = asked_once();
+        t.sent_back_unseen("b", &one);
+        t.says(words(said));
+        if streams {
+            t.streams_leaving("c", &json!({}));
+        }
+        t.permission("c", "ExitPlanMode", in_file(&one));
+        let (ask, q) = t
+            .told()
+            .into_iter()
+            .find_map(|o| match o {
+                Out::Ask { ask, question, .. } => Some((ask, question)),
+                _ => None,
+            })
+            .unwrap();
+        let all = both(&one, said);
+        let answers = if streams {
+            vec!["start"]
+        } else {
+            vec!["start", AGAIN]
+        };
+        assert_eq!(
+            plan_of(&q),
+            (QuestionKind::Plan, Some(all.as_str()), answers)
+        );
+        assert_eq!(q.parts[0].title.contains("plan file"), !streams);
+        let yes = t.says_of_plan(ask, Some("start"), None);
+        assert_eq!(yes["updatedInput"]["plan"], json!(all));
+    }
+    // A server that gives the whole input at once, without pieces.
+    let mut t = asked_once();
+    let input = json!({ "plan": two });
+    let step = json!({ "type": "tool_use", "id": "b", "name": "ExitPlanMode", "input": input });
+    let start = json!({ "type": "content_block_start", "index": 1, "content_block": step });
+    t.says(json!({ "type": "stream_event", "parent_tool_use_id": null, "event": start }));
+    t.permission("b", "ExitPlanMode", in_file(&one));
+    let shown = t.told().into_iter().find_map(|o| match o {
+        Out::Ask { question, .. } => Some(question),
+        _ => None,
+    });
+    assert_eq!(plan_of(&shown.unwrap()), whole(&two));
+    // It wrote the file, so that is the newest.
+    let mut t = asked_once();
+    t.sent_back_unseen("b", &one);
+    t.writes_plan("w", &two);
+    t.permission("c", "ExitPlanMode", in_file(&two));
+    assert!(t.ask().is_some());
     // A write that failed left the file as it was.
     let mut t = asked_once();
     let input =
@@ -653,7 +752,7 @@ fn a_short_new_plan_isnt_hidden_by_an_older_one() {
     t.done("a", true);
     t.says(words(new));
     let (_, q) = t.leaves_plan("b", json!({}), json!({}));
-    assert_eq!(plan_of(&q), whole(&format!("{old}\n\n{new}")));
+    assert_eq!(plan_of(&q), whole(&both(&old, new)));
     // 60 signs are a whole piece of text there, and 60 letters aren't.
     for (sign, answers) in [("\u{8239}", vec!["start"]), ("x", vec!["start", AGAIN])] {
         let said = sign.repeat(60);

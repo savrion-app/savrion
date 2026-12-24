@@ -39,6 +39,8 @@ struct Says {
     error: Option<(u16, &'static str)>,
 }
 
+const CUT: (u16, &str) = (0, "cut");
+
 fn says(blocks: Vec<Value>) -> Says {
     Says {
         blocks,
@@ -136,10 +138,21 @@ impl Api {
         }
         let question: Value = serde_json::from_slice(&all[body_at..]).unwrap();
         let says = self.next(&question);
+        let in_pieces = question["stream"] == true;
         if question["tools"].as_array().is_some_and(|t| !t.is_empty()) {
             self.asked.lock().unwrap().push(question);
         }
-        if let Some((code, kind)) = says.error {
+        // A connection that breaks: Claude Code then asks for the same answer in one piece.
+        let cut = says.error == Some(CUT);
+        if cut && !in_pieces {
+            let message = json!({
+                "id": format!("msg_{}", new_id()), "type": "message", "role": "assistant", "model": "pretend",
+                "content": says.blocks, "stop_reason": "tool_use", "stop_sequence": null,
+                "usage": { "input_tokens": 10, "output_tokens": 5 },
+            });
+            return plain(&mut stream, 200, &message).await;
+        }
+        if let Some((code, kind)) = says.error.filter(|_| !cut) {
             let error =
                 json!({ "type": "error", "error": { "type": kind, "message": "pretend error" } });
             return plain(&mut stream, code, &error).await;
@@ -158,6 +171,9 @@ impl Api {
             json!({ "type": "message_start", "message": message }),
         )
         .await?;
+        if cut {
+            return Ok(());
+        }
         let mut why = "end_turn";
         for (index, block) in says.blocks.iter().enumerate() {
             let (empty, deltas) = match block["type"].as_str().unwrap() {

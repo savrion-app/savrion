@@ -247,6 +247,14 @@ fn only_reads(kind: StepKind) -> bool {
     matches!(kind, StepKind::Read | StepKind::Web)
 }
 
+/// A plan, and the title of a question about one that can be wrong.
+type PlanNow = (String, Option<&'static str>);
+
+/// An older plan, and what Claude wrote after it. Who reads this has to see that these are two, and which one came last.
+fn both(old: &str, new: &str) -> String {
+    format!("{old}\n\n{ADDED}\n\n{new}")
+}
+
 /// How many lines have words.
 fn filled(s: &str) -> usize {
     s.lines().filter(|l| !l.trim().is_empty()).count()
@@ -950,7 +958,11 @@ impl Chat {
                 let block = &event["content_block"];
                 if block["name"] == "ExitPlanMode" {
                     let (id, at) = (text(&block["id"]).into(), event["index"].clone());
-                    self.plan_raw = Some((id, at, String::new()));
+                    // Some servers give all of it here at once, without pieces.
+                    let whole = Some(&block["input"])
+                        .filter(|i| i.as_object().is_some_and(|i| !i.is_empty()))
+                        .map(Value::to_string);
+                    self.plan_raw = Some((id, at, whole.unwrap_or_default()));
                 }
                 let kind = match text(&block["type"]) {
                     "text" => DeltaKind::Text,
@@ -1619,12 +1631,12 @@ impl Chat {
         let helper = self.steps.get(tool).and_then(|s| s.helper.clone());
         let (gate, kind, parts) = if name == "ExitPlanMode" {
             let file = text(&input["plan"]);
-            let (mut plan, mut short) = (file.to_string(), false);
+            let (mut plan, mut doubt) = (file.to_string(), None);
             if helper.is_none() {
-                let Some(now) = self.plan_now(tool, file) else {
-                    return self.refuse(request, false, OLD_PLAN);
+                (plan, doubt) = match self.plan_now(tool, file) {
+                    Ok(now) => now,
+                    Err(why) => return self.refuse(request, false, why),
                 };
-                (plan, short) = now;
             }
             // Claude Code tells Claude the plan of its file on a yes. It takes another one from us, and saves that there.
             if !file.trim().is_empty() && file.trim() != plan.trim() {
@@ -1640,11 +1652,11 @@ impl Chat {
                 preview: None,
                 picture: None,
             };
-            let start = button("start", "Start with this plan", !short);
-            let again = button(AGAIN, "Ask for the plan again", short && !none);
-            let (kind, title, answers) = match (none, short) {
+            let start = button("start", "Start with this plan", doubt.is_none());
+            let again = button(AGAIN, "Ask for the plan again", doubt.is_some() && !none);
+            let (kind, title, answers) = match (none, doubt) {
                 (true, _) => (QuestionKind::Choice, GAVE_NONE, vec![again]),
-                (_, true) => (QuestionKind::Plan, IS_SHORT, vec![start, again]),
+                (_, Some(title)) => (QuestionKind::Plan, title, vec![start, again]),
                 _ => (QuestionKind::Plan, "Start with this plan?", vec![start]),
             };
             let part = Part {
@@ -1725,36 +1737,51 @@ impl Chat {
         self.plan_kept = None;
     }
 
-    /// The newest plan of Claude, and whether it is short for one. `file`: what Claude Code says is in its plan file, of any
-    /// age. None: that file is older than a whole new text, and only Claude knows if that text is the plan.
-    fn plan_now(&mut self, tool: &str, file: &str) -> Option<(String, bool)> {
+    /// The newest plan of Claude, and what the question says when that may not be a whole or the newest one. `file`: what
+    /// Claude Code says is in its plan file, of any age. An error goes back to Claude: only Claude knows which plan is right.
+    fn plan_now(&mut self, tool: &str, file: &str) -> Result<PlanNow, &'static str> {
         let file = Some(file.trim()).filter(|f| !f.is_empty());
         // In the input of this same step.
         let raw = self.plan_raw.take_if(|(step, _, _)| step == tool);
-        let raw = raw.and_then(|(_, _, raw)| serde_json::from_str::<Value>(&raw).ok());
+        // Without any input there are no pieces of it either.
+        let raw = raw.map(|(_, _, raw)| {
+            if raw.trim().is_empty() {
+                "{}".into()
+            } else {
+                raw
+            }
+        });
+        let raw = raw.and_then(|raw| serde_json::from_str::<Value>(&raw).ok());
         let raw = raw.map(|raw| text(&raw["plan"]).to_string());
         let given = self.plan_given.take_if(|(step, _)| step == tool);
         let given = raw.or(given.map(|(_, plan)| plan));
+        // An answer that came in one piece. Claude Code only says what is in its file, and there can be a newer plan.
+        let unknown = given.is_none() && file.is_some() && !self.plan_written;
         let given = given.filter(|p| !p.trim().is_empty());
         let written = self.plan_written;
         if let Some(plan) = &given {
             let now = match file {
                 // It can be about the file it just wrote, or replace it. Those words stand nowhere else, so both show.
-                Some(file) if written && file != plan.trim() => {
-                    Some(format!("{file}\n\n{}", plan.trim()))
-                }
+                Some(file) if written && file != plan.trim() => Some(both(file, plan.trim())),
                 _ => (filled(plan) > 2).then(|| plan.clone()),
             };
             if let Some(now) = now {
                 self.plan_is_old();
-                return Some((now, false));
+                return Ok((now, None));
             }
         }
-        // A few words in there are like words in its answer.
-        self.said_since.extend(given.map(|p| p.trim().to_string()));
+        // A few words in there are like words in its answer, unless they are the same ones.
+        let given = given.map(|p| p.trim().to_string());
+        let new = given.filter(|p| !self.said_since.contains(p));
+        self.said_since.extend(new);
         let mut said = std::mem::take(&mut self.said_since).join("\n\n");
-        // What went back still counts, unless it said a whole text again.
-        let kept = self.plan_kept.take().filter(|_| filled(&said) < 3);
+        if unknown && !self.plan_sent_back {
+            self.plan_sent_back = true;
+            self.plan_kept = Some(said).filter(|s| !s.is_empty());
+            return Err(UNKNOWN_PLAN);
+        }
+        // What went back still counts, unless it said the same again.
+        let kept = self.plan_kept.take().filter(|k| !said.contains(k));
         let again = kept.is_some();
         if let Some(kept) = kept {
             said = format!("{kept}\n\n{said}").trim().to_string();
@@ -1768,21 +1795,23 @@ impl Chat {
             Some((_, plan)) if !written || file.is_none() => Some(plan.trim().to_string()),
             _ => file.map(Into::into),
         };
+        // It is still only known what the file says, so the question says where the plan comes from.
+        let doubt = unknown.then_some(FROM_FILE);
         let now = match old {
-            Some(old) if said.is_empty() || old == said || (written && lines < 3) => (old, false),
+            Some(old) if said.is_empty() || old == said || (written && lines < 3) => (old, doubt),
             // A few words after it can be about it, or replace it.
-            Some(old) if lines < 3 => (format!("{old}\n\n{said}"), false),
+            Some(old) if lines < 3 => (both(&old, &said), doubt),
             Some(_) if file.is_some() && !self.plan_sent_back => {
                 self.plan_sent_back = true;
                 self.plan_kept = Some(said);
-                return None;
+                return Err(OLD_PLAN);
             }
-            // It can be a new plan, or only more about this one.
-            Some(old) if again || written => (format!("{old}\n\n{said}"), false),
-            _ => (said, short),
+            // It can be a new plan, or only more about this one. Start writes what shows over that file, so its text stays.
+            Some(old) if file.is_some() || again || written => (both(&old, &said), doubt),
+            _ => (said, short.then_some(IS_SHORT)),
         };
         self.plan_is_old();
-        Some(now)
+        Ok(now)
     }
 
     fn answer(&mut self, ask: Ask, given: Vec<Given>) {
@@ -2068,6 +2097,10 @@ const GAVE_NONE: &str = "Claude is ready to start, but no plan came with its que
 const IS_SHORT: &str = "This is short for a plan. Start with it?";
 const NO_PLAN: &str = "The user saw no plan, because none came with this. Write the whole plan as your answer, and right after \
 it call ExitPlanMode again, without input.";
+const FROM_FILE: &str = "This plan comes from Claude's plan file. Start with it?";
+const UNKNOWN_PLAN: &str = "The user was not asked yet. If your plan changed, write the whole new plan to your plan file. Then \
+call ExitPlanMode again, without input.";
+const ADDED: &str = "Claude added this when it asked:";
 const OLD_PLAN: &str = "The user was not asked yet: your plan file holds an older plan than your answer. If the plan changed, \
 write the whole new plan to that file. Then call ExitPlanMode again, without input.";
 

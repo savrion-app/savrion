@@ -28,6 +28,11 @@ fn shown(q: &Question) -> (QuestionKind, Option<&str>) {
     (q.kind, q.parts[0].line.as_deref())
 }
 
+/// An older plan and what came after it.
+fn both(old: &str, new: &str) -> String {
+    format!("{old}\n\nClaude added this when it asked:\n\n{new}")
+}
+
 /// How often the model wrote this, by the last question that came in.
 fn written(api: &Api, what: &str) -> usize {
     let asked = api.asked.lock().unwrap();
@@ -272,17 +277,19 @@ async fn old_file_and_the_new_plan_is_an_answer() {
     assert!(after_an_old_file(rest, NEW, false).await);
 }
 
-/// It doesn't write the file, and only says the plan again.
+/// It doesn't write the file, and only says the plan again. Nobody knows for sure that it is one, so the file keeps its own.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts the installed Claude Code"]
 async fn old_file_that_is_never_written_again() {
-    assert!(after_an_old_file(vec![plan(NEW), plan(NEW)], NEW, false).await);
+    let rest = vec![plan(NEW), plan(NEW)];
+    assert!(after_an_old_file(rest, &both(PLAN, NEW), false).await);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts the installed Claude Code"]
 async fn old_file_and_savrion_is_new() {
-    assert!(after_an_old_file(vec![plan(NEW), plan(NEW)], NEW, true).await);
+    let rest = vec![plan(NEW), plan(NEW)];
+    assert!(after_an_old_file(rest, &both(PLAN, NEW), true).await);
 }
 
 /// The model gives the new one in the input, as an older Savrion asked for. Claude Code puts its old file over it.
@@ -299,7 +306,28 @@ async fn old_file_and_the_new_plan_is_in_the_input() {
 async fn new_file_and_a_few_words_in_the_input() {
     let few = "See the plan file.";
     let rest = vec![writes_new(), says(vec![leaves(json!({ "plan": few }))])];
-    assert!(after_an_old_file(rest, &format!("{NEW}\n\n{few}"), false).await);
+    assert!(after_an_old_file(rest, &both(NEW, few), false).await);
+}
+
+/// The same, but its answers come in one piece, so nobody can see that plan pass by. Claude is asked, and writes its file.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn old_file_and_an_answer_in_one_piece() {
+    let mut new = says(vec![leaves(json!({ "plan": NEW }))]);
+    new.error = Some(CUT);
+    let rest = vec![new, writes_new(), says(vec![leaves(json!({}))])];
+    assert!(after_an_old_file(rest, NEW, false).await);
+}
+
+/// The same, but the plan didn't change and Claude says why. Those words never take the place of the plan in its file.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn an_explanation_never_replaces_the_plan() {
+    let why = "The plan is the same.\n\nI only looked.\n\nNothing changed.";
+    let mut asks = says(vec![leaves(json!({}))]);
+    asks.error = Some(CUT);
+    let rest = vec![asks, says(vec![words(why), leaves(json!({}))])];
+    assert!(after_an_old_file(rest, &both(PLAN, why), false).await);
 }
 
 /// Claude's own way: it writes the file again and asks.
@@ -319,7 +347,7 @@ async fn old_file_that_is_still_the_plan() {
         says(vec![words(why), leaves(json!({}))]),
         says(vec![leaves(json!({}))]),
     ];
-    assert!(after_an_old_file(rest, &format!("{PLAN}\n\n{why}"), false).await);
+    assert!(after_an_old_file(rest, &both(PLAN, why), false).await);
 }
 
 /// A few words can be about the plan or change it. The user sees both, and both are approved.
@@ -328,7 +356,7 @@ async fn old_file_that_is_still_the_plan() {
 async fn old_file_and_a_few_words() {
     let few = "MARK-NEW: only wash it, and leave the paint.";
     let rest = vec![says(vec![words(few), leaves(json!({}))])];
-    assert!(after_an_old_file(rest, &format!("{PLAN}\n\n{few}"), false).await);
+    assert!(after_an_old_file(rest, &both(PLAN, few), false).await);
 }
 
 /// Says nothing about right or wrong: what a version does with a plan in the input.
