@@ -39,7 +39,7 @@ export function exe(version) {
 /// What the three workflows make of this commit, as { artifact: { file: bytes } }.
 export function builds(root) {
   const head = git(root, 'rev-parse', 'HEAD'), version = /version = "(.*)"/.exec(readFileSync(join(root, 'Cargo.toml'), 'utf8'))[1], key = /"([0-9a-f]{128})"/.exec(readFileSync(join(root, 'apps/desktop/src/update/source.rs'), 'utf8'))[1]
-  const program = (system) => Buffer.from(`${system} ${key} <string>${version}</string>`), sums = (files, mark) => Object.entries(files).map(([n, b]) => `${hash(b)} ${mark}${n}\n`).join('')
+  const program = (system) => Buffer.from(`${system} ${key} <string>${version}</string><key>LSMinimumSystemVersion</key><string>11.0.0</string>`), sums = (files, mark) => Object.entries(files).map(([n, b]) => `${hash(b)} ${mark}${n}\n`).join('')
   const unsigned = (platform, file, b) => JSON.stringify({ what: `savrion ${platform}`, version, file, size: b.length, sha256: hash(b), news: ['Test build from GitHub Actions. Not a release.'] })
   const image = Buffer.alloc(64); image.writeUInt32BE(0x7f454c46, 0); image.write('AI', 8); image[10] = 2
   const windows = { [`Savrion-${version}-setup.exe`]: exe(version), 'programs/savrion.exe': program('windows'), 'programs/savrion-engine.exe': Buffer.from('engine'), 'programs/savrion-dictation.exe': Buffer.from('speech') }

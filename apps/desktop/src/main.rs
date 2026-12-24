@@ -38,6 +38,8 @@ mod mac_reopen;
 mod mac_window;
 mod news;
 mod old_engine;
+#[cfg(any(target_os = "macos", test))]
+mod older_mac;
 #[path = "../../../crates/engine/src/place.rs"]
 mod place;
 mod quitting;
@@ -155,6 +157,10 @@ fn main() {
         if args.first().map(String::as_str) == Some(update::ROOT) {
             std::process::exit(update::install_as_root());
         }
+    }
+    #[cfg(target_os = "macos")]
+    if !older_mac::goes_on() {
+        return;
     }
     #[cfg(unix)]
     if let Err(why) = place::checked_data() {

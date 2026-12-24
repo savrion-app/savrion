@@ -77,7 +77,9 @@ function slices(bytes) {
   return result
 }
 
-/// The desktop first, then the programs beside it.
+const version = packed => [packed >>> 16, (packed >>> 8) & 255, packed & 255].join('.')
+
+/// The desktop and the engine first. A program after these may need a newer macOS: the window doesn't start it on an older one.
 export function targets(...programs) {
   const all = programs.map(slices)
   const architectures = all[0].map(s => s.arch).sort()
@@ -93,7 +95,30 @@ export function targets(...programs) {
         throw Error('Two programs are identical for ' + arch + '.')
     }
   }
-  // Use the higher minimum where the programs differ.
-  const packed = Math.max(...all.flat().map(s => s.minimum))
-  return { architectures, minimum: [packed >>> 16, (packed >>> 8) & 255, packed & 255].join('.') }
+  // Use the higher minimum where these two differ.
+  const packed = Math.max(...all.slice(0, 2).flat().map(s => s.minimum))
+  return { architectures, minimum: version(packed) }
+}
+
+/// What each slice of a program takes from the system: its libraries, and every name that isn't its own. `weak`: it also starts without.
+export function takes(bytes) {
+  return slices(bytes).map(({ arch, minimum, bytes: b }) => {
+    const u32 = at => b.readUInt32LE(at), text = at => b.toString('utf8', at, b.indexOf(0, at))
+    const libraries = []
+    let table
+    for (let i = 0, at = 32; i < u32(16); at += u32(at + 4), i++) {
+      const cmd = u32(at)
+      if ([0xc, 0x20, 0x80000018, 0x8000001f, 0x80000023].includes(cmd)) libraries.push({ name: text(at + u32(at + 8)), weak: cmd === 0x80000018 })
+      if (cmd === 2) table = { at: u32(at + 8), count: u32(at + 12), names: u32(at + 16) }
+    }
+    if (!table) throw Error('No table of names for ' + arch + '.')
+    const names = []
+    for (let i = 0, at = table.at; i < table.count; at += 16, i++) {
+      const type = b[at + 4], about = b.readUInt16LE(at + 6)
+      // Not for a debugger, not in this program itself, and seen from outside.
+      if (type & 0xe0 || type & 0x0e || !(type & 1)) continue
+      names.push({ name: text(table.names + u32(at)), weak: !!(about & 0x40), from: libraries[(about >> 8) - 1]?.name ?? null })
+    }
+    return { arch, minimum: version(minimum), libraries, names }
+  })
 }

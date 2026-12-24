@@ -11,6 +11,9 @@
 // The user puts the new version in the place of the old one, while the engine of the old one still works: a task waits for an answer
 // and an automation is planned. The new window uses that engine as long as it works, then its own takes over, and the automation
 // starts at its time.
+//   node packaging/test-self-update.mjs app <the released file> <the new file> older-mac
+// The new version finds a macOS that is too old for it (SAVRION_MACOS in older_mac.rs). It asks before it touches anything, and the
+// released version still opens the data after Quit.
 //   node packaging/test-self-update.mjs trust <folder>    makes a key in that folder, and lets this checkout trust only that one, with
 //       the same tool as a release. Works before and after the real `release.mjs trust`. With that folder in SAVRION_TEST_KEYS, both files
 //       are builds of this checkout after it: the first updates itself to the second, and root needs no other key. See self-update-next.yml.
@@ -18,7 +21,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -56,7 +59,7 @@ if (process.argv[2] === 'trust') {
 const [kind, released, fresh, how] = process.argv.slice(2), KINDS = ['app', 'folder', 'appimage', 'deb']
 assert.ok(KINDS.includes(kind) && existsSync(released) && existsSync(fresh), `use: test-self-update.mjs <${KINDS.join('|')}> <released file> <new file>`)
 const { hosted, screen } = await import('../ui/test/window/kit.mjs'), { helpers, shop, sleep, str } = await import('../ui/test/e2e/lib.mjs'), { openWebkit } = await import('../ui/test/window/webkit.mjs'), { readPng } = await import('../ui/test/e2e/things.mjs')
-assert.ok(hosted, 'This installs programs and opens windows, so it only runs on a machine of GitHub'); assert.equal(kind === 'app', mac, `${kind} isn't for this system`)
+assert.ok(hosted, 'This installs programs and opens windows, so it only runs on a machine of GitHub'); assert.equal(kind === 'app', mac, `${kind} isn't for this system`); assert.ok(how !== 'older-mac' || mac)
 
 const VERSION = versionHere(), OUT = process.env.E2E_OUT ?? join(root, 'out'); mkdirSync(OUT, { recursive: true })
 const top = mkdtempSync(join(tmpdir(), 'savrion-self-')), data = join(top, 'data'), web = join(top, 'web'), apps = join(top, 'My apps'), said = join(top, 'window.txt')
@@ -311,8 +314,103 @@ async function byItself() {
   await end(); say(`The whole update from ${OLD} to ${VERSION} went well`)
 }
 
+/// The message of the system, read from the screen as a person does: another program than Savrion shows it, and nothing else tells
+/// about it. Gives its words and where its buttons are, as parts of the screen. Null: there is none.
+function message() {
+  const file = join(top, 'message.png'); screen(file)
+  const r = spawnSync('osascript', ['-l', 'JavaScript', '-', file], { encoding: 'utf8', input: `ObjC.import('Vision'); ObjC.import('AppKit')
+function run(argv) {
+  const image = $.VNImageRequestHandler.alloc.initWithURLOptions($.NSURL.fileURLWithPath(argv[0]), $({})), ask = $.VNRecognizeTextRequest.alloc.init, all = []
+  ask.usesLanguageCorrection = false; image.performRequestsError($([ask]), null)
+  for (let i = 0; i < ask.results.count; i++) { const o = ask.results.objectAtIndex(i), b = o.boundingBox; all.push([ObjC.unwrap(o.topCandidates(1).objectAtIndex(0).string), b.origin.x + b.size.width / 2, 1 - b.origin.y - b.size.height / 2]) }
+  return JSON.stringify(all)
+}` })
+  if (r.status !== 0) throw new Error(`The screen can’t be read: ${r.stderr.trim()}`)
+  const all = JSON.parse(r.stdout), of = (text) => all.find((w) => w[0].trim() === text)?.slice(1), words = all.map((w) => w[0]).join(' ')
+  return /needs macOS/.test(words) && of('Quit') && of('Open anyway') ? { words, 'Quit': of('Quit'), 'Open anyway': of('Open anyway') } : null
+}
+/// With the mouse of this computer.
+const press = (at) => run('osascript', '-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics'); const s = $.CGDisplayBounds($.CGMainDisplayID()).size; for (const what of [5, 1, 2]) { const e = $.CGEventCreateMouseEvent($(), what, { x: ${at[0]} * s.width, y: ${at[1]} * s.height }, 0); $.CGEventSetIntegerValueField(e, 1, 1); $.CGEventPost(0, e); delay(0.2) }`)
+/// Every file and folder of the data, with when it was last changed.
+function kept() {
+  const all = {}
+  for (const name of readdirSync(data, { recursive: true }).sort()) { const s = lstatSync(join(data, name)); all[name] = [s.mode, s.size, s.mtimeMs, s.isFile() ? sum(join(data, name)) : ''].join() }
+  return all
+}
+/// What is always read from the picture. A short second line can be missed, and the test in older_mac.rs has the whole text.
+const MESSAGE = [/Savrion needs macOS 13\.3/, /This Mac has 12\.7\. It may not/]
+
+/// From a released version to this one, on a Mac that says that it has macOS 12.7. Quit leaves everything as it was, also for the
+/// released version when somebody puts that back. Open anyway opens Savrion, and isn't asked again for this version.
+async function olderMac() {
+  key = makeKey('key.pem'); offer('good', fresh, 'key.pem', key); more.SAVRION_MACOS = '12.7'
+  const isNew = () => run('/usr/libexec/PlistBuddy', '-c', 'Print :CFBundleShortVersionString', join(target, 'Contents/Info.plist')).trim() === VERSION, set = Object.entries(env()).filter(([k]) => /^(SAVRION|GIT)_/.test(k))
+  const saved = () => JSON.parse(readFileSync(join(data, 'update/state.json'), 'utf8'))
+  /// Clicks on the new version, and gives the window that then asks.
+  const update = async (t) => {
+    mode = 'good'; const s = await check(), was = ids('savrion'); assert.equal(s.ready?.version, VERSION, str(s))
+    await restart(t); await until(() => !ids('savrion').includes(was[0]), 'the old window goes', 60_000); page?.close(); page = null; child = null
+    return asking()
+  }
+  /// Savrion runs, the message is there with both buttons, and nothing else happened: no engine, and the data doesn't change.
+  const asking = async () => {
+    const said = await until(() => message(), 'the message', 90_000), [pid, ...others] = ids('savrion'); assert.ok(pid && !others.length, 'one Savrion asks')
+    // The released window can start its engine once more while it closes. It has `--fake` then, which the new one never has. It goes on
+    // with its own data until it has had nothing to do for a while. Here it ends now, so that every change after this is of the new one.
+    const engines = ids('savrion-engine'); for (const id of engines) assert.match(run('ps', '-o', 'args=', '-p', String(id)), / --fake/, 'an engine of the new version')
+    if (engines.length) { assert.equal(JSON.parse(readFileSync(join(data, 'format.json'), 'utf8')).by, OLD); say(`An engine of ${OLD} still works, started by its window while that closed`); engines.forEach(kill); await until(() => !ids('savrion-engine').length, 'that engine is gone', 10_000) }
+    const had = kept()
+    for (const text of MESSAGE) assert.match(said.words, text)
+    await sleep(6000); assert.deepEqual(ids('savrion-engine'), [], 'no engine starts'); assert.deepEqual(kept(), had, 'nothing in the data changed'); assert.ok(!existsSync(join(data, 'older-mac.txt')))
+    return { pid, had, said }
+  }
+  const quit = async ({ pid, said }) => { press(said.Quit); await until(() => !ids('savrion').includes(pid), 'Savrion is gone', 20_000) }
+  const same = async (t, what) => {
+    await t.click(`.nav.task[data-key=${str(one)}]`, '', 30_000); await page.until(`[...document.querySelectorAll('.chat')].some((e) => e.innerText.includes('fix the total'))`, 'the chat', 30_000)
+    await page.until(`${t.find('textarea')}?.value === 'An idea that I didn’t send yet'`, 'the draft', 20_000); await look(what)
+  }
+  for (const [k, v] of set) run('launchctl', 'setenv', k, v)
+  let one, t, OLD
+  try {
+    await step('the released version is installed', () => install(isNew))
+    t = await open(); OLD = (await state()).version
+    await step(`${OLD} makes a chat and a draft`, async () => {
+      await t.folder(shop(join(top, 'shop')), 'shop'); await t.say('fix the total'); await t.wait(() => t.events().some((e) => e.type === 'turn.done'), 'the answer', 60_000)
+      one = await t.task(); await t.say('An idea that I didn’t send yet', { send: false }); await sleep(1500)
+    })
+    let before
+    await step(`after the update from ${OLD}, ${VERSION} says what it needs before it touches anything`, async () => { before = await update(t); assert.ok(isNew()); await look('1 the message') })
+    await step('Quit leaves everything as it was, and nothing comes back by itself', async () => {
+      await quit(before); await sleep(10_000); assert.deepEqual([ids('savrion'), ids('savrion-engine')], [[], []]); assert.deepEqual(kept(), before.had)
+    })
+    await step('started again it asks again, and again nothing changes', async () => { run('open', target); const again = await asking(); await quit(again); await sleep(2000); assert.deepEqual(kept(), before.had) })
+    const oldBack = async () => { rmSync(target, { recursive: true }); run('tar', '-xzf', resolve(released), '-C', apps); assert.ok(!isNew()); t = await open() }
+    await step(`${OLD}, put back by hand, opens the same data, with the chat and the draft`, async () => {
+      mode = 'nothing'; await oldBack(); await until(async () => (await state()).problem, 'what it says about the update', 20_000); const s = await state(); assert.equal(s.version, OLD); say(`${OLD} then says: ${s.problem} It has ${s.ready ? `${s.ready.version} ready` : 'nothing ready'}`)
+      assert.match(s.problem, /couldn’t be installed/); await same(t, '2 the old version again')
+    })
+    await step(`with “Look for new versions” off, ${OLD} stays, also a day later`, async () => {
+      await updates({ do: 'on', on: false }); await end(); const s = saved(); assert.equal(s.off, true); if (s.tried) { s.tried.at -= 2 * 86_400_000; writeFileSync(join(data, 'update/state.json'), JSON.stringify(s)) }
+      t = await open(); await sleep(3000); const [pid] = ids('savrion'), r = spawnSync('osascript', ['-e', `tell application "System Events" to tell (first process whose unix id is ${pid}) to click menu item "Quit Savrion" of menu 1 of menu bar item 2 of menu bar 1`], { encoding: 'utf8' })
+      if (r.status !== 0) say(`Quit in the menu can’t be clicked, so this is only the window that was closed: ${r.stderr.trim()}`); else await until(() => !ids('savrion').length, 'it quits', 30_000)
+      await end(); await sleep(5000); assert.ok(!isNew(), 'the old version stays'); assert.deepEqual(ids('savrion'), [])
+    })
+    await step('Open anyway opens Savrion with everything in it', async () => {
+      t = await open(); await updates({ do: 'on', on: true }); const { pid, said } = await update(t); assert.ok(isNew()); press(said['Open anyway'])
+      await until(() => ids('savrion-engine').length === 1 && JSON.parse(readFileSync(join(data, 'format.json'), 'utf8')).by === VERSION, 'its engine', 60_000); await until(() => { const s = saved(); return s.done?.version === VERSION && !s.tried }, 'it knows that it came', 60_000)
+      await sleep(5000); assert.deepEqual(ids('savrion'), [pid], 'it stays open'); assert.equal(readFileSync(join(data, 'older-mac.txt'), 'utf8'), VERSION); await look('3 opened anyway')
+    })
+    await step('the next start doesn’t ask, has everything, leaves the program for speech alone and finds nothing newer', async () => {
+      await end(); t = await open(); assert.equal(message(), null); assert.equal((await state()).version, VERSION); await same(t, '4 the next start')
+      assert.equal((await page.run(() => window.__TAURI_INTERNALS__.invoke('dictation', { what: { do: 'state' } }))).can, false)
+      mode = 'good'; const s = await check(); assert.equal(s.ready, null); assert.equal(s.problem, null); assert.deepEqual(await page.wrong(), [], 'errors in the page')
+    })
+    await end(); say(`From ${OLD} to ${VERSION} on a Mac that says it has macOS 12.7 went well`)
+  } finally { for (const [k] of set) run('launchctl', 'unsetenv', k) }
+}
+
 try {
-  await (how === 'by-hand' ? byHand() : byItself())
+  await (how === 'by-hand' ? byHand() : how === 'older-mac' ? olderMac() : byItself())
 } catch (e) {
   await look('failed'); say(`**failed**: ${e.message.split('\n')[0]}`); console.log(e.stack)
   const tell = (what, f) => { try { console.log(`---- ${what}\n${f()}`) } catch (x) { console.log(`---- ${what}: ${x.message}`) } }

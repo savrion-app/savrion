@@ -102,20 +102,22 @@ await withEdge(async (p) => {
     await press('Bring the newer part back', '[data-chat]'); await until(p, `document.querySelector('.me-ed textarea')?.value.endsWith(' LATER')`, 'the field is back'); await wait(200); assert.equal((await probe()).any, true)
   })
 
+  /// Into a window of its own. The sidebar says so a moment before the desktop has that window, and it says its list once more then.
+  const out = async () => { await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.key('n', { ctrl: true, shift: true }); await there('.nav.task [aria-label="In its own window"]'); await until(p, `window.asked.some((w) => w.do === 'open')`, 'the desktop has its window') }
   await part('window', async () => {
     // Into a window of its own and back into the main one, with the draft beside it.
     await open(); await chat(T); const id = await p.run(() => document.querySelector('.nav.task.on').dataset.key), k = `draft:${id}:edit`
-    await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.type('A draft of my own'); await pencil(1); await ready(); await add(' MOVED'); await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.key('n', { ctrl: true, shift: true }); await there('.nav.task [aria-label="In its own window"]')
+    await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.type('A draft of my own'); await pencil(1); await ready(); await add(' MOVED'); await out()
     await open('&keep&chat=' + encodeURIComponent(id), true); await until(p, `document.querySelector('.me-ed textarea')?.value.endsWith(' MOVED')`, 'in its own window'); assert.equal(await box(), 'A draft of my own'); await add(' AGAIN')
     await p.run(() => window.fromWindow({ is: 'close', attempt: 3 })); await until(p, `window.asked.some((w) => w.attempt === 3)`, 'the window hands over'); const reply = await p.run(() => window.asked.find((w) => w.attempt === 3)); assert.equal(reply.do, 'done'); assert.match(reply.draft[k], /MOVED AGAIN/)
     // The main window still has what it knew before. What comes back counts, also when it can't be written there.
     for (const disk of ['free', 'full']) {
-      await open(); await chat(T); await pencil(1); await ready(); await add(' OLD'); await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.key('n', { ctrl: true, shift: true }); await there('.nav.task [aria-label="In its own window"]')
+      await open(); await chat(T); await pencil(1); await ready(); await add(' OLD'); await out()
       if (disk === 'full') await full()
       await p.run((task, draft) => { window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task, draft, then: 'open' }) }, id, reply.draft); await until(p, `document.querySelector('.me-ed textarea')?.value.endsWith(' MOVED AGAIN')`, 'back in the main window: ' + disk); await until(p, `document.querySelector('.chat .box textarea').value === 'A draft of my own'`, 'with its draft')
     }
     // Sent in its own window: it doesn't come back.
-    await open(); await chat(T); await pencil(1); await ready(); await add(' OLD'); await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.key('n', { ctrl: true, shift: true }); await there('.nav.task [aria-label="In its own window"]')
+    await open(); await chat(T); await pencil(1); await ready(); await add(' OLD'); await out()
     await p.run((task) => { window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task, draft: {}, then: 'open' }) }, id); await until(p, `document.querySelector('.title h1')?.innerText.startsWith('Fix double') && document.querySelector('.chat .box textarea')`, 'the chat'); await wait(400); assert.equal(await field(), null)
     // It doesn't leave its window while it can't be written down.
     await open('&chat=' + encodeURIComponent(id)); await pencil(1); await ready(); await full(); await add(' STAYS'); await p.run(() => window.fromWindow({ is: 'close', attempt: 4 })); await until(p, `window.asked.some((w) => w.attempt === 4)`, 'an answer'); assert.equal(await p.run(() => window.asked.find((w) => w.attempt === 4).do), 'blocked'); assert.match(await field(), / STAYS$/)

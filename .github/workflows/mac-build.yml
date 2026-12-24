@@ -88,9 +88,9 @@ jobs:
     env:
       ARCH: ${{ matrix.arch }}
       TRIPLE: ${{ matrix.triple }}
-      # The same lowest macOS for both: the first whose WebKit (Safari 16.4) reads the page, see build.target in ui/vite.config.ts.
-      # Copies up to 0.1.2 put a new version in its place without asking which macOS it needs. Newer ones look first (update/swap.rs).
-      MACOSX_DEPLOYMENT_TARGET: '13.3'
+      # The same lowest macOS for both. Savrion needs 13.3, whose WebKit (Safari 16.4) reads the page, and says so itself on an older
+      # one (apps/desktop/src/older_mac.rs). The program for speech is made for 13.3, see packaging/speech.mjs.
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -140,6 +140,8 @@ jobs:
           done
           echo "APP=$app" >> "$GITHUB_ENV"
           echo "OUT=$work/out" >> "$GITHUB_ENV"
+      - name: Everything that the programs take from the system is in the oldest macOS that they are made for
+        run: node packaging/mac/oldest.mjs "$APP"
       - name: Sign ad-hoc, verify, and pack the .dmg and .tar.gz
         run: bash packaging/mac/package.sh "$APP" "$ARCH" "$OUT"
       # The one for Intel can't run on this computer.

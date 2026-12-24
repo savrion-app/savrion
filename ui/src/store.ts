@@ -38,7 +38,7 @@ export const hears = new Set<(c: Change | null) => void>()
 
 // ---------- the world
 
-export const world = { projects: new Map<Id, Project>(), tasks: new Map<Id, Task>(), agents: [] as AgentInfo[], /** Also the ones that are switched off in Settings, which nothing else shows. */ all: [] as AgentInfo[], /** Why there is no Git to work with. */ git: null as Problem | null, /** Work that Savrion waits for, and that takes long. */ waits: [] as Wait[], /** Two tasks that change the same lines. */ clashes: [] as TaskClash[], ready: false }
+export const world = { projects: new Map<Id, Project>(), tasks: new Map<Id, Task>(), agents: [] as AgentInfo[], /** Also the ones that are switched off in Settings, which nothing else shows. */ all: [] as AgentInfo[], /** The engine still looks for some, so one that isn't in the list can be there. */ looking: false, /** Why there is no Git to work with. */ git: null as Problem | null, /** Work that Savrion waits for, and that takes long. */ waits: [] as Wait[], /** Two tasks that change the same lines. */ clashes: [] as TaskClash[], ready: false }
 /// A problem with a way out, such as a folder that moved. `again` does what you wanted once more. Drawn by computer.tsx.
 export const trouble = { now: null as { problem: Problem; folder: string; project?: Project; again?: () => void } | null }, sTrouble = new Signal()
 /// Which projects and tasks there are, and the agents. Not what happens inside a task.
@@ -309,9 +309,10 @@ export const shell = () => link
 export const withShell = (f: (l: Link) => void) => { if (link) f(link); else sooner.push(() => f(link!)) }
 
 /// A chat whose first message waits until its agent is ready. The engine doesn't have it yet, so early.tsx answers for it.
-/// `was`: the tasks such chats became, for a list that shouldn't show them as new.
+/// `was`: such chats and the tasks they became, for a list that shouldn't show one as new and the other as gone. `takes`: this new task is
+/// one of them. Then it gets its place there, and it's never in the list beside the chat that waited.
 export const isEarly = (id: Id) => id[0] === '~'
-export const early: { f?: (call: Call) => Promise<Reply> | undefined; was: Set<Id> } = { was: new Set() }
+export const early: { f?: (call: Call) => Promise<Reply> | undefined; takes?: (t: Task) => boolean; was: Set<Id> } = { was: new Set() }
 
 /// Asks the engine something. Throws a `Problem`.
 export function ask(call: Call): Promise<Reply> {
@@ -378,6 +379,7 @@ function change(c: Change) {
     case 'project': world.projects.set(c.project.id, c.project); touched.add(sWorld); break
     case 'project_gone': world.projects.delete(c.id); touched.add(sWorld); break
     case 'task': {
+      if (early.takes?.(c.task)) break
       const was = world.tasks.get(c.task.id)
       world.tasks.set(c.task.id, c.task)
       // Back in the chat: it's another one now, with numbers of its own. You did that yourself, so nothing in it is new.
@@ -405,6 +407,7 @@ function change(c: Change) {
       break
     }
     case 'agents': agentsAre(c.agents); touched.add(sWorld); break
+    case 'looking': world.looking = c.on; touched.add(sWorld); break
     case 'git': world.git = c.problem; touched.add(sWorld); break
     case 'waits': world.waits = c.waits; touched.add(sWorld); break
     case 'clashes': world.clashes = c.clashes; touched.add(sWorld); break
@@ -423,7 +426,7 @@ function change(c: Change) {
 }
 function fill(w: World) {
   world.projects = new Map(w.projects.map((p) => [p.id, p])); world.tasks = new Map(w.tasks.map((t) => [t.id, t.put ? t : { ...t, put: { pinned: false } }]))
-  agentsAre(w.agents); world.git = w.git ?? null; world.waits = w.waits ?? []; world.clashes = w.clashes ?? []
+  agentsAre(w.agents); world.looking = !!w.looking; world.git = w.git ?? null; world.waits = w.waits ?? []; world.clashes = w.clashes ?? []
 }
 export function receive(p: Push) {
   if (p.t === 'reply') {
@@ -453,7 +456,7 @@ function remember() {
   saving = window.setTimeout(() => {
     saving = 0
     const tasks = [...world.tasks.values()].sort((a, b) => b.since.localeCompare(a.since)).slice(0, 80).map((t) => ({ ...t, question: null, problem: null, queue: [] }))
-    keep.set('world', { projects: [...world.projects.values()], tasks, agents: world.all })
+    keep.set('world', { projects: [...world.projects.values()], tasks, agents: world.all, looking: world.looking })
   }, 2000)
 }
 export function recall() { const w = keep.get<World | null>('world', null); if (w) fill(w) }

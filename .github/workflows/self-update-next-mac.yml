@@ -66,7 +66,18 @@ jobs:
           ONE
       - name: Build and pack this version
         run: bash packaging/pack-for-test.sh "$RUNNER_TEMP/this" "$ARCH" "$TRIPLE"
+      - name: Everything that the programs take from the system is in the oldest macOS that they are made for
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf "$RUNNER_TEMP/this/Savrion-macos-$ARCH.tar.gz" -C "$RUNNER_TEMP/unpacked"
+          node packaging/mac/oldest.mjs "$RUNNER_TEMP/unpacked/Savrion.app" "$GITHUB_WORKSPACE/out/oldest"
+      - name: The last release updates itself on a Mac that is too old for this version
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: bash "$RUNNER_TEMP/one.sh" "released/${TAGS##* }" "$RUNNER_TEMP/this" older-mac older-mac
       - name: Each release updates itself to this version, which trusts another key
+        if: ${{ !cancelled() }}
         timeout-minutes: 20
         run: |
           failed=0

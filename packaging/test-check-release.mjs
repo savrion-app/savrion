@@ -3,13 +3,13 @@
 //   node packaging/test-check-release.mjs
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { gzipSync } from 'node:zlib'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { checkout, commit, exe, git, hash, numbered, released, releaseFolder, serve } from './made-up-release.mjs'
 
 const top = mkdtempSync(join(tmpdir(), 'savrion-check-')), site = join(top, 'site'); mkdirSync(site)
@@ -118,6 +118,31 @@ wrong('the sums are no list', 'upload', ({ edit }) => edit('upload/SHA256SUMS.tx
 wrong('the draft misses a file', 'draft', ({ drop }) => drop('draft/windows-x64.2.txt'), /draft has no windows-x64\.2\.txt/)
 wrong('the draft has a file of an earlier try', 'draft', ({ copy }) => copy('upload/macos-x64.txt', 'draft/old.txt'), /draft has old\.txt/)
 wrong('the draft has another file under this name', 'draft', ({ more }) => more(`draft/${rpm}`), /\.rpm isn’t the same file as upload/)
+
+// ---------- a Mac that is too old for the new version
+const OLD_MAC = ['macos-arm64.txt', 'macos-x64.txt'], without = (dir, stage) => { for (const d of stage === 'draft' ? ['upload', 'draft'] : ['upload']) for (const f of OLD_MAC) unlinkSync(join(dir, d, f)) }
+/// The good release, whose apps need this macOS.
+function needs(dir, version) {
+  const at = join(dir, mac)
+  for (const a of ['arm64', 'x64']) {
+    const f = `Savrion-macos-${a}.tar.gz`, b = gzipSync(gunzipSync(readFileSync(join(at, f))).toString().replace('11.0.0', version)); for (const d of [at, join(dir, 'sign-in')]) writeFileSync(join(d, f), b)
+    const j = join(at, `macos-${a}.unsigned.json`); writeFileSync(j, JSON.stringify({ ...JSON.parse(readFileSync(j, 'utf8')), size: b.length, sha256: hash(b) }))
+  }
+  writeFileSync(join(at, 'SHA256SUMS.txt'), readdirSync(at).filter((n) => /\.(dmg|gz)$/.test(n)).map((n) => `${hash(readFileSync(join(at, n)))}  ${n}\n`).join(''))
+  rmSync(join(dir, 'signed'), { recursive: true }); sign(root, dir); for (const f of readdirSync(join(dir, 'signed'))) copyFileSync(join(dir, 'signed', f), join(dir, 'upload', f)); sums(join(dir, 'upload'))
+}
+test('an app that needs a newer macOS isn’t given to copies that don’t look at that', async () => {
+  const dir = join(top, 'newer mac'); cpSync(good, dir, { recursive: true }); released(site, '0.1.2'); needs(dir, '13.3.0')
+  assert.deepEqual(await check('signed', dir), []); const said = await check('upload', dir); assert.equal(said.length, 2, said.join('\n')); for (const l of said) assert.match(l, /needs macOS 13\.3, and macos-(arm64|x64)\.txt gives it to copies/)
+  without(dir, 'upload'); assert.deepEqual(await check('upload', dir, { noOldMac: true }), [])
+})
+test('the lists for old Macs are left out only when that is asked', async () => {
+  const dir = join(top, 'no old lists'); cpSync(good, dir, { recursive: true }); released(site, '0.1.2')
+  assert.deepEqual(await check('upload', dir, { noOldMac: true }), OLD_MAC.map((f) => `upload has ${f}, which isn’t a part of Savrion ${V} there.`))
+  without(dir, 'draft'); assert.deepEqual((await check('upload', dir)).filter((l) => !/isn’t the same/.test(l)), OLD_MAC.map((f) => `upload has no ${f}.`))
+  for (const stage of ['upload', 'draft']) { assert.deepEqual(await check(stage, dir, { noOldMac: true }), [], stage); const r = tool(root, 'check-release.mjs', stage, dir, '--no-old-mac-lists'); assert.ok(r.good, r.said); assert.match(r.said, /^READY: .* without the lists for a Mac/) }
+  for (const more of [['signed', dir, '--no-old-mac-lists'], ['upload', dir, '--something']]) assert.ok(!tool(root, 'check-release.mjs', ...more).good, more.join(' '))
+})
 
 // ---------- the checkout
 const checkouts = (name, change, says, version) => test(name, async () => {

@@ -348,10 +348,27 @@ fn a_mac_makes_a_jpeg_of_an_iphone_photo() {
     assert!(jpeg.starts_with(&[0xff, 0xd8, 0xff]) && jpeg.len() > 500);
     assert!(!says_where(&jpeg));
     assert!(!jpeg.windows(4).any(|w| w == b"GPS\0"));
-    // Something else with this name.
+}
+
+/// macOS gives nothing for these. That is said, and doesn't end the program.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_mac_says_that_a_broken_iphone_photo_cannot_be_read() {
+    let photo = std::fs::read(Path::new(FILES).join("lying.heic")).unwrap();
     let f = Folder::new();
-    let g = give(&f.file("phone.heic", b"not a photo at all"), None);
-    assert_eq!(g.made.state, State::Unread);
+    let half = &photo[..photo.len() / 2];
+    for (name, bytes) in [
+        ("other.heic", b"not a photo at all".as_slice()),
+        ("empty.heic", b""),
+        ("start.heic", &photo[..64]),
+    ] {
+        let g = give(&f.file(name, bytes), None);
+        assert_eq!(g.made.state, State::Unread, "{name}");
+        assert!(g.made.made.is_none() && g.made.line.is_some(), "{name}");
+    }
+    // Of half a photo macOS may still show something. Either way there is an answer.
+    let g = give(&f.file("half.heic", half), None);
+    assert_eq!(g.made.made.is_some(), g.made.state == State::Ready);
 }
 
 #[cfg(not(any(target_os = "macos", all(windows, feature = "heic"))))]

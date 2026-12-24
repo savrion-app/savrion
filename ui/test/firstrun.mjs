@@ -74,6 +74,11 @@ await withEdge(async (p) => {
     await until(p, () => document.querySelector('.fr-ex'), 'the examples are back')
   })
 
+  await test('back in the window twice, quickly: it still looks after the second time, once', async () => {
+    await open('empty&noagent'); await asks(); const back = () => p.run(() => window.dispatchEvent(new Event('focus'))), looks = async () => (await asked('agents.check')).length
+    await back(); assert.equal(await looks(), 1); await wait(500); await back(); await back(); assert.equal(await looks(), 1, 'not at once')
+    await wait(10_000); assert.equal(await looks(), 2)
+  })
   // Back in the window after a while: it looks at most every ten seconds.
   const later = () => p.run(() => { const now = Date.now.bind(Date); Date.now = () => now() + 11_000; window.dispatchEvent(new Event('focus')) })
   await test('nothing installed: one line with one button, the rest behind Other agents', async () => {
@@ -149,6 +154,21 @@ await withEdge(async (p) => {
     assert.equal((await asked('task.start')).length, 1); assert.ok(!(await p.run(() => localStorage.early)), 'nothing waits any more')
   })
 
+  // The new chat comes twice from the engine: as the answer and as a change for everyone. Which one is first differs, so both are tried.
+  // Counted apart: rows on the screen, also one that still fades, chats in the engine, times it was sent, and what the agent was given.
+  await test('the waiting chat becomes the real one, whichever news comes first: one row, one chat, one message', async () => {
+    for (const order of ['', '&replylate', '&replyfirst']) for (const redrawn of [false, true]) {
+      const how = (order || 'as usual') + (redrawn ? ', and the sidebar is drawn all the time' : '')
+      await open('empty&signedout' + order); await asks(); await send('Make a page'); await waits(); await watch()
+      // The changes of a slow frame wait, while something else draws the list again.
+      if (redrawn) await p.run(() => { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => (String(f).includes('frames_') ? raf(f) : setTimeout(() => raf(f), 200)); setInterval(() => document.querySelector('.side-l .nav.task')?.click(), 15) })
+      await signsIn(); await started(); await until(p, () => !localStorage.early && document.querySelector('.chat .box:not(.waits) textarea'), 'the real chat'); await wait(1000)
+      const seen = [...new Set((await watched()).map((x) => x.split(',')[0]))], given = await p.run(() => window.given())
+      assert.deepEqual([(await asked('task.start')).length, given.chats, given.messages], [1, 1, ['Make a page']], `sent once, one chat, one message: ${how}`)
+      assert.deepEqual(seen, ['1'], `rows on the screen: ${how}`)
+    }
+  })
+
   await test('you can look elsewhere while it waits, and it still goes by itself', async () => {
     await open('empty&signedout'); await asks(); await send('Make a page'); await waits(); await signsIn()
     await press('.side .nav', 'Overview'); await until(p, () => !!document.querySelector('.ov'), 'Overview'); await started(); await wait(600)
@@ -201,7 +221,8 @@ await withEdge(async (p) => {
   })
 
   // What Settings would have changed: the engine tells the new list of agents.
-  const agentsNow = (f) => p.run(`(() => { const copy = window.structuredClone; window.structuredClone = (v, o) => { const r = copy(v, o); if (r.t !== 'snapshot') return r; window.structuredClone = copy; const { agents } = r.snapshot; (${f})(agents); return { t: 'changes', changes: [{ is: 'agents', agents }] } }; window.restart() })()`)
+  // `looking`: whether the engine still looks for the ones that aren't in it.
+  const agentsNow = (f, looking = false) => p.run(`(() => { const copy = window.structuredClone; window.structuredClone = (v, o) => { const r = copy(v, o); if (r.t !== 'snapshot') return r; window.structuredClone = copy; const { agents } = r.snapshot; (${f})(agents); return { t: 'changes', changes: [{ is: 'looking', on: ${looking} }, { is: 'agents', agents }] } }; window.restart() })()`)
   await test('its account or agent was removed: it says so, goes nowhere by itself, and you choose another', async () => {
     await open('empty&accounts'); await press('[aria-label^=Model]', ''); await until(p, () => document.querySelector('[data-account=acc-client]'), 'the Client account'); await press('[data-account=acc-client]', ''); await p.key('Escape')
     await until(p, () => document.querySelector('.fr:not([hidden]) .fr-a'), 'not ready'); await asks(); await send('for Client only'); await waits()
@@ -219,7 +240,7 @@ await withEdge(async (p) => {
   })
 
   await test('an agent that the engine still looks for is not removed, no other one is offered, and the message goes once it is there', async () => {
-    const without = (kinds) => agentsNow(`(l) => { for (const k of ${JSON.stringify(kinds)}) l.splice(l.findIndex((a) => a.kind === k), 1); const o = l.find((a) => a.kind === 'opencode'); o.found = false; o.version = null }`)
+    const without = (kinds, looking = true) => agentsNow(`(l) => { for (const k of ${JSON.stringify(kinds)}) l.splice(l.findIndex((a) => a.kind === k), 1); const o = l.find((a) => a.kind === 'opencode'); o.found = false; o.version = null }`, looking)
     const looks = () => p.run(() => document.querySelector('.fr')?.ariaLabel ?? '')
     // Nothing found yet: no line about OpenCode, and what you send is kept.
     await open('empty&signedout'); await without(['claude', 'codex']); await until(p, () => /Looking for agents/.test(document.querySelector('.fr')?.ariaLabel), 'it looks'); await wait(300); assert.equal(await line(), '')
@@ -236,6 +257,9 @@ await withEdge(async (p) => {
     // Sent before, and only then left out.
     await open('empty&signedout'); await asks(); await send('Make a page'); await waits(); await without(['claude']); await until(p, has('Your message goes once Claude Code is found'), 'it still looks'); await wait(300); assert.equal(await p.run(has('was removed')), false); assert.deepEqual(await asked('task.start'), [], 'not to Codex')
     await agentsNow("(l) => { const c = l.find((a) => a.kind === 'claude'); c.signed_in = true }"); await started(); assert.deepEqual((await asked('task.start')).map((r) => [r.agent, r.text]), [['claude', 'Make a page']])
+    // It looked everywhere, and Claude Code isn't in the list: then it was removed, and the message still goes to nobody else.
+    await open('empty&signedout'); await asks(); await send('Make a page'); await waits(); await without(['claude']); await until(p, has('Your message goes once Claude Code is found'), 'it looks')
+    await without(['claude'], false); await until(p, has('Claude Code was removed'), 'it says so'); await wait(300); assert.deepEqual(await asked('task.start'), [], 'removed, and not to Codex'); assert.equal((await bubble()).t, 'Make a page')
   })
 
   await test('the engine restarts before it answers: Send again only after its next list, so nothing starts twice', async () => {

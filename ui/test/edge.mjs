@@ -55,7 +55,8 @@ async function drive(use, how) {
   const profile = mkdtempSync(join(tmpdir(), `savrion-ui-${process.pid}-`))
   // Edge talks through a pipe instead of a port: nothing else on this computer can reach it, and it closes by itself when this process is gone.
   // Without the skip, Edge starts itself a second time, and that one would stay behind after the test.
-  const edge = spawn(exe, ['--headless=new', '--edge-skip-compat-layer-relaunch', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--disable-features=msEdgeSidebarV2,Translate', '--force-color-profile=srgb', ...(how.apart ? [] : ['--renderer-process-limit=1']), 'about:blank'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] })
+  // Test machines have motion off, and then nobody sees a fault of something that moves. A test that wants it off says so with `p.media`.
+  const edge = spawn(exe, ['--headless=new', '--edge-skip-compat-layer-relaunch', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--disable-features=msEdgeSidebarV2,Translate', '--force-color-profile=srgb', '--force-prefers-no-reduced-motion', ...(how.apart ? [] : ['--renderer-process-limit=1']), 'about:blank'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] })
   // What it said last goes along in the error when it closes by itself. On a test machine with Ubuntu 24.04 it says that it has no sandbox:
   // `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` in the job lets it make one. Never start it without its sandbox.
   let heard = ''; edge.stderr.setEncoding('utf8'); edge.stderr.on('data', (d) => { heard = (heard + d).slice(-20_000) }); edge.stderr.on('error', () => {}); edge.stderr.unref?.()
@@ -74,7 +75,7 @@ async function drive(use, how) {
     let n = 0, crashed, loaded = () => {}, session, rest = '', left = -1
     const cdp = (method, params = {}, at = session) => new Promise((ok, no) => {
       if (gone) return no(closed())
-      open.set(++n, { ok, no }); out.write(JSON.stringify({ id: n, method, params, ...(at && !method.startsWith('Target.') ? { sessionId: at } : {}) }) + '\0')
+      open.set(++n, { ok, no, at }); out.write(JSON.stringify({ id: n, method, params, ...(at && !method.startsWith('Target.') ? { sessionId: at } : {}) }) + '\0')
     })
     out.on('error', () => {}); edge.on('exit', () => setTimeout(() => { const e = closed(); for (const w of open.values()) w.no(e) }, 200)) // its last words can come just after it
     on.setEncoding('utf8'); on.on('data', (d) => {
@@ -82,6 +83,8 @@ async function drive(use, how) {
       for (const x of all) {
         const m = JSON.parse(x)
         if (m.id) { const w = open.get(m.id); open.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result) }
+        // The app put another frame in the place of this one. What was still asked there often gets no answer from Edge any more, so it ends here. A late answer changes nothing.
+        else if (m.method === 'Target.detachedFromTarget' && m.params.sessionId !== session) { for (const w of open.values()) if (w.at === m.params.sessionId) w.no(Object.assign(new Error('The frame was replaced'), { replaced: true })) }
         else if (m.method === 'Inspector.targetCrashed' && m.sessionId === session) crashed?.()
         else if (m.method === 'Page.loadEventFired') loaded()
         // A page that is left while it loads a part of itself says that the part failed. That is not a fault: only what the old
@@ -105,10 +108,11 @@ async function drive(use, how) {
         })])
       } finally { clearTimeout(timer) }
     }
-    const ask = async (method, params = {}, at = session) => { if (hung) throw hung; return inTime(cdp(method, params, at), () => `${method} ${params.expression ?? JSON.stringify(params)}`) }
-    const late = setTimeout(() => { console.error('Edge did not start'); process.exit(1) }, 30_000)
+    const ask = async (method, params = {}, at = session, where = '') => { if (hung) throw hung; return inTime(cdp(method, params, at), () => `${method} ${where}${params.expression ?? JSON.stringify(params)}`) }
+    // The very first start on GitHub's Linux takes 15 to 22 seconds, and now and then more than 30. After that it's about one.
+    const late = setTimeout(() => { console.error(`Edge did not start in 90 s. It said last: ${heard.trim().split(/\r?\n/).slice(-8).join('\n') || 'nothing'}`); process.exit(1) }, 90_000)
     let page
-    while (!(page = (await ask('Target.getTargets')).targetInfos.find((t) => t.type === 'page'))) await wait(50)
+    while (!(page = (await cdp('Target.getTargets')).targetInfos.find((t) => t.type === 'page'))) await wait(50)
     session = (await ask('Target.attachToTarget', { targetId: page.targetId, flatten: true })).sessionId; clearTimeout(late)
     await ask('Page.enable'); await ask('Runtime.enable')
     const run = async (f, ...args) => {
@@ -136,17 +140,23 @@ async function drive(use, how) {
         } finally { clearTimeout(timer); crashed = undefined }
       },
       /// Runs something inside a frame whose address has these words, also when the browser gave it a program of its own.
+      /// When the app puts a new frame in its place meanwhile, it asks the new one. A frame that stays and says nothing is a hang, with its address.
       frame: async (words, expression) => {
-        const own = (await ask('Target.getTargets')).targetInfos.find((t) => t.type === 'iframe' && t.url.includes(words))
-        const at = own ? (await ask('Target.attachToTarget', { targetId: own.targetId, flatten: true })).sessionId : session
-        try {
-          const seek = (n) => (n.frame.url.includes(words) ? n.frame.id : (n.childFrames ?? []).map(seek).find(Boolean)), frameId = seek((await ask('Page.getFrameTree', {}, at)).frameTree)
-          if (!frameId) throw new Error(`no frame at ${words}`)
-          const { executionContextId } = await ask('Page.createIsolatedWorld', { frameId }, at)
-          const r = await ask('Runtime.evaluate', { expression, contextId: executionContextId, awaitPromise: true, returnByValue: true }, at)
-          if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
-          return r.result.value
-        } finally { if (own && !hung) await ask('Target.detachFromTarget', { sessionId: at }) }
+        const where = `in the frame ${words}: `
+        const once = async () => {
+          const own = (await ask('Target.getTargets')).targetInfos.find((t) => t.type === 'iframe' && t.url.includes(words))
+          const at = own ? (await ask('Target.attachToTarget', { targetId: own.targetId, flatten: true })).sessionId : session
+          try {
+            const seek = (n) => (n.frame.url.includes(words) ? n.frame.id : (n.childFrames ?? []).map(seek).find(Boolean)), frameId = seek((await ask('Page.getFrameTree', {}, at, where)).frameTree)
+            if (!frameId) throw new Error(`no frame at ${words}`)
+            const { executionContextId } = await ask('Page.createIsolatedWorld', { frameId }, at, where)
+            const r = await ask('Runtime.evaluate', { expression, contextId: executionContextId, awaitPromise: true, returnByValue: true }, at, where)
+            if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
+            return r.result.value
+          } finally { if (own && !hung) await ask('Target.detachFromTarget', { sessionId: at }).catch((e) => { if (e.hung) throw e }) }
+        }
+        // The new frame can take a moment to come. If it doesn't, the last error says so.
+        for (let since; ; await wait(50)) try { return await once() } catch (e) { if (e.replaced) since ??= Date.now(); if (e.hung || !since || Date.now() - since > 10_000) throw e }
       },
       // Only inspect failed local assets on demand. Leave query strings and unrelated requests out of the log.
       failedAssets: () => run(() => performance.getEntriesByType('resource').flatMap((entry) => {
@@ -162,6 +172,15 @@ async function drive(use, how) {
       /// How this computer writes times and dates, from the next page on. Without a name: British, so a test reads the same on every computer.
       locale: async (locale = 'en-GB') => { await ask('Emulation.setLocaleOverride'); await ask('Emulation.setLocaleOverride', { locale }) },
       media: (f) => ask('Emulation.setEmulatedMedia', { features: Object.entries(f).map(([name, value]) => ({ name, value })) }),
+      /// Waits until everything that moves has arrived, by the end of each animation itself. What moves without end doesn't count.
+      settled: () => run(async () => {
+        const frame = () => new Promise((f) => requestAnimationFrame(f))
+        for (await frame(); ; await frame()) {
+          const moves = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity)
+          if (!moves.length) return
+          await Promise.allSettled(moves.map((a) => a.finished))
+        }
+      }),
       /// Every page starts like on a new computer. `keep`: with what the last one saved.
       open: async (query, keep = false) => {
         if (!keep || site < 0) site = (site + 1) % 4

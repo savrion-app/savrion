@@ -1338,7 +1338,7 @@ pub struct TermInfo {
     #[serde(default)] #[ts(optional)] pub same: Option<bool>,
 }
 
-pub struct World { pub projects: Vec<Project>, pub tasks: Vec<Task>, pub agents: Vec<AgentInfo>, /** The limits that the user set. */ #[serde(default)] #[ts(as = "Option<Vec<Cap>>", optional)] pub caps: Vec<Cap>, /** What agents may do without a question, the newest last. */ #[serde(default)] pub allowed: Vec<AllowRule>, #[serde(default)] pub terms: Vec<TermInfo>, #[serde(default)] pub autos: Vec<Automation>, #[serde(default)] pub skills: Vec<SkillList>,
+pub struct World { pub projects: Vec<Project>, pub tasks: Vec<Task>, pub agents: Vec<AgentInfo>, /** As `Change::Looking`. */ #[serde(default)] #[ts(as = "Option<bool>", optional)] pub looking: bool, /** The limits that the user set. */ #[serde(default)] #[ts(as = "Option<Vec<Cap>>", optional)] pub caps: Vec<Cap>, /** What agents may do without a question, the newest last. */ #[serde(default)] pub allowed: Vec<AllowRule>, #[serde(default)] pub terms: Vec<TermInfo>, #[serde(default)] pub autos: Vec<Automation>, #[serde(default)] pub skills: Vec<SkillList>,
     /// Why there is no Git to work with: it isn't installed, or it's too old. Chats without a project work without it.
     #[serde(default)] pub git: Option<Problem>,
     #[serde(default)] pub waits: Vec<Wait>,
@@ -1362,6 +1362,9 @@ pub enum Change {
     /// as soon as something else happens in the chat.
     Suggested { task: Id, text: String },
     Agents { agents: Vec<AgentInfo> },
+    /// The shell of the user still has to say where programs are, so an agent can be missing from the list that is on this
+    /// computer. Off: the list is whole, and one that isn't in it is gone.
+    Looking { on: bool },
     AgentsNew { new: AgentsNew },
     /// The whole list, also when what is used changed.
     Caps { caps: Vec<Cap> },

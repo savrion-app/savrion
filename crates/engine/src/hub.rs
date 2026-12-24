@@ -35,6 +35,7 @@ struct State {
     projects: BTreeMap<Id, Project>,
     tasks: BTreeMap<Id, Task>,
     agents: Vec<AgentInfo>,
+    looking: bool,
     /// The models of OpenRouter that the user can choose, in the menu of each agent that can use them.
     more: Vec<Model>,
     terms: BTreeMap<Id, TermInfo>,
@@ -67,6 +68,7 @@ impl Hub {
             projects: s.projects.values().cloned().collect(),
             tasks: s.tasks.values().cloned().collect(),
             agents: s.agents.clone(),
+            looking: s.looking,
             allowed: s.allowed.clone(),
             caps: s.caps.clone(),
             terms: s.terms.values().cloned().collect(),
@@ -183,6 +185,8 @@ impl Hub {
             Change::Waits { waits } => s.waits = waits.clone(),
             Change::Clashes { clashes } => s.clashes = clashes.clone(),
             Change::Agents { agents } => s.agents = agents.clone(),
+            Change::Looking { on } if s.looking == *on => return,
+            Change::Looking { on } => s.looking = *on,
             Change::Allowed { allowed } => s.allowed = allowed.clone(),
             Change::Caps { caps } => s.caps = caps.clone(),
             // Only for the windows that are open now. A new one asks with `task.files`. Folders and the output of a

@@ -8,6 +8,7 @@ import { examplesFor, factsOf, fullName, getIt, lineOf, modelsOf, online, outdat
 import { inUse } from './curated'
 import { AgentLogo, B, cx, Dialog, Icon, Mark } from './kit/kit'
 import type { IconName } from './kit/icons'
+import { onBack } from './comeback'
 import { copy } from './md'
 import { SignB, SignHow, SignMore, useSigning } from './signin'
 import { accountName, asAccount, eachAccount, type Seen } from './accounts'
@@ -32,15 +33,13 @@ export function useOnline() {
   return on
 }
 
-/// Coming back from an installer or a terminal is enough to look again. Not more often than that: a check starts the agents.
+/// Coming back from an installer or a terminal is enough to look again.
 /// How often it looked, so that a line can say that nothing changed.
 function useBack(on: boolean) {
   const [looked, setLooked] = useState(0)
   useEffect(() => {
     if (!on) return setLooked(0)
-    let last = 0
-    const f = () => { if (Date.now() - last > 10_000) { last = Date.now(); ask({ cmd: 'agents.check', args: {} }).then(() => setLooked((n) => n + 1), () => {}) } }
-    addEventListener('focus', f); return () => removeEventListener('focus', f)
+    return onBack(() => { ask({ cmd: 'agents.check', args: {} }).then(() => setLooked((n) => n + 1), () => {}) })
   }, [on])
   return looked
 }

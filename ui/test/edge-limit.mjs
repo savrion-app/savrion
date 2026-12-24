@@ -7,12 +7,15 @@ const pages = {
   '/still.html': '<!doctype html><p>Still here</p>',
   '/frame.html': '<!doctype html><iframe src="/inside.html"></iframe>',
   '/inside.html': '<!doctype html><p>Inside</p>',
+  // With `apart` this frame gets a program of its own, as the frames of files and web pages in the app.
+  '/apart.html': '<!doctype html><iframe sandbox="allow-scripts" src="/inside.html"></iframe>',
   // Its picture never comes, so this page never says that it has loaded.
   '/endless.html': '<!doctype html><img src="/never.png">',
 }
 /// One browser each: after a request without an answer it isn't used again.
-async function hangs(name, page, use, says) {
-  const how = { more: (q, a, { pathname }) => { if (pathname === '/never.png') return true; if (!pages[pathname]) return false; a.writeHead(200, { 'content-type': 'text/html' }).end(pages[pathname]); return true } }
+const more = (q, a, { pathname }) => { if (pathname === '/never.png') return true; if (!pages[pathname]) return false; a.writeHead(200, { 'content-type': 'text/html' }).end(pages[pathname]); return true }
+async function hangs(name, page, use, says, apart = false) {
+  const how = { more, apart }
   let from
   await assert.rejects(withEdge(async (p) => {
     await p.open(page)
@@ -30,7 +33,22 @@ await hangs('a page that never loads', 'still.html', (p) => p.open('endless.html
 await hangs('something in a frame', 'frame.html', async (p) => {
   assert.equal(await p.frame('/inside.html', 'document.body.innerText.trim()'), 'Inside')
   await p.frame('/inside.html', 'new Promise(() => {})')
-}, /^Edge gave no answer in 1 s to Runtime\.evaluate new Promise/)
+}, /^Edge gave no answer in 1 s to Runtime\.evaluate in the frame \/inside\.html: new Promise/)
+// The same for a frame with a program of its own: it's still there, so nothing else is asked instead.
+const program = async (p) => { assert.equal(await p.frame('/inside.html', 'document.body.innerText.trim()'), 'Inside'); assert.ok((await p.cdp('Target.getTargets')).targetInfos.some((t) => t.type === 'iframe' && t.url.endsWith('/inside.html')), 'a program of its own') }
+await hangs('something in a frame with its own program', 'apart.html', async (p) => { await program(p); await p.frame('/inside.html', 'new Promise(() => {})') }, /^Edge gave no answer in 1 s to Runtime\.evaluate in the frame \/inside\.html: new Promise/, true)
+await hangs('a frame that keeps computing', 'apart.html', async (p) => { await program(p); await p.frame('/inside.html', 'void setTimeout(() => { for (;;); }, 50)'); for (let i = 0; i < 40; i++) { await p.frame('/inside.html', '1').catch((e) => { if (e.hung) throw e }); await new Promise((r) => setTimeout(r, 50)) } }, /^Edge gave no answer in 1 s to \S+ in the frame \/inside\.html: /, true)
+// The app writes a file again and puts a new frame in the place of the old one, just after something was asked in the old one.
+const how = { more, apart: true }
+await withEdge(async (p) => {
+  await p.open('apart.html'); await program(p); how.limit = 10_000 // The new frame has to start first, which takes a moment on a busy computer.
+  await p.run(() => void setTimeout(() => { const old = document.querySelector('iframe'), fresh = old.cloneNode(); fresh.src = '/inside.html?new'; old.replaceWith(fresh) }, 300))
+  assert.equal(await p.frame('/inside.html', `location.search || new Promise(() => {})`), '?new', 'the new frame answers')
+  // One that goes away for good is an ordinary error, and the page still answers.
+  await p.run(() => void setTimeout(() => document.querySelector('iframe').remove(), 300))
+  await assert.rejects(p.frame('/inside.html', 'new Promise(() => {})'), (e) => !e.hung && /no frame at \/inside\.html/.test(e.message)); assert.equal(await p.run('1 + 1'), 2)
+}, how)
+console.log('ok  a frame that is replaced')
 // Tests that ask again and again don't wait for every time: only the first one takes its second.
 await hangs('asking again', 'still.html', async (p) => {
   await assert.rejects(p.run('new Promise(() => {})'), /no answer/)
