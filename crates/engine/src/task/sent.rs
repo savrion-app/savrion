@@ -43,11 +43,19 @@ impl Worker {
         }
         match self.in_chat(id, made) {
             Ok(None) => None,
-            Ok(Some(Body::User {
-                text: said,
-                files: with,
-                ..
-            })) => {
+            // The agent of this version never got it.
+            Ok(Some((Body::User { .. }, true))) => Some(Err(problem(
+                "This message is in an earlier version of this chat, so Savrion didn't send it again.",
+                None,
+            ))),
+            Ok(Some((
+                Body::User {
+                    text: said,
+                    files: with,
+                    ..
+                },
+                false,
+            ))) => {
                 let same = self.same(&said, &with, text, files);
                 Some(there(same, self))
             }
@@ -89,11 +97,11 @@ impl Worker {
             && with.iter().zip(files).all(|(a, b)| one(a, b))
     }
 
-    /// The message as it was read or given back, also in what the user went back from. From the newest line on, and never
-    /// further than when its number was made. So first one line: when that is older already, nothing more is read.
-    fn in_chat(&self, id: &Id, made: u64) -> Result<Option<Body>, Problem> {
-        let kept = self.task.kept.iter().rev().map(|k| &k.id);
-        for chat in std::iter::once(&self.task.chat).chain(kept) {
+    /// The message as it was read or given back. True: it's only in what the user went back from. From the newest line on, and
+    /// never further than when its number was made. So first one line: when that is older already, nothing more is read.
+    fn in_chat(&self, id: &Id, made: u64) -> Result<Option<(Body, bool)>, Problem> {
+        let kept = self.task.kept.iter().rev().map(|k| (&k.id, true));
+        for (chat, kept) in std::iter::once((&self.task.chat, false)).chain(kept) {
             let (mut before, mut lines) = (None, 1);
             loop {
                 let (events, more) = self.e.store.read(chat, before, lines).map_err(disk)?;
@@ -101,7 +109,7 @@ impl Worker {
                     matches!(&e.body, Body::User { id: i, .. } | Body::Unsent { id: i, .. } if i == id)
                 });
                 if let Some(e) = hit {
-                    return Ok(Some(e.body.clone()));
+                    return Ok(Some((e.body.clone(), kept)));
                 }
                 let Some(first) = events.first() else { break };
                 let older = time::millis(&first.at).is_some_and(|at| at + CLOCK < made);

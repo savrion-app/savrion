@@ -184,7 +184,10 @@ function Open({ task, file }: { task: Task; file?: string }) {
     onWay.current = false; setSending(false)
     if (!r) return
     const more = keptNow().comments.filter((c) => c.text.trim())
-    say(`${unsent.length === 1 ? 'Your comment went' : `${unsent.length} comments went`} to ${who}${busy(task) ? ', for after this step' : ''}`)
+    const later = busy(task) ? ', for after this step' : ''
+    // The agent can be at work on the first ones already, so you hear that those were there.
+    if (there) say(rest.length ? `Your first message had arrived. Only what is new or changed went to ${who} now${later}` : 'Your first message had arrived, so nothing went now')
+    else say(`${unsent.length === 1 ? 'Your comment went' : `${unsent.length} comments went`} to ${who}${later}`)
     const v = view(); if (!more.length && 'task' in v && v.task === task.id) go({ at: 'chat', task: task.id })
   }
   /// What changed after you looked: the engine then doesn't merge, and says which files. Also when that happened during the 10 seconds.

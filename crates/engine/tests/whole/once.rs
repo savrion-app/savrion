@@ -587,6 +587,52 @@ async fn a_message_that_went_back_to_the_box_is_not_sent_again() {
     assert_eq!(times(&p, &task, "and this").await, (0, 1, 0));
 }
 
+/// The agent of the version that is open never got it, so it doesn't count as sent there.
+#[tokio::test]
+async fn a_message_in_a_version_you_left_does_not_count_as_sent() {
+    let p = Place::new();
+    let engine = p.start("20");
+    let mut w = p.window().await;
+    let task = ready(&p, &mut w).await;
+    let call = say(&task, "and this", Some(&crate::time::new_id()));
+    w.ask(call.clone()).await.unwrap();
+    w.until("the message in the chat", |w| {
+        w.events
+            .iter()
+            .any(|e| matches!(&e.body, Body::User { text, .. } if text == "and this"))
+    })
+    .await;
+    w.allow_all(&task, TaskState::Ready).await;
+    crate::back::back(&mut w, &task, "and this", false).await;
+    let no = w.ask(call.clone()).await.unwrap_err();
+    assert!(no.text.contains("earlier version"), "{no:?}");
+    assert_eq!(times(&p, &task, "and this").await, (0, 0, 0));
+    drop((w, engine));
+
+    let _engine = p.start("20");
+    let mut w = p.window().await;
+    let no = w.ask(call.clone()).await.unwrap_err();
+    assert!(no.text.contains("earlier version"), "{no:?}");
+    // Back in that version it's simply there.
+    let kept = w.task(&task).kept[0].id.clone();
+    crate::back::bring(&mut w, &task, &kept).await;
+    w.ask(call).await.unwrap();
+    sleep(Duration::from_millis(500)).await;
+    assert_eq!(times(&p, &task, "and this").await, (1, 0, 0));
+    // The same words with a number of their own go.
+    crate::back::back(&mut w, &task, "and this", false).await;
+    let new = crate::time::new_id();
+    w.ask(say(&task, "and this", Some(&new))).await.unwrap();
+    w.until("the message in the chat", |w| {
+        w.events
+            .iter()
+            .any(|e| matches!(&e.body, Body::User { id, .. } if *id == new))
+    })
+    .await;
+    w.allow_all(&task, TaskState::Ready).await;
+    assert_eq!(times(&p, &task, "and this").await, (1, 0, 0));
+}
+
 /// The worst fault would be a message that counts as sent and never went.
 #[tokio::test]
 async fn equal_words_of_two_presses_are_two_messages() {

@@ -201,9 +201,16 @@ await withEdge(async (p) => {
     await press('.review .bar .b', 'Send back'); await until(p, () => document.body.innerText.includes('couldn’t look whether your comments arrived'), 'it says so')
     assert.equal(await p.run(() => window.sent.length), 1); assert.equal((await reviews()).comments.length, 2)
     await p.run(() => { window.unreadable = false }); await back(2); const [first, second] = await p.run(() => window.sent)
+    await until(p, () => document.body.innerText.includes('Your first message had arrived. Only what is new or changed went to Claude now'), 'it says what went')
     assert.match(first.text, /One place for the key/); assert.notEqual(second.send, first.send)
     assert.match(second.text, /Why twice\?[\s\S]*Only answer this/); assert.doesNotMatch(second.text, /One place for the key/)
     await wait(300); assert.equal(await reviews(), null, 'none is left')
+  })
+  await part('with numbers: when the first message did arrive and you took a comment away, nothing goes', async () => {
+    await twoComments('&restartkept'); await back(1); await until(p, () => document.body.innerText.includes('was restarted before this was done'), 'no answer came', 40000)
+    await press('.review .comment .b', 'Remove the comment'); await press('.review .bar .b', 'Send back')
+    await until(p, () => document.body.innerText.includes('Your first message had arrived, so nothing went now'), 'it says so')
+    assert.equal(await p.run(() => window.sent.length), 1); assert.equal(await reviews(), null, 'none is left')
   })
   await part('with numbers: after a no of the engine your comments get a new number', async () => {
     await twoComments('&refuseonce'); await back(1); await until(p, () => document.body.innerText.includes('The disk is full'), 'why'); assert.equal((await reviews()).sent, undefined)
