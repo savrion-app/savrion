@@ -1,0 +1,71 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: walk3-row"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / why a row and a message stay"
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "why a row and a message stay"
+        run: |
+          mkdir -p out
+          git fetch -q --depth 1 origin efbd47449f414402ca16b2ee1d3951e4ad2c89c1
+          git worktree add -q ../base efbd47449f414402ca16b2ee1d3951e4ad2c89c1
+          npm --prefix ../base/ui ci --no-audit --no-fund > out/ci.txt 2>&1
+          (cd ui && npx vite build --mode demo --outDir "$RUNNER_TEMP/demo-mine" --emptyOutDir --logLevel error)
+          (cd ../base/ui && npx vite build --mode demo --outDir "$RUNNER_TEMP/demo-base" --emptyOutDir --logLevel error)
+          MINE="$(cygpath -w "$RUNNER_TEMP/demo-mine")"; OLD="$(cygpath -w "$RUNNER_TEMP/demo-base")"
+          cd ui
+          cat > why.mjs <<'X'
+          const { until, wait, withEdge } = await import(process.env.EDGE)
+          await withEdge(async (p) => {
+            const open = async (t) => { await until(p, `[...document.querySelectorAll('.nav.task')].some((b) => b.title.startsWith('${t}'))`, t); await p.run(`[...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('${t}')).click()`) }
+            const slow = (rate) => p.cdp('Emulation.setCPUThrottlingRate', { rate })
+            const start = async () => { await slow(1); await p.size(1440, 900); await p.open('?full&speed=6'); await until(p, `document.querySelector('.app > main')`, 'main'); await until(p, `document.querySelector('.nav.task')`, 'tasks'); await wait(300) }
+            const rows = `[...document.querySelectorAll('.nav.task')].filter((b) => b.title.startsWith('Faster photo')).map((b) => (b.closest('.leaving') ? 'copy' : 'ROW')).join('+')`
+            for (const rate of [1, 1, 6, 6, 20, 20]) try {
+              await start(); await open('Faster photo'); await wait(300)
+              await p.run(() => { const was = Date.now; Date.now = () => was() + 2 * 864e5 }); await p.key('b', { ctrl: true }); await wait(300); await p.key('b', { ctrl: true }); await wait(400); await slow(rate)
+              // Writes down, frame by frame, what stands in the sidebar from the click on.
+              await p.run(`(() => { const l = window.seen = [], from = performance.now(); let was; const look = () => { const now = (${rows} || '-') + ' open:' + (document.querySelector('.nav.task.on')?.title ?? '').slice(0, 6); if (now !== was) l.push(Math.round(performance.now() - from) + ' ' + (was = now)); if (performance.now() - from < 4000) requestAnimationFrame(look) }; look() })()`)
+              await open('Fix double'); await until(p, `document.querySelector('.side-l .nav.quiet')`, 'Earlier'); await p.settled(); const at = await p.run(`${rows} + ' at ' + Math.round(performance.now())`)
+              await wait(1500); console.log('WHY row, slower x' + rate, '| old check finds:', at, '| seen:', (await p.run('window.seen')).join(', '))
+            } catch (e) { console.log('WHY row x' + rate, 'error', e.message.slice(0, 200)) }
+            for (const rate of [1, 1, 6, 6, 20, 20]) try {
+              await start(); await open('Fix double'); await until(p, `document.querySelector('.chat .box') || [...document.querySelectorAll('.review .bar .b')].some((b) => b.innerText.trim().startsWith('Chat'))`, 'open')
+              if (!(await p.run(`!!document.querySelector('.chat .box')`))) await p.run(`[...document.querySelectorAll('.review .bar .b')].find((b) => b.innerText.trim().startsWith('Chat')).click()`)
+              const ready = `(() => { const b = document.querySelector('.b.to-main'); return b && b.getAttribute('aria-disabled') !== 'true' })()`, news = `[...document.querySelectorAll('.toast-a .toast')].filter((x) => x.innerText.includes('Nothing was merged')).map((e) => (e.closest('.leaving') ? 'copy' : 'REAL')).join('+')`
+              await until(p, ready, 'Merge'); await p.run(`document.querySelector('.b.to-main').click()`); await until(p, `document.body.innerText.includes('Nothing is merged yet')`, 'counting'); await p.key('z', { ctrl: true }); await until(p, `!document.body.innerText.includes('Nothing is merged yet')`, 'undo'); await until(p, ready, 'again'); await wait(500); await slow(rate)
+              await p.run(`(() => { const l = window.seen = [], from = performance.now(); window.old = null; let was, merged = 0; const look = () => { const m = document.body.innerText.includes('Go on here whenever'); if (m && ++merged === 6) window.old = ${news} || '-'; const now = (${news} || '-') + (m ? ' merged' : ''); if (now !== was) l.push(Math.round(performance.now() - from) + ' ' + (was = now)); requestAnimationFrame(look) }; look() })()`)
+              await p.key('M', { ctrl: true, shift: true }); await until(p, `document.body.innerText.includes('Merge now')`, 'now'); await p.run(`[...document.querySelectorAll('.macts .b')].find((b) => b.innerText.trim().startsWith('Merge now')).click()`)
+              await until(p, 'window.old !== null', 'merged'); await wait(800); console.log('WHY news, slower x' + rate, '| old check finds:', await p.run('window.old'), '| seen:', (await p.run('window.seen')).join(', '))
+            } catch (e) { console.log('WHY news x' + rate, 'error', e.message.slice(0, 200)) }
+          })
+          X
+          export EDGE=./test/edge.mjs
+          for i in 1 2 3; do for w in base mine; do
+            [ $w = mine ] && export SAVRION_DEMO="$MINE" || export SAVRION_DEMO="$OLD"
+            node why.mjs 2>&1 | sed "s/^/$w /" || true
+          done; done
+          
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
