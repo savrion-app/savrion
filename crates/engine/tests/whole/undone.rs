@@ -19,7 +19,18 @@ fn all(top: &Path) -> BTreeMap<String, Vec<u8>> {
                 add(top, &path, all);
             } else {
                 let name = path.strip_prefix(top).unwrap().to_string_lossy();
-                match std::fs::read(&path) {
+                // Windows says "access denied" about a file that is just being removed, until it's really gone.
+                let since = std::time::Instant::now();
+                let mut said = std::fs::read(&path);
+                while said
+                    .as_ref()
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied)
+                    && since.elapsed().as_secs() < 5
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    said = std::fs::read(&path);
+                }
+                match said {
                     Err(e) if gone(&e) => {}
                     said => drop(all.insert(name.replace('\\', "/"), said.unwrap())),
                 }

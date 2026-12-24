@@ -194,7 +194,8 @@ await withEdge(async (p) => {
     // The text itself, and back.
     await file('report.html'); await click('.fp [aria-label="Show the text itself"]'); await there('.fp .dl'); await click('.fp [aria-label="Show as a page"]'); await there('.see-l')
     // Scripts, when you say so. They still can't reach the app or the internet.
-    await click('.see-l .b'); await until(p, `!document.querySelector('.see-l')?.innerText.includes('Scripts')`, 'only the internet is left'); await wait(1200); assert.equal(await look(`document.querySelector('#o').textContent`), 'It ran')
+    // The bar just came, and a press beside a button that still moves does nothing.
+    await stands('.see-l .b'); await click('.see-l .b'); await until(p, `!document.querySelector('.see-l')?.innerText.includes('Scripts')`, 'only the internet is left'); await wait(1200); assert.equal(await look(`document.querySelector('#o').textContent`), 'It ran')
     const tries = JSON.parse(await look(`document.body.dataset.tries`)); assert.equal(tries.parent, 'SecurityError'); assert.equal(tries.top, 'SecurityError'); assert.equal(tries.store, 'did', 'it forgets, but it doesn’t break'); assert.equal(tries.window, 'null'); assert.equal(tries.commands, 'undefined'); assert.equal(await look(`document.body.dataset.fetch`), 'no'); assert.equal(await look(`fetch('style.css').then(() => 'read', () => 'no')`), 'no', 'nor can it read other files'); assert.equal(knocks.length, 0, `went out: ${JSON.stringify(tries)}`); assert.equal(await p.run(`document.title.includes('ran')`), false)
     // With scripts it always asks, because a page can press its own links.
     await look(`document.querySelector('#out').click()`); await there('.dialog'); await p.key('Escape'); await not('.dialog')
