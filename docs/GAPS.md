@@ -570,7 +570,7 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - A Word, Excel or PowerPoint file with a password isn't opened. The chip says so.
 - .doc, .xls, .ppt, Apple's and OpenDocument files only get a line with what to do.
 - The text of a PDF that you opened with its password stands in Savrion's data folder, as long as its task.
-- PDF page images and the optional HEIC decoder are Windows-only. A Mac makes the JPEG with macOS itself, which hasn't run yet. Linux can't read HEIC. Codex CLI discovery was checked in simulated Windows installation folders. Real ChatGPT-only and CLI installations remain untested.
+- PDF page images and the optional HEIC decoder are Windows-only. A Mac makes the JPEG with macOS itself: that passed on macOS 15 and 26 with one test photo, not with real iPhone photos. Linux can't read HEIC. Codex CLI discovery was checked in simulated Windows installation folders. Real ChatGPT-only and CLI installations remain untested.
 - Dropping and picking real files wasn't seen in the real window. The engine, the reader and the interface are each tested by themselves.
 - Feedback is unavailable without a configured repository. If enabled, opening a prefilled issue shares its contents with GitHub before submission. Remove private information first. Live submission and image pasting are unverified.
 
