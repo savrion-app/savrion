@@ -4,7 +4,7 @@ import { connect } from 'node:net'
 import { join } from 'node:path'
 import { makePdf } from '../see-files.mjs'
 import { assert, fact, root, sleep, str, windows } from './lib.mjs'
-import { answered, chat, drawn, listener, makePng, makeWav, makeWord, open, sees, shell, words } from './things.mjs'
+import { allow, answered, chat, drawn, listener, makePng, makeWav, makeWord, open, sees, shell, words } from './things.mjs'
 
 const BARS = [[28, 107, 120], [232, 163, 122]] // The two bars on every page of makePdf.
 const shown = (t) => t.until(`document.querySelector('.fp .see-f') && document.querySelector('.fp .see-f').style.visibility !== 'hidden' && !!document.querySelector('.fp .fp-z')`, 'the PDF', 30_000)
@@ -79,16 +79,16 @@ export default [
         // Its scripts run when you say so. No browser stops a script from connecting, and the window says that first. But nothing
         // may be asked or told there.
         await open(t, 'plain.html'); await there(t); await sees(t, 'Once scripts run, the page can let a website know that you opened it.', '.see-l')
-        await t.click('.see-l .b', 'Run scripts'); await t.until(`!document.querySelector('.see-l')?.innerText.includes('Scripts')`, 'only the internet is left'); await there(t); await sleep(4000)
+        await allow(t, 'Run scripts'); await t.until(`!document.querySelector('.see-l')?.innerText.includes('Scripts')`, 'only the internet is left'); await there(t); await sleep(4000)
         assert.equal(await t.main.frame('/page/', `document.querySelector('#o').textContent`), 'Its script ran'); assert.deepEqual(http.asked(), [], 'with scripts it asked for something')
         fact(`A web page with scripts and without the internet connected ${all() - none} times, and asked for nothing`); await open(t, 'safe.html'); await there(t)
       } else assert.ok(await t.run(`!!${t.find('.see-l .b', 'Open in your browser')} && !${t.find('.see-l .b', 'Run scripts')}`), 'scripts are only for the browser here')
       // Only with the internet on it arrives, so the counter would have seen it before.
-      const before = https.count(); await t.click('.see-l .b', 'Allow internet'); await t.wait(() => https.count() > before, 'now it may', 20_000)
+      const before = https.count(); await allow(t, 'Allow internet'); await t.wait(() => https.count() > before, 'now it may', 20_000)
       if (windows) {
-        await open(t, 'goes.html'); await t.click('.see-l .b', 'Run scripts'); await sees(t, 'wanted to go to another address', '.fp', 20_000)
+        await open(t, 'goes.html'); await allow(t, 'Run scripts'); await sees(t, 'wanted to go to another address', '.fp', 20_000)
         // A script that never ends: the window goes on, the page is closed, and a PDF after it is shown.
-        await open(t, 'hangs.html'); await t.click('.see-l .b', 'Run scripts'); await sleep(1500); const from = Date.now(); await t.run('1'); assert.ok(Date.now() - from < 1500, 'the window still answers')
+        await open(t, 'hangs.html'); await allow(t, 'Run scripts'); await sleep(1500); const from = Date.now(); await t.run('1'); assert.ok(Date.now() - from < 1500, 'the window still answers')
         await sees(t, 'stopped answering', '.fp', 40_000); fact(`A page whose script never ends is closed after ${Math.round((Date.now() - from) / 1000 + 1.5)} seconds`); await open(t, 'Tides.pdf'); await shown(t); await drawn(t, '.fp .see-f', BARS, 'a PDF after that')
       }
     } finally { http.close(); https.close() }

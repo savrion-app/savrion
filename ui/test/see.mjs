@@ -46,6 +46,8 @@ await withEdge(async (p) => {
   const there = (s, what = s) => until(p, `document.querySelector(${JSON.stringify(s)})`, what), not = (s) => until(p, `!document.querySelector(${JSON.stringify(s)})`, `no ${s}`)
   const text = (s) => p.run((s) => document.querySelector(s)?.innerText.trim() ?? '', s), sees = (t, s = '.fp') => until(p, `(document.querySelector(${JSON.stringify(s)})?.innerText ?? '').includes(${JSON.stringify(t)})`, `${t} in ${s}`)
   const click = async (s) => { await there(s); const [x, y] = await p.run((s) => { const e = document.querySelector(s); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }, s); await send('mouseMoved', x, y, { button: 'none' }); await send('mousePressed', x, y, { button: 'left', clickCount: 1 }); await send('mouseReleased', x, y, { button: 'left', clickCount: 1 }); await wait(60) }
+  /// The first button above a page. The buttons rest for 0.6 seconds when they come.
+  const yes = async () => { await there('.see-l .b'); await wait(700); await click('.see-l .b') }
   const shot = async (n) => { if (SHOTS) { await wait(250); writeFileSync(join(SHOTS, n + '.png'), await p.shot()) } }
   const task = async (t) => { await until(p, `[...document.querySelectorAll('.nav.task')].some((b) => b.title.startsWith(${JSON.stringify(t)}))`, t); await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t); await wait(200) }
   /// Opens a file from the folders, by its name.
@@ -167,18 +169,18 @@ await withEdge(async (p) => {
     await opened(); await press(50); await still('a link that gets its address later'); assert.equal(await p.run(`document.querySelector('.fp')?.dataset.path`), 'files/trap.svg', 'it opens like any file')
     await opened(); await press(50, { button: 'middle' }); await still('the middle button')
     // Also when a script sends the frame there.
-    knocks.length = 0; await file('trapped.html'); await click('.see-l .b'); await still('a script that goes to it'); assert.equal(await look(`document.body.innerText.trim()`), 'Stays')
+    knocks.length = 0; await file('trapped.html'); await yes(); await still('a script that goes to it'); assert.equal(await look(`document.body.innerText.trim()`), 'Stays')
   })
 
   await part('page-busy', async () => {
     const answers = async () => { let most = 0; for (let i = 0; i < 20; i++) { const t = Date.now(); await p.run('1'); most = Math.max(most, Date.now() - t); await wait(50) } return most }
-    await kinds(); await file('floods.html'); await click('.see-l .b'); await sees('sent too much at once'); assert.ok(await answers() < 1000, 'the window answers')
+    await kinds(); await file('floods.html'); await yes(); await sees('sent too much at once'); assert.ok(await answers() < 1000, 'the window answers')
     await click('.fp .see-a .b'); await sees('Scripts are off'); await wait(500); await not('.see-over')
   })
 
   await part('page-mute', async () => {
     // It sends all kinds of things, but never the answer to what it was asked.
-    await kinds(); await file('mutes.html'); await click('.see-l .b'); await sees('stopped answering')
+    await kinds(); await file('mutes.html'); await yes(); await sees('stopped answering')
   })
 
   await part('page', async () => {
@@ -195,18 +197,30 @@ await withEdge(async (p) => {
     await file('report.html'); await click('.fp [aria-label="Show the text itself"]'); await there('.fp .dl'); await click('.fp [aria-label="Show as a page"]'); await there('.see-l')
     // Scripts, when you say so. They still can't reach the app or the internet.
     // The page tells about its scripts and about the internet apart. Until both came, a button can still move to another place.
-    await sees('Scripts and the internet are off'); await click('.see-l .b'); await until(p, `!document.querySelector('.see-l')?.innerText.includes('Scripts')`, 'only the internet is left'); await wait(1200); assert.equal(await look(`document.querySelector('#o').textContent`), 'It ran')
+    await sees('Scripts and the internet are off'); await yes(); await until(p, `!document.querySelector('.see-l')?.innerText.includes('Scripts')`, 'only the internet is left'); await wait(1200); assert.equal(await look(`document.querySelector('#o').textContent`), 'It ran')
     const tries = JSON.parse(await look(`document.body.dataset.tries`)); assert.equal(tries.parent, 'SecurityError'); assert.equal(tries.top, 'SecurityError'); assert.equal(tries.store, 'did', 'it forgets, but it doesn’t break'); assert.equal(tries.window, 'null'); assert.equal(tries.commands, 'undefined'); assert.equal(await look(`document.body.dataset.fetch`), 'no'); assert.equal(await look(`fetch('style.css').then(() => 'read', () => 'no')`), 'no', 'nor can it read other files'); assert.equal(knocks.length, 0, `went out: ${JSON.stringify(tries)}`); assert.equal(await p.run(`document.title.includes('ran')`), false)
     // With scripts it always asks, because a page can press its own links.
     await look(`document.querySelector('#out').click()`); await there('.dialog'); await p.key('Escape'); await not('.dialog')
-    await sees('wants something from the internet', '.see-l'); await click('.see-l .b'); await not('.see-l'); await till(() => knocks.length, 'now it may')
+    await sees('wants something from the internet', '.see-l'); await yes(); await not('.see-l'); await till(() => knocks.length, 'now it may')
     // Another file begins without any of it.
     await file('plain.html'); await until(p, `!document.querySelector('.see-over')`, 'the plain one'); await not('.see-l'); assert.equal(await look(`document.querySelector('h1').textContent`), 'Only words'); await file('report.html'); await sees('Scripts and the internet are off')
-    await file('goes.html'); await click('.see-l .b'); await sees('wanted to go to another address'); await file('empty.html'); await sees('is empty'); await own('files/empty.html')
+    await file('goes.html'); await yes(); await sees('wanted to go to another address'); await file('empty.html'); await sees('is empty'); await own('files/empty.html')
     // A page that never ends is closed, and the window goes on.
-    await file('hangs.html'); await click('.see-l .b'); await wait(1500); const t = Date.now(); await p.run('1'); assert.ok(Date.now() - t < 1000, 'the window still answers'); await sees('stopped answering'); await click('.fp .see-a .b'); await sees('Scripts are off'); await file('Offer.pdf'); await drawn()
+    await file('hangs.html'); await yes(); await wait(1500); const t = Date.now(); await p.run('1'); assert.ok(Date.now() - t < 1000, 'the window still answers'); await sees('stopped answering'); await click('.fp .see-a .b'); await sees('Scripts are off'); await file('Offer.pdf'); await drawn()
     // Where a frame has no program of its own, scripts are for the browser.
     await kinds('&webkit'); await file('report.html'); await there('.see-l'); assert.equal(await text('.see-l .b'), 'Open in your browser')
+  })
+
+  // The line above a page: both buttons come at once, rest for 0.6 seconds, and work with the keyboard.
+  await part('page-steady', async () => {
+    await kinds()
+    await p.run(() => { window.bars = []; const see = () => { const t = document.querySelector('.see-l > span')?.innerText.split(' for this page')[0] ?? ''; if (t !== window.bars.at(-1)) window.bars.push(t); if (t && window.early) { window.early = false; document.querySelector('.see-l .b').click() } }; see(); new MutationObserver(see).observe(document.body, { subtree: true, childList: true, characterData: true }) })
+    const both = 'Scripts and the internet are off', net = 'This page wants something from the internet. That’s off.', bars = () => p.run('window.bars'), only = () => p.run('window.bars.splice(0, window.bars.length - 1)')
+    await p.run('window.early = true'); await file('report.html'); await sees(both); await wait(1200); assert.deepEqual(await bars(), ['', both], 'both at once, and a press right when they come does nothing')
+    await p.run(`document.querySelector('.see-l .b').focus()`); await p.key('Enter'); await sees(net); assert.deepEqual(await bars(), ['', both, '', net], 'after a yes the line goes first')
+    // News that comes later: the line goes, and comes back with both and with the keyboard where it was.
+    await file('trapped.html'); await sees('Scripts are off'); await wait(800); await only(); await p.run(`document.querySelector('.see-l .b').focus()`); await p.frame('/page/', `parent.postMessage({ savrion: 'page', held: 'net' }, '*')`)
+    await sees(both); assert.deepEqual(await bars(), ['Scripts are off', '', both], 'the old line went first'); assert.equal(await p.run('document.activeElement.innerText.trim()'), 'Run scripts')
   })
 
   await part('play', async () => {

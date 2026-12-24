@@ -5,6 +5,9 @@ import { delimiter, join } from 'node:path'
 import { crc32, deflateSync, inflateSync } from 'node:zlib'
 import { shop, sleep, str, windows } from './lib.mjs'
 
+/// Presses a button above a web page. Those rest for 0.6 seconds when they come.
+export const allow = async (t, button) => { await t.until(`!!${t.find('.see-l .b', button)}`, button); await sleep(700); await t.click('.see-l .b', button) }
+
 // ---------- pictures
 
 /// A PNG of a screen, as `at(x, y)` → [red, green, blue]. Every kind but the interlaced: ImageMagick on Linux makes a screen with few colours smaller, with a palette or in black and white.
