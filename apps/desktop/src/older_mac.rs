@@ -7,7 +7,8 @@ const NEEDS: &str = "13.3";
 const FILE: &str = "older-mac.txt";
 const MINE: &str = env!("CARGO_PKG_VERSION");
 
-/// Not known counts as new enough.
+/// Not known counts as new enough. So does a version below 11: the programs don't start there, so that is a newer macOS that calls
+/// itself 10.16 for an old program (`SYSTEM_VERSION_COMPAT`).
 fn older(has: &str) -> bool {
     let numbers = |v: &str| {
         let mut n = v.split('.').map(|p| p.parse::<u32>().ok());
@@ -15,7 +16,7 @@ fn older(has: &str) -> bool {
     };
     numbers(has)
         .zip(numbers(NEEDS))
-        .is_some_and(|(has, needs)| has < needs)
+        .is_some_and(|(has, needs)| has.0 >= 11 && has < needs)
 }
 
 /// `opened`: what stands in [`FILE`].
@@ -26,7 +27,7 @@ fn asks(has: &str, opened: Option<&str>) -> bool {
 fn words(has: &str) -> (String, String) {
     (
         format!("Savrion needs macOS {NEEDS} or newer."),
-        format!("This Mac has {has}. Some parts won't work."),
+        format!("This Mac has {has}. It may not work well here."),
     )
 }
 
@@ -105,6 +106,7 @@ mod here {
         const CAUTION: usize = 2;
         const ALTERNATE: usize = 1;
         let (header, message) = words(has);
+        let words = format!("{header} {message}");
         let texts = [&header, &message, "Quit", "Open anyway"].map(NSString::from_str);
         let [header, message, quit, open] =
             [0, 1, 2, 3].map(|i| std::ptr::from_ref::<NSString>(&texts[i]).cast::<c_void>());
@@ -126,7 +128,11 @@ mod here {
                 &mut answer,
             )
         };
-        failed == 0 && answer & 3 == ALTERNATE
+        if failed != 0 {
+            crate::no_start(&words);
+            return false;
+        }
+        answer & 3 == ALTERNATE
     }
 }
 
@@ -141,12 +147,14 @@ mod tests {
             assert!(asks(has, Some("0.0.1")), "{has}");
             assert!(!asks(has, Some(&format!("{MINE}\n"))), "{has}");
         }
-        for has in ["13.3", "13.3.1", "13.10", "14", "26.1", "", "unknown"] {
+        for has in [
+            "13.3", "13.3.1", "13.10", "14", "26.1", "10.16", "10.15.7", "", "unknown",
+        ] {
             assert!(!asks(has, None), "{has}");
         }
         let (header, message) = words("12.7");
         assert_eq!(header, "Savrion needs macOS 13.3 or newer.");
-        assert_eq!(message, "This Mac has 12.7. Some parts won't work.");
+        assert_eq!(message, "This Mac has 12.7. It may not work well here.");
         assert!(FILE.ends_with(".txt"));
     }
 
