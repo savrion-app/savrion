@@ -39,7 +39,7 @@ The list covers the default Rust features and the interface lockfile. The option
 
 ### Rust
 
-**In the Windows app: 274**
+**In the Windows app: 275**
 
 | Package | Licence |
 | --- | --- |
@@ -215,6 +215,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [serialize-to-javascript](https://github.com/chippers/serialize-to-javascript) 0.1.2 | MIT OR Apache-2.0 |
 | [serialize-to-javascript-impl](https://github.com/chippers/serialize-to-javascript) 0.1.2 | MIT OR Apache-2.0 |
 | [servo_arc](https://github.com/servo/stylo) 0.5.0 | MIT OR Apache-2.0 |
+| [sha1](https://github.com/RustCrypto/hashes) 0.11.0 | MIT OR Apache-2.0 |
 | [sha2](https://github.com/RustCrypto/hashes) 0.10.9 | MIT OR Apache-2.0 |
 | [sha2](https://github.com/RustCrypto/hashes) 0.11.3 | MIT OR Apache-2.0 |
 | [simd-adler32](https://github.com/mcountryman/simd-adler32) 0.3.10 | MIT |

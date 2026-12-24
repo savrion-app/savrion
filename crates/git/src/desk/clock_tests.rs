@@ -643,7 +643,11 @@ fn how_long_an_undo_takes() {
 #[ignore = "takes long"]
 fn how_long_an_undo_of_a_large_file_takes() {
     let p = new();
-    fs::write(p.top.join(name(7)), "a line of a large file\n".repeat(3_900_000)).unwrap();
+    let text = "a line of a large file\n".repeat(3_900_000);
+    fs::write(p.top.join(name(7)), &text).unwrap();
+    let begin = std::time::Instant::now();
+    assert_eq!(super::sum::of(text.as_bytes()).len(), 40);
+    println!("MEASURED only the number of 90 MB: {} ms", begin.elapsed().as_millis());
     p.git.desk_ready(&p.desk, &mut |_, _| true).unwrap();
     let time = |what: &str, run: &dyn Fn()| {
         let begin = std::time::Instant::now();
@@ -656,6 +660,63 @@ fn how_long_an_undo_of_a_large_file_takes() {
             let (undo, _) = p.git.desk_undo(&p.desk, &A.to_string(), None, None, look).unwrap();
             assert_eq!(undo.back, [name(7)], "{undo:?}");
         });
+    }
+}
+
+/// What writing one file back is made of, for 1000 files, and what several at a time would do. The same steps as in
+/// `Room::write_one`: each file is on the disk before the next one of that thread. Measured, not judged.
+#[test]
+#[ignore = "takes long"]
+fn where_the_time_of_an_undo_goes() {
+    use std::io::{Read, Seek, Write};
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let dir = tempfile::tempdir().unwrap();
+    let file = |i: usize| dir.path().join(name(i));
+    let steps = ["open", "read", "length", "write", "to the disk", "close"];
+    for (threads, turn) in [(1, 1), (1, 2), (4, 1), (4, 2), (8, 1), (8, 2), (16, 1), (16, 2)] {
+        (0..1000).for_each(|i| fs::write(file(i), format!("agent {i}\n").repeat(500)).unwrap());
+        let (next, all) = (AtomicUsize::new(0), Mutex::new([Duration::ZERO; 6]));
+        let work = || {
+            let mut took = [Duration::ZERO; 6];
+            loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= 1000 {
+                    break;
+                }
+                let new = format!("file {i}\n").repeat(500);
+                let (mut n, mut last) = (0, std::time::Instant::now());
+                let mut step = || {
+                    took[n] += last.elapsed();
+                    (n, last) = (n + 1, std::time::Instant::now());
+                };
+                let mut f = sys::open_alone(&file(i)).unwrap();
+                step();
+                f.read_to_end(&mut vec![]).unwrap();
+                step();
+                f.set_len(new.len() as u64).unwrap();
+                f.rewind().unwrap();
+                step();
+                f.write_all(new.as_bytes()).unwrap();
+                step();
+                f.sync_all().unwrap();
+                step();
+                drop(f);
+                step();
+            }
+            let mut all = all.lock().unwrap();
+            all.iter_mut().zip(took).for_each(|(a, t)| *a += t);
+        };
+        let begin = std::time::Instant::now();
+        std::thread::scope(|s| {
+            for _ in 0..threads {
+                s.spawn(work);
+            }
+        });
+        let whole = begin.elapsed().as_millis();
+        let all = all.lock().unwrap();
+        let each: Vec<String> = steps.iter().zip(all.iter()).map(|(s, t)| format!("{s} {}", t.as_millis())).collect();
+        println!("MEASURED 1000 files, {threads} at a time, turn {turn}: {whole} ms. Together: {}", each.join(", "));
     }
 }
 
