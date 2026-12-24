@@ -772,10 +772,9 @@ async fn a_message_that_could_not_be_saved_counts_as_new() {
     drop(list);
     w.ask(call.clone()).await.unwrap();
     w.ask(call).await.unwrap();
-    w.until("it's done", |w| {
-        matches!(w.task(&task).state, TaskState::Ready | TaskState::Question)
-    })
-    .await;
+    // It can still be ready from the message before.
+    w.until("it works", |w| w.task(&task).state != TaskState::Ready)
+        .await;
     w.allow_all(&task, TaskState::Ready).await;
     assert_eq!(times(&p, &task, "and this").await, (1, 0, 0));
 }
