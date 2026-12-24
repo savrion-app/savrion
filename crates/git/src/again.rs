@@ -77,7 +77,7 @@ impl Git {
                 let three = Three { base: Some(&format!("{commit}^")), ours: &tip.commit, theirs: commit };
                 let rules = Rules { outside: tree.dir.clone(), ours: false };
                 let m = oldmerge::merge(&tree, &three, &rules, false, None).ok()?;
-                (m.places.is_empty(), m.tree)
+                (m.clean, m.tree)
             } else {
                 let before = format!("--merge-base={commit}^");
                 let again = ["merge-tree", "--write-tree", "--no-messages", &before, &tip.commit, commit];

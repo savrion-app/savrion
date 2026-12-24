@@ -1,7 +1,7 @@
 //! What is new on GitHub comes into the user's own folder: into the branch that is open there. All of it or nothing. When
 //! it clashes with commits of the user, or with work they didn't commit, nothing changes and they hear which files.
 
-use crate::merge::{named, who};
+use crate::merge::{moved, named, who};
 use crate::oldmerge::{self, Rules, Three};
 use crate::push::Net;
 use crate::run;
@@ -63,11 +63,11 @@ impl Git {
             let (commit, merged) = match own {
                 0 => (new.to_string(), new_tree.to_string()),
                 _ => {
-                    let (merged, names) = if oldmerge::wanted(&tree) {
+                    let (merged, clean, names) = if oldmerge::wanted(&tree) {
                         let three = Three { base: None, ours: &tip.commit, theirs: new };
                         let rules = Rules { outside: tree.dir.clone(), ours: false };
                         let m = oldmerge::merge(&tree, &three, &rules, false, None)?;
-                        (m.tree, m.places.into_keys().collect())
+                        (m.tree, m.clean, m.places.into_keys().collect())
                     } else {
                         let ask =
                             ["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", &tip.commit, new];
@@ -77,16 +77,20 @@ impl Git {
                         }
                         let mut names = run::split(&out.out);
                         let merged = names.remove(0);
-                        (merged, if out.code == 1 { names } else { vec![] })
+                        (merged, out.code == 0, names)
                     };
-                    if !names.is_empty() {
+                    if !clean {
+                        let both = format!("Your commits on {branch} and {from}");
+                        if names.is_empty() {
+                            return Err(moved(&both));
+                        }
                         let real = |n: String| {
                             let cut = |c: &str| n.strip_suffix(c)?.strip_suffix('~').map(String::from);
                             cut(&tip.commit).or_else(|| cut(new)).unwrap_or(n.clone())
                         };
                         let mut names: Vec<String> = names.into_iter().map(real).collect();
                         names.dedup();
-                        let text = format!("Your commits on {branch} and {from} changed the same lines or files");
+                        let text = format!("{both} changed the same lines or files");
                         return Err(named(ProblemKind::MergeConflict, &text, names));
                     }
                     let save = ["commit-tree", &merged, "-p", &tip.commit, "-p", new, "-F", "-"];

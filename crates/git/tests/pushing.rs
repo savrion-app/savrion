@@ -509,3 +509,24 @@ fn what_is_new_on_github_comes_into_the_users_folder_or_nothing_changes() {
     assert_eq!(sh(&user, &["status", "--porcelain"]), "");
     assert!(!user.join(".git/MERGE_HEAD").exists());
 }
+
+#[test]
+fn a_new_file_for_a_folder_that_was_divided_stops_what_comes_from_github() {
+    let h = Hub::new();
+    let (user, git, p) = (h.w.user.clone(), &h.w.git, &h.w.project);
+    for i in 0..4 {
+        write(&user, &format!("all/f{i}"), lines(&[(1, &format!("file {i}"))]));
+    }
+    commit_all(&user, "a folder");
+    sh(&user, &["push", "-q", "-u", "origin", "main"]);
+    h.mira("main", "all/new", "hers\n");
+    for (i, to) in ["one", "one", "two", "two"].iter().enumerate() {
+        std::fs::create_dir_all(user.join(to)).unwrap();
+        sh(&user, &["mv", &format!("all/f{i}"), &format!("{to}/f{i}")]);
+    }
+    commit_all(&user, "divided");
+    let before = all(&user);
+    let said = git.bring(p, &h.net).unwrap_err();
+    assert!(said.kind == ProblemKind::MergeConflict && said.text.contains("moved folders"), "{said:?}");
+    assert_same_bytes(&before, &all(&user));
+}

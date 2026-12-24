@@ -279,7 +279,7 @@ impl Git {
         if oldmerge::wanted(tree) {
             let three = Three { base: Some(&base), ours: tip, theirs: &theirs };
             let m = oldmerge::merge(tree, &three, &self.merge_rules(t, tree), false, None)?;
-            return if m.places.is_empty() { Ok(m.tree) } else { clashes(m.places.into_keys().collect()) };
+            return if m.clean { Ok(m.tree) } else { clashes(m.places.into_keys().collect()) };
         }
         // The rules for merging come from the user's branch, not from the agent.
         let merge = if t.info.plain { tree.run() } else { self.clean(t).env("GIT_ATTR_SOURCE", tip) };
@@ -1150,7 +1150,19 @@ pub(crate) fn not_seen(tree: &Tree, seen: &str, now: &str) -> Problem {
     problem(ProblemKind::Other, &text, Some(names.join("\n")).filter(|n| !n.is_empty()))
 }
 
+/// Such as a new file in a folder that the other side divided over two others.
+pub(crate) fn moved(who: &str) -> Problem {
+    let text = format!(
+        "{who} moved folders and added files in them, and Git can't tell where those files belong now. Move the new files \
+         to the right folder first, then try again."
+    );
+    problem(ProblemKind::MergeConflict, &text, None)
+}
+
 fn conflict(names: Vec<String>) -> Problem {
+    if names.is_empty() {
+        return moved("The task and your project");
+    }
     named(ProblemKind::MergeConflict, "The task and your project changed the same lines or files", names)
 }
 

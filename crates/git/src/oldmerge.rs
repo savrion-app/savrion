@@ -4,7 +4,7 @@
 //! files with rules are written there. The names it puts at the marks become those that a newer Git puts there.
 
 use crate::run::{self, Run};
-use crate::solve::{Place, Places, Words, also, text_at, with_these};
+use crate::solve::{Place, Places, Words, also, place_at, with_these};
 use crate::tree::{Tree, new_dir};
 use crate::{delete, other, text_file};
 use protocol::Problem;
@@ -29,7 +29,8 @@ pub struct Rules {
 
 pub struct Mixed {
     pub tree: String,
-    /// Empty: nothing clashes.
+    /// False: something clashes. Mostly that is in `places`, but Git can also stop without the name of a file.
+    pub clean: bool,
     pub places: Places,
     pub words: Vec<Words>,
 }
@@ -85,7 +86,8 @@ fn merge_in(
         }
     };
     text_file(&dot.join("HEAD"), &format!("{ours}\n"))?;
-    git().args(["read-tree", "-m", "-u", "HEAD"]).ok()?;
+    // Only a file with exactly that name has rules, also where `.GitAttributes` would be the same file.
+    git().set("core.ignorecase", "false").args(["read-tree", "-m", "-u", "HEAD"]).ok()?;
     let how: &[&str] = if solve { &["-X", "ignore-cr-at-eol"] } else { &[] };
     let out =
         git().args(["merge", "-s", "ort", "--no-commit", "--no-ff", "--no-stat"]).args(how).args([&theirs]).run()?;
@@ -121,11 +123,14 @@ fn merge_in(
             (_, Some(real)) => format!("{real}~{}", three.theirs),
             _ => path.clone(),
         };
-        if solve && let Some((mode, text)) = text_at(&git, &made, &path) {
-            let new = if mode.starts_with("100") { labels.put_in(&text) } else { None };
+        if solve && let Some((mode, id)) = place_at(&git, &made, &path) {
+            let text = if mode.starts_with("100") { git().args(["cat-file", "blob", &id]).ok()? } else { vec![] };
+            let new = labels.put_in(&text);
             if new.is_some() || name != path {
-                let new = new.unwrap_or(text);
-                let id = git().args(["hash-object", "-w", "--stdin", "--no-filters"]).input(new).text()?;
+                let id = match new {
+                    Some(new) => git().args(["hash-object", "-w", "--stdin", "--no-filters"]).input(new).text()?,
+                    None => id,
+                };
                 if name != path {
                     put.insert(path, None);
                 }
@@ -135,7 +140,7 @@ fn merge_in(
         places.insert(name, sides);
     }
     let tree = if put.is_empty() { made } else { with_these(&dot.join("names.index"), &git, &made, &put)? };
-    Ok(Mixed { tree, places, words })
+    Ok(Mixed { tree, clean: out.code == 0, places, words })
 }
 
 /// The real name, when Git put this side behind it. It adds a number when that name was there already.

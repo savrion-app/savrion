@@ -6,7 +6,7 @@
 //! and while one file still has both versions in it, nothing of the task can be merged or pushed.
 
 use crate::marks::unsolved;
-use crate::merge::{blobs, lower, named};
+use crate::merge::{blobs, lower, moved, named};
 use crate::oldmerge::{self, Three};
 use crate::push::{Net, Sent};
 use crate::run::{self, Hold, Run};
@@ -115,6 +115,8 @@ pub(crate) struct Join {
 /// Two sides in one tree, with both versions where they clash.
 struct Fit {
     tree: String,
+    /// False: something clashes, also when there is no file to name.
+    clean: bool,
     files: Vec<ClashFile>,
     numbers: Vec<String>,
 }
@@ -282,6 +284,9 @@ impl Git {
         };
         let fit = self.clash(project, &t, &state(&base), &state(&work), &tip, &hold)?;
         if fit.files.is_empty() {
+            if !fit.clean {
+                return Err(moved("The task and your project"));
+            }
             return Ok(none);
         }
         let commits = self.why(&t, &base, &tip, &fit.files);
@@ -527,10 +532,10 @@ impl Git {
         let tip = &s.tip.commit;
         let base = tree.commit(s.base, None, "before")?;
         let task = tree.commit(s.task, Some(&base), "after")?;
-        let (merged, places, words) = if oldmerge::wanted(&tree) {
+        let (clean, (merged, places, words)) = if oldmerge::wanted(&tree) {
             let three = Three { base: Some(&base), ours: tip, theirs: &task };
             let m = oldmerge::merge(&tree, &three, &self.merge_rules(t, &tree), true, more)?;
-            (m.tree, m.places, m.words)
+            (m.clean, (m.tree, m.places, m.words))
         } else {
             // The rules for merging come from the user's branch, not from the agent.
             let merge = if t.info.plain { tree.run() } else { self.clean(t).env("GIT_ATTR_SOURCE", tip) };
@@ -541,7 +546,7 @@ impl Git {
             if out.code != 0 && out.code != 1 {
                 return Err(run::failed(" merge-tree", &out));
             }
-            read_merge(&out.out)
+            (out.code == 0, read_merge(&out.out))
         };
         let numbers = vec![tip.clone(), task.clone(), base];
         let mut files = files_of(&numbers, &places, &words);
@@ -588,7 +593,7 @@ impl Git {
             }
         }
         let tree = if put.is_empty() { merged } else { with_these(&t.snaps.join("solve.index"), &git, &merged, &put)? };
-        Ok(Fit { tree, files: files.into_values().collect(), numbers })
+        Ok(Fit { tree, clean, files: files.into_values().collect(), numbers })
     }
 
     /// The commits after `from` that changed these files, with what their makers said about it.
@@ -770,11 +775,15 @@ pub(crate) fn entries(tree: &Tree, of: &str, more: Option<&Path>) -> Result<Hash
     Ok(also(tree.look(), more).args(["ls-tree", "-r", "-z", of]).list()?.into_iter().filter_map(one).collect())
 }
 
-pub(crate) fn text_at<'a>(git: &dyn Fn() -> Run<'a>, tree: &str, path: &str) -> Option<(String, Vec<u8>)> {
+pub(crate) fn place_at<'a>(git: &dyn Fn() -> Run<'a>, tree: &str, path: &str) -> Option<Place> {
     let ask = ["ls-tree", "-z", tree, "--", path];
     let line = git().env("GIT_LITERAL_PATHSPECS", "1").args(ask).list().ok()?.into_iter().next()?;
     let mut info = line.split_once('\t')?.0.split(' ');
-    let (mode, id) = (info.next()?.to_string(), info.nth(1)?.to_string());
+    Some((info.next()?.to_string(), info.nth(1)?.to_string()))
+}
+
+fn text_at<'a>(git: &dyn Fn() -> Run<'a>, tree: &str, path: &str) -> Option<(String, Vec<u8>)> {
+    let (mode, id) = place_at(git, tree, path)?;
     Some((mode, git().args(["cat-file", "blob", &id]).ok().ok()?))
 }
 
