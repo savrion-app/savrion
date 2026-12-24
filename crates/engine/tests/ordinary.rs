@@ -404,3 +404,22 @@ async fn a_loop_that_changes_a_name_is_not_followed() {
     ])
     .await;
 }
+
+/// Git writes these names in another way than they are.
+#[cfg(unix)]
+#[tokio::test]
+async fn what_git_clean_deletes_is_kept_under_every_name() {
+    keeps(&[
+        (
+            r#"git clean -fdx -e '[abo]*.mov' -e old raw"#,
+            r"raw/z\c.mov",
+            r"raw/a.mov",
+        ),
+        (
+            r#"git clean -fdx -e '[abo]*.mov' -e old raw"#,
+            r#"raw/"z".mov"#,
+            r"raw/a.mov",
+        ),
+    ])
+    .await;
+}
