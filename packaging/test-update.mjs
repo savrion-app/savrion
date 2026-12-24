@@ -257,10 +257,11 @@ try {
   const type = async (t) => { await page.until(`document.querySelector('.box textarea')`, 'the box'); await page.run(`document.querySelector('.box textarea').focus()`); await page.send('Input.insertText', { text: t }) }
   const enter = async () => { for (const t of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type: t, key: 'Enter', windowsVirtualKeyCode: 13, text: t === 'keyDown' ? '\r' : undefined }) }
   let before
+  // What just opened takes no press for 0.6 seconds (`late` in ui/src/nav.tsx, from 0.2.0 on), so a press waits a second.
   await step('it waits for an agent that works, and then goes by itself, with the chat and what was typed', async () => {
     const u = await look(); assert.equal(u.ready.version, '0.2.0')
     await type('long'); await enter(); await page.until(`document.querySelector('.title h1')`, 'the chat'); await type('half a thought')
-    await page.until(`document.querySelector('.nav.upd')`, 'the line'); await shot('line'); await click('.nav.upd'); await page.until(`document.querySelector('.upd-d')`, 'what is new'); await shot('new'); await click('.upd-d .acts .b', 'Restart')
+    await page.until(`document.querySelector('.nav.upd')`, 'the line'); await shot('line'); await click('.nav.upd'); await page.until(`document.querySelector('.upd-d')`, 'what is new'); await shot('new'); await sleep(1000); await click('.upd-d .acts .b', 'Restart')
     const w = await until(async () => { const x = await say(); return x.doing && x }, 'it waits'); assert.equal(w.doing, 'waiting', JSON.stringify(w)); assert.equal(w.calm.works.length, 1); await shot('waits')
     await sleep(1200); assert.equal(which(), '0.1.0'); assert.ok(p.exitCode === null, 'the window is still there')
     page.close(); page = null; const t = Date.now(); await until(() => p.exitCode !== null, 'the window ends when the agent is done', 120_000); console.log(`    the window went ${((Date.now() - t) / 1000).toFixed(1)} s later: the agent was done, and nobody had typed for a minute`)
@@ -357,7 +358,7 @@ try {
       const question = await until(() => events().find(e => e.type === 'question.asked' && e.data.question.kind === 'plan')?.data.question, 'the pretend plan')
       const request = () => call({ do: 'install', anyway: false })
       assert.equal((await request()).doing, 'waiting')
-      await click('.nav.upd'); await click('.upd-d .b', 'Don’t restart')
+      await click('.nav.upd'); await sleep(1000); await click('.upd-d .b', 'Don’t restart')
       await until(async () => (await say()).doing === null, 'the restart is cancelled')
       assert.equal(which(), '0.1.0'); assert.equal((await say()).ready.version, '0.2.0')
       assert.equal((await request()).doing, 'waiting')
