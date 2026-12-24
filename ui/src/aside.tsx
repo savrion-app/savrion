@@ -52,7 +52,7 @@ export function Aside({ task, close }: { task: Task; close: () => void }) {
   useLayer(close, true, true)
   // A tab above it is another part of the panel, so then this makes way.
   useEffect(() => { const t = el.current?.closest('.panel')?.querySelector('.tabs'); t?.addEventListener('click', close); return () => t?.removeEventListener('click', close) }, [close])
-  useEffect(() => { if (!layerOpen()) field.current?.focus({ preventScroll: true }) }, [])
+  useEffect(() => { if (!layerOpen(true)) field.current?.focus({ preventScroll: true }) }, [])
   useLayoutEffect(() => { const s = end.current?.closest('.scroll'); if (s) s.scrollTop = s.scrollHeight }, [list.length, list.at(-1)?.state])
   const put = (t: string) => { if (t) drafts.set(task.id, t); else drafts.delete(task.id); sSaid.fire() }
   const send = () => { if (!text.trim() || busy) return; void askAside(task, text); put('') }

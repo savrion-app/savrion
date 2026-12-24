@@ -251,19 +251,20 @@ paint()
 
 // ---------- what lies on top: Esc closes the top one
 
-const layers: { close: () => void; soft: boolean }[] = []
+const layers: { close: () => void; soft: boolean; panel: boolean }[] = []
 let closedAt = -1000
-export const layerOpen = () => layers.some((l) => !l.soft)
+/// `inPanel`: for what stands in the panel itself. That one is a layer too when it lies over the chat, but not above its own parts.
+export const layerOpen = (inPanel = false) => layers.some((l) => !l.soft && !(inPanel && l.panel))
 export function closeTop() { const l = layers.at(-1); if (!l) return false; closedAt = performance.now(); l.close(); return true }
 /// Right after something closed, Esc doesn't stop an agent.
 export const justClosed = () => performance.now() - closedAt < 600
 /// A `soft` one closes with Esc too, but the other keys go on working next to it.
-export function useLayer(close: () => void, on = true, soft = false) {
+export function useLayer(close: () => void, on = true, soft = false, panel = false) {
   const f = useRef(close)
   f.current = close
   useLayoutEffect(() => {
     if (!on) return
-    const x = { close: () => f.current(), soft }
+    const x = { close: () => f.current(), soft, panel }
     layers.push(x)
     return () => { layers.splice(layers.indexOf(x), 1) }
   }, [on])

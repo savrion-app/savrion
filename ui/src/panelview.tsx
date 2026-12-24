@@ -45,8 +45,8 @@ export function Panel({ task, open, children }: { task: Task; open: Opened | nul
   const { files, problem, state } = useFiles(task), el = useRef<HTMLElement>(null), over = medium()
   useUi(); useSignal(sTerms)
   const site = useSite(task, files), web = site || (!!shell()?.browser && task.works !== 'alone' && world.projects.has(task.project)), names = task.spot ? all.slice(0, 1) : web ? all : all.filter(([k]) => k !== 'web'), had = tabs.of.get(task.id), bySelf = site && agentAt.has(task.id), tab = task.spot ? 'changes' : had && (had !== 'web' || web) ? had : bySelf && !files?.length && !task.lines.files ? 'web' : 'changes', big = tabs.big && tab !== 'changes', live = [...terms.values()].filter((t) => t.task === task.id && t.alive).length
-  useLayer(() => set('over', null), over)
-  useLayer(() => bigPanel(false), big)
+  useLayer(() => set('over', null), over, false, true)
+  useLayer(() => bigPanel(false), big, false, true)
   // With the sidebar on the right it stands on the left: it comes from there, and its edge grows the other way.
   const out = onRight() ? -1 : 1
   useLayoutEffect(() => { if (over) move(el.current, [{ transform: `translateX(${40 * out}px)`, opacity: 0 }, {}], DUR.base) }, [])

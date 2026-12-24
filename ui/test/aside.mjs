@@ -97,5 +97,22 @@ await withEdge(async (p) => {
   await until(p, `document.querySelector('.as-all')`, 'in a small window'); await wait(400)
   await until(p, `(() => { const r = document.querySelector('.as-b')?.getBoundingClientRect(); return !!r && r.right <= innerWidth && r.bottom <= innerHeight && r.width > 200 })()`, 'all of it inside the window'); await shot('aside-small')
   })
+
+  // Where the panel lies over the chat you type in the question too. Once the words stayed in the chat behind it, and Enter sent them there.
+  for (const [where, w, h, two] of [['a small window', 1050, 700], ['two chats next to each other', 1400, 860, true]]) for (const [how, go] of [
+    ['the command', async (own) => { await p.run(`${own('.dock .box textarea')}.focus()`); await type('/btw'); await click('#pmt [role=option]', 'Ask on the side') }],
+    ['the menu', async (own) => { await until(p, own('[aria-haspopup=menu][aria-label^=More], [aria-haspopup=menu][title^=More]'), 'the three dots'); await p.run(`${own('[aria-haspopup=menu][aria-label^=More], [aria-haspopup=menu][title^=More]')}.click()`); await click('[role=menuitem]', 'Ask on the side') }],
+  ]) await part(`on the side in ${where}, by ${how}`, async () => {
+    await open(); const own = (s) => `[...document.querySelectorAll(${str(s)})].find((e) => e.checkVisibility() && !e.closest('.side')${two ? ` && e.closest('.col.on')` : ''})`
+    if (two) {
+      await toChat('Faster photo upload'); await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 150, clientY: 450 })), title)
+      await click('[role=menuitem]', 'Open beside'); await until(p, `document.querySelectorAll('.col .dock .box textarea').length === 2`, 'two chats')
+    }
+    await p.size(w, h); await wait(500); await go(own); await until(p, `document.querySelector('.panel.over .as-all')`, 'over the chat'); await wait(600)
+    await type('Why twice?'); await wait(150)
+    assert.equal(await p.run(`document.querySelector('.as-b textarea').value`), 'Why twice?', 'the words are in the question'); assert.equal(await p.run(`${own('.dock .box textarea')}.value`), '', 'and not in the chat')
+    await key('Enter', 13, '\r'); await until(p, `document.querySelector('.as-f')`, 'the answer'); assert.equal(await sent(), 0, 'the chat doesn’t hear of it')
+    assert.deepEqual(await p.run(`window.asked.filter((r) => r.cmd === 'aside.ask').map((r) => r.args.text)`), ['Why twice?'])
+  })
   if (bad) process.exitCode = 1
 })
