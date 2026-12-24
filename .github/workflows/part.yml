@@ -1,5 +1,5 @@
 # Only on test branches: chosen parts of one branch.
-name: "Part: last-word"
+name: "Part: last-words-files"
 on:
   push:
     branches: ['test/part-**']
@@ -13,47 +13,9 @@ defaults:
     shell: bash
 jobs:
   p0:
-    name: "mac / The last word at Quit, compiled and tried on a Mac"
-    runs-on: macos-15
-    timeout-minutes: 110
-    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 24, package-manager-cache: false }
-      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: rust-v2-macos-26-1.97.0-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-v2-macos-26-1.97.0-
-      - run: npm --prefix ui ci --no-audit --no-fund
-      - run: npm --prefix ui run build
-      - name: "The last word at Quit, compiled and tried on a Mac"
-        run: |
-          set +e; bad=0; mkdir -p out n o
-          cargo clippy -p savrion --all-targets --locked -- -D warnings; r=$?; echo "STEP lint $r"; [ $r = 0 ] || bad=1
-          cargo test -p savrion --bin savrion --locked; r=$?; echo "STEP tests $r"; [ $r = 0 ] || bad=1
-          cargo fmt --all --check; r=$?; echo "STEP format $r"; [ $r = 0 ] || bad=1
-          cargo build --release --locked -p engine -p savrion; r=$?; echo "STEP build new $r"; [ $r = 0 ] || exit 1
-          cp target/release/savrion target/release/savrion-engine n/; sw_vers -productVersion
-          python3 -I lastwords/run.py n 20 2>&1 | tee out/new.txt
-          cp lastwords/old/*.rs apps/desktop/src/; cargo build --release --locked -p engine -p savrion; r=$?; echo "STEP build old $r"; [ $r = 0 ] || exit 1
-          cp target/release/savrion target/release/savrion-engine o/
-          python3 -I lastwords/run.py o 20 2>&1 | tee out/old.txt
-          python3 -I lastwords/run.py n 20 2>&1 | tee out/new2.txt
-          grep -h RESULT out/*.txt; exit $bad
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with: { name: out-0-mac, path: out, if-no-files-found: ignore, retention-days: 7 }
-  p1:
-    name: "linux / The last word at Quit, compiled on Linux"
+    name: "linux / Last words, a window that is seen, X11 and Wayland, and files"
     runs-on: ubuntu-24.04
-    timeout-minutes: 110
+    timeout-minutes: 75
     env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,9 +34,19 @@ jobs:
           restore-keys: rust-v2-ubuntu-24.04-1.97.0-
       - run: npm --prefix ui ci --no-audit --no-fund
       - run: npm --prefix ui run build
-      - name: "The last word at Quit, compiled on Linux"
+      - name: "Last words, a window that is seen, X11 and Wayland, and files"
         run: |
-          cargo clippy -p savrion --all-targets --locked -- -D warnings
+          set +e; mkdir -p out l
+          sudo apt-get install --yes --no-install-recommends xvfb xauth openbox dbus libegl1 libgl1 libgles2 libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core libayatana-appindicator3-1 sway >/dev/null; dpkg-query --show libwebkit2gtk-4.1-0
+          cargo build --release --locked -p engine -p savrion; r=$?; echo "STEP build $r"; [ $r = 0 ] || exit 1
+          cp target/release/savrion target/release/savrion-engine l/
+          printf 'openbox &\nsleep 1\npython3 -I lastwords/run.py l 30 x11\npython3 -I lastwords/run.py l 10 x11-kill\n' > "$RUNNER_TEMP/s.sh"
+          export XDG_RUNTIME_DIR=$(mktemp -d); xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' dbus-run-session -- bash "$RUNNER_TEMP/s.sh" 2>&1 | tee out/x11.txt
+          export XDG_RUNTIME_DIR=$(mktemp -d) GDK_BACKEND=wayland WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1; unset DISPLAY
+          printf 'xwayland disable\noutput * resolution 1600x1000\n' > "$RUNNER_TEMP/sway.conf"
+          printf 'sway -c %s > out/sway.txt 2>&1 &\nfor i in $(seq 50); do W=$(ls $XDG_RUNTIME_DIR | grep -m1 "^wayland-[0-9]*$") && break; sleep .2; done\nexport WAYLAND_DISPLAY=$W; echo "display $W"\npython3 -I lastwords/run.py l 30 wayland\n' "$RUNNER_TEMP/sway.conf" > "$RUNNER_TEMP/w.sh"
+          dbus-run-session -- bash "$RUNNER_TEMP/w.sh" 2>&1 | tee out/wayland.txt
+          grep -h RESULT out/*.txt; grep -q "RESULT x11: 30 restarts" out/x11.txt && grep -q "RESULT wayland: 30 restarts" out/wayland.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+        with: { name: out-0-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
