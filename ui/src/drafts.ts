@@ -1,3 +1,4 @@
+import { lastWords } from './editkept'
 import { Signal, world } from './store'
 import type { Id, TextForm } from './types'
 
@@ -60,5 +61,6 @@ export function moveDrafts(task: Id, from: string, to: string) {
 }
 /// Everything that still waits a moment, at once.
 export const flushDrafts = () => Promise.all([...late.keys()].map(put))
+lastWords.write = () => (late.size ? flushDrafts() : null)
 addEventListener('pagehide', () => void flushDrafts())
 document.addEventListener('visibilitychange', () => { if (document.hidden) void flushDrafts() })
