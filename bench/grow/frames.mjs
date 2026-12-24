@@ -32,7 +32,7 @@ const HOOK = `(() => {
     const two = () => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); await two(); hold(); await two(); return held.size
   }
   // How long an agent works counts on, and would be another picture each time.
-  const at = Date.now(), Was = Date; window.Date = class extends Was { constructor(...a) { if (a.length) super(...a); else super(at) } static now() { return at } }
+  const at = Date.now(), Was = Date; if (!window.stoppedClock) window.Date = class extends Was { constructor(...a) { if (a.length) super(...a); else super(at) } static now() { return at } }
   // The words of the demo come when the script says so, a piece at a time.
   const later = window.setTimeout; window.gates = []; window.setTimeout = (f, ms, ...a) => ms === 77 ? (gates.push(f), 0) : later(f, ms, ...a)
   const s = document.createElement('style'); s.textContent = '*::-webkit-scrollbar-thumb { background: transparent !important } * { caret-color: transparent !important; cursor: none !important }'; document.head.append(s)
@@ -51,10 +51,11 @@ const scenes = [
   { name: 'search closes', before: [open(A), key('k', 'ctrlKey: true')], needs: '.scrim', act: key('Escape') },
   { name: 'a menu closes', before: [open(A), `(() => { const b = ${row(A)}, r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 40, clientY: r.y + 8 })) })()`], needs: '.menu', act: key('Escape') },
   { name: 'a menu opens', before: [open(A)], act: `(() => { const b = ${row(A)}, r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 40, clientY: r.y + 8 })) })()`, after: key('Escape') },
-  { name: 'a waiting message goes', say: B, needs: '.me.waits', act: `[...document.querySelectorAll('.me.waits')].find((x) => x.innerText.includes('Goes away')).querySelector('[aria-label=Cancel]').click()` },
+  { name: 'a waiting message goes', fresh: true, say: B, needs: '.me.waits', act: `[...document.querySelectorAll('.me.waits')].find((x) => x.innerText.includes('Goes away')).querySelector('[aria-label=Cancel]').click()` },
   { name: 'part of an answer folds', before: [open(A), open(B), `document.querySelector('.chat-mid button[aria-expanded=false]:not([aria-haspopup])')?.click()`], needs: '.chat-mid button[aria-expanded=true]:not([aria-haspopup])', act: `document.querySelector('.chat-mid button[aria-expanded=true]:not([aria-haspopup])').click()` },
   { name: 'the overview comes', before: [open(A)], act: `document.querySelector('.side .nav:not(.task)').click()` },
-  { name: 'settings go', before: [open(A), key(',', 'ctrlKey: true')], needs: '.set-in', act: open(B) },
+  { name: 'settings go', before: [open(A), key(',', 'ctrlKey: true')], needs: '.set-in', act: key('Escape') },
+  { name: 'the words at the bottom go', fresh: true, before: [open(A), `(() => { const b = ${row('Faster photo')}, r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 40, clientY: r.y + 8 })) })()`, `[...document.querySelectorAll('.menu .mi, .menu button')].find((x) => x.innerText.trim().startsWith('Archive')).click()`], needs: '.toast', act: `[...document.querySelectorAll('.toast button')].at(-1).click()` },
 ]
 // Words that come in while an agent writes. every: a piece each so many steps. again: on its own chat, until all of it is there.
 const W = 'Where do we round', line = 'Every price is rounded once, to whole cents, right before it is saved, so two sums never differ. ', write = (text, size) => `void savrionDemo.stream(${str(W)}, ${str(text)}, ${size}, window.free ? 16 : 77)`
@@ -77,12 +78,13 @@ await shown(async (w) => {
   const fresh = async () => { await run(`void (setTimeout(() => { location.href = location.pathname + '?full&still&motion' }, 50))`); await sleep(1500); await m.until(`document.querySelectorAll('.nav.task').length > 3 && document.documentElement.dataset.parts !== undefined && !!document.querySelector('.box textarea')`, 'the demo', 40_000); await sleep(1500); await run(HOOK) }
   await fresh(); log(`look: ${str(await run(`({ w: innerWidth, h: innerHeight, reduce: matchMedia('(prefers-reduced-motion: reduce)').matches, agent: navigator.userAgent, ...document.documentElement.dataset })`))}`)
   const ready = async (s) => {
+    if (s.words || s.fresh) await fresh() // Every answer stays in its chat, so each run begins with a new page.
     if (s.say) { await run(open(s.say)); await sleep(700); await run(`document.querySelector('.box textarea').focus()`); await m.type('Goes away'); await sleep(80); await m.key('Enter'); await m.until(`[...document.querySelectorAll('.me.waits')].some((x) => x.innerText.includes('Goes away'))`, 'it waits') }
     for (const b of s.before ?? []) { await run(`void (${b})`); await sleep(700) }
     if (s.needs) await m.until(`!!document.querySelector(${str(s.needs)})`, `${s.name}: ${s.needs}`)
     await run(`document.activeElement?.blur?.()`); await sleep(900)
   }
-  for (const s of scenes) if (!process.env.ONLY || s.name.includes(process.env.ONLY)) try {
+  for (const s of scenes) if (!process.env.ONLY || new RegExp(process.env.ONLY).test(s.name)) try {
     const runs = []; let moved = 0, gone = 0, kept = 0
     // The first one only warms up: what is read once stands ready afterwards.
     for (const way of ['warm', 'old', 'new', 'old', 'new']) {
@@ -110,9 +112,9 @@ await shown(async (w) => {
   // At its own speed.
   await fresh()
   for (const way of ['old', 'new']) {
-    await run(`(window.old = ${way === 'old'}, window.watch = true, window.ends = [], 1)`)
-    for (let i = 0; i < 5; i++) for (const s of scenes) try { await ready(s); await run(`(window.free = true, 1)`); await run(`void (${s.act})`); if (s.mid) { await sleep(90); await run(`void (${s.mid[1]})`) } await sleep(900); if (s.words) await m.until(`!document.querySelector('.send.run')`, 'the end of the answer', 40_000).catch(() => {}); if (s.after) { await run(`void (${s.after})`); await sleep(500) } } catch (e) { log(`BROKE at its own speed, ${s.name}: ${e.message}`); bad++; await fresh(); await run(`(window.old = ${way === 'old'}, window.watch = true, 1)`) }
-    const l = await run('window.ends'), here = l.filter((x) => x.there), alone = here.filter((x) => !x.others), jump = alone.filter((x) => !x.same)
+    const l = []
+    for (let i = 0; i < 3; i++) for (const s of scenes) if (!process.env.ONLY || new RegExp(process.env.ONLY).test(s.name)) try { await ready(s); await run(`(window.old = ${way === 'old'}, window.free = true, window.watch = true, window.ends = [], 1)`); await run(`void (${s.act})`); if (s.mid) { await sleep(90); await run(`void (${s.mid[1]})`) } await sleep(900); if (s.words) await m.until(`!document.querySelector('.send.run')`, 'the end of the answer', 40_000).catch(() => {}); if (s.after) { await run(`void (${s.after})`); await sleep(500) } l.push(...await run('window.ends')); await run('(window.watch = false, 1)') } catch (e) { log(`BROKE at its own speed, ${s.name}: ${e.message}`); bad++; await fresh() }
+    const here = l.filter((x) => x.there), alone = here.filter((x) => !x.others), jump = alone.filter((x) => !x.same)
     log(`at its own speed, ${way === 'old' ? 'without' : 'with'} the repair: ${l.length} ends, ${here.length} on an element that stays, ${alone.length} with nothing else moving on it, ${jump.length} that look different afterwards; with something else moving too ${here.length - alone.length}`)
     for (const j of jump.slice(0, 12)) log(`  ${j.on}: ${j.s0}  ->  ${j.s1}`)
   }

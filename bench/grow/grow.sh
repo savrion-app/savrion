@@ -12,7 +12,7 @@ if [ "$RUNNER_OS" = Linux ]; then
 fi
 [ -f ui/dist/index.html ] || npm --prefix ui run build
 # The demo as the page of the real window.
-if [ -n "${DEMO:-}" ]; then (cd ui && npx vite build --mode demo --outDir dist --emptyOutDir --logLevel warn); fi
+if [ -n "${DEMO:-}" ]; then (cd ui && npx vite build --mode demo --outDir dist --emptyOutDir --logLevel warn); cp bench/grow/clock.js ui/dist/assets/clock.js; sed -i 's#<head>#<head><script src="./assets/clock.js"></script>#' ui/dist/index.html; grep -c clock.js ui/dist/index.html; fi
 
 git diff --stat
 cargo build --release --locked -j 4 -p engine -p savrion --bins
