@@ -277,8 +277,8 @@ await withEdge(async (p) => {
   })
 
   // The engine had the message all the same, and was only slow: its task comes after you changed the words here.
-  const arrives = () => p.run(() => { const copy = window.structuredClone; window.structuredClone = (v, o) => { const r = copy(v, o); if (r.t !== 'snapshot') return r; window.structuredClone = copy; const a = window.asked.find((x) => x.cmd === 'task.start').args, at = r.snapshot.tasks[0]?.created ?? new Date(Date.now() - 1000).toISOString()
-    return { t: 'changes', changes: [{ is: 'task', task: { id: 'kept', chat: 'kept-chat', project: '', title: 'Make a page', agent: a.agent, account: '', model: a.model, effort: a.effort, setting: a.setting, state: 'working', since: at, created: at, problem: null, lines: { files: 0, added: 0, removed: 0 }, question: null, queue: [], context: null, merge: null, seq: 0, now: null, deleted: null, checks: [], works: 'alone', also: [], no_undo: [], subagents: 0, put: { pinned: false }, send: a.send } }] } }; window.restart() })
+  const arrives = (deleted = null) => p.run((deleted) => { const copy = window.structuredClone; window.structuredClone = (v, o) => { const r = copy(v, o); if (r.t !== 'snapshot') return r; window.structuredClone = copy; const a = window.asked.find((x) => x.cmd === 'task.start').args, at = r.snapshot.tasks[0]?.created ?? new Date(Date.now() - 1000).toISOString()
+    return { t: 'changes', changes: [{ is: 'task', task: { id: 'kept', chat: 'kept-chat', project: '', title: 'Make a page', agent: a.agent, account: '', model: a.model, effort: a.effort, setting: a.setting, state: 'working', since: at, created: at, problem: null, lines: { files: 0, added: 0, removed: 0 }, question: null, queue: [], context: null, merge: null, seq: 0, now: null, deleted, checks: [], works: 'alone', also: [], no_undo: [], subagents: 0, put: { pinned: false }, send: a.send } }] } }; window.restart() }, deleted)
   const lost = async () => { await open('empty&signedout&restartlost'); await asks(); await send('Make a page'); await waits(); await signsIn(); await until(p, () => document.querySelector('.box.waits textarea'), 'it starts') }
   const known = async () => { await p.run(() => window.restart()); await until(p, has('Savrion restarted before it could start'), 'now it is known') }
   const edits = async () => { await press('.fr-e button', 'Edit message'); await until(p, () => document.activeElement?.matches('.fr-ed textarea'), 'the editor'); await p.type(' in green') }
@@ -293,6 +293,10 @@ await withEdge(async (p) => {
   })
   await test('its task comes while you still change the message: the new words are in the box', async () => {
     await lost(); await known(); await edits(); await arrives(); await chatBox('Make a page in green')
+  })
+  await test('its task was deleted in another window: it says so, and nothing starts again', async () => {
+    await lost(); await known(); await arrives(new Date().toISOString()); await until(p, has('You deleted the task of this message'), 'it says so')
+    await until(p, has('It stays for 30 days'), 'its chat says it too'); assert.equal((await asked('task.start')).length, 1)
   })
   await test('changed and sent again, and that starts: nothing of it stands in the box as well', async () => {
     await lost(); await p.type('and this'); await known(); await press('.dock button', 'Send again')

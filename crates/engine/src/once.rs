@@ -13,8 +13,9 @@ pub fn number(send: Option<String>) -> Option<String> {
     send.filter(|s| !s.is_empty() && s.len() <= 100)
 }
 
-/// To see if a number comes back with other words. Only 16 bits of the hash are kept: nobody can find a password in the
-/// words with that.
+/// To see if a number comes back with other words. Only 16 bits of the hash are kept, too few to find a long password in
+/// the words. Something short, like a PIN, could be guessed with them by who can read the data folder, so nothing is kept
+/// when a value of an `.env` file is in the words.
 pub fn words(text: &str, files: &[String]) -> u16 {
     let mut hash = Sha256::new();
     for part in std::iter::once(text).chain(files.iter().map(String::as_str)) {
@@ -44,7 +45,8 @@ impl Engine {
         self.started_with(number(send.clone()).as_deref(), Some(words(text, files)))
     }
 
-    /// `said`: see `Extra::said`. Other words with the same number are never dropped in silence.
+    /// `said`: see `Extra::said`. Other words with the same number are refused, not dropped in silence. Only when `said` is
+    /// missing they can't be seen: the task is of an older version, or had a hidden value in its words.
     pub(crate) fn started_with(
         &self,
         send: Option<&str>,

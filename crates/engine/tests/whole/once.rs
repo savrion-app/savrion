@@ -186,6 +186,23 @@ async fn other_words_with_the_same_number_are_refused() {
     assert_eq!(all(&p).await.len(), 1);
 }
 
+/// A few bits of a short secret would be enough to guess it.
+#[tokio::test]
+async fn nothing_of_words_with_a_secret_is_kept() {
+    let p = Place::new();
+    std::fs::write(p.project().join(".env"), "PIN=739164\n").unwrap();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let list = || std::fs::read_to_string(p.data().join("list.jsonl")).unwrap();
+    let call = press(&project, "the PIN is 739164", "one");
+    let task = started(w.ask(call.clone()).await);
+    assert!(!list().contains("\"said\""), "{}", list());
+    assert_eq!(started(w.ask(call).await).id, task.id);
+    started(w.ask(press(&project, "no secret", "two")).await);
+    assert!(list().contains("\"said\""));
+}
+
 /// The worst fault would be a message that counts as sent and never went.
 #[tokio::test]
 async fn equal_words_of_two_presses_are_two_tasks() {
