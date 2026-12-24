@@ -1,0 +1,414 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: motion-diag"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / slow answers 1"
+    runs-on: windows-2025
+    timeout-minutes: 50
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "slow answers 1"
+        run: |
+          npm --prefix ui run demo
+          powershell -NoProfile -Command "\$c = Get-CimInstance Win32_Processor; 'DIAG machine ' + \$c.Name + ', ' + [Environment]::ProcessorCount + ' cores, Edge ' + (Get-Item 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe').VersionInfo.ProductVersion + ', guard ' + (Get-MpComputerStatus).RealTimeProtectionEnabled"
+          cat > ui/test/diag.mjs <<'EOF'
+          import { readFileSync } from 'node:fs'
+          import { until, wait, withEdge } from './edge.mjs'
+          const csp = JSON.parse(readFileSync('apps/desktop/tauri.conf.json', 'utf8')).app.security.csp
+          let bomb = '<svg width="600" height="300"><defs><g id="a0"><rect width="1" height="1"/></g>'; for (let i = 1; i < 9; i++) bomb += `<g id="a${i}">${`<use href="#a${i - 1}" x="1"/>`.repeat(10)}</g>`; bomb += '</defs><use href="#a8"/></svg>'
+          const H = { empty: '<p>x</p>', comments: '<!--a-->'.repeat(30_000) + '<p>x</p>', spaces: `<p color=${' '.repeat(250_000)}1>x</p>`, bomb }
+          await withEdge(async (p) => {
+            await p.size(1200, 900); await p.open('?full&still&visuals'); await until(p, `window.rawVisual && document.querySelector('.nav.task')`, 'the app')
+            await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Charts in answers')).click()); await until(p, `document.querySelector('[data-chat] .drawn')`, 'the chat'); await wait(2000)
+            await p.run(() => { const w = window.w_ = { turn: 0, frame: 0 }; let a = performance.now(), b = a; const t = () => { const n = performance.now(); w.turn = Math.max(w.turn, n - a); a = n; setTimeout(t, 5) }, f = () => { const n = performance.now(); w.frame = Math.max(w.frame, n - b); b = n; requestAnimationFrame(f) }; t(); f() })
+            // turn: the app itself. frame: its next picture. page: a question to the page and back. browser: a question to the browser alone.
+            const look = async (name, act) => {
+              await p.run(() => { window.w_.turn = window.w_.frame = 0 }); let page = 0, browser = 0, on = true
+              const ask = async () => { while (on) { const t = Date.now(); await p.cdp('Target.getTargets'); browser = Math.max(browser, Date.now() - t); await wait(20) } }, other = ask()
+              const t0 = Date.now(); await act(); const acted = Date.now() - t0
+              for (let i = 0; i < 25; i++) { const t = Date.now(); await p.run('new Promise((r) => requestAnimationFrame(() => setTimeout(r)))'); page = Math.max(page, Date.now() - t); await wait(40) }
+              on = false; await other; const w = await p.run(() => window.w_)
+              console.log(`DIAG ${name.padEnd(26)} app ${String(Math.round(w.turn)).padStart(5)} | picture ${String(Math.round(w.frame)).padStart(5)} | page ${String(page).padStart(5)} | browser ${String(browser).padStart(5)} | asked ${acted}`)
+            }
+            const raw = (k) => () => p.run((h) => window.rawVisual(h), H[k]), off = () => p.run(() => document.querySelector('#raw')?.remove())
+            const say = (k) => () => p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Heavy ${k}\n\n\`\`\`visual 200\n${H[k]}\n\`\`\``)
+            await look('nothing', async () => {})
+            for (const k of ['empty', 'empty', 'comments', 'spaces']) { await look('before the bomb: ' + k, raw(k)); await off() }
+            await look('the bomb', raw('bomb')); await off()
+            for (const k of ['empty', 'comments', 'empty', 'spaces', 'comments']) { await look('after the bomb: ' + k, raw(k)); await off() }
+            for (const k of ['empty', 'comments', 'spaces', 'comments']) await look('in an answer: ' + k, say(k))
+            await look('nothing', async () => {})
+          }, { csp, apart: true })
+          EOF
+          for i in 1 2 3 4; do echo "DIAG round $i"; node ui/test/diag.mjs || true; done
+          for i in 1 2 3; do node ui/test/visual-safe.mjs > o.txt 2>&1 && echo "DIAG visual-safe green" || echo "DIAG visual-safe red"; grep -E "comments: |spaces: |AssertionError" o.txt | sed 's/^/DIAG   /'; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / slow answers 2"
+    runs-on: windows-2025
+    timeout-minutes: 50
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "slow answers 2"
+        run: |
+          npm --prefix ui run demo
+          powershell -NoProfile -Command "\$c = Get-CimInstance Win32_Processor; 'DIAG machine ' + \$c.Name + ', ' + [Environment]::ProcessorCount + ' cores, Edge ' + (Get-Item 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe').VersionInfo.ProductVersion + ', guard ' + (Get-MpComputerStatus).RealTimeProtectionEnabled"
+          cat > ui/test/diag.mjs <<'EOF'
+          import { readFileSync } from 'node:fs'
+          import { until, wait, withEdge } from './edge.mjs'
+          const csp = JSON.parse(readFileSync('apps/desktop/tauri.conf.json', 'utf8')).app.security.csp
+          let bomb = '<svg width="600" height="300"><defs><g id="a0"><rect width="1" height="1"/></g>'; for (let i = 1; i < 9; i++) bomb += `<g id="a${i}">${`<use href="#a${i - 1}" x="1"/>`.repeat(10)}</g>`; bomb += '</defs><use href="#a8"/></svg>'
+          const H = { empty: '<p>x</p>', comments: '<!--a-->'.repeat(30_000) + '<p>x</p>', spaces: `<p color=${' '.repeat(250_000)}1>x</p>`, bomb }
+          await withEdge(async (p) => {
+            await p.size(1200, 900); await p.open('?full&still&visuals'); await until(p, `window.rawVisual && document.querySelector('.nav.task')`, 'the app')
+            await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Charts in answers')).click()); await until(p, `document.querySelector('[data-chat] .drawn')`, 'the chat'); await wait(2000)
+            await p.run(() => { const w = window.w_ = { turn: 0, frame: 0 }; let a = performance.now(), b = a; const t = () => { const n = performance.now(); w.turn = Math.max(w.turn, n - a); a = n; setTimeout(t, 5) }, f = () => { const n = performance.now(); w.frame = Math.max(w.frame, n - b); b = n; requestAnimationFrame(f) }; t(); f() })
+            // turn: the app itself. frame: its next picture. page: a question to the page and back. browser: a question to the browser alone.
+            const look = async (name, act) => {
+              await p.run(() => { window.w_.turn = window.w_.frame = 0 }); let page = 0, browser = 0, on = true
+              const ask = async () => { while (on) { const t = Date.now(); await p.cdp('Target.getTargets'); browser = Math.max(browser, Date.now() - t); await wait(20) } }, other = ask()
+              const t0 = Date.now(); await act(); const acted = Date.now() - t0
+              for (let i = 0; i < 25; i++) { const t = Date.now(); await p.run('new Promise((r) => requestAnimationFrame(() => setTimeout(r)))'); page = Math.max(page, Date.now() - t); await wait(40) }
+              on = false; await other; const w = await p.run(() => window.w_)
+              console.log(`DIAG ${name.padEnd(26)} app ${String(Math.round(w.turn)).padStart(5)} | picture ${String(Math.round(w.frame)).padStart(5)} | page ${String(page).padStart(5)} | browser ${String(browser).padStart(5)} | asked ${acted}`)
+            }
+            const raw = (k) => () => p.run((h) => window.rawVisual(h), H[k]), off = () => p.run(() => document.querySelector('#raw')?.remove())
+            const say = (k) => () => p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Heavy ${k}\n\n\`\`\`visual 200\n${H[k]}\n\`\`\``)
+            await look('nothing', async () => {})
+            for (const k of ['empty', 'empty', 'comments', 'spaces']) { await look('before the bomb: ' + k, raw(k)); await off() }
+            await look('the bomb', raw('bomb')); await off()
+            for (const k of ['empty', 'comments', 'empty', 'spaces', 'comments']) { await look('after the bomb: ' + k, raw(k)); await off() }
+            for (const k of ['empty', 'comments', 'spaces', 'comments']) await look('in an answer: ' + k, say(k))
+            await look('nothing', async () => {})
+          }, { csp, apart: true })
+          EOF
+          for i in 1 2 3 4; do echo "DIAG round $i"; node ui/test/diag.mjs || true; done
+          for i in 1 2 3; do node ui/test/visual-safe.mjs > o.txt 2>&1 && echo "DIAG visual-safe green" || echo "DIAG visual-safe red"; grep -E "comments: |spaces: |AssertionError" o.txt | sed 's/^/DIAG   /'; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / slow answers 3"
+    runs-on: windows-2025
+    timeout-minutes: 50
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "slow answers 3"
+        run: |
+          npm --prefix ui run demo
+          powershell -NoProfile -Command "\$c = Get-CimInstance Win32_Processor; 'DIAG machine ' + \$c.Name + ', ' + [Environment]::ProcessorCount + ' cores, Edge ' + (Get-Item 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe').VersionInfo.ProductVersion + ', guard ' + (Get-MpComputerStatus).RealTimeProtectionEnabled"
+          cat > ui/test/diag.mjs <<'EOF'
+          import { readFileSync } from 'node:fs'
+          import { until, wait, withEdge } from './edge.mjs'
+          const csp = JSON.parse(readFileSync('apps/desktop/tauri.conf.json', 'utf8')).app.security.csp
+          let bomb = '<svg width="600" height="300"><defs><g id="a0"><rect width="1" height="1"/></g>'; for (let i = 1; i < 9; i++) bomb += `<g id="a${i}">${`<use href="#a${i - 1}" x="1"/>`.repeat(10)}</g>`; bomb += '</defs><use href="#a8"/></svg>'
+          const H = { empty: '<p>x</p>', comments: '<!--a-->'.repeat(30_000) + '<p>x</p>', spaces: `<p color=${' '.repeat(250_000)}1>x</p>`, bomb }
+          await withEdge(async (p) => {
+            await p.size(1200, 900); await p.open('?full&still&visuals'); await until(p, `window.rawVisual && document.querySelector('.nav.task')`, 'the app')
+            await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Charts in answers')).click()); await until(p, `document.querySelector('[data-chat] .drawn')`, 'the chat'); await wait(2000)
+            await p.run(() => { const w = window.w_ = { turn: 0, frame: 0 }; let a = performance.now(), b = a; const t = () => { const n = performance.now(); w.turn = Math.max(w.turn, n - a); a = n; setTimeout(t, 5) }, f = () => { const n = performance.now(); w.frame = Math.max(w.frame, n - b); b = n; requestAnimationFrame(f) }; t(); f() })
+            // turn: the app itself. frame: its next picture. page: a question to the page and back. browser: a question to the browser alone.
+            const look = async (name, act) => {
+              await p.run(() => { window.w_.turn = window.w_.frame = 0 }); let page = 0, browser = 0, on = true
+              const ask = async () => { while (on) { const t = Date.now(); await p.cdp('Target.getTargets'); browser = Math.max(browser, Date.now() - t); await wait(20) } }, other = ask()
+              const t0 = Date.now(); await act(); const acted = Date.now() - t0
+              for (let i = 0; i < 25; i++) { const t = Date.now(); await p.run('new Promise((r) => requestAnimationFrame(() => setTimeout(r)))'); page = Math.max(page, Date.now() - t); await wait(40) }
+              on = false; await other; const w = await p.run(() => window.w_)
+              console.log(`DIAG ${name.padEnd(26)} app ${String(Math.round(w.turn)).padStart(5)} | picture ${String(Math.round(w.frame)).padStart(5)} | page ${String(page).padStart(5)} | browser ${String(browser).padStart(5)} | asked ${acted}`)
+            }
+            const raw = (k) => () => p.run((h) => window.rawVisual(h), H[k]), off = () => p.run(() => document.querySelector('#raw')?.remove())
+            const say = (k) => () => p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Heavy ${k}\n\n\`\`\`visual 200\n${H[k]}\n\`\`\``)
+            await look('nothing', async () => {})
+            for (const k of ['empty', 'empty', 'comments', 'spaces']) { await look('before the bomb: ' + k, raw(k)); await off() }
+            await look('the bomb', raw('bomb')); await off()
+            for (const k of ['empty', 'comments', 'empty', 'spaces', 'comments']) { await look('after the bomb: ' + k, raw(k)); await off() }
+            for (const k of ['empty', 'comments', 'spaces', 'comments']) await look('in an answer: ' + k, say(k))
+            await look('nothing', async () => {})
+          }, { csp, apart: true })
+          EOF
+          for i in 1 2 3 4; do echo "DIAG round $i"; node ui/test/diag.mjs || true; done
+          for i in 1 2 3; do node ui/test/visual-safe.mjs > o.txt 2>&1 && echo "DIAG visual-safe green" || echo "DIAG visual-safe red"; grep -E "comments: |spaces: |AssertionError" o.txt | sed 's/^/DIAG   /'; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "windows / slow answers 4"
+    runs-on: windows-2025
+    timeout-minutes: 50
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "slow answers 4"
+        run: |
+          npm --prefix ui run demo
+          powershell -NoProfile -Command "\$c = Get-CimInstance Win32_Processor; 'DIAG machine ' + \$c.Name + ', ' + [Environment]::ProcessorCount + ' cores, Edge ' + (Get-Item 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe').VersionInfo.ProductVersion + ', guard ' + (Get-MpComputerStatus).RealTimeProtectionEnabled"
+          cat > ui/test/diag.mjs <<'EOF'
+          import { readFileSync } from 'node:fs'
+          import { until, wait, withEdge } from './edge.mjs'
+          const csp = JSON.parse(readFileSync('apps/desktop/tauri.conf.json', 'utf8')).app.security.csp
+          let bomb = '<svg width="600" height="300"><defs><g id="a0"><rect width="1" height="1"/></g>'; for (let i = 1; i < 9; i++) bomb += `<g id="a${i}">${`<use href="#a${i - 1}" x="1"/>`.repeat(10)}</g>`; bomb += '</defs><use href="#a8"/></svg>'
+          const H = { empty: '<p>x</p>', comments: '<!--a-->'.repeat(30_000) + '<p>x</p>', spaces: `<p color=${' '.repeat(250_000)}1>x</p>`, bomb }
+          await withEdge(async (p) => {
+            await p.size(1200, 900); await p.open('?full&still&visuals'); await until(p, `window.rawVisual && document.querySelector('.nav.task')`, 'the app')
+            await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Charts in answers')).click()); await until(p, `document.querySelector('[data-chat] .drawn')`, 'the chat'); await wait(2000)
+            await p.run(() => { const w = window.w_ = { turn: 0, frame: 0 }; let a = performance.now(), b = a; const t = () => { const n = performance.now(); w.turn = Math.max(w.turn, n - a); a = n; setTimeout(t, 5) }, f = () => { const n = performance.now(); w.frame = Math.max(w.frame, n - b); b = n; requestAnimationFrame(f) }; t(); f() })
+            // turn: the app itself. frame: its next picture. page: a question to the page and back. browser: a question to the browser alone.
+            const look = async (name, act) => {
+              await p.run(() => { window.w_.turn = window.w_.frame = 0 }); let page = 0, browser = 0, on = true
+              const ask = async () => { while (on) { const t = Date.now(); await p.cdp('Target.getTargets'); browser = Math.max(browser, Date.now() - t); await wait(20) } }, other = ask()
+              const t0 = Date.now(); await act(); const acted = Date.now() - t0
+              for (let i = 0; i < 25; i++) { const t = Date.now(); await p.run('new Promise((r) => requestAnimationFrame(() => setTimeout(r)))'); page = Math.max(page, Date.now() - t); await wait(40) }
+              on = false; await other; const w = await p.run(() => window.w_)
+              console.log(`DIAG ${name.padEnd(26)} app ${String(Math.round(w.turn)).padStart(5)} | picture ${String(Math.round(w.frame)).padStart(5)} | page ${String(page).padStart(5)} | browser ${String(browser).padStart(5)} | asked ${acted}`)
+            }
+            const raw = (k) => () => p.run((h) => window.rawVisual(h), H[k]), off = () => p.run(() => document.querySelector('#raw')?.remove())
+            const say = (k) => () => p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Heavy ${k}\n\n\`\`\`visual 200\n${H[k]}\n\`\`\``)
+            await look('nothing', async () => {})
+            for (const k of ['empty', 'empty', 'comments', 'spaces']) { await look('before the bomb: ' + k, raw(k)); await off() }
+            await look('the bomb', raw('bomb')); await off()
+            for (const k of ['empty', 'comments', 'empty', 'spaces', 'comments']) { await look('after the bomb: ' + k, raw(k)); await off() }
+            for (const k of ['empty', 'comments', 'spaces', 'comments']) await look('in an answer: ' + k, say(k))
+            await look('nothing', async () => {})
+          }, { csp, apart: true })
+          EOF
+          for i in 1 2 3 4; do echo "DIAG round $i"; node ui/test/diag.mjs || true; done
+          for i in 1 2 3; do node ui/test/visual-safe.mjs > o.txt 2>&1 && echo "DIAG visual-safe green" || echo "DIAG visual-safe red"; grep -E "comments: |spaces: |AssertionError" o.txt | sed 's/^/DIAG   /'; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p4:
+    name: "windows / slow answers 5"
+    runs-on: windows-2025
+    timeout-minutes: 50
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "slow answers 5"
+        run: |
+          npm --prefix ui run demo
+          powershell -NoProfile -Command "\$c = Get-CimInstance Win32_Processor; 'DIAG machine ' + \$c.Name + ', ' + [Environment]::ProcessorCount + ' cores, Edge ' + (Get-Item 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe').VersionInfo.ProductVersion + ', guard ' + (Get-MpComputerStatus).RealTimeProtectionEnabled"
+          cat > ui/test/diag.mjs <<'EOF'
+          import { readFileSync } from 'node:fs'
+          import { until, wait, withEdge } from './edge.mjs'
+          const csp = JSON.parse(readFileSync('apps/desktop/tauri.conf.json', 'utf8')).app.security.csp
+          let bomb = '<svg width="600" height="300"><defs><g id="a0"><rect width="1" height="1"/></g>'; for (let i = 1; i < 9; i++) bomb += `<g id="a${i}">${`<use href="#a${i - 1}" x="1"/>`.repeat(10)}</g>`; bomb += '</defs><use href="#a8"/></svg>'
+          const H = { empty: '<p>x</p>', comments: '<!--a-->'.repeat(30_000) + '<p>x</p>', spaces: `<p color=${' '.repeat(250_000)}1>x</p>`, bomb }
+          await withEdge(async (p) => {
+            await p.size(1200, 900); await p.open('?full&still&visuals'); await until(p, `window.rawVisual && document.querySelector('.nav.task')`, 'the app')
+            await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Charts in answers')).click()); await until(p, `document.querySelector('[data-chat] .drawn')`, 'the chat'); await wait(2000)
+            await p.run(() => { const w = window.w_ = { turn: 0, frame: 0 }; let a = performance.now(), b = a; const t = () => { const n = performance.now(); w.turn = Math.max(w.turn, n - a); a = n; setTimeout(t, 5) }, f = () => { const n = performance.now(); w.frame = Math.max(w.frame, n - b); b = n; requestAnimationFrame(f) }; t(); f() })
+            // turn: the app itself. frame: its next picture. page: a question to the page and back. browser: a question to the browser alone.
+            const look = async (name, act) => {
+              await p.run(() => { window.w_.turn = window.w_.frame = 0 }); let page = 0, browser = 0, on = true
+              const ask = async () => { while (on) { const t = Date.now(); await p.cdp('Target.getTargets'); browser = Math.max(browser, Date.now() - t); await wait(20) } }, other = ask()
+              const t0 = Date.now(); await act(); const acted = Date.now() - t0
+              for (let i = 0; i < 25; i++) { const t = Date.now(); await p.run('new Promise((r) => requestAnimationFrame(() => setTimeout(r)))'); page = Math.max(page, Date.now() - t); await wait(40) }
+              on = false; await other; const w = await p.run(() => window.w_)
+              console.log(`DIAG ${name.padEnd(26)} app ${String(Math.round(w.turn)).padStart(5)} | picture ${String(Math.round(w.frame)).padStart(5)} | page ${String(page).padStart(5)} | browser ${String(browser).padStart(5)} | asked ${acted}`)
+            }
+            const raw = (k) => () => p.run((h) => window.rawVisual(h), H[k]), off = () => p.run(() => document.querySelector('#raw')?.remove())
+            const say = (k) => () => p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Heavy ${k}\n\n\`\`\`visual 200\n${H[k]}\n\`\`\``)
+            await look('nothing', async () => {})
+            for (const k of ['empty', 'empty', 'comments', 'spaces']) { await look('before the bomb: ' + k, raw(k)); await off() }
+            await look('the bomb', raw('bomb')); await off()
+            for (const k of ['empty', 'comments', 'empty', 'spaces', 'comments']) { await look('after the bomb: ' + k, raw(k)); await off() }
+            for (const k of ['empty', 'comments', 'spaces', 'comments']) await look('in an answer: ' + k, say(k))
+            await look('nothing', async () => {})
+          }, { csp, apart: true })
+          EOF
+          for i in 1 2 3 4; do echo "DIAG round $i"; node ui/test/diag.mjs || true; done
+          for i in 1 2 3; do node ui/test/visual-safe.mjs > o.txt 2>&1 && echo "DIAG visual-safe green" || echo "DIAG visual-safe red"; grep -E "comments: |spaces: |AssertionError" o.txt | sed 's/^/DIAG   /'; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-4-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p5:
+    name: "windows / slow answers 6"
+    runs-on: windows-2025
+    timeout-minutes: 50
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "slow answers 6"
+        run: |
+          npm --prefix ui run demo
+          powershell -NoProfile -Command "\$c = Get-CimInstance Win32_Processor; 'DIAG machine ' + \$c.Name + ', ' + [Environment]::ProcessorCount + ' cores, Edge ' + (Get-Item 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe').VersionInfo.ProductVersion + ', guard ' + (Get-MpComputerStatus).RealTimeProtectionEnabled"
+          cat > ui/test/diag.mjs <<'EOF'
+          import { readFileSync } from 'node:fs'
+          import { until, wait, withEdge } from './edge.mjs'
+          const csp = JSON.parse(readFileSync('apps/desktop/tauri.conf.json', 'utf8')).app.security.csp
+          let bomb = '<svg width="600" height="300"><defs><g id="a0"><rect width="1" height="1"/></g>'; for (let i = 1; i < 9; i++) bomb += `<g id="a${i}">${`<use href="#a${i - 1}" x="1"/>`.repeat(10)}</g>`; bomb += '</defs><use href="#a8"/></svg>'
+          const H = { empty: '<p>x</p>', comments: '<!--a-->'.repeat(30_000) + '<p>x</p>', spaces: `<p color=${' '.repeat(250_000)}1>x</p>`, bomb }
+          await withEdge(async (p) => {
+            await p.size(1200, 900); await p.open('?full&still&visuals'); await until(p, `window.rawVisual && document.querySelector('.nav.task')`, 'the app')
+            await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Charts in answers')).click()); await until(p, `document.querySelector('[data-chat] .drawn')`, 'the chat'); await wait(2000)
+            await p.run(() => { const w = window.w_ = { turn: 0, frame: 0 }; let a = performance.now(), b = a; const t = () => { const n = performance.now(); w.turn = Math.max(w.turn, n - a); a = n; setTimeout(t, 5) }, f = () => { const n = performance.now(); w.frame = Math.max(w.frame, n - b); b = n; requestAnimationFrame(f) }; t(); f() })
+            // turn: the app itself. frame: its next picture. page: a question to the page and back. browser: a question to the browser alone.
+            const look = async (name, act) => {
+              await p.run(() => { window.w_.turn = window.w_.frame = 0 }); let page = 0, browser = 0, on = true
+              const ask = async () => { while (on) { const t = Date.now(); await p.cdp('Target.getTargets'); browser = Math.max(browser, Date.now() - t); await wait(20) } }, other = ask()
+              const t0 = Date.now(); await act(); const acted = Date.now() - t0
+              for (let i = 0; i < 25; i++) { const t = Date.now(); await p.run('new Promise((r) => requestAnimationFrame(() => setTimeout(r)))'); page = Math.max(page, Date.now() - t); await wait(40) }
+              on = false; await other; const w = await p.run(() => window.w_)
+              console.log(`DIAG ${name.padEnd(26)} app ${String(Math.round(w.turn)).padStart(5)} | picture ${String(Math.round(w.frame)).padStart(5)} | page ${String(page).padStart(5)} | browser ${String(browser).padStart(5)} | asked ${acted}`)
+            }
+            const raw = (k) => () => p.run((h) => window.rawVisual(h), H[k]), off = () => p.run(() => document.querySelector('#raw')?.remove())
+            const say = (k) => () => p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Heavy ${k}\n\n\`\`\`visual 200\n${H[k]}\n\`\`\``)
+            await look('nothing', async () => {})
+            for (const k of ['empty', 'empty', 'comments', 'spaces']) { await look('before the bomb: ' + k, raw(k)); await off() }
+            await look('the bomb', raw('bomb')); await off()
+            for (const k of ['empty', 'comments', 'empty', 'spaces', 'comments']) { await look('after the bomb: ' + k, raw(k)); await off() }
+            for (const k of ['empty', 'comments', 'spaces', 'comments']) await look('in an answer: ' + k, say(k))
+            await look('nothing', async () => {})
+          }, { csp, apart: true })
+          EOF
+          for i in 1 2 3 4; do echo "DIAG round $i"; node ui/test/diag.mjs || true; done
+          for i in 1 2 3; do node ui/test/visual-safe.mjs > o.txt 2>&1 && echo "DIAG visual-safe green" || echo "DIAG visual-safe red"; grep -E "comments: |spaces: |AssertionError" o.txt | sed 's/^/DIAG   /'; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-5-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p6:
+    name: "windows / slow answers 7"
+    runs-on: windows-2025
+    timeout-minutes: 50
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "slow answers 7"
+        run: |
+          npm --prefix ui run demo
+          powershell -NoProfile -Command "\$c = Get-CimInstance Win32_Processor; 'DIAG machine ' + \$c.Name + ', ' + [Environment]::ProcessorCount + ' cores, Edge ' + (Get-Item 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe').VersionInfo.ProductVersion + ', guard ' + (Get-MpComputerStatus).RealTimeProtectionEnabled"
+          cat > ui/test/diag.mjs <<'EOF'
+          import { readFileSync } from 'node:fs'
+          import { until, wait, withEdge } from './edge.mjs'
+          const csp = JSON.parse(readFileSync('apps/desktop/tauri.conf.json', 'utf8')).app.security.csp
+          let bomb = '<svg width="600" height="300"><defs><g id="a0"><rect width="1" height="1"/></g>'; for (let i = 1; i < 9; i++) bomb += `<g id="a${i}">${`<use href="#a${i - 1}" x="1"/>`.repeat(10)}</g>`; bomb += '</defs><use href="#a8"/></svg>'
+          const H = { empty: '<p>x</p>', comments: '<!--a-->'.repeat(30_000) + '<p>x</p>', spaces: `<p color=${' '.repeat(250_000)}1>x</p>`, bomb }
+          await withEdge(async (p) => {
+            await p.size(1200, 900); await p.open('?full&still&visuals'); await until(p, `window.rawVisual && document.querySelector('.nav.task')`, 'the app')
+            await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Charts in answers')).click()); await until(p, `document.querySelector('[data-chat] .drawn')`, 'the chat'); await wait(2000)
+            await p.run(() => { const w = window.w_ = { turn: 0, frame: 0 }; let a = performance.now(), b = a; const t = () => { const n = performance.now(); w.turn = Math.max(w.turn, n - a); a = n; setTimeout(t, 5) }, f = () => { const n = performance.now(); w.frame = Math.max(w.frame, n - b); b = n; requestAnimationFrame(f) }; t(); f() })
+            // turn: the app itself. frame: its next picture. page: a question to the page and back. browser: a question to the browser alone.
+            const look = async (name, act) => {
+              await p.run(() => { window.w_.turn = window.w_.frame = 0 }); let page = 0, browser = 0, on = true
+              const ask = async () => { while (on) { const t = Date.now(); await p.cdp('Target.getTargets'); browser = Math.max(browser, Date.now() - t); await wait(20) } }, other = ask()
+              const t0 = Date.now(); await act(); const acted = Date.now() - t0
+              for (let i = 0; i < 25; i++) { const t = Date.now(); await p.run('new Promise((r) => requestAnimationFrame(() => setTimeout(r)))'); page = Math.max(page, Date.now() - t); await wait(40) }
+              on = false; await other; const w = await p.run(() => window.w_)
+              console.log(`DIAG ${name.padEnd(26)} app ${String(Math.round(w.turn)).padStart(5)} | picture ${String(Math.round(w.frame)).padStart(5)} | page ${String(page).padStart(5)} | browser ${String(browser).padStart(5)} | asked ${acted}`)
+            }
+            const raw = (k) => () => p.run((h) => window.rawVisual(h), H[k]), off = () => p.run(() => document.querySelector('#raw')?.remove())
+            const say = (k) => () => p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Heavy ${k}\n\n\`\`\`visual 200\n${H[k]}\n\`\`\``)
+            await look('nothing', async () => {})
+            for (const k of ['empty', 'empty', 'comments', 'spaces']) { await look('before the bomb: ' + k, raw(k)); await off() }
+            await look('the bomb', raw('bomb')); await off()
+            for (const k of ['empty', 'comments', 'empty', 'spaces', 'comments']) { await look('after the bomb: ' + k, raw(k)); await off() }
+            for (const k of ['empty', 'comments', 'spaces', 'comments']) await look('in an answer: ' + k, say(k))
+            await look('nothing', async () => {})
+          }, { csp, apart: true })
+          EOF
+          for i in 1 2 3 4; do echo "DIAG round $i"; node ui/test/diag.mjs || true; done
+          for i in 1 2 3; do node ui/test/visual-safe.mjs > o.txt 2>&1 && echo "DIAG visual-safe green" || echo "DIAG visual-safe red"; grep -E "comments: |spaces: |AssertionError" o.txt | sed 's/^/DIAG   /'; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-6-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p7:
+    name: "windows / slow answers 8"
+    runs-on: windows-2025
+    timeout-minutes: 50
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "slow answers 8"
+        run: |
+          npm --prefix ui run demo
+          powershell -NoProfile -Command "\$c = Get-CimInstance Win32_Processor; 'DIAG machine ' + \$c.Name + ', ' + [Environment]::ProcessorCount + ' cores, Edge ' + (Get-Item 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe').VersionInfo.ProductVersion + ', guard ' + (Get-MpComputerStatus).RealTimeProtectionEnabled"
+          cat > ui/test/diag.mjs <<'EOF'
+          import { readFileSync } from 'node:fs'
+          import { until, wait, withEdge } from './edge.mjs'
+          const csp = JSON.parse(readFileSync('apps/desktop/tauri.conf.json', 'utf8')).app.security.csp
+          let bomb = '<svg width="600" height="300"><defs><g id="a0"><rect width="1" height="1"/></g>'; for (let i = 1; i < 9; i++) bomb += `<g id="a${i}">${`<use href="#a${i - 1}" x="1"/>`.repeat(10)}</g>`; bomb += '</defs><use href="#a8"/></svg>'
+          const H = { empty: '<p>x</p>', comments: '<!--a-->'.repeat(30_000) + '<p>x</p>', spaces: `<p color=${' '.repeat(250_000)}1>x</p>`, bomb }
+          await withEdge(async (p) => {
+            await p.size(1200, 900); await p.open('?full&still&visuals'); await until(p, `window.rawVisual && document.querySelector('.nav.task')`, 'the app')
+            await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Charts in answers')).click()); await until(p, `document.querySelector('[data-chat] .drawn')`, 'the chat'); await wait(2000)
+            await p.run(() => { const w = window.w_ = { turn: 0, frame: 0 }; let a = performance.now(), b = a; const t = () => { const n = performance.now(); w.turn = Math.max(w.turn, n - a); a = n; setTimeout(t, 5) }, f = () => { const n = performance.now(); w.frame = Math.max(w.frame, n - b); b = n; requestAnimationFrame(f) }; t(); f() })
+            // turn: the app itself. frame: its next picture. page: a question to the page and back. browser: a question to the browser alone.
+            const look = async (name, act) => {
+              await p.run(() => { window.w_.turn = window.w_.frame = 0 }); let page = 0, browser = 0, on = true
+              const ask = async () => { while (on) { const t = Date.now(); await p.cdp('Target.getTargets'); browser = Math.max(browser, Date.now() - t); await wait(20) } }, other = ask()
+              const t0 = Date.now(); await act(); const acted = Date.now() - t0
+              for (let i = 0; i < 25; i++) { const t = Date.now(); await p.run('new Promise((r) => requestAnimationFrame(() => setTimeout(r)))'); page = Math.max(page, Date.now() - t); await wait(40) }
+              on = false; await other; const w = await p.run(() => window.w_)
+              console.log(`DIAG ${name.padEnd(26)} app ${String(Math.round(w.turn)).padStart(5)} | picture ${String(Math.round(w.frame)).padStart(5)} | page ${String(page).padStart(5)} | browser ${String(browser).padStart(5)} | asked ${acted}`)
+            }
+            const raw = (k) => () => p.run((h) => window.rawVisual(h), H[k]), off = () => p.run(() => document.querySelector('#raw')?.remove())
+            const say = (k) => () => p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Heavy ${k}\n\n\`\`\`visual 200\n${H[k]}\n\`\`\``)
+            await look('nothing', async () => {})
+            for (const k of ['empty', 'empty', 'comments', 'spaces']) { await look('before the bomb: ' + k, raw(k)); await off() }
+            await look('the bomb', raw('bomb')); await off()
+            for (const k of ['empty', 'comments', 'empty', 'spaces', 'comments']) { await look('after the bomb: ' + k, raw(k)); await off() }
+            for (const k of ['empty', 'comments', 'spaces', 'comments']) await look('in an answer: ' + k, say(k))
+            await look('nothing', async () => {})
+          }, { csp, apart: true })
+          EOF
+          for i in 1 2 3 4; do echo "DIAG round $i"; node ui/test/diag.mjs || true; done
+          for i in 1 2 3; do node ui/test/visual-safe.mjs > o.txt 2>&1 && echo "DIAG visual-safe green" || echo "DIAG visual-safe red"; grep -E "comments: |spaces: |AssertionError" o.txt | sed 's/^/DIAG   /'; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-7-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
