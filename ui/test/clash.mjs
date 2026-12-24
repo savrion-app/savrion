@@ -10,8 +10,13 @@ const only = process.argv[2], str = JSON.stringify, shots = process.env.SHOTS
 await withEdge(async (p) => {
   const has = (t) => `document.body.innerText.includes(${str(t)})`, sees = (t, ms) => until(p, has(t), t, ms), gone = (t, ms) => until(p, `!${has(t)}`, 'not: ' + t, ms), there = (s, ms) => until(p, `document.querySelector(${str(s)})`, s, ms)
   const text = (s, i = 0) => p.run(`[...document.querySelectorAll(${str(s)})].at(${i})?.innerText.replace(/\\s+/g, ' ').trim() ?? null`)
+  // SLOW=0.2: everything that glides takes five times as long, as on a computer that has too much to do.
+  if (process.env.SLOW) { await p.cdp('Animation.enable'); await p.cdp('Animation.setPlaybackRate', { playbackRate: +process.env.SLOW }) }
+  /// Presses it once it stands still: a row that opens takes its button along, and on a busy computer that lasts longer than any wait here.
   const click = async (s, i = 0) => {
-    const [x, y] = await p.run(`(() => { const e = [...document.querySelectorAll(${str(s)})].at(${i}); if (!e) throw new Error('Not there: ' + ${str(s)}); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+    const at = () => p.run(`(() => { const e = [...document.querySelectorAll(${str(s)})].at(${i}); if (!e) throw new Error('Not there: ' + ${str(s)}); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+    const glides = () => p.run(`document.getAnimations().some((a) => (a.pending || a.playState === 'running') && Number.isFinite(a.effect.getComputedTiming().endTime))`)
+    let [x, y] = await at(); for (let n = 0, still = false; n < 60 && !still; n++) { const busy = await glides(); await wait(60); await p.run('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok())))'); const [a, b] = await at(); still = !busy && a === x && b === y; [x, y] = [a, b] }
     const send = (type, more) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...more })
     await send('mouseMoved', { button: 'none' }); await send('mousePressed'); await send('mouseReleased'); await wait(80)
   }
