@@ -1,0 +1,132 @@
+# Only on this test branch. The real 0.2.0 has the first key and reads `.txt`. Here the files that were built from its commit update
+# themselves to a next version, signed as the plan says: `.txt` with the first key, `.2.txt` with a second one, and trusting only the
+# second. All keys are made in the job. No secrets, no release, nothing is published.
+name: "Part: 0.2.0 goes to a version with the second key"
+on:
+  push:
+    branches: [test/part-first-key-next]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  RUST: 1.97.0
+  CARGO_INCREMENTAL: '0'
+  COMMIT: e78ec9dd11c62504d25562775bcb7e2867566035
+jobs:
+  linux:
+    name: Linux, the folder, the AppImage and the .deb
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: 'savrion-linux-x64-e78ec9dd11c62504d25562775bcb7e2867566035', path: real, run-id: '51628846785', github-token: '${{ github.token }}' }
+      - name: The real 0.2.0, and a next version that trusts only a second key
+        run: |
+          (cd real && sha256sum --check --strict SHA256SUMS.txt)
+          mv real/savrion_0.2.0_amd64.deb real/Savrion-linux-x64.deb
+          mkdir "$RUNNER_TEMP/real"; mv real/* "$RUNNER_TEMP/real"; rmdir real
+          node packaging/release.mjs which
+          node packaging/test-self-update.mjs number v0.2.0
+          node packaging/test-self-update.mjs trust "$RUNNER_TEMP/keys"
+          test "$(node packaging/release.mjs which)" = '0.2.1 OLD key, NEW key'
+      - name: What it needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libssl-dev libxdo-dev libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
+            libayatana-appindicator3-dev desktop-file-utils dpkg-dev squashfs-tools zstd rpm fuse3 pkexec polkitd \
+            webkit2gtk-driver xvfb xauth openbox xdotool imagemagick dbus libegl1 libgl1 libgles2 libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+      - name: Build and pack the next version
+        run: bash packaging/pack-for-test.sh "$RUNNER_TEMP/next"
+      - name: Root may be asked without a password window, for this one program
+        run: |
+          sudo chmod 755 /opt
+          sudo tee /etc/polkit-1/rules.d/49-savrion-test.rules > /dev/null <<'RULE'
+          polkit.addRule(function (action, subject) {
+            if (action.id === 'org.freedesktop.policykit.exec' && action.lookup('program') === '/opt/savrion/savrion' && subject.user === 'runner')
+              return polkit.Result.YES
+          })
+          RULE
+          sudo systemctl restart polkit
+      - name: 0.2.0 goes to the next version, by a click and by hand
+        timeout-minutes: 60
+        run: |
+          cat > "$RUNNER_TEMP/session.sh" <<'SESSION'
+          set -u
+          openbox &
+          node packaging/test-self-update.mjs "$@"
+          SESSION
+          XDG_RUNTIME_DIR=$(mktemp -d); export XDG_RUNTIME_DIR
+          export SAVRION_TEST_SECOND="$RUNNER_TEMP/keys"
+          failed=0
+          for how in '' by-hand; do
+            for one in 'folder Savrion-linux-x64.tar.gz' 'appimage Savrion-linux-x64.AppImage' 'deb Savrion-linux-x64.deb'; do
+              read -r kind file <<< "$one"
+              echo "::group::$kind ${how:-click}"
+              E2E_OUT="$GITHUB_WORKSPACE/out/${how:-click}" xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' dbus-run-session -- \
+                bash "$RUNNER_TEMP/session.sh" "$kind" "$RUNNER_TEMP/real/$file" "$RUNNER_TEMP/next/$file" ${how:+"$how"} || { failed=1; echo "::error::$kind ${how:-click}"; }
+              echo '::endgroup::'
+            done
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: first-key-next-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+
+  windows:
+    name: Windows
+    runs-on: windows-2022
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: savrion-0.2.0-windows-x64-unsigned, path: real, run-id: '51628846824', github-token: '${{ github.token }}' }
+      - name: Rust, NSIS, and what the window pictures need
+        run: |
+          (cd real && sha256sum --check --strict SHA256SUMS.txt)
+          rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+          python -m pip install --quiet --disable-pip-version-check psutil Pillow
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/nsis.zip" https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip
+          echo "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8  $RUNNER_TEMP/nsis.zip" | sha256sum -c
+          7z x -y -o"$RUNNER_TEMP/nsis" "$RUNNER_TEMP/nsis.zip" > /dev/null
+          echo "MAKENSIS=$(cygpath -w "$(find "$RUNNER_TEMP/nsis" -iname makensis.exe | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2-)")" >> "$GITHUB_ENV"
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      # The program for speech has no key and no version of its own, so the next version gets the real one.
+      - name: Build a next version that trusts only a second key
+        run: |
+          node packaging/test-self-update.mjs trust "$RUNNER_TEMP/keys"
+          test "$(node packaging/release.mjs which)" = '0.2.0 OLD key, NEW key'
+          cargo build --release --locked -j 4 -p engine -p savrion
+          mkdir second; cp target/release/savrion.exe target/release/savrion-engine.exe real/programs/savrion-dictation.exe second/
+          half=$(tr -d '\r\n' < "$RUNNER_TEMP/keys/new-public.txt")
+          first=$(sed -n "s/^const OLD = '\([0-9a-f]*\)'.*/\1/p" packaging/release.mjs)
+          test ${#half} = 128 && test ${#first} = 128
+          grep -qaF "$half" second/savrion.exe; if grep -qaF "$first" second/savrion.exe; then exit 1; fi
+          grep -qaF "$first" real/programs/savrion.exe
+          git checkout -- apps/desktop/src/update/source.rs
+          test "$(node packaging/release.mjs which)" = '0.2.0 key'
+      - name: The real 0.2.0 goes to a version with the second key, and that one to the next
+        timeout-minutes: 20
+        run: mkdir -p out/last && ONLY='an old copy goes to the version with the new key' SHOTS="$(cygpath -m "$PWD/out/last")" node packaging/test-update.mjs "$PWD/real/programs" "$PWD/second"
+      - name: The whole update test with the real programs
+        if: ${{ !cancelled() }}
+        timeout-minutes: 40
+        run: mkdir -p out/all && SHOTS="$(cygpath -m "$PWD/out/all")" node packaging/test-update.mjs "$PWD/real/programs" "$PWD/second"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: first-key-next-windows, path: out, if-no-files-found: ignore, retention-days: 7 }

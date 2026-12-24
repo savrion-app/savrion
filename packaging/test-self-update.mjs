@@ -18,6 +18,9 @@
 //       the same tool as a release. Works before and after the real `release.mjs trust`. With that folder in SAVRION_TEST_KEYS, both files
 //       are builds of this checkout after it: the first updates itself to the second, and root needs no other key. See self-update-next.yml.
 //   node packaging/test-self-update.mjs number <the released versions>    gives this checkout a higher version than all of them when it hasn't one
+// With SAVRION_TEST_SECOND, a folder that `trust` made, the released file is a version that still has the first key, and the new file is
+// the one after it, which trusts only that second key. Every list is there twice as in a release: `.txt` signed with the first key,
+// here the key of the test, and `.2.txt` signed with the second. The server gives each list only under its own name.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -109,13 +112,23 @@ const look = (name) => { const file = (end) => join(OUT, `${kind} ${process.arch
 // ---------- the server, with a list and a file for each way that it can go
 
 // The tool names a list as this checkout does. A release has both, so a copy finds it under the name that it reads.
+const SECOND = process.env.SAVRION_TEST_SECOND, second = SECOND && readFileSync(join(SECOND, 'new-public.txt'), 'utf8').trim()
 let mode = 'nothing'; const asked = [], LIST = listHere(), LISTS = new RegExp(`^${PLATFORM}(\\.2)?\\.txt$`)
-server = createServer((q, a) => { asked.push(`${mode} ${q.url}`); const file = join(web, mode, basename(q.url).replace(LISTS, PLATFORM + LIST)); if (!existsSync(file)) return void a.writeHead(404).end('not found'); const bytes = readFileSync(file); a.writeHead(200, { 'content-length': bytes.length }).end(bytes) })
+server = createServer((q, a) => { asked.push(`${mode} ${q.url}`); const file = join(web, mode, SECOND ? basename(q.url) : basename(q.url).replace(LISTS, PLATFORM + LIST)); if (!existsSync(file)) return void a.writeHead(404).end('not found'); const bytes = readFileSync(file); a.writeHead(200, { 'content-length': bytes.length }).end(bytes) })
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const makeKey = (name) => tool('key', join(top, name)).trim().split('\n').at(-1).trim()
 /// Signs this file as the one of this version, with the same tool as a release.
 function offer(name, file, pem, half) {
   const from = join(top, `from-${name}`); mkdirSync(from); copyFileSync(file, join(from, FILE)); writeFileSync(join(top, 'news.txt'), NEWS.join('\n'))
+  if (SECOND) {
+    // A stranger signs both.
+    const own = pem === 'key.pem' ? [join(SECOND, 'new.pem'), second] : [join(top, pem), half]
+    for (const [end, file, is] of [['.txt', join(top, pem), half], ['.2.txt', ...own]]) {
+      const out = join(top, `signed-${name}${end}`); tool('sign-all', from, file, join(top, 'news.txt'), '--public', is, '--out', out)
+      mkdirSync(join(web, name), { recursive: true }); copyFileSync(join(out, FILE), join(web, name, FILE)); copyFileSync(join(out, PLATFORM + LIST), join(web, name, PLATFORM + end))
+    }
+    return
+  }
   tool('sign-all', from, join(top, pem), join(top, 'news.txt'), '--public', half, '--out', join(web, name)); assert.ok(existsSync(join(web, name, PLATFORM + LIST)))
 }
 
@@ -220,6 +233,11 @@ async function byItself() {
   offer('good', fresh, 'key.pem', key); offer('stranger', fresh, 'other.pem', other)
   // Signed well, and changed on the server after that.
   offer('changed', fresh, 'key.pem', key); { const f = join(web, 'changed', FILE), b = readFileSync(f); b[b.length - 9] ^= 1; writeFileSync(f, b) }
+  if (SECOND) {
+    assert.ok(trusts() === second && second !== key && LIST === '.2.txt', 'the new version trusts only the second key')
+    // The list for the other kind of copy, under the name that this one reads.
+    for (const [name, of, as] of [['swapped', '.2.txt', '.txt'], ['thief', '.txt', '.2.txt']]) { mkdirSync(join(web, name)); copyFileSync(join(web, 'good', FILE), join(web, name, FILE)); copyFileSync(join(web, 'good', PLATFORM + of), join(web, name, PLATFORM + as)) }
+  }
   // Signed well, but not whole: an app with a broken signature, or a folder without all of its files.
   if (kind === 'app' || kind === 'folder') {
     const bad = join(top, 'bad'); mkdirSync(bad); run('tar', '-xzf', fresh, '-C', bad)
@@ -240,9 +258,9 @@ async function byItself() {
   const chats = () => new Map(readdirSync(join(data, 'chats')).map((c) => [c, readFileSync(join(data, 'chats', c, 'events.jsonl'), 'utf8')])), had = chats(), left = () => readdirSync(join(data, 'update')).sort()
 
   await step('a list of someone else, and a changed file, are thrown away', async () => {
-    for (const m of ['stranger', 'changed']) { mode = m; const s = await check(); assert.match(s.problem ?? '', /wasn’t signed/, m); assert.equal(s.ready, null); assert.deepEqual(left(), ['state.json'], m) }
+    for (const m of ['stranger', 'changed', ...SECOND ? ['swapped'] : []]) { mode = m; const s = await check(); assert.match(s.problem ?? '', /wasn’t signed/, m); assert.equal(s.ready, null); assert.deepEqual(left(), ['state.json'], m) }
     assert.equal(sum(program), before)
-    const read = PLATFORM + (newer(OLD, '0.1.2') ? LIST : '.txt'); assert.deepEqual([...new Set(asked.map((x) => basename(x)).filter((x) => LISTS.test(x)))], [read], 'the list that it reads'); say(`${OLD} reads ${read}`)
+    const read = PLATFORM + (newer(OLD, '0.1.2') && !SECOND ? LIST : '.txt'); assert.deepEqual([...new Set(asked.map((x) => basename(x)).filter((x) => LISTS.test(x)))], [read], 'the list that it reads'); say(`${OLD} reads ${read}`)
   })
   if (existsSync(join(web, 'bad'))) await step('a new version that isn’t whole changes nothing, and Savrion goes on', async () => {
     mode = 'bad'; const s = await check(); assert.equal(s.ready?.version, VERSION, str(s)); await restart(t)
@@ -259,6 +277,8 @@ async function byItself() {
     try {
       await t.click('.nav.upd'); await sleep(500); await look('3 what is new'); if (measure) looks = gap(); await t.click('.upd-d .acts .b.pri')
       await until(() => !ids('savrion').includes(was[0]), 'the old window goes', 60_000)
+      // The new one opens with the key that the test gave to the old one, so there is nothing to read for it yet.
+      if (SECOND) mode = 'nothing'
       const [now] = await until(() => { const n = ids('savrion'); return n.length && n }, 'Savrion opens again by itself', 180_000); assert.notEqual(now, was[0])
       // Not a part of the test: a screen that can't be read doesn't make an update wrong.
       if (looks) { setTimeout(looks.stop, 60_000).unref(); say(await looks.done) }
@@ -300,7 +320,7 @@ async function byItself() {
     if (kind === 'appimage') assert.equal(statSync(program).mode & 0o777, 0o755)
     if (kind === 'deb') { assert.equal(run('dpkg-query', '-W', '-f=${Version} ${Status}', 'savrion'), `${VERSION} install ok installed`); assert.deepEqual(readdirSync('/var/cache').filter((f) => f.startsWith('savrion-')), []); assert.equal(run('dpkg', '--verify', 'savrion').trim(), '', 'the files are those of the package') }
   })
-  await end(); mode = 'nothing'; t = await open()
+  await end(); mode = 'nothing'; if (SECOND) key = second; t = await open()
   await step('started once more, the chat, its file and the draft are there', async () => {
     const s = await state(); assert.equal(s.version, VERSION); assert.equal(s.done?.version, VERSION, str(s)); assert.deepEqual(s.done.news, NEWS); assert.equal(s.problem, null)
     for (const [c, text] of had) assert.ok(readFileSync(join(data, 'chats', c, 'events.jsonl'), 'utf8').startsWith(text), `chat ${c} has everything it had`)
@@ -311,6 +331,12 @@ async function byItself() {
     const n = t.events().filter((e) => e.type === 'turn.done').length
     // The click on the chat left the keys with its row in the sidebar.
     await page.run(`${t.find('textarea')}.focus()`); await t.key('Enter'); await t.wait(() => t.events().filter((e) => e.type === 'turn.done').length > n, 'an answer', 60_000); assert.deepEqual(await page.wrong(), [], 'errors in the page'); await look('6 goes on')
+  })
+  if (SECOND) await step(`${VERSION} reads only the list of the second key, and the first key can do nothing to it`, async () => {
+    asked.length = 0; mode = 'good'; let s = await check(); assert.equal(s.problem, null); assert.equal(s.ready, null, 'its own release is no news')
+    mode = 'thief'; s = await check(); assert.match(s.problem ?? '', /wasn’t signed/); assert.equal(s.ready, null)
+    assert.deepEqual([...new Set(asked.map((x) => basename(x)))], [PLATFORM + '.2.txt'], 'what it asks for')
+    if (kind !== 'appimage') { const has = readFileSync(program); assert.ok(has.includes(second) && !has.includes(FIRST_KEY), 'the keys inside') }
   })
   await end(); say(`The whole update from ${OLD} to ${VERSION} went well`)
 }
