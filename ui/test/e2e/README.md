@@ -69,6 +69,7 @@ These run with `--only`. On Mac and Linux they refuse to run anywhere else, beca
 
 | `mac-linux-page.mjs` | the page in WebKit | Mac and Linux only. The box grows with ten lines and becomes small again; buttons can't be selected and an answer can; no text says Ctrl on a Mac or Explorer anywhere; a right click in a chat opens our menu, once. |
 | | the menu of a text box | A right click in the box opens no menu of the page. On Linux WebKit's own one is on the picture of the screen. |
+| `mac-typed.mjs` | what you type on a Mac stays as you type it | Mac only, with real keys. Quotes, two dashes and three dots stay as they are in the message box, in a `.txt` and in a `README.md` that are saved, and when they are pasted. A text replacement of your own still works. |
 
 They need `pretend-services` and `pretend-dictation` next to `savrion`. How the page is driven: WebView2's debugging port on Windows, `WebKitWebDriver` on Linux, and on a Mac a small library that is loaded into our own copy of the program (`ui/test/window/mac-drive.m`), because WKWebView has nothing for it. Both give the window the focus first. When a Mac doesn't, the test tells the page that it has it and says so. On a Mac clicks and keys are events in the page and not those of the system, and what a page keeps stands in a store of its own for each flow. `things.test.mjs` tries the drivers and the tools without a window.
 

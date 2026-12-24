@@ -93,7 +93,7 @@ jobs:
       PART: ${{ matrix.part }}
       FLOWS: >-
         ${{ matrix.part == 'core' && 'basics,asks,review,recovery,autos'
-        || matrix.part == 'systems' && 'mac-linux-page,mac-linux-desktop,mac-linux-engine,browser'
+        || matrix.part == 'systems' && 'mac-linux-page,mac-typed,mac-linux-desktop,mac-linux-engine,browser'
         || 'files,visuals,frames,edits,paid,speak,update' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

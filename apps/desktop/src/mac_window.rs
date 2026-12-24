@@ -6,7 +6,9 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSWindow, NSWindowButton, NSWindowStyleMask};
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSPoint, NSString, NSUserDefaults};
+use objc2_foundation::{
+    NSDictionary, NSNotification, NSNotificationCenter, NSNumber, NSPoint, NSString, NSUserDefaults,
+};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ptr::NonNull;
@@ -56,6 +58,23 @@ pub fn native<'a, R: Runtime, M: Manager<R>>(
         .title_bar_style(TitleBarStyle::Overlay)
         .hidden_title(true)
         .initialization_script(PAGE)
+}
+
+/// A Mac makes curly quotes of straight ones while you type, one long dash of two short ones, and one sign of three dots. In a
+/// command or a piece of code that breaks it, so our pages leave them as they are. WebKit asks for these two the first time
+/// somebody types. They are only starting values of this program, for as long as it runs: nothing is written down, the
+/// settings of the Mac stay as they are, and so do your own text replacements.
+pub fn plain_typing() {
+    let off = NSNumber::numberWithBool(false);
+    let names = [
+        "WebAutomaticQuoteSubstitutionEnabled",
+        "WebAutomaticDashSubstitutionEnabled",
+    ]
+    .map(NSString::from_str);
+    let values: [&AnyObject; 2] = [&off, &off];
+    let all = NSDictionary::from_slices(&[&*names[0], &*names[1]], &values);
+    // SAFETY: the names are strings, and a number is a value that a setting can have.
+    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&all) };
 }
 
 thread_local! {

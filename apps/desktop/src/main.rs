@@ -253,6 +253,8 @@ fn main() {
         .and_then(|json| serde_json::from_slice(&json).ok());
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
+    mac_window::plain_typing();
+    #[cfg(target_os = "macos")]
     let builder = mac_menu::install(builder);
     // The program of WebKit that draws a page is gone. Tauri would load it again at once and without end.
     #[cfg(target_os = "macos")]
