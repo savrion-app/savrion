@@ -4,7 +4,17 @@
 
 ## Release day
 
-For 0.2.0, the first version with [the new key](#change-the-update-key). Later versions skip steps 1 and 2. **Coordinator** is whoever runs the commands, in Git Bash on the owner's computer. **Owner** is the only one who has the keys and their passwords. `node packaging/test-release-day.mjs` runs the commands below, with keys, builds and a GitHub that are made up.
+For 0.2.1, the next version and the first one with [the new key](#change-the-update-key). Later versions skip step 1, and `trust` in step 2. **Coordinator** is whoever runs the commands, in Git Bash on the owner's computer. **Owner** is the only one who has the keys and their passwords. `node packaging/test-release-day.mjs` runs the commands below, with keys, builds and a GitHub that are made up.
+
+### 0.2.0 keeps the first key
+
+Its release day is the one below with `V=0.2.0`, except for this. `check-release.mjs` allows it for 0.2.0 only.
+
+- Skip step 1, and `trust` in step 2. `which` must print exactly **`0.2.0 key`**.
+- Step 7: `SIGN.cmd` asks for one key. Good is: **`SIGNED. Savrion 0.2.0 is signed for 6 of 6 systems, with your key.`**
+- Step 8: `signed` has **12** files, 6 files with one list each. `upload` has **18**.
+- Every copy reads `<platform>.txt`, also a new one. So the two lists for a Mac always go along, and `--no-old-mac-lists` is refused.
+- If it is wrong after step 10, `v0.1.2` goes back to Latest.
 
 ### Before the build
 
@@ -23,10 +33,10 @@ The version goes up in a commit of its own, the last one before the build: in `C
 
 ```bash
 # day 2b
-node packaging/release.mjs which                         # 0.2.0 OLD key, NEW key
+node packaging/release.mjs which                         # 0.2.1 OLD key, NEW key
 ```
 
-It must print exactly **`0.2.0 OLD key, NEW key`**. `0.2.0 key` means that `trust` was forgotten, and another number that the version is wrong. Do not build then.
+It must print exactly **`0.2.1 OLD key, NEW key`**. `0.2.1 key` means that `trust` was forgotten, and another number that the version is wrong. Do not build then.
 
 **3. Coordinator: test exactly that commit.** Push it. **Checks**, **Self-update** and **Real window** have to pass on it, on every system. A job that never got a machine counts as not passed. If anything changes afterwards, start again here.
 
@@ -36,7 +46,7 @@ It must print exactly **`0.2.0 OLD key, NEW key`**. `0.2.0 key` means that `trus
 
 ```bash
 # day 4
-V=0.2.0; R=savrion-app/savrion; COMMIT=$(git rev-parse HEAD)
+V=0.2.1; R=savrion-app/savrion; COMMIT=$(git rev-parse HEAD)
 W="$HOME/savrion-$V"; CODE="$W-code"
 for flow in release mac-build linux-build; do gh workflow run $flow.yml --repo $R --ref main; done
 git worktree add --detach "$CODE" $COMMIT
@@ -65,7 +75,7 @@ node "$CODE/packaging/owner.mjs" ready "$W"
 
 The folder `sign-in` has **6** files. `ready` checks all of it (see [the check](#the-check-of-a-release)), and only then makes `SIGN.cmd`.
 
-**7. Owner: try it, then sign.** Try the installer from `sign-in`. Then double-click `SIGN.cmd` and choose the old key, its password, the new key and its password. Good is: **`SIGNED. Savrion 0.2.0 is signed for 6 of 6 systems, with both keys.`** Then say: “signed, publish it”.
+**7. Owner: try it, then sign.** Try the installer from `sign-in`. Then double-click `SIGN.cmd` and choose the old key, its password, the new key and its password. Good is: **`SIGNED. Savrion 0.2.1 is signed for 6 of 6 systems, with both keys.`** Then say: “signed, publish it”.
 
 ### Publish
 
@@ -103,7 +113,7 @@ The last command downloads every file from Latest as a visitor. If it says NOT R
 ```bash
 # only if it is wrong
 gh release edit v$V --repo $R --prerelease --latest=false
-gh release edit v0.1.2 --repo $R --latest
+gh release edit v0.2.0 --repo $R --latest
 ```
 
 **11. Coordinator: see it work.** Let a separate copy of the version before it, never the owner's own, find the update with **Settings → General → Check now**. Only then change the version in the links of `README.md`, `docs/guide/start.md`, `docs/guide/faq.md`, `docs/guide/download-windows.svg` and the website.
@@ -114,10 +124,10 @@ gh release edit v0.1.2 --repo $R --latest
 
 | Step | When | What it looks at |
 | --- | --- | --- |
-| `sign-in` | By itself in `owner.mjs ready`, and again when `SIGN.cmd` starts | The checkout: nothing changed in it, `trust` was done, `Cargo.toml` and `Cargo.lock` agree. The three builds: of this commit and version, whole, once each, and with only the new key inside. The 6 files that are signed: the same as in the builds. `news.txt`. The version is newer than what is out |
-| `signed` | By itself at the end of `SIGN.cmd` | Both lists of all 6 systems, each with the right key, file, size, sum, version and news |
-| `upload` | Step 8 | All 24 files, and `SHA256SUMS.txt` |
-| `draft` | Step 9 | The same 24, back from GitHub |
+| `sign-in` | By itself in `owner.mjs ready`, and again when `SIGN.cmd` starts | The checkout: nothing changed in it, `trust` was done, `Cargo.toml` and `Cargo.lock` agree. The three builds: of this commit and version, whole, once each, and with only the new key inside (0.2.0: the first key). The 6 files that are signed: the same as in the builds. `news.txt`. The version is newer than what is out |
+| `signed` | By itself at the end of `SIGN.cmd` | Both lists of all 6 systems (0.2.0: the one list), each with the right key, file, size, sum, version and news |
+| `upload` | Step 8 | All 24 files (0.2.0: 18), and `SHA256SUMS.txt` |
+| `draft` | Step 9 | The same files, back from GitHub |
 | `published` | Step 10 | What Latest gives to somebody who isn't signed in |
 
 - Files that are packed (the installer, the AppImage, the `.deb`, the `.rpm` and the `.dmg`) are not opened. They count as one build with the program or archive beside them, through the `SHA256SUMS.txt` of that build.
@@ -303,9 +313,9 @@ node packaging/release.mjs sign-all <folder> "E:\savrion-update.pem" news.txt --
 
 The version comes from `Cargo.toml` of the checkout; the Windows installer must say the same version. `node packaging/test-release-all.mjs` checks the tool with a key made in the test.
 
-The lists that end in `.txt` are read by copies up to 0.1.2, which don't look at `LSMinimumSystemVersion`. So as long as `macos-arm64.txt` and `macos-x64.txt` offer the newest version, `MACOSX_DEPLOYMENT_TARGET` in `mac-build.yml` stays 11.0, and `check-release.mjs` looks at that.
+The lists that end in `.txt` are read by copies up to 0.2.0. Those up to 0.1.2 don't look at `LSMinimumSystemVersion`. So as long as `macos-arm64.txt` and `macos-x64.txt` offer the newest version, `MACOSX_DEPLOYMENT_TARGET` in `mac-build.yml` stays 11.0, and `check-release.mjs` looks at that.
 
-The other way: after step 8, delete exactly `macos-arm64.txt` and `macos-x64.txt` from `upload` (22 files are left, `.2.txt` stays), and give `check-release.mjs` `--no-old-mac-lists` after the folder for `upload`, `draft` and `published`. No Mac with 0.1.2 or older then hears of the new version.
+The other way: after step 8, delete exactly `macos-arm64.txt` and `macos-x64.txt` from `upload` (22 files are left, `.2.txt` stays), and give `check-release.mjs` `--no-old-mac-lists` after the folder for `upload`, `draft` and `published`. No Mac with 0.2.0 or older then hears of the new version, so this can't be done for 0.2.0 itself.
 
 What each system does with a list:
 
@@ -343,7 +353,7 @@ After publishing, check [both Latest downloads](https://docs.github.com/en/repos
 
 ### Check the built-in address and key
 
-The tests give Savrion another address and key, because the built-in address is the release itself. So this can only be checked on the published release. Do it right after publishing. For each line: install the **new** version fresh from the release page, start it and choose **Settings → General → Check now**. Good is **No newer version was found at the last check.** Savrion only says that after it found its list at the built-in address and the built-in key opened it. A copy that was just updated says "Updated since your last start" and proves nothing here.
+The tests give Savrion another address and key, because the built-in address is the release itself. So this can only be checked on the published release. Do it right after publishing. For each line: install the **new** version fresh from the release page, start it and choose **Settings → General → Check now**. Good is **No newer version was found at the last check.** Savrion only says that after it found its list at the built-in address and the built-in key opened it. A copy that was just updated says "Updated since your last start" and proves nothing here. The names are those of a version with the new key; 0.2.0 reads them without `.2`.
 
 - **Windows**: the `-setup.exe`. Reads `windows-x64.2.txt`.
 - **Mac, Apple Silicon**: the `macos-arm64` download. Reads `macos-arm64.2.txt`.
@@ -360,22 +370,24 @@ Withdraw a faulty release and verify what Latest serves. This does not undo inst
 
 ### Change the update key
 
-Copies up to 0.1.2 know only the first key and read `<platform>.txt`. From the version with the new key on a copy knows only the new key and reads `<platform>.2.txt`. Each release has both lists for every file, with the same text and another signature, so nobody is left behind.
+**The new key comes in the next version after 0.2.0, and that version is signed with the old key too.** So 0.2.0 and every copy before it can go to it.
+
+Copies up to 0.2.0 know only the first key and read `<platform>.txt`. From the version with the new key on a copy knows only the new key and reads `<platform>.2.txt`. From then on each release has both lists for every file, with the same text and another signature, so nobody is left behind.
 
 1. The key holder double-clicks `packaging/NEW-KEY.cmd` in a checkout and passes on the public half: one line of 128 letters and digits.
-2. **Before the build of 0.2.0**, run `node packaging/release.mjs trust <public half>` and commit. It puts the new key and the new list name in `apps/desktop/src/update/source.rs`, and takes the first key out. Compare the key with `savrion-new-update-key-public.txt` of the key holder: with a wrong key here, no copy that has 0.2.0 can ever update itself. `node packaging/release.mjs which` must now say `OLD key, NEW key`.
-3. Sign 0.2.0 and every release after it with both keys, and attach **both** kinds of list to the release. `node packaging/owner.mjs ready <folder>` makes the double-click file for it, see below.
-4. Once hardly anyone has 0.1.2 or older, empty `OLD` in `packaging/release.mjs`. Only the new key signs then.
+2. **Before the build of the first version with the new key**, run `node packaging/release.mjs trust <public half>` and commit. It puts the new key and the new list name in `apps/desktop/src/update/source.rs`, and takes the first key out. Compare the key with `savrion-new-update-key-public.txt` of the key holder: with a wrong key here, no copy that has that version can ever update itself. `node packaging/release.mjs which` must now say `OLD key, NEW key`.
+3. Sign that version and every release after it with both keys, and attach **both** kinds of list to the release. `node packaging/owner.mjs ready <folder>` makes the double-click file for it, see below.
+4. Once hardly anyone has 0.2.0 or older, empty `OLD` in `packaging/release.mjs`. Only the new key signs then.
 
 | Copy | `<platform>.txt`, old key | `<platform>.2.txt`, new key | Its list is missing |
 | --- | --- | --- | --- |
-| 0.1.2 and older | Any newer version | Doesn't read it, and refuses it | No update; a check by hand says it couldn't check |
-| 0.2.0 and newer | Doesn't read it, and refuses it | Any newer version | The same |
+| 0.2.0 and older | Any newer version | Doesn't read it, and refuses it | No update; a check by hand says it couldn't check |
+| With the new key | Doesn't read it, and refuses it | Any newer version | The same |
 
-- Somebody with the old key can still make updates for copies that never went past 0.1.2, if they can also change what those copies fetch from the GitHub release. They can do nothing to a copy that has 0.2.0.
+- Somebody with the old key can still make updates for copies that never went past 0.2.0, if they can also change what those copies fetch from the GitHub release. They can do nothing to a copy that has the new key.
 - A release without the `.2.txt` lists stops all updates for new copies without a message, until the next good release. Check both names after publishing.
 - The password is all that protects a key file that somebody finds: at least five random words. `release.mjs key` puts 2,000,000 rounds on it (PBKDF2), so each guess costs about half a second on a personal computer. A key made before 23 December 2026 has 2,048 rounds and still opens.
-- Keep the new key in two places. Without it no copy with 0.2.0 or newer can update itself.
+- Keep the new key in two places. Without it no copy that has it can update itself.
 
 `node packaging/owner.mjs ready <folder>` puts a `SIGN.cmd` in a release folder that holds `builds/`, `sign-in/` and `news.txt`, after [the check](#the-check-of-a-release). The key holder double-clicks it, and for each key chooses its file and types its password; the result is in `signed/`, or nothing is. `node packaging/test-owner.mjs` checks both double-click files with keys made in the test.
 

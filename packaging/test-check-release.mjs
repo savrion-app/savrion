@@ -15,7 +15,7 @@ import { checkout, commit, exe, git, hash, numbered, released, releaseFolder, se
 const top = mkdtempSync(join(tmpdir(), 'savrion-check-')), site = join(top, 'site'); mkdirSync(site)
 const server = await serve(site)
 after(async () => { await server.end(); await rm(top, { recursive: true, force: true }) })
-const V = '0.2.0', env = { ...process.env, SAVRION_KEY_PASSWORD: 'a test password only' }
+const STAGES = ['sign-in', 'signed', 'upload', 'draft', 'published'], V = '0.2.0', env = { ...process.env, SAVRION_KEY_PASSWORD: 'a test password only' }
 const tool = (root, script, ...args) => { const r = spawnSync(process.execPath, [join(root, 'packaging', script), ...args], { env, encoding: 'utf8', windowsHide: true, input: '' }); return { good: r.status === 0, said: r.stdout + r.stderr } }
 const must = (...args) => { const r = tool(...args); assert.ok(r.good, r.said); return r.said }
 
@@ -150,12 +150,58 @@ const checkouts = (name, change, says, version) => test(name, async () => {
   change(at); const said = await (await checker(at))('sign-in', dir); assert.ok(said.some((l) => says.test(l)), said.join('\n'))
 })
 const edit = (at, f, to) => writeFileSync(join(at, f), to(readFileSync(join(at, f), 'utf8')))
-checkouts('trust was forgotten', (at) => { edit(at, 'apps/desktop/src/update/source.rs', (t) => t.replace(NEW, OLD).replace('".2.txt"', '".txt"')); commit(at) }, /still trusts the first key/)
+checkouts('trust was forgotten', (at) => { edit(at, 'apps/desktop/src/update/source.rs', (t) => t.replace(NEW, OLD).replace('".2.txt"', '".txt"')); commit(at) }, /still trusts the first key/, '0.2.1')
 checkouts('Cargo.lock has the version of before', (at) => { edit(at, 'Cargo.lock', (t) => t.replace(`name = "engine"\nversion = "${V}"`, 'name = "engine"\nversion = "0.1.2"')); commit(at) }, /Cargo\.lock has version 0\.1\.2 of engine/)
 checkouts('the version in Cargo.toml went up after the build', (at) => { numbered(at, '0.2.1'); commit(at) }, /builds has savrion-0\.2\.0-windows-x64-unsigned, which isn’t a build of Savrion 0\.2\.1/)
 checkouts('a commit came after the build', (at) => commit(at), /isn’t a build of Savrion 0\.2\.0 at commit/)
 checkouts('something isn’t committed', (at) => appendFileSync(join(at, 'packaging/mac/install.sh'), '# more\n'), /changes that aren’t in its commit/)
 checkouts('there is no version', (at) => writeFileSync(join(at, 'Cargo.toml'), ''), /no version of three numbers/)
+
+// ---------- 0.2.0 keeps the first key, because the owner chose that. No other version may.
+const kept = checkout(join(top, 'first key'), V, OLD, server.at), KEPT = git(kept, 'rev-parse', 'HEAD'), one = releaseFolder(kept, join(top, 'one key')), PLATFORMS = ['windows-x64', 'macos-arm64', 'macos-x64', 'linux-x64', 'linux-x64-appimage', 'linux-x64-deb']
+const signOne = (dir, key = old, out = join(dir, 'signed')) => tool(kept, 'release.mjs', 'sign-all', join(dir, 'sign-in'), key, join(dir, 'news.txt'), '--out', out)
+const gather = (dir) => {
+  cpSync(join(dir, 'signed'), join(dir, 'upload'), { recursive: true })
+  for (const f of [`savrion-macos-${KEPT}/Savrion-macos-arm64.dmg`, `savrion-macos-${KEPT}/Savrion-macos-x64.dmg`, `savrion-linux-x64-${KEPT}/${deb}`, `savrion-linux-x64-${KEPT}/${rpm}`]) copyFileSync(join(dir, 'builds', f), join(dir, 'upload', f.split('/').at(-1)))
+  copyFileSync(join(kept, 'packaging/mac/install.sh'), join(dir, 'upload/install.sh')); sums(join(dir, 'upload')); cpSync(join(dir, 'upload'), join(dir, 'draft'), { recursive: true })
+}
+{ const r = signOne(one); assert.ok(r.good, r.said); gather(one) }
+const checkOne = await checker(kept)
+test('0.2.0 with the first key: one list for each system, also for a Mac, and right at every step', async () => {
+  released(site, '0.1.2'); assert.equal(must(kept, 'release.mjs', 'which'), `${V} key\n`)
+  const lists = PLATFORMS.map((p) => `${p}.txt`).sort()
+  assert.equal(readdirSync(join(one, 'signed')).length, 12); assert.equal(readdirSync(join(one, 'upload')).length, 18)
+  for (const d of ['signed', 'upload', 'draft']) assert.deepEqual(readdirSync(join(one, d)).filter(isList).sort(), lists, d)
+  for (const stage of ['sign-in', 'signed', 'upload', 'draft']) assert.deepEqual(await checkOne(stage, one), [], stage)
+  for (const f of readdirSync(site)) unlinkSync(join(site, f)); cpSync(join(one, 'upload'), site, { recursive: true }); writeFileSync(join(site, 'release.json'), JSON.stringify({ tag_name: `v${V}`, assets: readdirSync(join(one, 'upload')).map((name) => ({ name })) }))
+  assert.deepEqual(await checkOne('published', one), [])
+})
+for (const version of ['0.1.3', '0.2.1', '0.2.10', '0.3.0', '10.2.0']) test(`the first key in ${version} still means that trust was forgotten`, async () => {
+  const at = checkout(join(top, `first key ${version}`), version, OLD, server.at), dir = releaseFolder(at, join(top, `one key ${version}`)); released(site, '0.1.2')
+  for (const stage of STAGES) { const said = await (await checker(at))(stage, dir); assert.equal(said.length, 1); assert.match(said[0], /still trusts the first key/) }
+})
+/// One thing is changed in a copy of the release with one key, and this sentence comes.
+const wrongOne = (name, stage, change, says, how) => test(`one key: ${name}`, async () => {
+  const dir = join(top, `one ${++n}`); cpSync(one, dir, { recursive: true }); released(site, '0.1.2'); await change((f) => join(dir, f), dir)
+  const said = await checkOne(stage, dir, how); assert.ok(said.some((l) => says.test(l)), `${says} isn’t in:\n${said.join('\n')}`)
+})
+const change = (file, to) => writeFileSync(file, to(readFileSync(file, 'latin1')), 'latin1')
+wrongOne('the Windows build trusts another key', 'sign-in', (p) => change(p(`${win}/programs/savrion.exe`), (t) => t.replace(OLD, NEW)), /programs\/savrion\.exe doesn’t trust the first key/)
+wrongOne('the Mac build trusts another key', 'sign-in', (p) => writeFileSync(p(`builds/savrion-macos-${KEPT}/Savrion-macos-x64.tar.gz`), gzipSync(`${NEW} <string>${V}</string>`)), /Savrion-macos-x64\.tar\.gz doesn’t trust the first key/)
+wrongOne('the Linux build trusts another key', 'sign-in', (p) => writeFileSync(p(`builds/savrion-linux-x64-${KEPT}/Savrion-linux-x64.tar.gz`), gzipSync(`${OTHER} <string>${V}</string>`)), /Savrion-linux-x64\.tar\.gz doesn’t trust the first key/)
+for (const platform of PLATFORMS) wrongOne(`a list is missing: ${platform}`, 'signed', (p) => unlinkSync(p(`signed/${platform}.txt`)), has(`signed has no ${platform}.txt.`))
+wrongOne('a list for the new key', 'signed', (p) => copyFileSync(p('signed/windows-x64.txt'), p('signed/windows-x64.2.txt')), /signed has windows-x64\.2\.txt, which isn’t a part/)
+wrongOne('a list signed with another key', 'signed', (p, dir) => { must(kept, 'release.mjs', 'sign-all', p('sign-in'), stranger, p('news.txt'), '--public', OTHER, '--out', p('again')); copyFileSync(p('again/macos-x64.txt'), p('signed/macos-x64.txt')) }, /macos-x64\.txt isn’t signed with the first key/)
+wrongOne('a list was changed after signing', 'signed', (p) => change(p('signed/linux-x64.txt'), (t) => t.replace('Faster', 'Slower')), /linux-x64\.txt isn’t signed with the first key/)
+wrongOne('the lists for a Mac aren’t in upload', 'upload', (p) => { for (const f of OLD_MAC) unlinkSync(p(`upload/${f}`)) }, /upload has no macos-arm64\.txt/)
+wrongOne('the lists for a Mac can’t be left out', 'upload', (p) => { for (const f of OLD_MAC) unlinkSync(p(`upload/${f}`)) }, /its own Macs read macos-arm64\.txt and macos-x64\.txt too/, { noOldMac: true })
+wrongOne('and then they still have to be there', 'upload', (p) => { for (const f of OLD_MAC) unlinkSync(p(`upload/${f}`)) }, /upload has no macos-x64\.txt/, { noOldMac: true })
+wrongOne('an app that doesn’t start on an old Mac', 'upload', (p) => change(p(`builds/savrion-macos-${KEPT}/Savrion-macos-x64.tar.gz`), () => gzipSync(`${OLD} <string>${V}</string><key>LSMinimumSystemVersion</key><string>13.3.0</string>`).toString('latin1')), /needs macOS 13\.3, and macos-x64\.txt gives it to copies .* It has to start on macOS 11\.$/)
+test('one key: another key signs nothing, and the way with two keys isn’t asked', () => {
+  const dir = join(top, `one ${++n}`); cpSync(one, dir, { recursive: true }); rmSync(join(dir, 'signed'), { recursive: true })
+  const r = signOne(dir, stranger); assert.ok(!r.good); assert.match(r.said, /isn’t in KEYS/); assert.ok(!readdirSync(dir).includes('signed'))
+  const two = tool(kept, 'release.mjs', 'sign-all', join(dir, 'sign-in'), old, join(dir, 'news.txt'), '--key', 'OLD', '--out', join(dir, 'signed')); assert.ok(!two.good); assert.match(two.said, /one key signs this release/)
+})
 
 test('once the first key is retired, one kind of list is right', async () => {
   const at = trusted('later', '0.3.0'); edit(at, 'packaging/release.mjs', (t) => t.replace(/const OLD = '[0-9a-f]{128}'/, "const OLD = ''")); commit(at)

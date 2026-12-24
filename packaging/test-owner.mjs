@@ -154,8 +154,8 @@ test('typed in a real console, the password is never on the screen', { skip }, (
 
 test('a release that isn’t whole gets no SIGN.cmd, and one that changed later isn’t signed', () => {
   // `trust` was forgotten: this version would still ask for the first key.
-  const before = checkout('before', '0.2.0', old.half), b = releaseFolder('before release', before)
-  assert.equal(node(before, 'release.mjs', ['which']).said, '0.2.0 key\n')
+  const before = checkout('before', '0.2.1', old.half), b = releaseFolder('before release', before)
+  assert.equal(node(before, 'release.mjs', ['which']).said, '0.2.1 key\n')
   for (const what of ['ready', 'sign']) { const r = node(before, 'owner.mjs', [what, b], old.file); assert.ok(!r.good); assert.match(r.said, /still trusts the first key/); assert.match(r.last, /^NOT SIGNED\./) }
   const root = during('whole', '0.2.0'), d = releaseFolder('whole release', root), file = join(d, 'sign-in/Savrion-macos-x64.tar.gz'), bytes = readFileSync(file)
   assert.ok(node(root, 'owner.mjs', ['ready', d]).good); assert.ok(existsSync(join(d, 'SIGN.cmd')))
@@ -185,6 +185,35 @@ test('SIGN.cmd asks for the old key and then the new one, and every file gets bo
   assert.deepEqual(readdirSync(d).sort(), ['SIGN.cmd', 'builds', 'news.txt', 'sign-in', 'signed'])
   const again = node(root, 'owner.mjs', ['sign', d], both)
   assert.ok(!again.good); assert.match(again.last, /^NOT SIGNED\. .*earlier time/)
+})
+
+// The owner chose to keep the first key in 0.2.0.
+test('0.2.0 with the first key: SIGN.cmd asks once, and every file gets one list', { skip }, () => {
+  const root = checkout('one key', '0.2.0', old.half), d = releaseFolder('one key release', root)
+  const r = node(root, 'owner.mjs', ['ready', d]); assert.ok(r.good, r.said); assert.match(r.said, /SIGN\.cmd signs Savrion 0\.2\.0 with the key\./)
+  const ask = 'The password of the key', stop = ['Press any key', '']
+  const wrong = typed(join(d, 'SIGN.cmd'), old.file, [[ask, WRONG], stop])
+  assert.match(wrong.at(-1), /doesn’t open this key.*NOT SIGNED\./); assert.deepEqual(readdirSync(d).sort(), ['SIGN.cmd', 'builds', 'news.txt', 'sign-in'])
+  const other = typed(join(d, 'SIGN.cmd'), fresh.file, [[ask, WORD], stop])
+  assert.match(other.at(-1), /isn’t in KEYS.*NOT SIGNED\./); assert.deepEqual(readdirSync(d).sort(), ['SIGN.cmd', 'builds', 'news.txt', 'sign-in'])
+  const good = typed(join(d, 'SIGN.cmd'), old.file, [[ask, WORD], stop]), last = good.at(-1)
+  assert.match(last, / SIGNED\. Savrion 0\.2\.0 is signed for 6 of 6 systems, with your key\./); assert.ok(!last.includes('NOT SIGNED')); assert.equal(last.split(ask).length, 2, 'asked once'); assert.doesNotMatch(last, /OLD|NEW/)
+  for (const s of [...wrong, ...other, ...good]) { quiet(s, old.file); quiet(s, fresh.file) }
+  assert.deepEqual(readdirSync(join(d, 'signed')).filter((f) => f.endsWith('.txt')).sort(), ['linux-x64-appimage.txt', 'linux-x64-deb.txt', 'linux-x64.txt', 'macos-arm64.txt', 'macos-x64.txt', 'windows-x64.txt'])
+  assert.equal(readdirSync(join(d, 'signed')).length, 12); for (const f of readdirSync(join(d, 'signed')).filter((f) => f.endsWith('.txt'))) assert.ok(signedBy(d, old.half, f), f)
+})
+test('0.2.0 with the first key: what changed after it was made ready isn’t signed', () => {
+  const root = checkout('one key later', '0.2.0', old.half), d = releaseFolder('one key later release', root), ready = () => node(root, 'owner.mjs', ['ready', d])
+  assert.ok(ready().good)
+  for (const [file, why] of [['sign-in/Savrion-macos-x64.tar.gz', /isn’t the same file as builds/], ['news.txt', /news\.txt needs 1 to 12 lines/]]) {
+    const bytes = readFileSync(join(d, file)); writeFileSync(join(d, file), file === 'news.txt' ? '' : Buffer.concat([bytes, Buffer.from('x')]))
+    const late = node(root, 'owner.mjs', ['sign', d], old.file); assert.ok(!late.good); assert.match(late.said, why); assert.match(late.last, /^NOT SIGNED\. .*changed after it was made ready/)
+    assert.ok(!existsSync(join(d, 'signed'))); writeFileSync(join(d, file), bytes)
+  }
+  for (const [pick, why] of [[fresh.file, /isn’t in KEYS/], [join(old.d, shared), /isn’t a key/], ['', /No file was chosen for your key/]]) {
+    const r = node(root, 'owner.mjs', ['sign', d], pick); assert.ok(!r.good); assert.match(r.said, why); assert.match(r.last, /^NOT SIGNED\./); assert.deepEqual(readdirSync(d).sort(), ['SIGN.cmd', 'builds', 'news.txt', 'sign-in'])
+  }
+  assert.ok(node(root, 'owner.mjs', ['sign', d], old.file).good)
 })
 
 test('the wrong key, another file or no file: NOT SIGNED, and nothing is left', () => {

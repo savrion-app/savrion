@@ -30,7 +30,7 @@ const root = resolve(import.meta.dirname, '..'), mac = process.platform === 'dar
 const run = (program, ...a) => execFileSync(program, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }), numbers = (v) => v.split('.').map(Number)
 const newer = (a, b) => { const [x, y] = [numbers(a), numbers(b)], i = x.findIndex((n, i) => n !== y[i]); return i >= 0 && x[i] > y[i] }
 const tool = (...a) => execFileSync(process.execPath, [join(root, 'packaging/release.mjs'), ...a], { encoding: 'utf8', env: { ...process.env, SAVRION_KEY_PASSWORD: 'only for this test' } })
-/// The key that this checkout trusts and how the names of its lists end. Copies up to 0.1.2 know the first key and read `.txt`.
+/// The key that this checkout trusts and how the names of its lists end. Copies up to 0.2.0 know the first key and read `.txt`.
 const SOURCE = join(root, 'apps/desktop/src/update/source.rs'), trusts = () => /"([0-9a-f]{128})"/.exec(readFileSync(SOURCE, 'utf8'))[1], listHere = () => /const LIST: &str = "([.\w]+)";/.exec(readFileSync(SOURCE, 'utf8'))[1]
 const FIRST_KEY = /const OLD = '([0-9a-f]{128})'/.exec(readFileSync(join(root, 'packaging/release.mjs'), 'utf8'))[1]
 const versionHere = () => /^\[workspace\.package\]\n[^[]*?^version\s*=\s*"(\d+\.\d+\.\d+)"/m.exec(readFileSync(join(root, 'Cargo.toml'), 'utf8').replaceAll('\r', ''))[1]

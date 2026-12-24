@@ -18,7 +18,7 @@ import { createInterface } from 'node:readline'
 import { Writable } from 'node:stream'
 
 const root = join(import.meta.dirname, '..'), source = join(root, 'apps/desktop/src/update/source.rs')
-/// The first key, in every copy up to 0.1.2. Its lists are the `<platform>.txt`. While the next key is in source.rs, a release
+/// The first key, in every copy up to 0.2.0. Its lists are the `<platform>.txt`. While the next key is in source.rs, a release
 /// has both kinds of list. Empty this once hardly anyone has such an old copy: those then find no list, and stay as they are.
 const OLD = '20a426e4cae15747d32d6e1c4aa6a00cb0c5d7bda60b4605ef152925721c856192d57911afe1bc5e414a97ab1ccbbf2f8b1d604ab9c3807eb558141da73e5399'
 const stop = (why) => { console.error(`Stopped: ${why}`); process.exit(1) }
