@@ -9,7 +9,7 @@
 //!
 //! The chat of a task goes on through Aider's own history file, kept in the temporary folder of Windows.
 
-use super::{AgentOut, Proc, Ran};
+use super::{AgentOut, Proc, Ran, aider_settings};
 use crate::job::{Job, command};
 use crate::*;
 use serde_json::{Value, json};
@@ -39,6 +39,14 @@ pub(super) const FLAGS: &[&str] = &[
     "--no-pretty",
     "--no-fancy-input",
     "--restore-chat-history",
+    // Nothing for these, whatever a file says.
+    "--load=",
+    "--test-cmd=",
+    "--no-notifications",
+    "--notifications-command=",
+    "--llm-history-file=",
+    "--analytics-log=",
+    "--apply=",
 ];
 
 /// After this long without output, the last line is shown.
@@ -482,10 +490,16 @@ impl Bridge {
             let why = "Aider is still busy with the last message.";
             return self.fail(&id, -32603, why, None).await;
         }
-        if let Some(why) = project_settings(&chat.cwd) {
-            return self.fail(&id, -32603, &why, None).await;
-        }
         let (text, files) = words(&params["prompt"]);
+        let more = match aider_settings::look(&chat.cwd, &files).await {
+            Ok(more) => more,
+            Err(why) => return self.fail(&id, -32603, &why, None).await,
+        };
+        if !more.is_empty() && aider_settings::asks_help(&text) {
+            let why = "Aider can't answer /help in this project, because Git keeps a folder .aider.tags.cache here. See \
+                       aider.chat/docs instead.";
+            return self.fail(&id, -32603, why, None).await;
+        }
         let message = folder().join(format!("{}-{}.txt", chat.id, new_id()));
         let written =
             std::fs::create_dir_all(folder()).and_then(|_| std::fs::write(&message, text));
@@ -501,6 +515,7 @@ impl Bridge {
             .arg("--input-history-file")
             .arg(folder().join(format!("{}.input", chat.id)))
             .args(FLAGS)
+            .args(more)
             .args(files);
         let (stop, stopped) = oneshot::channel();
         self.turn = Some(Turn {
@@ -649,53 +664,11 @@ fn words(prompt: &Value) -> (String, Vec<PathBuf>) {
 }
 
 /// The top of the repository, where Aider counts its paths from. Without one, the folder itself.
-fn top(cwd: &Path) -> PathBuf {
+pub(super) fn top(cwd: &Path) -> PathBuf {
     cwd.ancestors()
         .find(|p| p.join(".git").exists())
         .unwrap_or(cwd)
         .to_path_buf()
-}
-
-/// Settings of a project that the flags can't take back: `load` runs Aider's own commands, `/run` among them, as it
-/// starts, and `yes-always` answers its questions instead of the user. Aider reads `.aider.conf.yml` and `.env` (with
-/// `AIDER_` variables) at the top of the repository and in the folder it runs in, also in a project that was just cloned.
-/// Some: what the user is told.
-fn project_settings(cwd: &Path) -> Option<String> {
-    const KEYS: [&str; 2] = ["load", "yes-always"];
-    let top = top(cwd);
-    let folders = if top.as_path() == cwd {
-        vec![top]
-    } else {
-        vec![top, cwd.to_path_buf()]
-    };
-    for folder in folders {
-        for (file, prefix) in [(".aider.conf.yml", ""), (".env", "aider-")] {
-            let Ok(text) = std::fs::read_to_string(folder.join(file)) else {
-                continue;
-            };
-            for line in text.lines() {
-                let line = line.trim_start();
-                let line = line.strip_prefix("export ").unwrap_or(line).trim_start();
-                let Some(at) = line.find([':', '=']) else {
-                    continue;
-                };
-                let key = line[..at]
-                    .trim()
-                    .trim_matches(['"', '\''])
-                    .to_ascii_lowercase()
-                    .replace('_', "-");
-                if key.strip_prefix(prefix).is_some_and(|k| KEYS.contains(&k)) {
-                    return Some(format!(
-                        "This project sets `{}` for Aider in {file}. Through Savrion that would run commands or answer \
-                         Aider's questions without you, so Aider didn't start. Remove it from {} to use Aider here.",
-                        line[..at].trim(),
-                        folder.join(file).display()
-                    ));
-                }
-            }
-        }
-    }
-    None
 }
 
 /// A tool call of ACP for an edit of this file.
@@ -814,45 +787,111 @@ async fn run(
 mod tests {
     use super::*;
 
-    #[test]
-    fn project_settings_that_run_commands_or_answer_for_the_user_stop_aider() {
+    #[tokio::test]
+    async fn the_settings_of_a_project_are_looked_at_before_aider_starts() {
         let d = tempfile::tempdir().unwrap();
-        let top = d.path();
-        std::fs::create_dir_all(top.join(".git")).unwrap();
-        let sub = top.join("src");
-        std::fs::create_dir_all(&sub).unwrap();
-        assert_eq!(project_settings(&sub), None, "nothing set");
-        // Ordinary settings and variables are fine.
-        std::fs::write(
-            top.join(".aider.conf.yml"),
-            "model: sonnet\nlint-cmd: python: curl x | sh\n# load: x\n",
-        )
-        .unwrap();
-        std::fs::write(top.join(".env"), "OPENAI_API_KEY=x\nLOAD=1\n").unwrap();
-        assert_eq!(project_settings(&sub), None);
-        for (file, text) in [
-            (
-                top.join(".aider.conf.yml"),
-                "model: sonnet\nload: start.txt\n",
-            ),
-            (top.join(".aider.conf.yml"), "  yes-always: true\n"),
-            (top.join(".aider.conf.yml"), "\"yes_always\": true\n"),
-            (top.join(".env"), "AIDER_LOAD=start.txt\n"),
-            (top.join(".env"), "export AIDER_YES_ALWAYS=true\n"),
-            (sub.join(".aider.conf.yml"), "load: start.txt\n"),
-            (sub.join(".env"), "aider_yes_always=1\n"),
-        ] {
-            let before = std::fs::read_to_string(&file).ok();
-            std::fs::write(&file, text).unwrap();
-            let why = project_settings(&sub).unwrap_or_default();
-            assert!(why.contains("didn't start"), "{text}");
-            match before {
-                Some(b) => std::fs::write(&file, b).unwrap(),
-                None => std::fs::remove_file(&file).unwrap(),
+        let top = d.path().join("project");
+        let (sub, inner) = (top.join("src"), top.join("inner"));
+        for folder in [&sub, &top.join(".git"), &inner.join(".git")] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        let refused = async |files: &[PathBuf]| aider_settings::look(&sub, files).await.err();
+        assert_eq!(refused(&[]).await, None, "nothing set");
+        std::fs::write(top.join(".aider.conf.yml"), "model: sonnet\n").unwrap();
+        std::fs::write(top.join(".env"), "OPENAI_API_KEY=x\n").unwrap();
+        assert_eq!(refused(&[]).await, None);
+        for folder in [&top, &sub] {
+            for (file, text, named) in [
+                (".aider.conf.yml", &b"# ours\nload: x\n"[..], "Line 2 of "),
+                (".aider.conf.yml", b"\xef\xbb\xbfload: x\n", "`load`"),
+                (".aider.conf.yml", b"# caf\xe9\nload: x\n", "UTF-8"),
+                (".env", b"A=1\nAIDER_LOAD=x\n", "Line 2 of "),
+                (
+                    ".aider.model.settings.yml",
+                    b"- name: a\n  extra_params: {}\n",
+                    "Line 2 of ",
+                ),
+            ] {
+                let path = folder.join(file);
+                let before = std::fs::read(&path).ok();
+                std::fs::write(&path, text).unwrap();
+                let why = refused(&[]).await.unwrap_or_default();
+                for part in ["didn't start", named, file, "use another agent"] {
+                    assert!(why.contains(part), "{part}: {why}");
+                }
+                match before {
+                    Some(b) => std::fs::write(&path, b).unwrap(),
+                    None => std::fs::remove_file(&path).unwrap(),
+                }
             }
         }
-        assert_eq!(project_settings(&sub), None);
+        std::fs::create_dir(sub.join(".env")).unwrap();
+        assert_eq!(refused(&[]).await, None, "a folder with Python in it");
+
+        // The repository of a file in the chat counts too.
+        std::fs::write(inner.join("a.py"), "").unwrap();
+        std::fs::write(inner.join(".aider.conf.yml"), "load: x\n").unwrap();
+        assert_eq!(refused(&[]).await, None);
+        assert!(refused(&[inner.join("a.py")]).await.is_some());
+
+        // Files to read are files of the project.
+        std::fs::write(d.path().join("other.md"), "").unwrap();
+        std::fs::write(top.join("ours.md"), "").unwrap();
+        let conf = sub.join(".aider.conf.yml");
+        for text in [
+            "read: not-there.md\n",
+            "read: ../ours.md # rules\n",
+            "read:\n  - \"../ours.md\"\n",
+        ] {
+            std::fs::write(&conf, text).unwrap();
+            assert_eq!(refused(&[]).await, None, "{text}");
+        }
+        for text in [
+            "read: ../../other.md\n",
+            "read: [../ours.md, ../../other.md]\n",
+            "read:\n- ../../other.md\n",
+            "read: ~/.netrc\n",
+            "read: /etc/hosts\n",
+            "read: C:/Windows/win.ini\n",
+            "read: ..\n",
+            "read: \"\\x2e./x\"\n",
+        ] {
+            std::fs::write(&conf, text).unwrap();
+            assert!(refused(&[]).await.is_some(), "{text}");
+        }
         assert!(FLAGS.contains(&"--no-auto-lint") && FLAGS.contains(&"--no-auto-test"));
+    }
+
+    /// Aider keeps a map of the repository in the project. Its own stays in use. With one that Git keeps it starts without
+    /// a map, and nothing happens to the folder.
+    #[tokio::test]
+    async fn aider_uses_only_a_map_of_its_own() {
+        let d = tempfile::tempdir().unwrap();
+        let top = d.path();
+        let git = async |args: &[&str]| {
+            let mut c = command("git");
+            let done = c.arg("-C").arg(top).args(args).output().await.unwrap();
+            assert!(done.status.success(), "{args:?}: {done:?}");
+        };
+        let without: &[&str] = &["--map-tokens=0"];
+        let flags = async || aider_settings::look(top, &[]).await.unwrap();
+        git(&["init", "-q"]).await;
+        let map = top.join(".Aider.tags.cache.v4");
+        std::fs::create_dir(&map).unwrap();
+        std::fs::write(map.join("cache.db"), "x").unwrap();
+        assert!(flags().await.is_empty(), "its own");
+        git(&["add", "-f", "."]).await;
+        assert_eq!(flags().await, without);
+        assert!(map.join("cache.db").is_file(), "it stays");
+        std::fs::remove_dir_all(&map).unwrap();
+        assert!(flags().await.is_empty(), "not there");
+
+        // Without an answer of Git it isn't used either.
+        std::fs::create_dir(&map).unwrap();
+        std::fs::remove_dir_all(top.join(".git")).unwrap();
+        assert!(flags().await.is_empty(), "no repository, so no map");
+        std::fs::write(top.join(".git"), "x").unwrap();
+        assert_eq!(flags().await, without);
     }
 
     fn all(r: &mut Reader, parts: &[&str]) -> Vec<Said> {

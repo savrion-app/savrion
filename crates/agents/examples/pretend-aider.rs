@@ -26,6 +26,13 @@ const NEEDED: &[&str] = &[
     "--no-analytics",
     "--no-pretty",
     "--no-fancy-input",
+    "--load=",
+    "--test-cmd=",
+    "--no-notifications",
+    "--notifications-command=",
+    "--llm-history-file=",
+    "--analytics-log=",
+    "--apply=",
 ];
 
 fn say(text: &str) {
