@@ -7,7 +7,7 @@ import { ago, AgentLogo, B, count, cx, Dialog, Icon, Mark, Pick } from './kit/ki
 import { fileIcon } from './kit/more'
 import { branch, going, type Going } from './goopen'
 import { bringPart, others } from './goopen-chat'
-import { Path } from './row-tools'
+import { Path } from './row-parts'
 import { shown } from './shown'
 import { agentName, ask, busy, chatOf, modelLabel, useTask } from './store'
 import type { BackLook, Problem, Task } from './types'

@@ -16,5 +16,3 @@ export const afterPlan = (own?: Setting): Setting => {
 }
 /// The last choice for a new task, with what you chose for how much it may decide.
 export const lastChoice = (agent: Choice['agent']): Choice => ({ ...(keep.get<Choice | null>('choice', null) ?? { agent, model: null, effort: null }), setting: firstMode() })
-
-export const says: Partial<Record<Setting, string>> = { on_its_own: 'Agents can run anything on this computer without asking.', automatic: 'Agents ask before something risky or outside their folder.', ask_me: 'Agents ask before every edit and every command.' }

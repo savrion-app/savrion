@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
-import { choseMode, firstMode, says } from './first'
+import { choseMode, firstMode } from './first'
+import { says } from './first-says'
 import { keep, settingName } from './store'
 import type { Setting } from './types'
 
