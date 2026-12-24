@@ -20,7 +20,8 @@ await withEdge(async (p) => {
   await p.size(1440, 900)
 
   await open('x=1'); await p.run(() => document.querySelector('.pl-disc').scrollIntoView()); await snap('find-more')
-  assert.equal(await p.run(() => document.querySelector('.pl-offers').children.length), 8, 'eight are recommended')
+  // Ours are there at once, the others come from a file.
+  await until(p, `document.querySelector('.pl-offers').children.length === 8`, 'eight are recommended')
   await press(`${card('savrion/explain-project')} .b`); await says(card('savrion/explain-project'), /Added/); await there(row('skill:explain-project'))
   assert.equal(await p.run(() => !!document.querySelector('.pl-add')), false, 'one of ours needs no question')
   await press(`${row('skill:explain-project')} .pl-open`); await says('.pl-det', /by Savrion[\s\S]*Apache-2\.0[\s\S]*Remove/); await snap('ours')
