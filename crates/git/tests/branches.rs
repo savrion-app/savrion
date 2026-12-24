@@ -475,25 +475,19 @@ fn a_task_can_begin_at_any_name_and_at_one_that_was_a_folder_before() {
     sh(&old.folder, &["fsck", "--connectivity-only"]);
 }
 
-/// A program for files that fails, such as Git LFS without internet. Git stops then with half of the files written.
+/// A program for files that fails (`own_settings`), such as Git LFS without internet. It's of the user: one that only the
+/// repository names never starts. Git stops then with half of the files written.
 #[test]
 fn what_git_wrote_halfway_goes_back() {
     let w = two();
     sh(&w.user, &["switch", "-q", "release"]);
-    write(&w.user, ".gitattributes", "*.big filter=big\n");
+    write(&w.user, ".gitattributes", "*.big filter=stops\n");
     write(&w.user, "z.big", "large\n");
     commit_all(&w.user, "large");
     sh(&w.user, &["switch", "-q", "main"]);
-    // Of the user, as LFS is. One that only the repository names never starts.
-    for (k, v) in [("clean", "cat"), ("smudge", "false"), ("required", "true")] {
-        sh(&w.user, &["config", "--global", &format!("filter.big.{k}"), v]);
-    }
     write(&w.user, "src/c.ts", "mine\n");
     let p = refused(&w, &here("release"), &["Git couldn't open this branch", "Your folder is as it was"]);
     assert!(p.detail.unwrap().contains("z.big"));
-    for k in ["clean", "smudge", "required"] {
-        sh(&w.user, &["config", "--global", "--unset", &format!("filter.big.{k}")]);
-    }
 }
 
 /// `main` with `Readme.md`, `Lib/a.ts`, `Lib/b.ts` and `Only.md`, and `release` with all but the last one in other capitals.
@@ -545,19 +539,11 @@ fn names_in_other_capitals_go_back_too() {
     for (from, to) in [("main", "release"), ("release", "main")] {
         let w = other_capitals();
         sh(&w.user, &["switch", "-q", to]);
-        write(&w.user, ".gitattributes", "*.big filter=huge\n");
+        write(&w.user, ".gitattributes", "*.big filter=stops\n");
         write(&w.user, "z.big", "large\n");
         commit_all(&w.user, "large");
         sh(&w.user, &["switch", "-q", from]);
-        // Of the user, as LFS is. Another name than in the test above: the settings are the same for all of them.
-        let own = [("clean", "cat"), ("smudge", "false"), ("required", "true")];
-        for (k, v) in own {
-            sh(&w.user, &["config", "--global", &format!("filter.huge.{k}"), v]);
-        }
         refused(&w, &here(to), &["Git couldn't open this branch", "Your folder is as it was"]);
-        for (k, _) in own {
-            sh(&w.user, &["config", "--global", "--unset", &format!("filter.huge.{k}")]);
-        }
         assert_eq!(sh(&w.user, &["status", "--porcelain"]), "");
     }
 }
@@ -613,4 +599,47 @@ fn sorted(text: &str) -> String {
     let mut l: Vec<&str> = text.lines().collect();
     l.sort_by_key(|l| l.split_once(' ').unwrap().1);
     l.into_iter().map(|l| format!("{l}\n")).collect()
+}
+
+/// A clone without its files, as `git clone --filter=blob:none` makes it. What isn't written anyway may be missing.
+#[test]
+fn a_branch_whose_files_arent_downloaded_waits_and_a_sparse_one_opens() {
+    let w = World::new();
+    let away = w.dir.path().join("away.git");
+    sh(&w.user, &["switch", "-qc", "side"]);
+    write(&w.user, "src/a.ts", lines(&[(5, "side")]));
+    write(&w.user, "far/new.txt", "new\n");
+    write(&w.user, "far/more.txt", "more\n");
+    commit_all(&w.user, "side");
+    sh(&w.user, &["switch", "-q", "main"]);
+    sh(&w.user, &["clone", "-q", "--bare", ".", &away.to_string_lossy()]);
+    sh(&away, &["config", "uploadpack.allowFilter", "true"]);
+    let url = format!("file:///{}", away.to_string_lossy().replace('\\', "/").trim_start_matches('/'));
+    let mut small = World::empty();
+    fs::remove_dir(&small.user).unwrap();
+    let to = small.user.to_string_lossy().into_owned();
+    sh(small.dir.path(), &["-c", "protocol.file.allow=always", "clone", "-q", "--filter=blob:none", &url, &to]);
+    small.project.base = Some("main".into());
+    sh(&small.user, &["branch", "-q", "side", "origin/side"]);
+
+    let before = all(&small);
+    let p = open(&small, &here("side")).unwrap_err();
+    assert!(p.text.contains("hasn't downloaded") && p.text.contains("git switch side"), "{p:?}");
+    assert_eq!(p.detail.as_deref(), Some("far/more.txt"));
+    assert_eq!(before, all(&small));
+    // Nobody should copy a command with such a name in it.
+    for name in ["side;echo", "side$(echo)", "side&echo"] {
+        sh(&small.user, &["branch", "-q", name, "origin/side"]);
+        let p = open(&small, &here(name)).unwrap_err();
+        assert!(p.text.contains("hasn't downloaded") && !p.text.contains("git switch"), "{p:?}");
+    }
+
+    // Only `src/a.ts` is written here, and Git gets that one as the text says.
+    sh(&small.user, &["sparse-checkout", "set", "src"]);
+    assert_eq!(open(&small, &here("side")).unwrap_err().detail.as_deref(), Some("src/a.ts"));
+    sh(&small.user, &["cat-file", "blob", "side:src/a.ts"]);
+    let done = open(&small, &here("side")).unwrap();
+    assert!(done.stuck.is_empty(), "{done:?}");
+    assert_eq!(read_text(&small.user, "src/a.ts"), lines(&[(5, "side")]));
+    assert!(!small.user.join("far").exists());
 }

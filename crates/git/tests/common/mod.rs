@@ -32,6 +32,10 @@ pub fn program(exe: impl AsRef<std::ffi::OsStr>) -> Command {
 }
 
 /// Nothing here may see or change the Git settings of whoever runs the tests.
+///
+/// All tests of one file share these, at the same moment, and Windows can't put a new file in the place of one that another Git
+/// reads. So nobody writes in it later on. The filter `stops` is always there: one of the user, as Git LFS is, that can't
+/// give a file. It does nothing without a `.gitattributes` that names it.
 pub fn own_settings() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
@@ -45,7 +49,9 @@ pub fn own_settings() {
             .into_temp_path()
             .keep()
             .unwrap();
-        fs::write(&file, "[user]\n\tname = Jan de Tester\n\temail = jan@example.invalid\n").unwrap();
+        let user = "[user]\n\tname = Jan de Tester\n\temail = jan@example.invalid\n";
+        let filter = "[filter \"stops\"]\n\tclean = cat\n\tsmudge = false\n\trequired = true\n";
+        fs::write(&file, format!("{user}{filter}")).unwrap();
         // SAFETY: every test comes here before it does anything else, and all others wait until this is done.
         unsafe {
             std::env::set_var("GIT_CONFIG_GLOBAL", file);
@@ -56,12 +62,24 @@ pub fn own_settings() {
 
 pub fn sh_out(dir: &Path, args: &[&str]) -> std::process::Output {
     // Nothing should still be updating the fixture while a test compares every file in .git.
-    program("git")
-        .current_dir(dir)
-        .args(["-c", "core.longpaths=true", "-c", "maintenance.auto=false", "-c", "gc.auto=0"])
-        .args(args)
-        .output()
-        .unwrap()
+    let run = || {
+        program("git")
+            .current_dir(dir)
+            .args(["-c", "core.longpaths=true", "-c", "maintenance.auto=false", "-c", "gc.auto=0"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let out = run();
+    // On Windows another program, such as a virus scanner, can hold our file with settings for a moment. Then Git stops
+    // before it has done anything.
+    if !out.status.success()
+        && String::from_utf8_lossy(&out.stderr).contains("unknown error occurred while reading the configuration files")
+    {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        return run();
+    }
+    out
 }
 
 /// Git as the user types it.
@@ -186,7 +204,12 @@ pub type All = BTreeMap<String, (Vec<u8>, SystemTime)>;
 /// Every file in a folder, `.git` too, with its time.
 pub fn all(top: &Path) -> All {
     fn walk(dir: &Path, rel: &str, found: &mut All) {
-        for e in fs::read_dir(dir).unwrap() {
+        // A Git of an engine that was killed can still take its own files and folders away.
+        let list = match fs::read_dir(dir) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !rel.is_empty() => return,
+            list => list.unwrap(),
+        };
+        for e in list {
             let e = e.unwrap();
             let name = format!("{rel}{}", e.file_name().to_string_lossy());
             let kind = e.file_type().unwrap();
@@ -196,7 +219,10 @@ pub fn all(top: &Path) -> All {
                 found.insert(format!("{name}/"), (vec![], SystemTime::UNIX_EPOCH));
                 walk(&e.path(), &format!("{name}/"), found);
             } else {
-                let time = e.metadata().unwrap().modified().unwrap();
+                let time = match e.metadata() {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                    about => about.unwrap().modified().unwrap(),
+                };
                 found.insert(name, (fs::read(e.path()).unwrap_or_default(), time));
             }
         }

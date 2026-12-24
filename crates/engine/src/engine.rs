@@ -25,6 +25,8 @@ pub struct Engine {
     pub data: PathBuf,
     pub fake: bool,
     pub hold_clock: tokio::sync::watch::Sender<()>,
+    /// The last check left out an agent, because the shell of the user hadn't said yet where programs are.
+    pub left_out: tokio::sync::watch::Sender<bool>,
     /// Someone asked the engine to end, and nothing worked at that moment.
     pub quit: Notify,
     /// What windows don't see of a task. Written together with the task itself.
@@ -287,6 +289,7 @@ impl Engine {
             data: data.to_owned(),
             fake,
             hold_clock: tokio::sync::watch::Sender::new(()),
+            left_out: tokio::sync::watch::Sender::new(false),
             quit: Notify::new(),
             extras: Mutex::default(),
             workers: Mutex::default(),
@@ -1204,6 +1207,12 @@ impl Engine {
                 agents::name(agent)
             ));
         }
+        if let Some(task) = self.connect.is_making() {
+            let title = self.hub.task(&task).map(|t| t.title).unwrap_or_default();
+            return Some(format!(
+                "A picture or a sound for “{title}” is still being made. Stop it first, or wait until it's there."
+            ));
+        }
         let (task, agent) = self.terms.working()?;
         let task = self.hub.task(&task)?;
         if agent {
@@ -1354,7 +1363,13 @@ impl Engine {
             if self.fake {
                 Vec::new()
             } else {
-                agents::check().await
+                // It waits for the shell of the user, but not without end.
+                agents::ready().await;
+                let unsure = computer::unsure();
+                let all = agents::check().await;
+                let left_out = unsure && all.iter().any(|a| !a.found);
+                self.left_out.send_replace(left_out);
+                crate::known::sure(all, unsure)
             }
         };
         let (mut agents, own) = tokio::join!(built_in, self.own.check(self.fake));
@@ -1463,7 +1478,15 @@ impl Engine {
         }
         self.accounts.look(self, &mut agents, &known).await;
         self.resets.mark(&mut agents);
+        // Said before a list that isn't whole and after one that is, so no window ever takes a slow shell for a removed agent.
+        let looking = *self.left_out.borrow();
+        if looking {
+            self.hub.change(Change::Looking { on: true });
+        }
         self.hub.checked_agents(&known, &mut agents);
+        if !looking {
+            self.hub.change(Change::Looking { on: false });
+        }
         self.caps.show(self);
         agents
     }
@@ -1806,7 +1829,7 @@ impl Engine {
     ) -> Result<Project, Problem> {
         let found = if project.base.is_none() {
             // Maybe it got its first commit since it was added.
-            self.git.look(Path::new(&project.folder))?.base
+            self.git.base_now(Path::new(&project.folder))?
         } else {
             None
         };
@@ -2066,7 +2089,26 @@ impl Engine {
         if let Some(at) = scheduled {
             task::schedule::prepare(self, &mut task, &extra, at)?;
         }
-        self.register_task(&task, extra, folder)?;
+        let note = project.as_ref().and_then(|p| self.git.points_note(p));
+        let note = match note {
+            Some(text) => {
+                let body = Body::Note { text };
+                let event = self.store.append(&task.id, &task.chat, 0, None, body);
+                let event = event.map_err(disk)?;
+                task.seq = event.seq;
+                Some(event)
+            }
+            None => None,
+        };
+        if let Err(p) = self.register_task(&task, extra, folder) {
+            if note.is_some() {
+                let _ = self.store.drop_chat(&task.chat);
+            }
+            return Err(p);
+        }
+        if let Some(event) = note {
+            self.hub.change(Change::Event { event });
+        }
         self.worker(&task.id);
         Ok(Reply::Task { task })
     }
@@ -2085,7 +2127,7 @@ impl Engine {
         self.store.put_task(task, &extra).map_err(disk)?;
         // A failed save must leave draft attachments unclaimed so cleanup keeps them for a retry.
         if let Some(first) = task.queue.first() {
-            files::belongs(&self.data, &task.id, &first.files);
+            files::belongs_to(&self.data, task, &first.files);
         }
         lock(&self.extras).insert(task.id.clone(), extra);
         self.hub.change(Change::Task { task: task.clone() });

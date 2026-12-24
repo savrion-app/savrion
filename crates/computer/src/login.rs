@@ -73,8 +73,15 @@ pub fn again() {
     l.asked = Some((began, now));
     let ask = move || {
         let answer = ask(&shell, &home, LIMIT, &[]);
+        let after = settings(&home);
         let mut l = login();
         l.busy = None;
+        // One that says nothing can still have changed its own settings. That is no reason to ask it again.
+        if answer.is_none()
+            && let Some((_, was)) = &mut l.asked
+        {
+            *was = after;
+        }
         // Without an answer, the one before still counts.
         if answer.is_some() && answer != l.folders {
             l.folders = answer;
@@ -94,6 +101,13 @@ pub fn settle() {
     while let Some(left) = l.busy.and_then(|since| PATIENCE.checked_sub(since.elapsed())) {
         l = SAID.wait_timeout(l, left.max(Duration::from_millis(1))).unwrap_or_else(PoisonError::into_inner).0;
     }
+}
+
+/// The shell is asked now and never answered before, so a program that isn't found can still be there.
+/// Not for ever: one that is stuck on a dead network folder can't even be ended.
+pub fn unsure() -> bool {
+    let l = login();
+    l.folders.is_none() && l.busy.is_some_and(|since| since.elapsed() < LIMIT + Duration::from_secs(2))
 }
 
 /// Goes up with each new answer.

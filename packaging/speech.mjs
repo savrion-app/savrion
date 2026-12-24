@@ -8,6 +8,9 @@ import { join, resolve } from 'node:path'
 
 export const SPEECH = 'savrion-dictation'
 const root = join(import.meta.dirname, '..')
+/// Its C++ calculates with parts of Accelerate that came with this macOS. The window starts from an older one on, and then leaves
+/// this program alone (apps/desktop/src/older_mac.rs).
+export const OLDEST_MAC = '13.3'
 
 /// What cargo gets. Apart from the engine and the window, so that these stay the same with or without it.
 export const speechArgs = (target) => ['build', '--release', '--locked', '-j', '4', '-p', 'dictation', '--features', 'dictation/speech', ...(target ? ['--target', target] : [])]
@@ -72,7 +75,7 @@ if (import.meta.main) {
     } else if (what === 'build' && process.platform !== 'win32' && (!rest.length || (rest.length === 2 && rest[0] === '--target'))) {
       const tool = cmake()
       if (!tool) throw Error('CMake is missing.')
-      const r = spawnSync('cargo', speechArgs(rest[1]), { cwd: root, stdio: 'inherit', env: { ...process.env, ...speechEnv(), CMAKE: tool } })
+      const r = spawnSync('cargo', speechArgs(rest[1]), { cwd: root, stdio: 'inherit', env: { ...process.env, ...speechEnv(), ...(process.platform === 'darwin' && { MACOSX_DEPLOYMENT_TARGET: OLDEST_MAC }), CMAKE: tool } })
       if (r.status !== 0) throw Error(r.error?.message ?? `cargo ended with ${r.status}`)
     } else throw Error('Use build [--target <triple>] on a Mac or Linux, or check <program>')
   } catch (e) {

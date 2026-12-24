@@ -1,11 +1,12 @@
 import { tell, useOnce } from './ask'
+import { changed, editing } from './editkept'
 import { B, clock } from './kit/kit'
 import { piece } from './part'
 import { part } from './part'
 import type { Row, Rows } from './rows'
-import { agentName, type Chat, Signal, useTask, world } from './store'
+import { agentName, type Chat, useTask, world } from './store'
 import type { Task } from './types'
-import { go, speak } from './ui'
+import { go, say, speak } from './ui'
 import { branch, going, placed, setGoesOn } from './goopen'
 
 /// What a chat, the window to go back and a stopped task need of goopen.tsx. Here, so that the first script stays small.
@@ -13,12 +14,14 @@ import { branch, going, placed, setGoesOn } from './goopen'
 type Me = Extract<Row, { k: 'me' }>
 /// A message that the agent has. One that waits, or that was sent this moment, can simply be changed.
 export const canGoBack = (t: Task | undefined, r: Me) => !!t && !t.deleted && !t.spot && t.state !== 'merging' && r.seq !== undefined
-/// The message of yours that you change now, one in each chat. `back`: its files go back too. `seen`: it had the focus once.
-export type Editing = { message: string; was: string; text: string; files: string[]; back: boolean; seen: boolean }
-export const editing = { all: new Map<string, Editing>(), s: new Signal(), set(task: string, x: Editing | null) { if (x) this.all.set(task, x); else this.all.delete(task); this.s.fire() } }
 /// The field itself (editme.tsx). It's read before it opens, so that it has its real height at once and the chat stays where it is.
 export const EditMe = part(() => import('./editme').then((m) => m.EditMe))
-export const editMe = (t: Task, r: Me, openAt = (f: () => void) => f()) => void EditMe.read().catch(() => {}).then(() => openAt(() => editing.set(t.id, { message: r.id, was: r.text, text: r.text, files: r.files, back: true, seen: false })))
+export const editMe = (t: Task, r: Me, openAt = (f: () => void) => f()) => void EditMe.read().catch(() => {}).then(() => openAt(() => {
+  const open = editing.open(t.id), mine = editing.kept(t.id, r.id)
+  // One field at a time. The other one closes as with Cancel, and what you changed in it is there again with its pencil.
+  if (open && open.message !== r.id && changed(open)) say('Your message stays as it was', { undo: () => editing.set(t.id, { ...open, seen: false }) })
+  editing.set(t.id, mine ? { ...mine, seen: false } : { message: r.id, was: r.text, had: r.files.length, text: r.text, files: r.files, back: true, seen: false })
+}))
 export const goBack = (t: Task, r: Me) => going.set({ is: 'back', task: t.id, message: r.id, text: r.text, files: r.files })
 
 /// Puts a part back that you went back from.

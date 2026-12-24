@@ -1164,3 +1164,29 @@ fn a_script_still_starts_after_an_undo() {
     r.undo(A, Some(&back), None);
     assert!(runs("moved.sh"));
 }
+
+#[test]
+fn what_was_kept_of_the_folder_goes_with_the_last_task_and_no_sooner() {
+    let r = Room::new(World::new());
+    let data = r.w.dir.path().join("data");
+    for (task, file) in [(A, "src/a.ts"), (B, "src/b.ts")] {
+        r.message(task);
+        r.edit(task, file, "changed\n");
+        r.did(task, None);
+    }
+    r.w.git.remove(&A.to_string()).unwrap();
+    // The other task can still be undone.
+    assert!(data.join("desks/p/store.git").is_dir());
+    r.undo(B, None, None);
+    assert_eq!(r.text("src/b.ts"), lines(&[]));
+
+    r.w.git.remove(&B.to_string()).unwrap();
+    assert!(!data.join("desks/p").exists());
+    // Without another start.
+    let began = std::time::Instant::now();
+    while std::fs::read_dir(data.join("trash")).unwrap().next().is_some() {
+        assert!(began.elapsed().as_secs() < 60, "it stays in the trash");
+        r.later();
+    }
+    assert_eq!(r.text("src/a.ts"), "changed\n");
+}

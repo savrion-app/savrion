@@ -15,8 +15,8 @@ export CARGO_HOME="${SAVRION_TEST_CARGO_HOME:?Set the offline test cache first}"
 export CARGO_TARGET_DIR="$PWD/target"
 npm --prefix ui run build
 node --test --test-isolation=none --test-concurrency=1 packaging/mac/test.mjs
-node --test ui/test/mac-*.mjs
-cargo test --locked --offline -p savrion --bin savrion -- mac_profile::tests:: mac_menu:: update::tests::mac_quit_requires_a_fresh_save_from_every_window
+node --test $(grep -L "edge\.mjs" ui/test/mac-*.mjs)    # the others need Edge
+cargo test --locked --offline -p savrion --bin savrion -- mac_profile::tests:: mac_menu:: quitting:: mac_quit::tests:: update::tests::mac_quit_requires_a_fresh_save_from_every_window
 cargo build --offline --locked --release -j 4 -p engine -p savrion
 node packaging/speech.mjs build    # needs CMake
 out=$(mktemp -d "$PWD/target/mac-check.XXXXXXXX")

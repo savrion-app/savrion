@@ -113,6 +113,13 @@ test('what fills the memory adds up, and the growth goes to what came before it'
   const after = filling([...list, e('context.compacted'), size(9000)], 9000); assert.deepEqual(after.parts, [['start', 9000]]); assert.equal(after.summed, true); assert.equal(after.perTurn, null)
   assert.deepEqual(filling([], 0).parts, []); assert.deepEqual([3.7, 12.4, 32, 138].map(roughly), [3, 12, 30, 150])
 })
+test('a plan that the agent wrote as its answer stands there once', () => {
+  const ask = (line) => e('question.asked', { question: { id: 'q', kind: 'plan', parts: [{ title: 'Start with this plan?', answers: [], many: false, free: true, line }], step: null } })
+  const rows = (said, line) => { const r = new Rows(); r.add(e('message.user', { id: 'm', text: 'x', files: [] })); r.add(e('turn.started')); r.add(e('step.started', { step: step('a') })); r.add(e('step.done', { step: step('a'), ok: true, ms: 1, output: '', full: null })); r.add(e('message.agent', { id: 'p', text: said })); r.add(ask(line)); return r }
+  const once = rows('# Plan\n', '# Plan'); assert.deepEqual(kinds(once), ['me', 'work', 'plan']); assert.equal(once.list[2].text, '# Plan')
+  assert.deepEqual(kinds(rows('It is in the file.', '# Plan')), ['me', 'work', 'say', 'plan'])
+  const two = rows('# Plan', 'x'); two.add(e('message.agent', { id: 'p1', text: '# Plan' })); two.add(e('message.agent', { id: 'p2', text: 'Is this right?' })); two.add(ask('# Plan\n\nIs this right?')); assert.deepEqual(kinds(two), ['me', 'work', 'say', 'plan', 'plan'])
+})
 test('an answer taken back leaves a line, and the turn goes on', () => {
   const r = new Rows(), q = { id: 'q', kind: 'choice', parts: [{ title: 'Which?', answers: [{ id: 'a', label: 'This one', line: null, main: true }], many: false, free: false, line: null }], step: null }
   r.add(e('message.user', { id: 'm', text: 'x', files: [] })); r.add(e('turn.started')); r.add(e('question.asked', { question: q })); r.add(e('question.answered', { question: 'q', given: [{ answers: ['a'], text: null }], by: 'you' })); r.add(e('question.reopened', { question: 'q' }))
@@ -281,6 +288,17 @@ test('a chat that is opened halfway shows the text so far', async () => {
   store.receive({ t: 'changes', changes: [{ is: 'delta', task: t.id, chat: t.chat, id: 'zz', kind: 'text', add: 'Half a sen' }] })
   const c = store.chatOf(t); await c.load()
   assert.ok(c.rows.list.some((r) => r.k === 'say' && r.text === 'Half a sen'))
+})
+test('a chat that is gone leaves nothing in memory', async () => {
+  const [a] = store.world.tasks.values(), t = { ...a, id: 'gone-t', chat: 'gone-c', state: 'working', deleted: null }, tell = (...changes) => store.receive({ t: 'changes', changes })
+  const files = { is: 'task_files', task: t.id, files: [{ path: 'a.ts', added: 1, removed: 0, state: 'changed' }], state: 's' }
+  tell({ is: 'task', task: t }, files, { is: 'suggested', task: t.id, text: 'And now?' }, { is: 'delta', task: t.id, chat: t.chat, id: 'm', kind: 'text', add: 'Half' })
+  const sub = store.subChat(t, 'h'), chat = store.chatOf(t); assert.ok(store.pushed.has(t.id) && store.suggested.has(t.id))
+  // Deleted, but Undo is still there: a late count doesn't put its files back, and after Undo they come again.
+  tell({ is: 'task', task: { ...t, deleted: '2026-12-23T00:00:00Z' } }); assert.ok(!store.pushed.has(t.id)); tell(files); assert.ok(!store.pushed.has(t.id), 'a late count')
+  tell({ is: 'task', task: t }, files); assert.ok(store.pushed.has(t.id), 'after Undo')
+  tell({ is: 'task_gone', id: t.id }); assert.ok(!store.world.tasks.has(t.id) && !store.pushed.has(t.id) && !store.suggested.has(t.id))
+  assert.notEqual(store.subChat(t, 'h'), sub, 'what a subagent did'); assert.notEqual(store.chatOf(t), chat); tell({ is: 'task_gone', id: t.id })
 })
 test('markdown never becomes HTML, and never loads or opens anything by itself', () => {
   const out = renderToStaticMarkup(createElement(Markdown, { text: '<img src=x onerror=alert(1)>\n\n[x](javascript:alert(1)) ![pic](https://evil.example/p.png) **bold** `a/b.ts`\n\n- [x] one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |' }))
@@ -1042,6 +1060,27 @@ for (const part of ['list', 'copy']) test('recovered drafts stay readable with a
     assert.equal(b.copiesSaved(), true)
     assert.deepEqual(b.recoveryList().map(c => c.text), ['Intact', 'Local'])
   } finally { globalThis.localStorage = saved }
+})
+
+test('an installed copy that updates itself says when it installs', async () => {
+  const { looksWords, untilWords } = await load('updates.ts')
+  // Windows, a Mac, an AppImage and a .tar.gz. A desktop window older than `admin` sends nothing.
+  for (const u of [{ admin: false, kind: null }, {}]) {
+    assert.deepEqual(looksWords(u), { note: 'Once a day from GitHub. It can install when you quit or when Savrion is idle in the tray', hint: 'It downloads in the background' })
+    assert.equal(untilWords(u), 'Nothing changes until you restart or quit Savrion.')
+  }
+})
+
+test('a .deb says that the Restart button installs, not Quit or the tray', async () => {
+  const { looksWords, untilWords } = await load('updates.ts'), u = { admin: true, kind: null }
+  assert.deepEqual(looksWords(u), { note: 'Once a day from GitHub. You install it with the Restart button', hint: 'It downloads in the background' })
+  assert.equal(untilWords(u), 'Nothing changes until you install it with the Restart button.')
+})
+
+test('a copy that can’t replace itself, such as an .rpm, says that you install it', async () => {
+  const { looksWords } = await load('updates.ts')
+  // The first is what the desktop window says before a newer version is out, the second comes from one older than `manual`.
+  for (const u of [{ admin: false, manual: true, kind: null }, { admin: false, kind: 'manual' }]) assert.deepEqual(looksWords(u), { note: 'Once a day from GitHub. Savrion only tells you, and you install it yourself' }, 'it downloads nothing either')
 })
 
 test('every update state has one meaning, and each failure one safe step', async () => {

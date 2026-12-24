@@ -4,7 +4,7 @@
 //! **The key** is in the store of the system (`crates/connect/src/keys.rs`). `connections.json` has all the rest: what was
 //! chosen, the limit of the user and what was spent. An agent only gets words and the path of a file.
 
-use crate::engine::{Asker, Engine, blocking, disk, job};
+use crate::engine::{Asker, Engine, blocking, blocking_light, disk, job};
 use crate::hub::lock;
 use crate::{files, problem, time};
 use agents::{MadeSaid, Make, Makes};
@@ -343,6 +343,12 @@ impl Connect {
         }
     }
 
+    /// The task that a picture or a sound is being made for now. Somebody pays for it, and it can take minutes, also after the
+    /// agent is done.
+    pub fn is_making(&self) -> Option<Id> {
+        lock(&self.going).values().next().map(|g| g.task.clone())
+    }
+
     fn making(&self, id: &Id) -> Reply {
         let going = lock(&self.going);
         let draft = going.get(id).and_then(|g| g.draft.as_ref());
@@ -526,6 +532,7 @@ pub struct Made {
 /// A request on its way, for the window: see `connect.making`.
 #[derive(Default)]
 struct Going {
+    task: Id,
     draft: Option<PathBuf>,
     stop: Arc<tokio::sync::Notify>,
 }
@@ -802,6 +809,7 @@ async fn make(
     };
     let stop = Arc::new(tokio::sync::Notify::new());
     let going = Going {
+        task: task.clone(),
         draft: None,
         stop: stop.clone(),
     };
@@ -1049,10 +1057,11 @@ pub fn call(e: &Arc<Engine>, call: Call, to: Asker) {
     tokio::spawn(async move { to.reply(answer(&e, call).await) });
 }
 
-/// The key without the limit: looking at an account costs nothing.
+/// The key without the limit: looking at an account costs nothing. After an update a Mac can ask its user whether Savrion may
+/// read it, so Quit doesn't wait for this.
 async fn line_of(e: &Arc<Engine>, service: Service) -> Result<Line, Problem> {
     let e = e.clone();
-    blocking(move || {
+    blocking_light(move || {
         let key = e
             .connect
             .keys

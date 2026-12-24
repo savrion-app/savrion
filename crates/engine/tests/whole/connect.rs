@@ -5,6 +5,7 @@
 #[path = "../../../connect/src/pretend.rs"]
 mod pretend;
 
+use crate::hidden;
 use crate::window::*;
 use pretend::{KEY, Services};
 use protocol::*;
@@ -36,11 +37,33 @@ impl World {
         }
     }
 
-    fn keys(&self) -> connect::keys::Keys {
+    /// The name that the engine keeps its keys under in this test.
+    fn group(&self) -> String {
         use sha2::{Digest, Sha256};
         let mark = Sha256::digest(self.place.data().to_string_lossy().as_bytes());
         let mark: String = mark[..6].iter().map(|b| format!("{b:02x}")).collect();
-        connect::keys::Keys::new(&format!("Savrion test {mark}"))
+        format!("Savrion test {mark}")
+    }
+
+    /// Whether the store of the system has the key. On a Mac only the engine that put it there may read it: for this program
+    /// macOS would ask the user, and wait. That it's there may be seen without a question.
+    fn has_key(&self, service: connect::Service) -> Result<bool, String> {
+        let group = self.group();
+        in_time(move || {
+            if cfg!(target_os = "macos") {
+                let name = format!("{group}: {}", service.name());
+                let mut c = hidden::command("/usr/bin/security");
+                let out = c.args(["find-generic-password", "-a", "Savrion", "-s", &name]);
+                let out = out.output().map_err(|e| e.to_string())?;
+                return match out.status.code() {
+                    Some(0) => Ok(true),
+                    Some(44) => Ok(false),
+                    _ => Err(String::from_utf8_lossy(&out.stderr).into_owned()),
+                };
+            }
+            let kept = connect::keys::Keys::new(&group).get(service)?;
+            Ok(kept.is_some())
+        })
     }
 
     fn calls(&self, path: &str) -> usize {
@@ -49,11 +72,28 @@ impl World {
     }
 }
 
+/// The store of a system can ask its user something, and nobody answers in a test. So nothing here waits for it without an end.
+fn in_time<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let (say, hear) = std::sync::mpsc::channel();
+    std::thread::spawn(move || say.send(work()));
+    hear.recv_timeout(Duration::from_secs(20))
+        .unwrap_or_else(|_| Err("the store of the system gave no answer in 20 s".into()))
+}
+
 /// Also when a test fails.
 impl Drop for World {
     fn drop(&mut self) {
-        for one in connect::ALL {
-            let _ = self.keys().remove(one);
+        let keys = connect::keys::Keys::new(&self.group());
+        let gone = in_time(move || {
+            connect::ALL.iter().for_each(|one| {
+                let _ = keys.remove(*one);
+            });
+            Ok(())
+        });
+        if let Err(why) = gone {
+            println!("the made-up keys may still be there: {why}");
         }
     }
 }
@@ -168,22 +208,16 @@ async fn added_once_every_agent_makes_pictures_and_speech() {
         .await
         .unwrap_err();
     assert!(p.text.contains("doesn’t look like a key"), "{p:?}");
-    match world.keys().get(connect::Service::OpenAi) {
+    match world.has_key(connect::Service::OpenAi) {
         // A Linux without a keyring, such as the machines of GitHub.
-        Err(why) if !cfg!(windows) => return println!("skipped: {why}"),
-        kept => assert_eq!(kept, Ok(None)),
+        Err(why) if cfg!(target_os = "linux") => return println!("skipped: {why}"),
+        kept => assert_eq!(kept, Ok(false)),
     }
 
     let Some(page) = with_all(&mut w).await else {
         return;
     };
-    assert!(
-        world
-            .keys()
-            .get(connect::Service::OpenAi)
-            .unwrap()
-            .is_some()
-    );
+    assert_eq!(world.has_key(connect::Service::OpenAi), Ok(true));
     assert_eq!(page.pictures, Some(ConnectService::OpenAi));
     let left = |s| one(&page, s).left.clone().unwrap_or_default();
     assert_eq!(left(ConnectService::OpenRouter), "$12.50 left on this key");
@@ -293,7 +327,7 @@ async fn added_once_every_agent_makes_pictures_and_speech() {
     for service in ALL {
         call(&mut w, Call::ConnectRemove { service }).await.unwrap();
     }
-    assert_eq!(world.keys().get(connect::Service::OpenAi), Ok(None));
+    assert_eq!(world.has_key(connect::Service::OpenAi), Ok(false));
     let before = made(&w).len();
     w.ask(send_call(&task, fox, When::WhenDone)).await.unwrap();
     w.state(&task, TaskState::Working).await;
@@ -398,7 +432,15 @@ async fn what_a_service_sends_back_is_checked_and_stop_ends_it() {
     for (path, says) in [
         ("package.json", "Only a PNG, JPEG or WebP"),
         ("nothing.png", "isn’t there"),
-        ("\\\\\\\\127.0.0.1\\\\share\\\\a.png", "on this computer"),
+        // Only Windows reads this as another computer. Elsewhere it's a plain name in the folder.
+        (
+            "\\\\\\\\127.0.0.1\\\\share\\\\a.png",
+            if cfg!(windows) {
+                "on this computer"
+            } else {
+                "isn’t there"
+            },
+        ),
     ] {
         let before = (steps(&w).len(), world.calls("images"));
         let text = format!(r#"make: {{"prompt":"x","change":"{path}"}}"#);
@@ -487,4 +529,49 @@ async fn a_picture_on_its_way_shows_drafts_stops_alone_and_comes_again() {
     assert_eq!(making(&mut w, ask()).await, (false, None));
     assert!(w.ask(again(&id)).await.is_err(), "it's there already");
     assert!(w.ask(again(&"other".into())).await.is_err());
+}
+
+/// The agent is done, but the picture isn't: Quit and an update say so. Otherwise the engine would wait for it at its end, and
+/// nobody could open Savrion until then.
+#[tokio::test]
+async fn quit_says_that_a_picture_is_still_being_made() {
+    let world = World::new();
+    let mut w = world.place.window().await;
+    let project = w.add_project(&world.place.project()).await;
+    if with_all(&mut w).await.is_none() {
+        return;
+    }
+    let fox = r#"make: {"prompt":"slow fox"}"#;
+    let task = w.start_task(&project, fox, Setting::OnItsOwn).await;
+    w.until("its place", |w| !newest(w).0.is_empty()).await;
+    let id = newest(&w).0;
+    making(&mut w, Call::ConnectStop { id: id.clone() }).await;
+    w.state(&task, TaskState::Answered).await;
+    // Once more, by the user: no agent works now.
+    let sent = world.calls("images");
+    let again = Call::ConnectAgain {
+        task: task.clone(),
+        id: id.clone(),
+    };
+    w.ask(again).await.unwrap();
+    // Until this is there, the newest thing it knows is the first stop, and that would pass for the second one below.
+    w.until("its place again", |w| newest(w).1.is_none()).await;
+    while world.calls("images") == sent {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    for stop in [Call::EngineStop {}, Call::EngineStopForUpdate {}] {
+        let why = w.ask(stop).await.unwrap_err().text;
+        assert!(why.contains("still being made"), "{why}");
+    }
+    let calm = async |w: &mut Window| match w.ask(Call::EngineCalm {}).await.unwrap() {
+        Reply::Calm { calm } => calm.works,
+        other => panic!("{other:?}"),
+    };
+    let title = w.task(&task).title.clone();
+    assert_eq!(calm(&mut w).await, [title]);
+    // Stopped by the user, nothing holds Savrion anymore.
+    making(&mut w, Call::ConnectStop { id }).await;
+    w.until("it stopped", |w| newest(w).1.is_some()).await;
+    assert_eq!(calm(&mut w).await, Vec::<String>::new());
+    w.ask(Call::EngineStop {}).await.unwrap();
 }

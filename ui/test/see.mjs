@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { until, wait, withEdge } from './edge.mjs'
-import { fromHere, makePdf } from './see-files.mjs'
+import { late, till, until, wait, withEdge } from './edge.mjs'
+import { DOCUMENTS, fromHere, makePdf } from './see-files.mjs'
 
 const only = process.argv[2], SHOTS = process.env.SHOTS; if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 // Where a document from outside would like to go. Whoever knocks is counted, also when it isn't let in.
@@ -50,14 +50,16 @@ await withEdge(async (p) => {
   const task = async (t) => { await until(p, `[...document.querySelectorAll('.nav.task')].some((b) => b.title.startsWith(${JSON.stringify(t)}))`, t); await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t); await wait(200) }
   /// Opens a file from the folders, by its name.
   const file = async (name) => { await p.run((n) => { const i = document.querySelector('.ft-f input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, n); i.dispatchEvent(new Event('input', { bubbles: true })) }, name); await until(p, `document.querySelector('.tr .tr-n')?.innerText.startsWith(${JSON.stringify(name)})`, name); await click('.tr .tr-n'); await until(p, `document.querySelector('.fp')?.dataset.path.endsWith(${JSON.stringify(name)})`, `${name} open`) }
-  const files = async (q = '', w = 1440, h = 900) => { await p.size(1440, 900); await p.open('?full&still' + q); await task('Fix double')
+  const files = async (q = '', w = 1440, h = 900) => { const t = Date.now(); await p.size(1440, 900); await p.open('?full&still' + q); await task('Fix double'); late(t, 'the load')
     await until(p, () => { const r = document.querySelector('.review:not(.leaving)'); if (!r) return !!document.querySelector('.chat .box textarea'); [...r.querySelectorAll('.b')].find((b) => b.innerText.trim() === 'Chat')?.click() }, 'the chat'); await wait(150); if (w < 1000) { await p.size(w, h); await wait(300) } if (w > 1000) await click('[data-tab=files]'); else await p.key('p', { ctrl: true }); await there('.ft-f input') }
+  /// Its pictures are loaded and it stood in one place for ten frames. While they load, a chat still moves up and down.
+  const stands = async (s) => { for (let k = 0; k < 100; k++) if (await p.run(`(async () => { const e = document.querySelector(${JSON.stringify(s)}), at = () => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join() }, was = at(); for (let i = 0; i < 10; i++) { await new Promise((f) => requestAnimationFrame(f)); if (at() !== was) return false } return e.isConnected && [...document.querySelectorAll(${JSON.stringify(s)} + ' img')].every((x) => x.complete && x.naturalWidth) })()`)) return; throw new Error(`${s} never stood still`) }
   const part = async (name, f) => { if (only && only !== name) return; try { await f() } catch (e) { if (SHOTS) writeFileSync(join(SHOTS, `fail-${name}.png`), await p.shot()); throw e } assert.deepEqual(p.errors.splice(0), [], name); console.log(`ok  ${name}`) }
   const pct = (s) => p.run((s) => parseInt(document.querySelector(s + ' .fp-z > span:not(.see-n)').innerText), s)
 
   await part('zoom', async () => {
     // The large picture from a chat.
-    await p.size(1200, 800); await p.open('?full&still&pictures'); await task('A picture for the start'); await there('.pic-t img'); await click('.pic-t'); await there('.pic .fp-z')
+    await p.size(1200, 800); await p.open('?full&still&pictures'); await task('A picture for the start'); await there('.pic-t img'); await stands('.pic-t'); await click('.pic-t'); await there('.pic .fp-z')
     await until(p, `document.querySelector('.pic-s img').offsetWidth > 100 && !document.querySelector('.pic-s.big')`, 'it fits'); const fit = await pct('.pic'), head = await text('.pic header > span'); assert.ok(fit > 0 && fit <= 100, `${fit}`)
     await p.key('+'); await until(p, `parseInt(document.querySelector('.pic .fp-z span').innerText) > ${fit}`, 'larger with a key'); await click('.pic [aria-label^=Larger]'); await click('.pic [aria-label^=Larger]'); await there('.pic-s.big'); assert.ok(Math.abs(await pct('.pic') - fit * 1.728) < 4)
     // What is under the pointer stays there, with the wheel and with a drag.
@@ -76,11 +78,13 @@ await withEdge(async (p) => {
 
   const names = [...Object.keys(FILES), ...Object.keys(says), ...Object.keys(PAGES).filter((x) => x.endsWith('.html')), 'Old.avi', 'Budget.xlsx', 'Letter.docx', 'Talk.pptx', 'Broken.docx', 'Orders.csv'].join(','), kinds = (more = '', w, h) => files(`&seefiles=${names}${more}`, w, h)
   const spot = (s) => p.run((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.width, r.height] }, s), own = async (path) => { await p.run(`window.edited = []`); await click('.fp .see-a .b'); assert.deepEqual(await p.run(`window.edited.map(({ path, own }) => [path, own])`), [[path, true]], 'its own program is one press away') }
+  // A frame that isn't there yet has no words. One that hangs is told as that.
+  const none = (e) => { if (e.hung) throw e; return '' }
   const inPdf = (js) => p.frame('pdf/frame.html', js), drawn = () => until(p, `document.querySelector('.fp .see-f')?.style.visibility !== 'hidden' && document.querySelector('.fp .fp-z')`, 'the PDF')
 
   await part('pdf', async () => {
     await kinds(); await file('Offer.pdf'); await drawn(); assert.match(await text('.fp footer small'), /^\d+ pages?/)
-    for (let i = 0; !(await inPdf(`[...document.querySelectorAll('canvas')].some((c) => c.width > 200)`)); i++) { assert.ok(i < 100, 'a page is drawn'); await wait(50) }
+    await till(() => inPdf(`[...document.querySelectorAll('canvas')].some((c) => c.width > 200)`), 'a page is drawn')
     assert.deepEqual(await inPdf(`(() => { let up; try { up = parent.document.title } catch (e) { up = e.name } return [origin, up, typeof window.__TAURI_INTERNALS__] })()`), ['null', 'SecurityError', 'undefined'], 'the frame has no place of its own and can’t reach the app'); await shot('pdf-dark')
     // Pages, size, and a place to type a page.
     await file('Long.pdf'); await until(p, `document.querySelector('.fp .see-n')?.innerText.includes('of 40')`, '40 pages'); await click('.fp [aria-label="Next page"]'); await until(p, `document.querySelector('.fp .see-n input').value === '2'`, 'the next page')
@@ -93,8 +97,40 @@ await withEdge(async (p) => {
     // Keys of the app work while you read.
     await inPdf(`dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true }))`); await until(p, `document.querySelector('.palette, [role=dialog] input, .pal')`, 'Ctrl K'); await p.key('Escape'); await wait(150)
     // A password, wrong and right.
-    await file('Locked.pdf'); await sees('has a password'); await p.type('nope'); await p.key('Enter'); await sees('isn’t the password'); await shot('pdf-password-dark'); await p.type('geheim 12'); await p.key('Enter'); await drawn(); assert.ok(!(await p.run(`JSON.stringify({ ...localStorage })`)).includes('geheim'))
+    await file('Locked.pdf'); await sees('has a password'); await until(p, `document.activeElement?.type === 'password'`, 'the password box has the keyboard'); await p.type('nope'); await p.key('Enter'); await sees('isn’t the password'); await shot('pdf-password-dark'); await p.type('geheim 12'); await p.key('Enter'); await drawn(); assert.ok(!(await p.run(`JSON.stringify({ ...localStorage })`)).includes('geheim'))
     for (const [f, t] of [['Broken.pdf', 'damaged'], ['Empty.pdf', 'is empty'], ['Not.pdf', 'isn\'t a PDF']]) { await file(f); await sees(t); await own('files/' + f) }
+  })
+
+  await part('pdf-password', async () => {
+    // In a chat, what you type without a text box goes to your message. A password never may, at no moment.
+    const T = 'geheim 12', now = () => p.run(`({ message: document.querySelector('.chat .box textarea').value, search: document.querySelector('.ft-f input').value, box: document.querySelector('.see-p input')?.value ?? null, at: document.activeElement?.closest('.see-p') ? 'password' : document.activeElement?.closest('.box') ? 'message' : document.activeElement?.tagName })`)
+    const clean = async (what, more) => { const n = await now(); assert.deepEqual(n, { ...n, ...more }, what); assert.equal(n.message, more.message ?? '', `${what}: not in the message`); assert.equal(n.search, 'Locked.pdf', `${what}: not in the search field`); assert.ok(!(await p.run(`JSON.stringify({ ...localStorage })`)).includes('geheim'), `${what}: kept nowhere`) }
+    // A key or a paste as a person gives it, at a moment that no person can aim for: the key first, and then the text where the keyboard is by then.
+    const ready = async () => { await kinds(); await p.run((T) => {
+      window.gives = (paste) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: paste ? 'v' : T[0], ctrlKey: !!paste, bubbles: true, cancelable: true })); document.execCommand('insertText', false, T) }
+      // As soon as the box is there, before anything is drawn.
+      window.atOnce = (paste) => { const o = new MutationObserver(() => { if (document.querySelector('.see-p input')) { o.disconnect(); gives(paste) } }); o.observe(document.body, { childList: true, subtree: true }) }
+      window.sent = 0; const post = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function (m, ...x) { if (m?.do === 'password') window.sent++; return post.call(this, m, ...x) }
+    }, T) }
+    const held = () => till(() => p.held(), 'the frame is asked for')
+    for (const paste of [false, true]) {
+      const how = paste ? 'pasted' : 'typed'
+      await ready(); await p.run((x) => atOnce(x), paste); await file('Locked.pdf'); await sees('has a password'); await clean(`${how} when the box appears`, { box: T, at: 'password' })
+      // Wrong, and typed again before the answer is there. It stays, and opens the PDF after that.
+      await p.run(() => document.querySelector('.see-p input').select()); await p.type('nope')
+      await p.run((x) => document.addEventListener('submit', () => setTimeout(() => gives(x)), { once: true }), paste); await p.key('Enter'); await sees('isn’t the password'); await clean(`${how} while it is checked`, { box: T, at: 'password' })
+      // Twice is once, also with the button.
+      const n = await p.run('sent'); await p.run(() => { const b = document.querySelector('.see-p .b'); b.click(); b.click() }); await drawn(); assert.equal(await p.run('sent'), n + 1, 'sent once')
+      // What was still being typed doesn't go to the message either.
+      await p.key('g'); await wait(100); await clean(`${how} after it opened`, { box: null })
+    }
+    // The file is written again while you type.
+    await ready(); await file('Locked.pdf'); await sees('has a password'); await p.key('g'); p.slow(/pdf.frame\.html/); await p.run(() => savrionDemo.touch('Fix double', 'files/Locked.pdf')); await held()
+    for (const k of 'eheim') await p.key(k); await clean('a new version', { box: 'geheim', at: 'password' }); p.slow(); await wait(800); await clean('a new version, read', { box: 'geheim', at: 'password' })
+    // Somebody who writes a message when the box appears keeps the keyboard.
+    await ready(); p.slow(/pdf.frame\.html/); await file('Locked.pdf'); await held(); await click('.chat .box textarea'); for (const k of 'Hel') await p.key(k); p.slow(); await sees('has a password'); await wait(200); for (const k of 'lo') await p.key(k); await clean('a message goes on', { message: 'Hello', box: '', at: 'message' })
+    // Only that the message has the keyboard isn't writing.
+    await ready(); p.slow(/pdf.frame\.html/); await file('Locked.pdf'); await held(); await click('.chat .box textarea'); p.slow(); await sees('has a password'); await clean('nobody wrote', { box: '', at: 'password' })
   })
 
   await part('pdf-no-worker', async () => {
@@ -111,12 +147,12 @@ await withEdge(async (p) => {
     // Its folder is closed and its size stays the same.
     const write = (v, f = 'Long.pdf') => { version = v; return p.run((f) => savrionDemo.touch('Fix double', 'files/' + f), f) }
     // An agent writes the file again: every version arrives, in the place where you were.
-    const arrives = async (v) => { let got; for (let i = 0; i < 100; i++) { got = await inPdf(`document.querySelector('.page[data-page-number="30"] .textLayer')?.innerText ?? ''`).catch(() => ''); if (got.includes(`harbour${v}`)) break; await wait(50) } assert.ok(got.includes(`harbour${v}`), `version${v} is shown: ${JSON.stringify(got.slice(0, 80))}`); await drawn(); await wait(150); const now = await place(); assert.ok(now && Math.abs(now[0] - was[0]) < 6 && Math.abs(now[1] - was[1]) < 3, `version${v} in its place: ${was} to ${now}`); assert.equal(await pct('.fp'), large); assert.equal(await p.run(`document.querySelector('.fp .see-n input').value`), '30') }
+    const arrives = async (v) => { let got; await till(async () => { got = await inPdf(`document.querySelector('.page[data-page-number="30"] .textLayer')?.innerText ?? ''`).catch(none); return got.includes(`harbour${v}`) }, () => `version${v} is shown: ${JSON.stringify(got.slice(0, 80))}`); await drawn(); await wait(150); const now = await place(); assert.ok(now && Math.abs(now[0] - was[0]) < 6 && Math.abs(now[1] - was[1]) < 3, `version${v} in its place: ${was} to ${now}`); assert.equal(await pct('.fp'), large); assert.equal(await p.run(`document.querySelector('.fp .see-n input').value`), '30') }
     for (const v of [' one', ' two', ' three', ' four', ' five']) { await write(v); await arrives(v) }
     // Faster than it can be drawn: the last one stays.
     for (const v of [' six', ' seven', ' eight', ' nine']) { await write(v); await wait(40) } await arrives(' nine')
     // A web page too, and it isn't read again when nothing wrote it.
-    version = ' first'; await file('again.html'); const page = async (v) => { let got; for (let i = 0; i < 60; i++) { got = await p.frame('/page/', 'document.body.innerText').catch(() => ''); if (got.includes(v)) return; await wait(50) } assert.fail(`${v} is shown: ${got}`) }
+    version = ' first'; await file('again.html'); const page = async (v) => { let got; await till(async () => { got = await p.frame('/page/', 'document.body.innerText').catch(none); return got.includes(v) }, () => `${v} is shown: ${got}`) }
     await page('table first'); await write(' second', 'again.html'); await page('table second'); const src = await p.run(`document.querySelector('.fp .see-f').src`); await write(' third', 'Long.pdf'); await wait(500); assert.equal(await p.run(`document.querySelector('.fp .see-f').src`), src)
     // Another file begins at its own start.
     await file('Offer.pdf'); await drawn(); await until(p, `!document.querySelector('.fp .see-n') || document.querySelector('.fp .see-n input').value === '1'`, 'its first page')
@@ -146,7 +182,7 @@ await withEdge(async (p) => {
   })
 
   await part('page', async () => {
-    const look = (js) => p.frame('/page/', js), comes = async (js, what) => { for (let i = 0; !(await look(js)); i++) { assert.ok(i < 100, what); await wait(50) } }
+    const look = (js) => p.frame('/page/', js), comes = (js, what) => till(() => look(js), what)
     // With everything off not even a connection goes out, whatever the page tries.
     await kinds(); await file('hints.html'); await until(p, `!document.querySelector('.fp .see-over')`, 'the page'); await wait(3500); assert.equal(await look(`document.querySelector('#t').textContent + '|' + document.querySelector('#no').textContent`), 'Reaches out|Without scripts'); assert.equal(knocks.length, 0, 'nobody hears that it was opened')
     await file('leaves.html'); await until(p, `!document.querySelector('.fp .see-over')`, 'the page'); await wait(1500); assert.equal(await look(`document.body.innerText.trim()`), 'Bye'); assert.equal(knocks.length, 0, 'nor where it wanted to go')
@@ -162,7 +198,7 @@ await withEdge(async (p) => {
     const tries = JSON.parse(await look(`document.body.dataset.tries`)); assert.equal(tries.parent, 'SecurityError'); assert.equal(tries.top, 'SecurityError'); assert.equal(tries.store, 'did', 'it forgets, but it doesn’t break'); assert.equal(tries.window, 'null'); assert.equal(tries.commands, 'undefined'); assert.equal(await look(`document.body.dataset.fetch`), 'no'); assert.equal(await look(`fetch('style.css').then(() => 'read', () => 'no')`), 'no', 'nor can it read other files'); assert.equal(knocks.length, 0, `went out: ${JSON.stringify(tries)}`); assert.equal(await p.run(`document.title.includes('ran')`), false)
     // With scripts it always asks, because a page can press its own links.
     await look(`document.querySelector('#out').click()`); await there('.dialog'); await p.key('Escape'); await not('.dialog')
-    await sees('wants something from the internet', '.see-l'); await click('.see-l .b'); await not('.see-l'); for (let i = 0; !knocks.length; i++) { assert.ok(i < 100, 'now it may'); await wait(50) }
+    await sees('wants something from the internet', '.see-l'); await click('.see-l .b'); await not('.see-l'); await till(() => knocks.length, 'now it may')
     // Another file begins without any of it.
     await file('plain.html'); await until(p, `!document.querySelector('.see-over')`, 'the plain one'); await not('.see-l'); assert.equal(await look(`document.querySelector('h1').textContent`), 'Only words'); await file('report.html'); await sees('Scripts and the internet are off')
     await file('goes.html'); await click('.see-l .b'); await sees('wanted to go to another address'); await file('empty.html'); await sees('is empty'); await own('files/empty.html')
@@ -173,7 +209,7 @@ await withEdge(async (p) => {
   })
 
   await part('play', async () => {
-    await kinds(); await file('Clip.mp4'); await until(p, `document.querySelector('.mp video')?.readyState >= 1 && document.querySelector('.mp-t').innerText.includes('0:08')`, 'the film'); assert.ok(ranges.length > 0, 'in parts'); assert.ok(await p.run(`document.querySelector('.mp video').paused`), 'nothing plays by itself')
+    await kinds(); await file('Clip.mp4'); await until(p, `document.querySelector('.mp video')?.readyState >= 1 && document.querySelector('.mp-t').innerText.includes('0:08')`, 'the film'); if (process.platform === 'linux') assert.equal(ranges.length, 0, 'the whole film at once: WebKit on Linux can’t play from our address'); else assert.ok(ranges.length > 0, 'in parts'); assert.ok(await p.run(`document.querySelector('.mp video').paused`), 'nothing plays by itself')
     await p.run(`document.querySelector('.mp video').muted = true`); await p.run(`document.querySelector('.mp').focus()`); await p.key('ArrowRight'); await until(p, `document.querySelector('.mp video').currentTime >= 4.9`, '5 seconds on'); await shot('film-dark'); await click('.mp-c [aria-label^=Play]'); await until(p, `!document.querySelector('.mp video').paused`, 'it plays'); await click('.mp-c [aria-label^=Pause]'); await until(p, `document.querySelector('.mp video').paused`, 'and stops')
     await click('.mp-f'); assert.equal(await p.run(`document.querySelector('.mp video').playbackRate`), 1.25)
     await file('Sea.wav'); await until(p, `document.querySelector('.mp-t')?.innerText.includes('0:06')`, 'the sound'); assert.ok(await p.run(`document.querySelector('.mp video').hidden`)); await shot('sound-dark')
@@ -185,6 +221,18 @@ await withEdge(async (p) => {
     await file('Budget.xlsx'); await there('.do-x'); await shot('sheet-dark'); await p.run(`document.querySelector('.do-g').focus()`); await p.key('ArrowDown'); await p.key('ArrowRight'); await p.key('ArrowRight'); await until(p, `document.querySelector('.do-b b')?.innerText === 'C2'`, 'the cell'); assert.match(await text('.do-b'), /=B2\*2/); await p.key('End', { ctrl: true }); await until(p, `document.querySelector('.do-b b').innerText === 'F20000'`, 'the last one'); assert.ok(await p.run(`document.querySelectorAll('.do-x').length`) < 700, 'only what is in view'); await sees('first part')
     await p.run(`document.querySelectorAll('.do-n button')[1].click()`); await until(p, `document.querySelector('.do-x')?.innerText === 'Second'`, 'the other sheet')
     await file('Talk.pptx'); await until(p, `document.querySelectorAll('.do-s').length === 3`, 'the slides'); await sees('hidden in the show'); await shot('slides-dark'); await file('Broken.docx'); await sees('damaged'); await own('files/Broken.docx'); await file('Orders.csv'); await there('.do-x'); await click('.fp [aria-label="Show the text itself"]'); await not('.do-g')
+  })
+
+  await part('fewer-sheets', async () => {
+    // The agent writes the workbook again with fewer sheets while the last one is open: the last that is left shows, and the chat stays.
+    const all = DOCUMENTS['Budget.xlsx'], { sheets } = all.document, tabs = () => p.run(`[...document.querySelectorAll('.do-n button')].map((b) => [b.innerText, b.ariaSelected])`)
+    const write = (list) => { DOCUMENTS['Budget.xlsx'] = { ...all, document: { ...all.document, sheets: list } }; return p.run(`savrionDemo.touch('Fix double', 'files/Budget.xlsx')`) }, one = (name) => ({ name, rows: 1, cols: 1, cells: [{ row: 1, col: 1, shown: `In ${name}` }] })
+    try {
+      DOCUMENTS['Budget.xlsx'] = { ...all, document: { ...all.document, sheets: ['A', 'B', 'C'].map(one) } }
+      await kinds(); await file('Budget.xlsx'); await there('.do-n button'); await p.run(`document.querySelectorAll('.do-n button')[2].click()`); await until(p, `document.querySelector('.do-x')?.innerText === 'In C'`, 'the third sheet')
+      await write(['A', 'B'].map(one)); await until(p, `document.querySelector('.do-x')?.innerText === 'In B' || !document.querySelector('.fp')`, 'the last one that is left'); assert.deepEqual(await tabs(), [['A', 'false'], ['B', 'true']]); assert.equal(await p.run(`!!document.querySelector('.chat .box textarea')`), true, 'the chat is still there')
+      await write([one('A')]); await until(p, `document.querySelector('.do-x')?.innerText === 'In A'`, 'the only one'); assert.deepEqual(await tabs(), [])
+    } finally { DOCUMENTS['Budget.xlsx'] = { ...all, document: { ...all.document, sheets } } }
   })
 
   await part('looks', async () => {

@@ -10,7 +10,7 @@ import { B, clock, count, cx, Dialog, Icon, Mark, signOf } from './kit/kit'
 import { change, keyOf } from './theme'
 import type { IconName } from './kit/icons'
 import { askLook, canAsk } from './ai-review'
-import { asked, fold, hold, OwnIcon, type Recent, search, sSearch, toggle, toOverview, useAnswers, when } from './nav'
+import { asked, fold, hold, noPlan, OwnIcon, type Recent, search, sSearch, toggle, toOverview, useAnswers, when } from './nav'
 import { askedFor, isTerm, stepsOf } from './plain'
 import { shown, shownText } from './shown'
 import { addProject } from './start'
@@ -127,7 +127,7 @@ const says = (t: Task) => {
   if (t.deleted) return `deleted, stays until ${goneOn(t)}`
   if (t.put?.archived) return 'in the archive'
   const q = t.question
-  if (q) return q.kind === 'plan' ? 'has a plan for you' : q.kind === 'choice' ? 'asks you something' : q.step?.kind === 'command' ? 'wants to run a command' : q.step?.kind === 'edit' ? stepsOf(q).length > 1 ? `wants to change ${stepsOf(q).length} files` : 'wants to change a file' : q.step?.kind === 'page' ? (isTerm(q.step) ? 'wants to read your terminal' : 'wants to use the page') : 'asks if it may go on'
+  if (q) return q.kind === 'plan' ? noPlan(q) ? 'asks if it may start' : 'has a plan for you' : q.kind === 'choice' ? 'asks you something' : q.step?.kind === 'command' ? 'wants to run a command' : q.step?.kind === 'edit' ? stepsOf(q).length > 1 ? `wants to change ${stepsOf(q).length} files` : 'wants to change a file' : q.step?.kind === 'page' ? (isTerm(q.step) ? 'wants to read your terminal' : 'wants to use the page') : 'asks if it may go on'
   return { starting: 'is starting', working: 'is working', question: 'asks you something', stopped: 'stopped', failed: 'failed', ready: 'has changes to read', answered: 'answered', done: 'done', merging: 'is merging', merged: `merged ${clock(t.since)}` }[t.state]
 }
 const tasks = new Finder<Task>(), known = new WeakMap<Task, { name: string; e: Entry<Task> }>()
@@ -386,7 +386,7 @@ function Window({ close }: { close: () => void }) {
           const from = groups.slice(0, n).reduce((s, x) => s + x.hits.length, 0)
           return <div key={g.title} role="group" aria-label={g.title || 'Start'}>{g.title && <h3 aria-hidden>{g.title}</h3>}{g.hits.map((h, m) => {
             const on = from + m === i
-            return <div key={h.key} id={`find-${from + m}`} role="option" aria-selected={on} className={cx('hit', on && 'on', h.two && 'two', h.said && 'said')} onPointerMove={() => { if (!on) setAt(from + m) }} onClick={(e) => { if (!(e.target as Element).closest('.hit-q')) take(h) }}>
+            return <div key={h.key} id={`find-${from + m}`} role="option" aria-selected={on} className={cx('hit', on && 'on', h.two && 'two', h.said && 'said')} onPointerMove={() => { if (!on) setAt(from + m) }} onClick={(e) => { /* Only what can be pressed in the question answers it. */ if (!(e.target as Element).closest('button, a, input, textarea')) take(h) }}>
               {h.lead}{h.two ? <span><b>{h.name}</b><small>{h.two}</small></span> : <span className="hit-t" title={h.name}><Bold name={h.name} q={q} /></span>}
               {!h.two && (h.sub ? <small className="hit-s" title={h.sub}>{h.sub}</small> : <i />)}{h.end ? <small>{h.end}</small> : !h.two && <i />}
               {on && ask && <Asked key={ask.q.id} {...ask} alt={alt} close={close} />}

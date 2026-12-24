@@ -22,7 +22,7 @@ import { showSubs } from './subagents-open'
 import { deleteWord, remove, rename, short } from './tasks'
 import { keyOf } from './theme'
 import type { Context, Hit, Id, Problem, Task } from './types'
-import { fullest } from './usage'
+import { fullest, limitWord } from './usage'
 import { usePassed } from './schedule-time'
 import { holdLabel, localTime, nextLocal } from './schedule'
 import { go, say, type SetPage, speak, useLayer, useUi } from './ui'
@@ -413,7 +413,7 @@ export function HoldMenu({ host, close }: { host: Host; close: () => void }) {
     close()
   }
   const items: MenuItem[] = [
-    ...(l?.resets ? [{ t: `When the ${l.name.toLowerCase()} limit starts again`, r: clock(l.resets), icon: 'refresh-cw' as const, do: () => host.setHold({ until: null, limit: l.name, t: `Goes at ${clock(l.resets!)}, when the ${l.name.toLowerCase()} limit starts again` }) }] : []),
+    ...(l?.resets ? [{ t: `When the ${limitWord(l.name)} starts again`, r: clock(l.resets), icon: 'refresh-cw' as const, do: () => host.setHold({ until: null, limit: l.name, t: `Goes at ${clock(l.resets!)}, when the ${limitWord(l.name)} starts again` }) }] : []),
     { t: 'In an hour', r: localTime(hour), icon: 'clock', do: () => put(new Date(Date.now() + 3.6e6)) },
     ...(morning ? [{ t: morning.getDate() === new Date().getDate() ? 'This morning' : 'Tomorrow morning', r: localTime(morning), icon: 'sun' as const, do: () => put(morning) }] : []),
     ...(host.hold ? [null, { t: 'Don’t wait', icon: 'x' as const, do: () => host.setHold(null) }] : []),

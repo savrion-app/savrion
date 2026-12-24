@@ -74,13 +74,15 @@ export default function Term({ task }: { task: Task }) {
       <button type="button" className="chip-x" aria-label={`Close ${shownText(n)}`} title="Close" onClick={() => shut(id)}><Icon n="x" z={12} /></button></span>
   }
   const arrows = (e: Key) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d || e.defaultPrevented) return; const l = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')], i = l.indexOf(document.activeElement as HTMLElement); if (i < 0) return; e.preventDefault(); l[(i + d + l.length) % l.length].focus() }
+  // The tool of the browser tab reads it too, see engine rules.rs. With Full access nothing asks first.
+  const sees = task.setting === 'on_its_own' ? `With Full access ${who} can read what it shows, without asking.` : `${who} can only read it when you allow that.`
   const agent = <button type="button" role="tab" className={cx('sh-a', s.agent && 'on')} aria-selected={s.agent} onClick={() => { s.agent = true; sShows.fire() }}>{who}’s commands</button>
   return <div ref={panel} className="sh-all">
     <div className="sh-h"><div className="sh-l" role="tablist" aria-label="Terminals" onKeyDown={arrows}>{here.map(tab)}{agent}</div>
       <span className="add down"><B k="gho" h={26} icon="plus" lab="New terminal" off={none || task.deleted !== null} aria-haspopup="menu" data-opens={menu ? 'on' : undefined} onClick={() => setMenu(!menu)} />{menu && <New task={task} close={() => setMenu(false)} open={open} />}</span>
       {!medium() && <B k="gho" h={26} icon={tabs.big ? 'minimize' : 'maximize'} lab={tabs.big ? 'Back next to the chat' : 'Larger'} onClick={() => bigPanel(!tabs.big)} />}</div>
     {s.agent ? <Commands task={task} /> : here.length ? <div className="sh">{s.panes.map((id) => <Pane key={id} id={id} task={task} on={id === s.on} several={s.panes.length > 1} split={() => open({ split: true })} again={() => open({ instead: id })} rename={() => setEdit(id)} />)}</div>
-      : <div className="sh sh-none"><Icon n="square-terminal" z={22} /><h3>{task.works === 'folder' ? 'A terminal in this folder' : task.works === 'alone' ? 'A terminal for this chat' : 'A terminal in this task’s copy'}</h3><p>{none ? 'It opens in the folder of this chat, which is there as soon as the chat makes a file.' : 'Run a command yourself, next to the chat.'} It runs on this computer with everything you may do. {who} can’t see it.</p><B k="pri" h={32} off={busy || none || task.deleted !== null} onClick={() => open()}>Open a terminal</B></div>}
+      : <div className="sh sh-none"><Icon n="square-terminal" z={22} /><h3>{task.works === 'folder' ? 'A terminal in this folder' : task.works === 'alone' ? 'A terminal for this chat' : 'A terminal in this task’s copy'}</h3><p>{none ? 'It opens in the folder of this chat, which is there as soon as the chat makes a file.' : 'Run a command yourself, next to the chat.'} It runs on this computer with everything you may do. {sees}</p><B k="pri" h={32} off={busy || none || task.deleted !== null} onClick={() => open()}>Open a terminal</B></div>}
   </div>
 }
 

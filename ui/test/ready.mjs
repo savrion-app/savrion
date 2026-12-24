@@ -16,6 +16,8 @@ await withEdge(async (p) => {
     assert.ok(!t.includes('Installing packages'), 'nothing runs yet')
     // Your own message stands above it, once.
     assert.equal(await p.run(() => document.querySelectorAll('.bubble').length), 1); assert.ok(await p.run(() => document.querySelector('.bubble').getBoundingClientRect().top < document.querySelector('.ready').getBoundingClientRect().top))
+    // The agent's logo is on the line of the words next to it.
+    const off = await p.run(() => { const mid = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 }, row = document.querySelector('.r-ready'); return Math.abs(mid(row.querySelector('.turn-a')) - mid(row.querySelector('.sum b'))) }); assert.ok(off < 3, `the logo is ${off} px off`)
     // A key that was still on its way from typing is not a yes.
     await wait(700); await p.key('1', { alt: true }); await p.key('1', { alt: true }); await until(p, has('Installing packages'), 'the steps')
     assert.match(await steps(), /Getting the task ready[\s\S]*Copied the code[\s\S]*Copied 2 files[\s\S]*Installing packages[\s\S]*starts on your message/)

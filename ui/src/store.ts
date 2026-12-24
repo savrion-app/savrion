@@ -38,7 +38,7 @@ export const hears = new Set<(c: Change | null) => void>()
 
 // ---------- the world
 
-export const world = { projects: new Map<Id, Project>(), tasks: new Map<Id, Task>(), agents: [] as AgentInfo[], /** Also the ones that are switched off in Settings, which nothing else shows. */ all: [] as AgentInfo[], /** Why there is no Git to work with. */ git: null as Problem | null, /** Work that Savrion waits for, and that takes long. */ waits: [] as Wait[], /** Two tasks that change the same lines. */ clashes: [] as TaskClash[], ready: false }
+export const world = { projects: new Map<Id, Project>(), tasks: new Map<Id, Task>(), agents: [] as AgentInfo[], /** Also the ones that are switched off in Settings, which nothing else shows. */ all: [] as AgentInfo[], /** The engine still looks for some, so one that isn't in the list can be there. */ looking: false, /** Why there is no Git to work with. */ git: null as Problem | null, /** Work that Savrion waits for, and that takes long. */ waits: [] as Wait[], /** Two tasks that change the same lines. */ clashes: [] as TaskClash[], ready: false }
 /// A problem with a way out, such as a folder that moved. `again` does what you wanted once more. Drawn by computer.tsx.
 export const trouble = { now: null as { problem: Problem; folder: string; project?: Project; again?: () => void } | null }, sTrouble = new Signal()
 /// Which projects and tasks there are, and the agents. Not what happens inside a task.
@@ -309,9 +309,10 @@ export const shell = () => link
 export const withShell = (f: (l: Link) => void) => { if (link) f(link); else sooner.push(() => f(link!)) }
 
 /// A chat whose first message waits until its agent is ready. The engine doesn't have it yet, so early.tsx answers for it.
-/// `was`: the tasks such chats became, for a list that shouldn't show them as new.
+/// `was`: such chats and the tasks they became, for a list that shouldn't show one as new and the other as gone. `takes`: this new task is
+/// one of them. Then it gets its place there, and it's never in the list beside the chat that waited.
 export const isEarly = (id: Id) => id[0] === '~'
-export const early: { f?: (call: Call) => Promise<Reply> | undefined; was: Set<Id> } = { was: new Set() }
+export const early: { f?: (call: Call) => Promise<Reply> | undefined; takes?: (t: Task) => boolean; was: Set<Id> } = { was: new Set() }
 
 /// Asks the engine something. Throws a `Problem`.
 export function ask(call: Call): Promise<Reply> {
@@ -367,21 +368,30 @@ function plan() {
   if (document.hidden) setTimeout(flush, 300); else requestAnimationFrame(flush)
 }
 
+/// Everything in memory of a chat that is gone. What you read of it and which messages came back stays written down: a project that
+/// you took out and add again brings the same chats back.
+function forget(t: Task) {
+  chats.delete(t.chat); writing.delete(t.chat); returns.delete(t.id); suggested.delete(t.id); pushed.delete(t.id)
+  for (const k of subChats.keys()) if (k.startsWith(t.chat + ' ')) subChats.delete(k)
+}
 function change(c: Change) {
   switch (c.is) {
     case 'project': world.projects.set(c.project.id, c.project); touched.add(sWorld); break
     case 'project_gone': world.projects.delete(c.id); touched.add(sWorld); break
     case 'task': {
+      if (early.takes?.(c.task)) break
       const was = world.tasks.get(c.task.id)
       world.tasks.set(c.task.id, c.task)
       // Back in the chat: it's another one now, with numbers of its own. You did that yourself, so nothing in it is new.
       if (was && was.chat !== c.task.chat) { chats.delete(was.chat); returns.delete(c.task.id); seen.all[c.task.id] = c.task.seq; keep.set('seen', seen.all); keep.set('unsent:' + c.task.id, c.task.seq) }
       if (!was || was.project !== c.task.project || was.works !== c.task.works || (was.state === 'merged') !== (c.task.state === 'merged') || was.deleted !== c.task.deleted || shelved(was) !== shelved(c.task) || was.put?.pinned !== c.task.put?.pinned) touched.add(sWorld)
       if (was && was.state !== 'ready' && c.task.state === 'ready') onMoment.ready?.()
+      // Its files are asked again when you bring it back.
+      if (c.task.deleted) pushed.delete(c.task.id)
       touched.add(sTask(c.task.id)); touched.add(sAny)
       break
     }
-    case 'task_gone': { const t = world.tasks.get(c.id); if (t) chats.delete(t.chat); world.tasks.delete(c.id); touched.add(sWorld); touched.add(sAny); touched.add(sTask(c.id)); break }
+    case 'task_gone': { const t = world.tasks.get(c.id); if (t) forget(t); world.tasks.delete(c.id); touched.add(sWorld); touched.add(sAny); touched.add(sTask(c.id)); break }
     case 'suggested': suggested.set(c.task, c.text); keep.set('suggested', true); touched.add(sTask(c.task)); break
     case 'event': if (['message.user', 'turn.started', 'chat.back'].includes(c.event.type) && suggested.delete(c.event.task)) touched.add(sTask(c.event.task))
       // What was used is no news. A question on the side adds it to a chat where nothing else changed.
@@ -397,6 +407,7 @@ function change(c: Change) {
       break
     }
     case 'agents': agentsAre(c.agents); touched.add(sWorld); break
+    case 'looking': world.looking = c.on; touched.add(sWorld); break
     case 'git': world.git = c.problem; touched.add(sWorld); break
     case 'waits': world.waits = c.waits; touched.add(sWorld); break
     case 'clashes': world.clashes = c.clashes; touched.add(sWorld); break
@@ -410,12 +421,12 @@ function change(c: Change) {
     case 'tree': case 'file_at': case 'search': case 'term_output': case 'github': case 'github_signin': case 'agent_signin': case 'plug_signin': case 'subagent': case 'old_left': case 'aside': case 'agents_new': for (const f of hears) f(c); break
     case 'cloning': cloning.set(c.id, { phase: c.phase, percent: c.percent }); touched.add(sCloning); break
     // Undo of an answer can put a file back without changing the lines or the state of the task.
-    case 'task_files': pushed.set(c.task, { files: c.files, state: c.state, n: (pushed.get(c.task)?.n ?? 0) + 1 }); touched.add(sFiles); break
+    case 'task_files': if (world.tasks.get(c.task)?.deleted) break; pushed.set(c.task, { files: c.files, state: c.state, n: (pushed.get(c.task)?.n ?? 0) + 1 }); touched.add(sFiles); break
   }
 }
 function fill(w: World) {
   world.projects = new Map(w.projects.map((p) => [p.id, p])); world.tasks = new Map(w.tasks.map((t) => [t.id, t.put ? t : { ...t, put: { pinned: false } }]))
-  agentsAre(w.agents); world.git = w.git ?? null; world.waits = w.waits ?? []; world.clashes = w.clashes ?? []
+  agentsAre(w.agents); world.looking = !!w.looking; world.git = w.git ?? null; world.waits = w.waits ?? []; world.clashes = w.clashes ?? []
 }
 export function receive(p: Push) {
   if (p.t === 'reply') {
@@ -445,7 +456,7 @@ function remember() {
   saving = window.setTimeout(() => {
     saving = 0
     const tasks = [...world.tasks.values()].sort((a, b) => b.since.localeCompare(a.since)).slice(0, 80).map((t) => ({ ...t, question: null, problem: null, queue: [] }))
-    keep.set('world', { projects: [...world.projects.values()], tasks, agents: world.all })
+    keep.set('world', { projects: [...world.projects.values()], tasks, agents: world.all, looking: world.looking })
   }, 2000)
 }
 export function recall() { const w = keep.get<World | null>('world', null); if (w) fill(w) }

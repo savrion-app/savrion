@@ -109,6 +109,8 @@ button.sc:hover > span:first-child { color: var(--s) } button.sc:hover kbd { col
 /* The controls take as many columns as there are, so the last one always ends on the right edge. */
 .ag { grid-template-columns: 20rem minmax(0, 1fr); grid-auto-columns: auto; grid-template-areas: 'logo name' 'logo state' } .ag > .use { display: flex; align-items: center; gap: var(--sp-2) }
 .ag > .drop:nth-child(4) > .b { max-width: 220rem } .ag > .drop:nth-child(5) { margin-left: var(--sp-1) } .ag > .tog, .ag > .ag-sw { margin-left: var(--sp-2) } .ag-sw { display: flex }
+/* With a longer way to sign in beside it, the name and its state stay together at the top, next to the logo. */
+.agent:has(> .not) { grid-template-rows: auto 1fr } .agent > .not { align-self: start }
 /* Not on, or not here: that is one word beside the name, not a line of its own. */
 .agent.one:not(:has(> .not)) { grid-template-columns: 20rem auto minmax(0, 1fr); grid-template-areas: 'logo name state' } .agent.one:not(:has(> .not)) > :first-child { align-self: center; margin-top: 0 } .agent.one:not(:has(> .not)) > :nth-child(n + 4) { grid-row: 1 }
 .ag.found > span:nth-child(2) i { font-family: var(--mono); font-size: var(--fs-1) }
@@ -150,7 +152,7 @@ button.tab-r { position: relative } button.tab-r::before { content: ''; position
 .res-bar { flex: 1 1 160rem; display: flex; gap: 0; height: 6px; border-radius: var(--rd-round); overflow: hidden; background: var(--f) } .res-bar > * { min-width: 2px; transition: width var(--dur-3) var(--ease) } .res-bar i, .res-k i { background: var(--ion) } .res-bar u, .res-k u { background: var(--bar) }
 .res-bar > u { margin-left: 2px }
 .res-k { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-2); margin: var(--sp-2) 0 var(--sp-4); font-size: var(--fs-1); color: var(--d) } .res-k :is(i, u, s) { width: 8px; height: 8px; border-radius: var(--rd-round) } .res-k :is(u, s) { margin-left: var(--sp-3) } .res-k s { background: var(--f) } .res-k span { margin-left: auto }
-.res .tab-r:not(:has(.much)) > span:first-child b { font-weight: var(--fw-1); color: var(--s) } .res-g { padding-left: 24rem } .res-g b { font-weight: var(--fw-1) } .res-g .b { margin-left: 0 }
+.res .tab { --cols: minmax(0, 1fr) 132rem 72rem 72rem 72rem } .res .tab-r:not(:has(.much)) > span:first-child b { font-weight: var(--fw-1); color: var(--s) } .res-g { padding-left: 24rem } .res-g b { font-weight: var(--fw-1) } .res-g .b { margin-left: 0 }
 .res .set-foot span { min-width: 0; overflow-wrap: anywhere }
 
 /* ---------- Rescued files ---------- */

@@ -1,0 +1,107 @@
+# One Mac of self-update-next.yml.
+name: Self-update of this version on a Mac
+on:
+  workflow_call:
+    inputs:
+      arch: { type: string, required: true }
+      triple: { type: string, required: true }
+      os: { type: string, required: true }
+      before: { type: string, required: true }
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUST: 1.97.0
+  CARGO_INCREMENTAL: '0'
+  TAGS: ${{ inputs.before }}
+
+jobs:
+  mac:
+    name: The app
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 150
+    env:
+      ARCH: ${{ inputs.arch }}
+      TRIPLE: ${{ inputs.triple }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: The released versions, a higher number for this one, and a key of this test
+        run: |
+          sw_vers; uname -m
+          for tag in $TAGS; do
+            mkdir -p "released/$tag"
+            for name in "Savrion-macos-$ARCH.tar.gz" SHA256SUMS.txt; do
+              curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "released/$tag/$name" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$name"
+            done
+          done
+          # shellcheck disable=SC2086 # a list
+          node packaging/test-self-update.mjs number $TAGS
+          node packaging/test-self-update.mjs trust "$RUNNER_TEMP/keys"
+          rustup toolchain install "$RUST" --profile minimal --target "$TRIPLE"
+          rustup default "$RUST"
+          clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit \
+            -o "$RUNNER_TEMP/drive.dylib" ui/test/window/mac-drive.m
+          # one <folder of the old one> <folder of the new one> <name of the pictures> [by-hand]
+          cat > "$RUNNER_TEMP/one.sh" <<'ONE'
+          set -u
+          # Short, because a socket has a name of at most 104 letters there.
+          TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX); export TMPDIR
+          export E2E_OUT="$GITHUB_WORKSPACE/out/$3" SAVRION_DRIVE_LIBRARY="$RUNNER_TEMP/drive.dylib" file="Savrion-macos-$ARCH.tar.gz"
+          echo "::group::$3 ${4:-}"
+          node packaging/test-self-update.mjs app "$1/$file" "$2/$file" ${4:+"$4"}
+          ended=$?; echo '::endgroup::'
+          [ "$ended" = 0 ] || echo "::error::$3 ${4:-}"
+          exit "$ended"
+          ONE
+      - name: Build and pack this version
+        run: bash packaging/pack-for-test.sh "$RUNNER_TEMP/this" "$ARCH" "$TRIPLE"
+      - name: Everything that the programs take from the system is in the oldest macOS that they are made for
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf "$RUNNER_TEMP/this/Savrion-macos-$ARCH.tar.gz" -C "$RUNNER_TEMP/unpacked"
+          node packaging/mac/oldest.mjs "$RUNNER_TEMP/unpacked/Savrion.app" "$GITHUB_WORKSPACE/out/oldest"
+      - name: The last release updates itself on a Mac that is too old for this version
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: bash "$RUNNER_TEMP/one.sh" "released/${TAGS##* }" "$RUNNER_TEMP/this" older-mac older-mac
+      - name: Each release updates itself to this version, which trusts another key
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: |
+          failed=0
+          for tag in $TAGS; do bash "$RUNNER_TEMP/one.sh" "released/$tag" "$RUNNER_TEMP/this" "$tag" || failed=1; done
+          exit "$failed"
+      - name: Build and pack a next version
+        if: ${{ !cancelled() }}
+        run: |
+          node packaging/test-self-update.mjs number "$(sed -n '/^\[workspace.package\]/,/^$/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          bash packaging/pack-for-test.sh "$RUNNER_TEMP/next" "$ARCH" "$TRIPLE"
+      # Each on its own, so that one that fails doesn't hide the other.
+      - name: This version updates itself to the next one, with only the new key
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        run: |
+          failed=0; export SAVRION_TEST_KEYS="$RUNNER_TEMP/keys"
+          bash "$RUNNER_TEMP/one.sh" "$RUNNER_TEMP/this" "$RUNNER_TEMP/next" this || failed=1
+          bash "$RUNNER_TEMP/one.sh" "$RUNNER_TEMP/this" "$RUNNER_TEMP/next" this-by-hand by-hand || failed=1
+          exit "$failed"
+      - name: Keep the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: self-update-next-mac-${{ inputs.arch }}-${{ github.run_attempt }}
+          path: out
+          if-no-files-found: ignore
+          retention-days: 7

@@ -214,7 +214,11 @@ export function togglePanel() {
   if (medium()) set('over', ui.over === 'panel' ? null : 'panel')
   // Nothing changed yet, so there is no panel to hide: then the button shows the files.
   else if (ui.panel && v.at === 'chat' && !document.querySelector('.panel')) openTab('files')
-  else set('panel', !ui.panel)
+  else {
+    set('panel', !ui.panel)
+    // The same right after it was hidden in another chat: once this is drawn and there is still nothing, one press is enough.
+    if (ui.panel && v.at === 'chat') requestAnimationFrame(() => setTimeout(() => { const n = view(); if (ui.panel && n.at === 'chat' && n.task === v.task && !document.querySelector('.panel')) openTab('files') }))
+  }
 }
 /// The panel has three parts, and a fourth for a website of the project. Which one each task shows; not there: its changes, and only when there are any.
 /// `focus`: what should have the keyboard as soon as it's drawn.
@@ -329,5 +333,10 @@ export const EASE = 'cubic-bezier(.2,.8,.2,1)'
 /// The three durations of all movement, the same as --dur-1, 2 and 3 in tokens.css: quick for hover, press, menus and what closes,
 /// base for panels, pages, tabs and what comes in, slow for what settles or is done.
 export const DUR = { quick: 120, base: 200, slow: 320 } as const
-export const move = (el: Element | null | undefined, f: Keyframe[], duration: number, o: KeyframeAnimationOptions = {}) =>
-  el && !calm() ? el.animate(f, { duration, easing: EASE, ...o }) : undefined
+/// Taken off once it is done, for the memory of the page on Linux (motion.ts, `run`).
+export function move(el: Element | null | undefined, f: Keyframe[], duration: number, o: KeyframeAnimationOptions = {}) {
+  if (!el || calm()) return
+  const a = el.animate(f, { duration, easing: EASE, ...o })
+  if (o.fill !== 'forwards') a.addEventListener('finish', () => { if (a.playState === 'finished') a.cancel() })
+  return a
+}

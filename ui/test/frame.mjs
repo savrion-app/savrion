@@ -1,7 +1,7 @@
 // The frame around the chat: sidebar, deleting, merging, finding, right click, comments. With the real mouse and the real keys of Edge.
 // Run one part with: node test/frame.mjs merge
 import assert from 'node:assert/strict'
-import { until, wait, withEdge } from './edge.mjs'
+import { late, until, wait, withEdge } from './edge.mjs'
 
 const only = process.argv[2], str = JSON.stringify
 await withEdge(async (p) => {
@@ -16,13 +16,13 @@ await withEdge(async (p) => {
     await wait(60)
   }
   const named = (t) => p.run(`[...document.querySelectorAll('.nav.task')].findIndex((b) => b.title.startsWith(${str(t)}))`)
-  const task = async (t, how) => { let i = -1; for (let k = 0; k < 40 && (i = await named(t)) < 0; k++) await wait(50); assert.ok(i >= 0, `${t} is in the sidebar`); await click('.nav.task', i, how); await wait(150) }
+  const task = async (t, how) => { await until(p, `[...document.querySelectorAll('.nav.task')].some((b) => b.title.startsWith(${str(t)}))`, `${t} in the sidebar`); await click('.nav.task', await named(t), how); await wait(150) }
   const menu = () => p.run(`[...document.querySelectorAll('.menu .mi')].map((b) => b.innerText.split('\\n')[0])`)
   const choose = async (t) => { const i = (await menu()).indexOf(t); assert.ok(i >= 0, `${t} is in the menu: ${await menu()}`); await click('.menu .mi', i); await wait(100) }
   const title = () => text('.title h1')
   /// Everything the window asked of the engine since the last time.
   const asked = () => p.run(`(window.said ??= []).splice(0)`)
-  const open = async (q, w = 1440, h = 900) => { await p.size(w, h); await p.open(q); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the parts', 20000); await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) }); await wait(250) }
+  const open = async (q, w = 1440, h = 900) => { const t = Date.now(); await p.size(w, h); await p.open(q); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the parts', 20000); late(t, `the load of ${q}`); await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) }); await wait(250) }
   const part = async (name, f) => { if (only && only !== name) return; const t = Date.now(); await f(); assert.deepEqual(p.errors, [], name); console.log(`${name}: good, ${Math.round((Date.now() - t) / 100) / 10} s`) }
 
   await part('esc', async () => {

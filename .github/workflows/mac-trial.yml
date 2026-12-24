@@ -155,13 +155,28 @@ jobs:
 
           def frontend(dist):
               inspect(dist,True)
-              require({x.name for x in dist.iterdir()}=={'index.html','stopped.html','assets'},
+              require({x.name for x in dist.iterdir()}=={'index.html','stopped.html','listen.js','pdf','assets'},
                       'Unexpected distribution files or missing entry or recovery page.')
               page=Entry()
               page.feed(text(dist/'index.html'))
               page.close()
               require(page.root and page.js and page.css, "Empty or placeholder user interface.")
               inspect(dist/'stopped.html')
+              inspect(dist/'listen.js')
+              # The frame that shows a PDF, see ui/pdfframe.ts.
+              pdf=dist/'pdf'
+              inspect(pdf,True)
+              kinds={'cmaps':('.bcmap',),'fonts':('.pfb',),'licences':('.txt',),'wasm':('.wasm','.icc')}
+              require({x.name for x in pdf.iterdir()}=={'frame.html','frame.css','frame.js',*kinds},
+                      'Unexpected or missing file of the PDF frame.')
+              for name in ('frame.html','frame.css','frame.js'):
+                  inspect(pdf/name)
+              for folder,ends in kinds.items():
+                  inspect(pdf/folder,True)
+                  inside=list((pdf/folder).iterdir())
+                  require(inside and all(x.name.endswith(ends) for x in inside),'Unexpected kind of file for the PDF frame.')
+                  for x in inside:
+                      inspect(x)
               assets=dist/'assets'
               inspect(assets,True)
               names={f.name for f in assets.iterdir()}
@@ -194,6 +209,7 @@ jobs:
                           ref=''.join(parts)
                           if not ref.startswith(('data:','#')):
                               pending.add(ref.removeprefix('./'))
+              require(any('listen.js' in text(assets/name) for name in names if name.endswith('.js')),'Nothing reads listen.js.')
               require(seen==names, f'{len(names-seen)} unreachable UI assets need review.')
               return len(seen)
 
@@ -206,7 +222,12 @@ jobs:
       - name: Test bundle fixtures and interface behavior
         run: |
           node --test --test-isolation=none --test-concurrency=1 packaging/mac/test.mjs packaging/mac/test-notices.mjs
-          node --test ui/test/mac-*.mjs
+          # Tests that click in a page need Edge, which this Mac doesn't have.
+          # Checks runs those. Every other mac test runs here.
+          list=$(grep -L 'edge\.mjs' ui/test/mac-*.mjs || true)
+          test -n "$list"
+          echo "$list"
+          node --test $list
       - name: Test profile isolation and build both programs
         run: |
           set -euo pipefail
@@ -217,14 +238,15 @@ jobs:
           cargo test --release --locked -j 4 -p agents --lib -- --format pretty --color never --test-threads=1 installed::tests::an_agent_skips_a_non_executable_first_copy | tee "$RUNNER_TEMP/mac-agents.log"
           grep -F 'test installed::tests::an_agent_skips_a_non_executable_first_copy ... ok' "$RUNNER_TEMP/mac-agents.log"
           cargo test --release --locked -j 4 -p savrion --bin savrion -- \
-            --format pretty --color never --test-threads=1 mac_profile::tests:: mac_menu:: mac_reopen::tests:: place::tests:: link::tests:: files::tests::only_pictures_of_our_own_folders files::tests::a_chosen_picture_is_kept_and_can_be_shown files::tests::a_huge_picture_is_not_read | tee "$RUNNER_TEMP/mac-tests.log"
+            --format pretty --color never --test-threads=1 mac_profile::tests:: mac_menu:: quitting:: mac_quit::tests:: mac_reopen::tests:: place::tests:: link::tests:: files::tests::only_pictures_of_our_own_folders files::tests::a_chosen_picture_is_kept_and_can_be_shown files::tests::a_huge_picture_is_not_read | tee "$RUNNER_TEMP/mac-tests.log"
           grep -F 'test files::tests::only_pictures_of_our_own_folders ... ok' "$RUNNER_TEMP/mac-tests.log"
           grep -F 'test files::tests::a_chosen_picture_is_kept_and_can_be_shown ... ok' "$RUNNER_TEMP/mac-tests.log"
           grep -F 'test files::tests::a_huge_picture_is_not_read ... ok' "$RUNNER_TEMP/mac-tests.log"
           grep -F 'test place::tests::explicit_data_needs_no_home_and_is_created_private ... ok' "$RUNNER_TEMP/mac-tests.log"
           grep -F 'test link::tests::stalled_handshake_retries_without_starting_another_engine ... ok' "$RUNNER_TEMP/mac-tests.log"
           grep -F 'test mac_reopen::tests::only_a_second_start_in_the_same_profile_wakes_the_owner ... ok' "$RUNNER_TEMP/mac-tests.log"
-          grep -F 'test mac_menu::quit::repeated_quit_waits_for_the_first_choice ... ok' "$RUNNER_TEMP/mac-tests.log"
+          grep -F 'test quitting::repeated_quit_waits_for_the_first_choice ... ok' "$RUNNER_TEMP/mac-tests.log"
+          grep -F 'test mac_quit::tests::quit_asks_first_and_the_end_of_the_session_is_never_refused_at_once ... ok' "$RUNNER_TEMP/mac-tests.log"
           grep -F 'test mac_profile::tests::an_unknown_or_older_version_cannot_silently_share_the_default_store ... ok' "$RUNNER_TEMP/mac-tests.log"
           grep -F 'test mac_profile::tests::detached_windows_and_restarts_share_only_their_own_profile ... ok' "$RUNNER_TEMP/mac-tests.log"
           cargo build --release --locked -j 4 -p engine -p savrion
@@ -827,8 +849,14 @@ jobs:
                           pass
                       else:
                           raise SystemExit("The engine no longer holds its lock.")
-                  if any((data / name).exists() for name in ("engine.log", "outside.txt")):
-                      raise SystemExit("An engine error or unexpected external action was recorded.")
+                  if (data / "engine.log").exists():
+                      raise SystemExit("An engine error was recorded.")
+                  # In a test the window says here where the buttons of the Mac are. Nothing else may be in it.
+                  outside = data / "outside.txt"
+                  said = outside.read_text(encoding="utf-8").splitlines() if outside.exists() else []
+                  other = [line for line in said if not line.startswith("lights ")]
+                  if other:
+                      raise SystemExit("Unexpected external action: " + " | ".join(other)[:500])
               finally:
                   if proc.poll() is None:
                       proc.terminate()

@@ -5,31 +5,24 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash, createPrivateKey, createPublicKey, verify } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after } from 'node:test'
+import { checkout as madeUp, commit, released, releaseFolder as builtFolder, serve } from './made-up-release.mjs'
 
 // With a space, a letter outside ASCII and a percent sign, as a real folder can have.
 const top = mkdtempSync(join(tmpdir(), 'savrion owner é 5% '))
 // Not rmSync: see owner.mjs.
-after(() => rm(top, { recursive: true, force: true }))
+after(async () => { await server.end(); await rm(top, { recursive: true, force: true }) })
 /// The double-click files, the console and the windows are of Windows. The rest is checked everywhere.
 const skip = process.platform !== 'win32' && 'only on Windows'
 const WORD = 'pretend Password 42', WRONG = 'another Password 17'
 
-/// A checkout with only what signing reads: its version, and the real source.rs with the first key made up.
-function checkout(name, version, first) {
-  const root = join(top, name), update = join(root, 'apps/desktop/src/update')
-  mkdirSync(update, { recursive: true }); mkdirSync(join(root, 'packaging'))
-  const from = join(import.meta.dirname, '..'), read = (f) => readFileSync(join(from, f), 'utf8')
-  for (const f of ['owner.mjs', 'pick.ps1', 'NEW-KEY.cmd']) copyFileSync(join(import.meta.dirname, f), join(root, 'packaging', f))
-  writeFileSync(join(root, 'packaging/release.mjs'), read('packaging/release.mjs').replace(/const OLD = '[0-9a-f]{128}'/, () => `const OLD = '${first}'`))
-  writeFileSync(join(root, 'Cargo.toml'), `[workspace.package]\nversion = "${version}"\n`)
-  writeFileSync(join(update, 'source.rs'), read('apps/desktop/src/update/source.rs').replace(/"[0-9a-f]{128}"/, () => `"${first}"`).replace(/(const LIST: &str = )"[.\w]+"/, '$1".txt"'))
-  return root
-}
+/// What is out now, for the question whether this version is newer.
+const site = join(top, 'site'), server = (mkdirSync(site), await serve(site)); released(site, '0.1.2')
+const checkout = (name, version, first) => madeUp(join(top, name), version, first, server.at), releaseFolder = (name, root) => builtFolder(root, join(top, name))
 const source = (root) => readFileSync(join(root, 'apps/desktop/src/update/source.rs'), 'utf8')
 function node(root, script, args, pick, word = WORD) {
   const r = spawnSync(process.execPath, [join(root, 'packaging', script), ...args], { encoding: 'utf8', windowsHide: true, input: '', env: { ...process.env, SAVRION_KEY_PASSWORD: word, SAVRION_PICK: pick ?? '' } })
@@ -96,16 +89,6 @@ function quiet(said, file, word = WORD) {
   assert.ok(!/PRIVATE KEY/.test(said))
 }
 
-/// A Windows program with only a version in it, and a file for a Mac.
-function releaseFolder(name, version) {
-  const d = folder(name), b = Buffer.alloc(64); b.write('MZ'); b.write('bd04effe', 16, 'hex')
-  const [major, minor, patch] = version.split('.').map(Number)
-  b.writeUInt16LE(minor, 24); b.writeUInt16LE(major, 26); b.writeUInt16LE(patch, 30)
-  mkdirSync(join(d, 'sign-in')); writeFileSync(join(d, `sign-in/Savrion-${version}-setup.exe`), b)
-  writeFileSync(join(d, 'sign-in/Savrion-macos-arm64.tar.gz'), Buffer.concat([Buffer.from([0x1f, 0x8b]), Buffer.alloc(40)]))
-  writeFileSync(join(d, 'news.txt'), 'Faster\n')
-  return d
-}
 function signedBy(dir, half, name) {
   const list = readFileSync(join(dir, 'signed', name)), rest = list.subarray(129), body = JSON.parse(rest)
   const key = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: Buffer.from(half.slice(0, 64), 'hex').toString('base64url'), y: Buffer.from(half.slice(64), 'hex').toString('base64url') }, format: 'jwk' })
@@ -119,7 +102,7 @@ const old = make('old stick'), fresh = make('new stick'), stranger = make('stran
 /// A checkout after `trust`, as the coordinator does it before the build.
 function during(name, version) {
   const root = checkout(name, version, old.half), r = node(root, 'release.mjs', ['trust', fresh.half])
-  assert.ok(r.good, r.said)
+  assert.ok(r.good, r.said); commit(root)
   return root
 }
 const both = `${old.file}|${fresh.file}`
@@ -138,9 +121,9 @@ test('a new key: locked with the password, and only its public half is shown', (
 })
 
 test('a key as Node writes it, such as the first one, still opens', () => {
-  const root = checkout('node key', '0.1.2', old.half), d = releaseFolder('node key release', '0.1.2'), file = join(folder('node stick'), 'key.txt')
+  const root = during('node key', '0.2.0'), d = releaseFolder('node key release', root), file = join(folder('node stick'), 'key.txt')
   writeFileSync(file, createPrivateKey({ key: readFileSync(old.file), passphrase: WORD }).export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase: WORD }))
-  const r = node(root, 'owner.mjs', ['sign', d], file)
+  const r = node(root, 'owner.mjs', ['sign', d], `${file}|${fresh.file}`)
   assert.ok(r.good, r.said); assert.ok(signedBy(d, old.half, 'windows-x64.txt'))
 })
 
@@ -169,48 +152,55 @@ test('typed in a real console, the password is never on the screen', { skip }, (
   for (const s of good) assert.doesNotMatch(s, /you don’t see it\): [^T]/)
 })
 
-test('before the new key: one key signs, one kind of list, as always', () => {
-  const root = checkout('before', '0.1.2', old.half), d = releaseFolder('before release', '0.1.2')
-  assert.equal(node(root, 'release.mjs', ['which']).said, '0.1.2 key\n')
-  const r = node(root, 'owner.mjs', ['sign', d], old.file)
-  assert.ok(r.good, r.said); assert.ok(signedBy(d, old.half, 'windows-x64.txt'))
-  assert.deepEqual(readdirSync(join(d, 'signed')).sort(), ['Savrion-0.1.2-setup.exe', 'Savrion-macos-arm64.tar.gz', 'macos-arm64.txt', 'windows-x64.txt'])
+test('a release that isn’t whole gets no SIGN.cmd, and one that changed later isn’t signed', () => {
+  // `trust` was forgotten: this version would still ask for the first key.
+  const before = checkout('before', '0.2.0', old.half), b = releaseFolder('before release', before)
+  assert.equal(node(before, 'release.mjs', ['which']).said, '0.2.0 key\n')
+  for (const what of ['ready', 'sign']) { const r = node(before, 'owner.mjs', [what, b], old.file); assert.ok(!r.good); assert.match(r.said, /still trusts the first key/); assert.match(r.last, /^NOT SIGNED\./) }
+  const root = during('whole', '0.2.0'), d = releaseFolder('whole release', root), file = join(d, 'sign-in/Savrion-macos-x64.tar.gz'), bytes = readFileSync(file)
+  assert.ok(node(root, 'owner.mjs', ['ready', d]).good); assert.ok(existsSync(join(d, 'SIGN.cmd')))
+  unlinkSync(file)
+  const late = node(root, 'owner.mjs', ['sign', d], both); assert.ok(!late.good); assert.match(late.said, /sign-in has no Savrion-macos-x64\.tar\.gz\./); assert.match(late.last, /^NOT SIGNED\. .*changed after it was made ready/)
+  assert.deepEqual(readdirSync(d).sort(), ['SIGN.cmd', 'builds', 'news.txt', 'sign-in'])
+  // The double-click file of before goes too.
+  const again = node(root, 'owner.mjs', ['ready', d]); assert.ok(!again.good); assert.match(again.last, /^NOT SIGNED\. .*there is no SIGN\.cmd/); assert.ok(!existsSync(join(d, 'SIGN.cmd')))
+  writeFileSync(file, bytes); assert.ok(node(root, 'owner.mjs', ['ready', d]).good)
 })
 
 test('SIGN.cmd asks for the old key and then the new one, and every file gets both lists', { skip }, () => {
-  const root = during('during', '0.1.3'), d = releaseFolder('Savrion 0.1.3', '0.1.3')
-  const r = node(root, 'owner.mjs', ['ready', d]); assert.ok(r.good, r.said); assert.match(r.said, /signs Savrion 0\.1\.3 with the OLD key and the NEW key/)
-  assert.match(readFileSync(join(d, 'SIGN.cmd'), 'utf8'), /\r\ntitle SIGN Savrion 0\.1\.3\r\n/)
+  const root = during('during', '0.2.0'), d = releaseFolder('Savrion 0.2.0', root)
+  const r = node(root, 'owner.mjs', ['ready', d]); assert.ok(r.good, r.said); assert.match(r.said, /signs Savrion 0\.2\.0 with the OLD key and the NEW key/)
+  assert.match(readFileSync(join(d, 'SIGN.cmd'), 'utf8'), /\r\ntitle SIGN Savrion 0\.2\.0\r\n/)
   const [first, second, stop] = [['The password of the OLD key', WORD], ['The password of the NEW key', WORD], ['Press any key', '']]
   // The second password is wrong: nothing stays, also not what the first key signed.
   const wrong = typed(join(d, 'SIGN.cmd'), both, [first, [second[0], WRONG], stop])
   assert.match(wrong.at(-1), /1 of 2: your OLD key.*2 of 2: your NEW key.*doesn’t open this key.*NOT SIGNED\./)
-  assert.deepEqual(readdirSync(d).sort(), ['SIGN.cmd', 'news.txt', 'sign-in'])
+  assert.deepEqual(readdirSync(d).sort(), ['SIGN.cmd', 'builds', 'news.txt', 'sign-in'])
   const good = typed(join(d, 'SIGN.cmd'), both, [first, second, stop])
-  assert.match(good.at(-1), / SIGNED\. Savrion 0\.1\.3 is signed for 2 of 6 systems, with both keys/); assert.ok(!good.at(-1).includes('NOT SIGNED'))
+  assert.match(good.at(-1), / SIGNED\. Savrion 0\.2\.0 is signed for 6 of 6 systems, with both keys/); assert.ok(!good.at(-1).includes('NOT SIGNED'))
   for (const s of [...wrong, ...good]) { quiet(s, old.file); quiet(s, fresh.file) }
-  assert.deepEqual(readdirSync(join(d, 'signed')).sort(), ['Savrion-0.1.3-setup.exe', 'Savrion-macos-arm64.tar.gz', 'macos-arm64.2.txt', 'macos-arm64.txt', 'windows-x64.2.txt', 'windows-x64.txt'])
+  assert.equal(readdirSync(join(d, 'signed')).length, 18)
   assert.ok(signedBy(d, old.half, 'windows-x64.txt')); assert.ok(!signedBy(d, fresh.half, 'windows-x64.txt'))
   assert.ok(signedBy(d, fresh.half, 'windows-x64.2.txt')); assert.ok(!signedBy(d, old.half, 'windows-x64.2.txt'))
-  assert.deepEqual(readdirSync(d).sort(), ['SIGN.cmd', 'news.txt', 'sign-in', 'signed'])
+  assert.deepEqual(readdirSync(d).sort(), ['SIGN.cmd', 'builds', 'news.txt', 'sign-in', 'signed'])
   const again = node(root, 'owner.mjs', ['sign', d], both)
   assert.ok(!again.good); assert.match(again.last, /^NOT SIGNED\. .*earlier time/)
 })
 
 test('the wrong key, another file or no file: NOT SIGNED, and nothing is left', () => {
-  const root = during('wrong', '0.1.3'), d = releaseFolder('wrong release', '0.1.3')
+  const root = during('wrong', '0.2.0'), d = releaseFolder('wrong release', root)
   for (const [files, why] of [
     [`${fresh.file}|${old.file}`, /this is the NEW key, and the OLD key was asked/], [`${old.file}|${old.file}`, /this is the OLD key, and the NEW key was asked/],
     [`${old.file}|${stranger.file}`, /isn’t in KEYS/], [`${old.file}|${join(old.d, shared)}`, /isn’t a key/], [old.file, /No file was chosen for your NEW key/], ['', /No file was chosen for your OLD key/],
   ]) {
     const r = node(root, 'owner.mjs', ['sign', d], files)
     assert.ok(!r.good); assert.match(r.said, why); assert.match(r.last, /^NOT SIGNED\./)
-    assert.deepEqual(readdirSync(d).sort(), ['news.txt', 'sign-in'])
+    assert.deepEqual(readdirSync(d).sort(), ['builds', 'news.txt', 'sign-in'])
   }
 })
 
 test('without the double-click file: one key at a time, and it says when a key is still missing', () => {
-  const root = during('by hand', '0.1.3'), d = releaseFolder('by hand release', '0.1.3'), out = join(d, 'signed')
+  const root = during('by hand', '0.2.0'), d = releaseFolder('by hand release', root), out = join(d, 'signed')
   const go = (key, ...more) => node(root, 'release.mjs', ['sign-all', join(d, 'sign-in'), key.file, join(d, 'news.txt'), '--out', out, ...more])
   assert.match(go(old).said, /two keys sign this release/)
   assert.match(go(fresh, '--key', 'NEW').said, /Not ready: sign it with the OLD key too/)
@@ -222,26 +212,27 @@ test('without the double-click file: one key at a time, and it says when a key i
 })
 
 test('the old key can stop, and then only the new list is made', () => {
-  const root = during('later', '0.3.0'), d = releaseFolder('later release', '0.3.0'), f = join(root, 'packaging/release.mjs')
-  writeFileSync(f, readFileSync(f, 'utf8').replace(/const OLD = '[0-9a-f]{128}'/, "const OLD = ''"))
+  const root = during('later', '0.3.0'), f = join(root, 'packaging/release.mjs')
+  writeFileSync(f, readFileSync(f, 'utf8').replace(/const OLD = '[0-9a-f]{128}'/, "const OLD = ''")); commit(root)
+  const d = releaseFolder('later release', root)
   const r = node(root, 'owner.mjs', ['sign', d], fresh.file)
   assert.ok(r.good, r.said); assert.ok(signedBy(d, fresh.half, 'windows-x64.2.txt')); assert.ok(!existsSync(join(d, 'signed/windows-x64.txt')))
 })
 
 test('trust takes only a real key, once, and leaves nothing of the old key in the program', () => {
-  const root = checkout('trust', '0.1.3', old.half), before = source(root)
+  const root = checkout('trust', '0.2.0', old.half), before = source(root)
   for (const bad of ['', fresh.half.slice(1), 'ab'.repeat(64), (fresh.half[0] === '1' ? '2' : '1') + fresh.half.slice(1), old.half]) {
     assert.ok(!node(root, 'release.mjs', ['trust', bad]).good, bad); assert.equal(source(root), before)
   }
   assert.ok(node(root, 'release.mjs', ['trust', fresh.half]).good)
   assert.equal(source(root), before.replace(old.half, fresh.half).replace('LIST: &str = ".txt"', 'LIST: &str = ".2.txt"')); assert.ok(!source(root).includes(old.half))
   assert.match(node(root, 'release.mjs', ['trust', stranger.half]).said, /doesn’t have the first key anymore/)
-  assert.equal(node(root, 'release.mjs', ['which']).said, '0.1.3 OLD key, NEW key\n')
+  assert.equal(node(root, 'release.mjs', ['which']).said, '0.2.0 OLD key, NEW key\n')
 })
 
 test('a key and a name of the list that don’t belong together stop before a password is asked', () => {
   for (const [i, change] of [(s) => s.replace(old.half, fresh.half), (s) => s.replace('".txt"', '".2.txt"'), (s) => s.replace(`"${old.half}",`, `"${old.half}", "${fresh.half}",`)].entries()) {
-    const root = checkout(`bad${i}`, '0.1.3', old.half), after = change(source(root))
+    const root = checkout(`bad${i}`, '0.2.0', old.half), after = change(source(root))
     assert.notEqual(after, source(root)); writeFileSync(join(root, 'apps/desktop/src/update/source.rs'), after)
     assert.match(node(root, 'release.mjs', ['which']).said, /^Stopped: KEYS and LIST/)
   }
@@ -250,7 +241,7 @@ test('a key and a name of the list that don’t belong together stop before a pa
 })
 
 test('the other tests of release.mjs also hold after a new key', () => {
-  const root = during('others', '0.1.3')
+  const root = during('others', '0.2.0')
   for (const f of ['test-release-all.mjs', 'test-release-path.mjs']) {
     copyFileSync(join(import.meta.dirname, f), join(root, 'packaging', f))
     const env = { ...process.env }; delete env.NODE_TEST_CONTEXT
@@ -260,9 +251,9 @@ test('the other tests of release.mjs also hold after a new key', () => {
 })
 
 test('the window shows every file, names the version and stays in front', { skip }, () => {
-  const look = (what) => spawnSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'pick.ps1'), '-What', what, '-Title', 'SAVRION 0.1.3: choose the file of your OLD key', '-Try'], { encoding: 'utf8', windowsHide: true }).stdout
-  assert.equal(look('file'), 'OpenFileDialog|SAVRION 0.1.3: choose the file of your OLD key|All files (*.*)|*.*|True')
-  assert.equal(look('folder'), 'FolderBrowserDialog|SAVRION 0.1.3: choose the file of your OLD key||True')
+  const look = (what) => spawnSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'pick.ps1'), '-What', what, '-Title', 'SAVRION 0.2.0: choose the file of your OLD key', '-Try'], { encoding: 'utf8', windowsHide: true }).stdout
+  assert.equal(look('file'), 'OpenFileDialog|SAVRION 0.2.0: choose the file of your OLD key|All files (*.*)|*.*|True')
+  assert.equal(look('folder'), 'FolderBrowserDialog|SAVRION 0.2.0: choose the file of your OLD key||True')
 })
 
 test('the real window is in front of all others', { skip: skip || (!process.env.GITHUB_ACTIONS && 'only on GitHub: it opens a window') }, () => {
@@ -295,7 +286,7 @@ if p.poll() is None: p.kill(); sys.exit('it stayed open')
 print(p.stdout.read())
 `
   for (const what of ['file', 'folder']) {
-    const r = spawnSync('python', ['-I', '-c', code, 'powershell', '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'pick.ps1'), '-What', what, '-Title', 'SAVRION 0.1.3: a test'], { encoding: 'utf8', windowsHide: true })
+    const r = spawnSync('python', ['-I', '-c', code, 'powershell', '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'pick.ps1'), '-What', what, '-Title', 'SAVRION 0.2.0: a test'], { encoding: 'utf8', windowsHide: true })
     assert.equal(r.status, 0, what + ': ' + r.stderr)
     // Closed without a choice: it says nothing.
     assert.equal(r.stdout.replace(/\s+/g, ' ').trim(), "True True b''", what)

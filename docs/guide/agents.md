@@ -20,9 +20,11 @@ The app shows the label **Experimental** beside an agent that hasn’t passed ou
 
 These steps are for Windows. On Mac and Linux, follow the provider’s own instructions and use your terminal instead of PowerShell.
 
-1. Follow the instructions for [Claude Code](https://code.claude.com/docs/en/setup) or [Codex CLI](https://developers.openai.com/codex/cli/). Install the command-line program. The desktop chat app alone may leave Savrion unable to find it.
+1. Follow the instructions for [Claude Code](https://code.claude.com/docs/en/setup#install-claude-code) or [Codex CLI](https://learn.chatgpt.com/docs/codex/cli#getting-started). Install the command-line program. The desktop chat app alone may leave Savrion unable to find it.
 2. Select **Check again** in Savrion. Follow the sign-in instructions beside the agent. If the agent asks you to sign in during your first task, follow its prompt.
 3. If the agent is still missing, open a fresh PowerShell window and run `claude --version` or `codex --version`. If Windows can’t find it, check the provider’s installation instructions. If it prints a version, return to **Settings → Agents and models** and check again.
+
+**What it costs.** Claude Code needs a paid Claude plan or an API account in the Claude Console. The free Claude plan doesn’t include it. The sign-in button in Savrion is for a plan. For an API account, run `claude auth login --console` in a terminal and choose **Check again**. We haven’t tried that with a real API account.
 
 ### Staying up to date
 

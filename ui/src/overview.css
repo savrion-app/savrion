@@ -82,6 +82,7 @@
   .ov:not(.gh) .ov-run > .ov-more { grid-column: 3 / 5; grid-row: 2; justify-self: end }
   .ov:not(.gh) .ov-run:has(.ov-more) > .ov-s { grid-column: 2 }
   .ov-fold > .ov-q { display: none } .ov-strip > span:nth-of-type(2) { grid-column: 2 / 4; grid-row: 2; white-space: normal } .ov-strip .b { grid-column: 3; grid-row: 1 }
+  /* On a row of their own the three dots would leave an empty band: they only show when you point at the card. */ .ov-need.open .ov-dots { position: absolute; top: -30rem; right: 0 }
   .ov-need.open { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto; padding: var(--sp-3) } .ov-need.open > svg { margin-top: 3rem } .ov-who { padding-top: 0 } .ov-who [data-by] { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin-top: 2px } .ov-need.open > .ov-who + * { grid-column: 1 / -1; grid-row: 2; margin-top: var(--sp-2) } .ov-go { grid-row: 1; grid-column: 3; align-self: start; flex-direction: row-reverse; align-items: center; justify-content: flex-start; padding: 0 } .ov-go [data-go] { margin: -4px 0 }
   .ov-det .answer small { display: block; margin: 0 }
   .ov-set { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto; padding: 7px 0 } .ov-set > span { grid-column: 2 / 4; grid-row: 2; white-space: normal; overflow-wrap: anywhere } .ov-set .b { grid-column: 3; grid-row: 1; margin: 0 -11px 0 0 }
@@ -104,7 +105,7 @@
 @container ov (max-width: 600rem) { .ov-calm { min-height: 200rem } .ov-calm-t { padding: 18rem var(--sp-3) 72rem } .ov-calm-t h2 { font-size: var(--fs-5); line-height: var(--lh-5) } }
 
 .ov-hold { display: flex; align-items: center; justify-content: flex-end; gap: 2px; flex-wrap: wrap; margin-right: -6px } .ov-hold .b { margin-right: 0 } .ov-hold .drop { position: relative }
-.ov-hold-m { width: max-content; max-width: min(320rem, calc(100vw - 24px)) } .ov-hold-at { flex-wrap: wrap } .ov-hold-at { display: flex; align-items: center; gap: var(--sp-2); padding: 6px var(--sp-2) var(--sp-1) } .ov-hold-at label { flex: 1; display: flex; align-items: center; gap: var(--sp-2); color: var(--s) } .ov-hold-at input { flex: 1; min-width: 0; height: 28rem; min-height: 24px; padding: 0 var(--sp-2); border-radius: var(--rd-1); background: var(--f); color: var(--t); color-scheme: inherit }
+.ov-hold-m { width: max-content; max-width: min(360rem, calc(100vw - 24px)) } .ov-hold-at { flex-wrap: wrap } .ov-hold-at { display: flex; align-items: center; gap: var(--sp-2); padding: 6px var(--sp-2) var(--sp-1) } .ov-hold-at label { flex: 1; display: flex; align-items: center; gap: var(--sp-2); color: var(--s) } .ov-hold-at input { flex: 1; min-width: 0; height: 28rem; min-height: 24px; padding: 0 var(--sp-2); border-radius: var(--rd-1); background: var(--f); color: var(--t); color-scheme: inherit }
 @container ov (max-width: 600rem) { .ov-strip > .ov-hold { grid-column: 2 / 4; grid-row: 3; justify-content: flex-start; margin: 2px 0 0 -11px } }
 @media (forced-colors: active) { .ov-hold-at input { border: 1px solid CanvasText } }
 

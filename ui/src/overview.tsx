@@ -34,7 +34,7 @@ import type { AgentKind, Id, Limit, Problem, Project, Question, Task, WorksIn } 
 import { FolderPick, WorksPick } from './where'
 import { away, CHATS, direct, groupOf, placeName } from './works'
 import { accountName, accountOf, eachAccount, rateKey } from './accounts'
-import { fullest, limitNow, pace, useUsageNow, validHoldTime } from './usage'
+import { fullest, limitNow, limitWord, pace, useUsageNow, validHoldTime } from './usage'
 import { act, calm, go, isLight, layerOpen, looked, move, narrow, navigationRequest, openTask, say, useUi, view, waitingTasks } from './ui'
 import { RecoveredStarts } from './start-recovery'
 
@@ -91,7 +91,7 @@ function Ask({ t, q, keys, dots }: Inside & { q: Question }) {
     <AskedBy t={t} />
     {steps.length > 0 && <Wants steps={steps} who={who} seen={seen} />}
     <MoreLines seen={seen} />
-    {plan ? <p>{p.title}. Nothing has changed yet.</p> : p.line ? <p className="ask-p">{p.line}</p> : !q.step && !list && <p>{who} waits for your answer.</p>}
+    {plan ? <p>{/[.?!]$/.test(p.title) ? '' : `${p.title}. `}Nothing has changed yet.</p> : p.line ? <p className="ask-p">{p.line}</p> : !q.step && !list && <p>{who} waits for your answer.</p>}
     {list && !write && <div className="answers" role="group" aria-label={p.title}>{p.answers.map((a, i) => {
       const on = many.includes(a.id)
       return <button key={a.id} type="button" className="answer" role={p.many && !alone(a.id) ? 'checkbox' : undefined} aria-checked={p.many && !alone(a.id) ? on : undefined} onClick={take[i]}>
@@ -272,17 +272,17 @@ function LimitActs({ a, l, acc }: { a: AgentKind; l: Limit; acc: Id }) {
   const going = [...world.tasks.values()].filter((t) => uses(t, a, acc) && (busy(t) || t.state === 'stopped' || t.state === 'question' || t.state === 'failed'))
   // Moving waits for the limit itself when it runs out soon: the engine moves them the moment the agent says it is used up.
   const out = l.used < 100 ? pace(planKey(a, acc), l).out : null, set = going.filter((t) => t.moving), when = out ? l.name : null
-  const move = () => once(() => Promise.all(going.filter((t) => !t.moving).map((t) => tell({ cmd: 'task.move', args: { task: t.id, agent: other!.kind, model: null, until: out ? new Date(out).toISOString() : null, limit: when } }))).then((r) => { const n = r.filter(Boolean).length; if (n) say(out ? `${count(n, 'task')} move to ${agentName(other!.kind)} at ${clock(new Date(out).toISOString())}` : `${count(n, 'task')} moved to ${agentName(other!.kind)}`) }))
+  const move = () => once(() => Promise.all(going.filter((t) => !t.moving).map((t) => tell({ cmd: 'task.move', args: { task: t.id, agent: other!.kind, model: null, until: out ? new Date(out).toISOString() : null, limit: when } }))).then((r) => { const n = r.filter(Boolean).length; if (n) say(out ? `${count(n, 'task')} ${n === 1 ? 'moves' : 'move'} to ${agentName(other!.kind)} at ${clock(new Date(out).toISOString())}` : `${count(n, 'task')} moved to ${agentName(other!.kind)}`) }))
   const unmove = () => once(() => Promise.all(set.map((t) => tell({ cmd: 'task.move.cancel', args: { task: t.id } }))).then((r) => { if (r.some(Boolean)) say('They stay with ' + agentName(a)) }))
   const shut = () => setMenu(null)
   return <span className="ov-hold">
-    {set.length > 0 ? <B k="gho" h={26} off={working} title={`${count(set.length, 'task')} move to ${agentName(set[0].moving!.agent)} ${set[0].moving!.at ? `at ${clock(set[0].moving!.at)}${set[0].moving!.limit ? `, or sooner when ${agentName(a)} is used up` : ''}` : `when ${agentName(a)} is used up`}`} onClick={unmove}>Don’t move</B>
+    {set.length > 0 ? <B k="gho" h={26} off={working} title={`${count(set.length, 'task')} ${set.length === 1 ? 'moves' : 'move'} to ${agentName(set[0].moving!.agent)} ${set[0].moving!.at ? `at ${clock(set[0].moving!.at)}${set[0].moving!.limit ? `, or sooner when ${agentName(a)} is used up` : ''}` : `when ${agentName(a)} is used up`}`} onClick={unmove}>Don’t move</B>
       : other && going.length > 0 && <B k="gho" h={26} off={working} title={`${count(going.length, 'task')} of ${agentName(a)} go on with ${agentName(other.kind)}, with notes of what was done${out ? `, when ${agentName(a)} is used up` : ''}`} onClick={move}>{out ? `Move at ${clock(new Date(out).toISOString())}` : `Move to ${agentName(other.kind)}`}</B>}
-    {free.length > 0 && back && <B k="gho" h={26} off={working} title={`${count(free.length, 'message')} to ${agentName(a)} wait until the ${l.name.toLowerCase()} limit starts again`} onClick={() => put(null, l.name)}>Wait until {clock(back)}</B>}
+    {free.length > 0 && back && <B k="gho" h={26} off={working} title={`${count(free.length, 'message')} to ${agentName(a)} wait until the ${limitWord(l.name)} starts again`} onClick={() => put(null, l.name)}>Wait until {clock(back)}</B>}
     {!free.length && held.length > 0 && <B k="gho" h={26} off={working} title={`${count(held.length, 'message')} held`} onClick={() => put(null, null, held)}>Send {held.length === 1 ? 'it' : 'them'} now</B>}
-    {free.length > 0 && <span className="drop down"><B k="gho" h={26} icon="ellipsis" lab={back ? 'Wait until another time' : 'Wait until'} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(), w = Math.min(320, innerWidth - 16); setMenu(menu ? null : { x: Math.max(8, Math.min(r.right - w, innerWidth - w - 8)), y: r.bottom + 6, h: innerHeight - r.bottom - 14 }) }}>{back ? undefined : 'Wait until'}</B>
+    {free.length > 0 && <span className="drop down"><B k="gho" h={26} icon="ellipsis" lab={back ? 'Wait until another time' : 'Wait until'} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(), w = Math.min(360, innerWidth - 16); setMenu(menu ? null : { x: Math.max(8, Math.min(r.right - w, innerWidth - w - 8)), y: r.bottom + 6, h: innerHeight - r.bottom - 14 }) }}>{back ? undefined : 'Wait until'}</B>
       {menu && <Menu className="ov-hold-m at" style={{ left: menu.x, top: menu.y, maxHeight: menu.h }} label="Wait until" close={shut} items={[
-        ...(back ? [{ t: `When the ${l.name.toLowerCase()} limit starts again`, r: clock(back), icon: 'refresh-cw' as const, do: () => put(null, l.name) }] : []),
+        ...(back ? [{ t: `When the ${limitWord(l.name)} starts again`, r: clock(back), icon: 'refresh-cw' as const, do: () => put(null, l.name) }] : []),
         { t: 'In an hour', r: clock(new Date(Date.now() + 3.6e6).toISOString()), icon: 'clock' as const, do: () => put(new Date(Date.now() + 3.6e6).toISOString(), null) },
         { t: 'Tomorrow morning', r: clock(nextAt('09:00')), icon: 'sun' as const, do: () => put(nextAt('09:00'), null) },
       ]} foot={<form className="ov-hold-at" onSubmit={(e) => { e.preventDefault(); if (at) put(nextAt(at), null) }}><label>At<TimeInput value={at} set={setAt} /></label><B k="gho" h={26} off={!at} onClick={() => put(nextAt(at), null)}>Wait</B></form>} />}</span>}

@@ -9,14 +9,15 @@ const SOON: u64 = 5 * 60_000;
 
 pub fn calm(e: &Engine) -> Calm {
     let mut calm = e.hub.calm();
-    if let Some(title) = e
-        .terms
-        .working()
-        .and_then(|(t, _)| e.hub.task(&t))
-        .map(|t| t.title)
-        && !calm.works.contains(&title)
+    for task in [e.terms.working().map(|(t, _)| t), e.connect.is_making()]
+        .into_iter()
+        .flatten()
     {
-        calm.works.push(title);
+        if let Some(t) = e.hub.task(&task)
+            && !calm.works.contains(&t.title)
+        {
+            calm.works.push(t.title);
+        }
     }
     calm.runs = crate::task::programs::names(&e.serving);
     calm.soon = e.auto.before(&crate::time::after(SOON));
