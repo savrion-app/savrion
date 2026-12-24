@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode, type MutableRefObject, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { type Inside, langOf, line, paint } from './hl'
-import { B, base, count, cx, Icon, Menu, Pm } from './kit/kit'
+import { B, count, cx, Icon, Menu } from './kit/kit'
+import { base, Pm } from './kit/more'
 import { wished } from './plain'
 import { runs, shown, shownName } from './shown'
 import type { Answer, Step } from './types'

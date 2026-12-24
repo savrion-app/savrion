@@ -1,6 +1,7 @@
 import { type KeyboardEvent as Key, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { draftsIn, dropDraft, moveDrafts } from './drafts'
-import { B, base, count, cx, Dialog, fileIcon, Icon, type MenuItem } from './kit/kit'
+import { B, count, cx, Dialog, Icon, type MenuItem } from './kit/kit'
+import { base, fileIcon } from './kit/more'
 import { fold } from './nav'
 import { shownName } from './shown'
 import { ask, Signal, useSignal } from './store'

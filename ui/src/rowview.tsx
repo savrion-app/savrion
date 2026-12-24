@@ -1,5 +1,6 @@
 import { lazy, memo, type ReactNode, Suspense, useState, useSyncExternalStore } from 'react'
-import { B, base, clock, count, cx, fileIcon, Icon, Mark, Pm, took } from './kit/kit'
+import { B, clock, count, cx, Icon, Mark, took } from './kit/kit'
+import { base, fileIcon, Pm } from './kit/more'
 import type { IconName } from './kit/icons'
 import { CopyB, Markdown } from './md'
 import { brief, isTerm, pageLine } from './plain'

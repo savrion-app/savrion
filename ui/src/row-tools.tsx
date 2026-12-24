@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { base, dir, took } from './kit/kit'
+import { took } from './kit/kit'
+import { base, dir } from './kit/more'
 import { piece } from './part'
 import { shownName } from './shown'
 import type { CheckKind } from './types'

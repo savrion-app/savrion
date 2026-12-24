@@ -1,5 +1,6 @@
 import { type CSSProperties, type KeyboardEvent as Key, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { count, cx, Icon, Over } from './kit/kit'
+import { count, cx, Icon } from './kit/kit'
+import { Over } from './kit/more'
 import { Ghost } from './panel'
 import { Foot, No, Of, saysOf, type Seen, sizeOf, useLinks } from './see'
 import { shownText } from './shown'

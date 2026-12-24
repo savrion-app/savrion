@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
-import { B, count, cx, Icon, Pm } from './kit/kit'
+import { B, count, cx, Icon } from './kit/kit'
+import { Pm } from './kit/more'
 import { useFiles } from './panel'
 import { shownName } from './shown'
 import { ask, busy, chatOf, sAny, useSignal, world } from './store'

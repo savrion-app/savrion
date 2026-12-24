@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import './update.css'
-import { Savrion, B, Dialog, Icon, Ring, cx } from './kit/kit'
+import { Savrion, B, Dialog, Icon, cx } from './kit/kit'
+import { Ring } from './kit/more'
 import { hold, late } from './nav'
 import type { Task } from './protocol'
 import { busy, shell, useSignal, useWorld } from './store'

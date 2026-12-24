@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef } from 'react'
 import { giveBack } from './composer'
-import { B, Icon, Over } from './kit/kit'
+import { B, Icon } from './kit/kit'
+import { Over } from './kit/more'
 import { Linked } from './linked'
 import { CopyB, Markdown } from './md'
 import { quoted } from './quotes'

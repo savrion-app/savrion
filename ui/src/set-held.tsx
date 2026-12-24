@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { B, count, cx, Dialog, fileIcon, Icon } from './kit/kit'
+import { B, count, cx, Dialog, Icon } from './kit/kit'
+import { fileIcon } from './kit/more'
 import { when } from './set-allowed'
 import { bytes, useAsk } from './setdata'
 import { Seg } from './setkit'

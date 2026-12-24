@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useContext, useState } from 'react'
 import { openLink } from './browse'
-import { B, base, fileIcon, Icon } from './kit/kit'
+import { B, Icon } from './kit/kit'
+import { base, fileIcon } from './kit/more'
 import { asksFirst, AskSite, copy } from './md'
 import { shownName } from './shown'
 import { shell } from './store'

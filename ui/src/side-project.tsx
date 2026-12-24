@@ -1,5 +1,6 @@
 import { tell } from './ask'
-import { B, count, Dialog, groups, type MenuItem } from './kit/kit'
+import { B, count, Dialog, type MenuItem } from './kit/kit'
+import { groups } from './kit/more'
 import { hubs } from './github'
 import { copy } from './md'
 import { shell, world } from './store'

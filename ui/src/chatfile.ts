@@ -1,4 +1,4 @@
-import { base } from './kit/kit'
+import { base } from './kit/more'
 import { called } from './plain'
 import type { Item, Row } from './rows'
 import { shownName } from './shown'

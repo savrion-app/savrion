@@ -1,6 +1,7 @@
 import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { agentAt, hasSite, sites, sWeb } from './browse'
-import { B, count, cx, Icon, Over, Pm } from './kit/kit'
+import { B, count, cx, Icon } from './kit/kit'
+import { Over, Pm } from './kit/more'
 import type { IconName } from './kit/icons'
 import { MergeLine, ReadyActs } from './merge'
 import { Ghost, type Opened, useFiles } from './panel'

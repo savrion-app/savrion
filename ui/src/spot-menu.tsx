@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import './spots.css'
-import { B, Dialog, groups, Icon, Mark, Menu, type MenuItem } from './kit/kit'
+import { B, Dialog, Icon, Mark, Menu, type MenuItem } from './kit/kit'
+import { groups } from './kit/more'
 import { shownName } from './shown'
 import { inCloud, lastPart, remember, remembered, spotName, spots, type To } from './spots'
 import { agentName, ask, useSignal } from './store'

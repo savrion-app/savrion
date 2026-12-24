@@ -1,7 +1,7 @@
 import { createRoot, type Root } from 'react-dom/client'
 import type { ChipsProps } from './chips'
 export { chatPictures, isShot, openInChat, picOf, Thumb } from './pictures'
-import { base, fileIcon } from './kit/kit'
+import { base, fileIcon } from './kit/more'
 import { piece } from './part'
 import { shownName } from './shown'
 import { shell, Signal, useSignal } from './store'

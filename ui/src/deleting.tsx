@@ -1,4 +1,5 @@
-import { ago, B, count, Dialog, Icon, Mark, Pm } from './kit/kit'
+import { ago, B, count, Dialog, Icon, Mark } from './kit/kit'
+import { Pm } from './kit/more'
 import { shownName } from './shown'
 import { busy, stoppable, world } from './store'
 import { ask, day, drop, left } from './tasks'

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useInk } from './ink'
-import { base, cx } from './kit/kit'
+import { cx } from './kit/kit'
+import { base } from './kit/more'
 import { Foot, No, sizeOf } from './see'
 import { shownName } from './shown'
 import { grab, useZoom, ZoomBar } from './zoom'

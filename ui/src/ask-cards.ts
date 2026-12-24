@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { lately, sLately } from './ask'
-import { base } from './kit/kit'
+import { base } from './kit/more'
 import { shownName } from './shown'
 import { shell, Signal, useSignal } from './store'
 import type { Given, Problem, Question } from './types'

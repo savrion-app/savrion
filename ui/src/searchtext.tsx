@@ -1,5 +1,6 @@
 import { type KeyboardEvent as Key, type RefObject, useEffect, useLayoutEffect, useReducer, useRef } from 'react'
-import { B, base, count, cx, dir, fileIcon, Icon, Mark, Over } from './kit/kit'
+import { B, count, cx, Icon, Mark } from './kit/kit'
+import { base, dir, fileIcon, Over } from './kit/more'
 import { shown, shownName } from './shown'
 import { ask, hears, Signal, useSignal } from './store'
 import type { Tree } from './tree'

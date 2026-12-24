@@ -1,6 +1,7 @@
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { shape } from './codeshape'
-import { B, count, cx, fileIcon, Icon, Pm } from './kit/kit'
+import { B, count, cx, Icon } from './kit/kit'
+import { fileIcon, Pm } from './kit/more'
 import { colours, CopyB, Named, opens, placeOf } from './md'
 import { named, type Where } from './path'
 import { shownName } from './shown'

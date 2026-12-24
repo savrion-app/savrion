@@ -5,7 +5,6 @@ import { useLayer, useUi } from '../ui'
 import { piece } from '../part'
 import { icons, type IconName, logos } from './icons'
 import { shortcutLabel } from '../command'
-export { base, Card, dir, fileIcon, groups, Over, Pm, Ring } from './more'
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
 
