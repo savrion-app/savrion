@@ -128,9 +128,11 @@ await withEdge(async (p) => {
       await p.run(() => window.fromBackup({ on: false, done: null })); await there('.nav.task'); await there('.box textarea'); await wait(500); assert.equal(await broke(), '')
     })
   }
+  const photo = async (name) => { if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/${name}.png`, await p.shot()) }
   // A part that couldn't be read is read again when you ask for it again, without loading the window again.
+  // `keep`: the demo throws away what was saved at every start, and the real app doesn't.
   const lost = async (file, use) => {
-    await open(); await until(p, 'localStorage.world', 'the list is kept'); await wait(500); try { refused = file; asked = 0; await p.open('?full&still', true); await there('.nav.task'); await till(() => asked > 0, 'refused'); await wait(2500); await use(() => { refused = null }) } finally { refused = null }
+    await open(); await until(p, 'localStorage.world', 'the list is kept'); await wait(500); try { refused = file; asked = 0; await p.open('?full&still&keep', true); await there('.nav.task'); await till(() => asked > 0, 'refused'); await wait(2500); await use(() => { refused = null }) } finally { refused = null }
   }
   const keyList = async () => { await p.run(() => document.activeElement?.blur()); await p.key('/', { ctrl: true }) }
   await test('again: the list of shortcuts opens once its file can be read', () => lost(/assets\/shortcuts-/, async (free) => {
@@ -147,10 +149,20 @@ await withEdge(async (p) => {
     const press = (t) => p.run((t) => [...document.querySelectorAll('button')].find((b) => b.innerText.includes(t)).click(), t)
     await p.key(',', { ctrl: true }); await sees('This page broke'); await press('Open it again'); await sees('Load the window again'); free(); await p.run(() => { window.old = true }); await press('Load the window again'); await until(p, '!window.old', 'the window again'); await there('.nav.task, .set-page')
   }))
-  await test('again: when the small messages stay away, the window says so at the first one', () => lost(/assets\/toasts-/, async (free) => {
-    assert.ok(!(await has('can’t be shown')), 'nothing before it matters'); await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Upgrade to Vite 8')).scrollIntoView({ block: 'center' })); await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) })
-    await mouse(...await spot('.nav.task', await p.run(() => [...document.querySelectorAll('.nav.task')].findIndex((b) => b.title.startsWith('Upgrade to Vite 8')))), 'right'); await there('[role=menu]'); await p.run(() => [...document.querySelectorAll('[role=menu] button, [role=menu] [role=menuitem]')].find((b) => /^(Stop and delete|Delete)/.test(b.innerText)).click())
-    await sees('The window can’t be shown'); assert.deepEqual(await said('task.delete'), [], 'nothing is deleted'); free(); await p.run(() => document.querySelector('.empty .b').click()); await there('.nav.task')
+  await test('again: without the small messages the window stays, says so, and deletes nothing', () => lost(/assets\/toasts-/, async (free) => {
+    const line = `document.querySelector('.lost')?.innerText.includes('Messages can’t be shown')`, press = () => p.run(() => document.querySelector('.lost .b').click())
+    await until(p, line, 'the line'); assert.ok(!(await has('The window can’t be shown'))); await photo('lost')
+    // It covers neither the box nor the buttons of the window.
+    assert.ok(await p.run(() => { const r = (e) => e.getBoundingClientRect(), a = r(document.querySelector('.lost')); return [document.querySelector('.box'), document.querySelector('.wins'), document.querySelector('header.title')].filter(Boolean).every((e) => { const b = r(e); return a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top }) }), 'it covers nothing')
+    await task('Upgrade to Vite 8'); await until(p, line, 'the line on another screen'); await focus('.box textarea'); await p.type('half a thought, not sent')
+    await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) })
+    const remove = async (t) => { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).scrollIntoView({ block: 'center' }), t); await mouse(...await spot('.nav.task', await p.run((t) => [...document.querySelectorAll('.nav.task')].findIndex((b) => b.title.startsWith(t)), t)), 'right'); await there('[role=menu]'); await p.run(() => [...document.querySelectorAll('[role=menu] button, [role=menu] [role=menuitem]')].find((b) => /^(Stop and delete|Delete)/.test(b.innerText)).click()) }
+    // The second one has nothing that isn't merged, so it would only have Undo, and that can't be shown either.
+    for (const t of ['Upgrade to Vite 8', 'Where do we']) { await p.run(() => document.activeElement?.blur()); await remove(t); await until(p, `document.activeElement?.closest('.lost')`, 'the line has the keys'); await wait(300); assert.deepEqual(await said('task.delete'), [], 'nothing is deleted') }
+    assert.equal(await text(), 'half a thought, not sent')
+    // At once, without waiting for the draft to be saved by itself.
+    await focus('.box textarea'); await p.type('!'); free(); await p.run(() => { window.old = true }); await press(); await until(p, '!window.old', 'the window again'); await there('.nav.task'); await there('.box textarea')
+    if (await text() !== 'half a thought, not sent!') await task('Upgrade to Vite 8'); assert.equal(await text(), 'half a thought, not sent!', 'what was typed is still there'); assert.ok(!(await p.run(() => !!document.querySelector('.lost')))); await not('.dialog.going')
   }))
   await test('again: Delete asks, also when the small messages couldn’t be read before', () => lost(/assets\/toasts-/, async (free) => {
     const remove = async (t) => { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).scrollIntoView({ block: 'center' }), t); const i = await p.run((t) => [...document.querySelectorAll('.nav.task')].findIndex((b) => b.title.startsWith(t)), t); await mouse(...await spot('.nav.task', i), 'right'); await there('[role=menu]'); await p.run(() => [...document.querySelectorAll('[role=menu] button, [role=menu] [role=menuitem]')].find((b) => /^(Stop and delete|Delete)/.test(b.innerText)).click()) }
@@ -187,7 +199,6 @@ await withEdge(async (p) => {
   const answered = async (text) => { await open('?full&still', 'Upgrade to Vite 8'); await p.run((t) => window.answered('Upgrade to Vite 8', t), text); await wait(400) }
   const right = async (s, i = -1) => { await p.run((s, i) => [...document.querySelectorAll(s)].at(i).scrollIntoView({ block: 'center' }), s, i); await wait(150); const [x, y] = await spot(s, i); await mouse(x, y, 'right'); await there('[role=menu]') }
   const pick = async (t) => { await p.run((t) => [...document.querySelectorAll('[role=menu] button, [role=menu] [role=menuitem]')].find((b) => b.innerText.startsWith(t)).click(), t); await wait(150) }
-  const photo = async (name) => { if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/${name}.png`, await p.shot()) }
   await test('words: a table goes to Excel and to a chat app', async () => {
     await answered('Here:\n\n| Plan | Price |\n|:--|--:|\n| Small<br>team | $1,200 |\n| =1+1 | 007 |\n')
     await p.run(() => { window.clips = []; navigator.clipboard.write = async (all) => { for (const x of all) window.clips.push({ html: await (await x.getType('text/html')).text(), text: await (await x.getType('text/plain')).text() }) }; navigator.clipboard.writeText = async (t) => { window.clips.push(t) } })
