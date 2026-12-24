@@ -26,7 +26,7 @@ defaults:
 jobs:
   free:
     name: Ask for a Mac
-    if: ((github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next' || github.ref == 'refs/heads/test/ready-macdesktop6') && !vars.MAC_RUNNER
+    if: false
     uses: ./.github/workflows/mac-free.yml
   which:
     name: Which Mac
@@ -36,7 +36,7 @@ jobs:
       actions: read
     uses: ./.github/workflows/mac-runner.yml
     with:
-      fixed: ${{ vars.MAC_RUNNER || '' }}
+      fixed: macos-15
 
   mac:
     needs: which
