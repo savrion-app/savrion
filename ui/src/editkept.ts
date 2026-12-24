@@ -25,8 +25,9 @@ function read(v: string | null): Kept {
   return { on: typeof on === 'string' && all[on] ? on : null, all, away }
 }
 /// The text of files that isn't written yet: writes it now and says whether that worked, or null when nothing waits. Only there once a file was opened to change (drafts.ts).
+/// What can't be written it says once a minute, and with `every` each time. `only`: this window has a text that isn't written, so nothing may restart it by itself.
 /// `again`: reads the ones of this chat again, because another window could change them.
-export const lastWords: { write?: () => Promise<boolean> | null; again?: (task: string) => void } = {}
+export const lastWords: { write?: (every?: boolean) => Promise<boolean> | null; only?: () => boolean; again?: (task: string) => void } = {}
 /// Whether a field with changes stands open. A quiet update waits for that one, and not for what nobody sees: that is still there after it.
 export const inView = (v: string | null) => { const k = read(v); return k.on !== null && !k.away }
 /// `v`: what the storage had then. Another window may have changed it since, and then that counts.

@@ -1,7 +1,7 @@
 import { arrived, place, remove } from './beside'
 import { editingQueue } from './chat-parts'
 import { saveBeforeMove, takeBackDraft } from './composer'
-import { editing } from './editkept'
+import { editing, lastWords } from './editkept'
 import { Menu } from './kit/kit'
 import type { WinSaid } from './link'
 import { search, toggle } from './nav'
@@ -27,13 +27,15 @@ const boxOf = (id: Id) => {
   for (let i = 0; i < localStorage.length; i++) { const n = localStorage.key(i)!; if (n === k || n.startsWith(k + ':')) out[n] = localStorage.getItem(n)! }
   return out
 }
+/// The text of files too: the main window reads it as soon as this one is gone. The desktop window doesn't wait for ever.
+const filesKept = async () => { const f = lastWords.write?.(true); return !f || Promise.race([f, new Promise<boolean>((y) => setTimeout(y, 2000, false))]) }
 // The native close button can be pressed while a paste or a page capture is still saving.
 async function handOver(attempt: number) {
   const send = shell()?.windows
   if (!send || !mine) return
   try {
-    const [, saved] = await Promise.all([act.save?.(), saveBeforeMove(mine)])
-    if (saved) {
+    const [, saved, files] = await Promise.all([act.save?.(), saveBeforeMove(mine), filesKept()])
+    if (saved && files) {
       if (!readyToMove(mine)) return await send({ do: 'blocked', attempt })
       await send({ do: 'done', attempt, draft: boxOf(mine) })
       return

@@ -146,6 +146,28 @@ await withEdge(async (p) => {
     await until(p, `document.querySelector('.ed .cm-content')`, 'its editor'); await toEnd(); await holds('The newer words')
   })
 
+  await part('not written', async () => {
+    const texts = () => p.run(() => new Promise((yes, no) => { const r = indexedDB.open('unsaved', 1); r.onerror = no; r.onsuccess = () => { const q = r.result.transaction('drafts').objectStore('drafts').getAll(); q.onsuccess = () => { r.result.close(); yes(q.result.map((d) => [d.path, d.text])) } } }))
+    const full = () => p.run(() => { const was = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = () => { throw new DOMException('Full', 'QuotaExceededError') }; window.room = () => { IDBObjectStore.prototype.put = was } }), room = () => p.run(() => window.room())
+    const has = async (path, t) => (await texts()).some(([x, y]) => x === path && y.includes(t)), again = async (name) => { await click('.fp .b', 'Close the file'); await not('.fp'); await click('.ft-u', `${name} isn’t saved yet`); await until(p, `document.querySelector('.ed .cm-content')`, 'the editor again'); await toEnd() }
+    let probe = 700; const quit = (n = ++probe) => p.run((n) => new Promise((yes) => { const look = () => { const w = window.updatesAsked.find((w) => w.probe === n); if (w) yes({ saving: !!w.saving, any: w.any }); else setTimeout(look, 20) }; window.askTyped(n); look() }), n)
+    await open(); await until(p, () => typeof window.askTyped === 'function', 'the question of Quit'); await files(); await edit('README.md'); await toEnd(); await p.type('Kept words'); await wait(700); assert.ok(await has('README.md', 'Kept words'))
+    // A new name while there is no room: the text stays under the old one until it stands under the new one.
+    await full(); await row('README.md'); await p.key('F2'); await until(p, `document.activeElement?.ariaLabel === 'New name'`, 'the name'); await p.type('START'); await p.key('Enter'); await sees('Renamed to'); await wait(700)
+    assert.ok(await has('README.md', 'Kept words'), 'the old name still has it'); assert.equal(await has('START.md', 'Kept words'), false)
+    // Quit tries it again. It says once that it didn't work, and then it lets you go. An update doesn't restart by itself meanwhile.
+    const one = await quit(); assert.deepEqual(one, { saving: true, any: true }); assert.deepEqual(await quit(), { saving: false, any: true })
+    await room(); assert.deepEqual(await quit(), { saving: false, any: false }); assert.ok(await has('START.md', 'Kept words')); assert.equal(await has('README.md', 'Kept words'), false, 'the old name is gone')
+    // Words that are being written while the texts are read: the older ones that the reading finds don't count.
+    const id = await p.run(() => document.querySelector('.nav.task.on').dataset.key); await again('START.md'); await holds('Kept words')
+    await p.run(() => {
+      const all = IDBObjectStore.prototype.getAll; IDBObjectStore.prototype.getAll = function () { const q = all.call(this), o = {}; q.onsuccess = () => { window.give = () => { o.result = q.result; o.onsuccess() } }; IDBObjectStore.prototype.getAll = all; return o }
+      const was = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (...a) { const t = was.apply(this, a); if (a[1] !== 'readwrite') return t; IDBDatabase.prototype.transaction = was; let f; t.addEventListener('complete', () => { window.done = () => f() }); return { objectStore: (n) => t.objectStore(n), set oncomplete(x) { f = x }, set onerror(x) {}, set onabort(x) {} } }
+    })
+    await p.run((task) => window.fromWindow({ is: 'left', task, draft: null, then: 'open' }), id); await until(p, () => !!window.give, 'the reading'); await toEnd(); await p.type(' and newer'); await until(p, () => !!window.done, 'the writing')
+    await p.run(() => window.give()); await wait(100); await p.run(() => window.done()); await wait(100); await again('START.md'); await holds('Kept words and newer')
+  })
+
   await part('keys', async () => {
     await open(); await files(); await row('src'); await row('src/app'); await edit('src/app/planner.ts'); await toEnd()
     // Tab is room in the way of the file, and the colours follow a comment that is still open.
