@@ -115,7 +115,8 @@ export async function answered(t, words, n) {
 export async function open(t, name) {
   for (let i = 0; !(await t.run(`!!${t.find('.ft-f input')}`)); i++) {
     if (i === 20) throw new Error(`the files don't open. The keys are ${await t.run(`document.hasFocus() ? 'here' : 'not in this page'`)}, at ${await t.run(`document.activeElement?.outerHTML.slice(0, 80)`)}`)
-    if (await t.run(`!!${t.find('[data-tab=files]')}`)) await t.click('[data-tab=files]'); else await t.key('p', { ctrl: true })
+    // In a small window an open file stands in the place of the list. The tab leaves it there, and the key brings the list back.
+    if (await t.run(`!!${t.find('[data-tab=files]')} && !document.querySelector('.fp')`)) await t.click('[data-tab=files]'); else await t.key('p', { ctrl: true })
     await sleep(300)
   }
   await t.click('.ft-f input'); await t.run(`document.querySelector('.ft-f input').select()`); await t.main.type(name)

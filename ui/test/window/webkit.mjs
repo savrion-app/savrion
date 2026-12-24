@@ -95,7 +95,9 @@ const RIGHT = (x, y) => document.elementFromPoint(x, y).dispatchEvent(new MouseE
 /// What is ⌘ on a Mac is Ctrl elsewhere, and the tests say Ctrl.
 const STRIKE = (key, m) => {
   const e = document.activeElement ?? document.body, k = { key, code: key.length === 1 ? (/\d/.test(key) ? 'Digit' + key : 'Key' + key.toUpperCase()) : key, keyCode: { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[key] ?? key.toUpperCase().charCodeAt(0), metaKey: !!m.ctrl, shiftKey: !!m.shift, altKey: !!m.alt, bubbles: true, cancelable: true, composed: true }
-  e.dispatchEvent(new KeyboardEvent('keydown', k)); e.dispatchEvent(new KeyboardEvent('keyup', k))
+  // A real Enter in a field also sends its form, by the button of it. One that is made up doesn't, so that is done here.
+  if (e.dispatchEvent(new KeyboardEvent('keydown', k)) && key === 'Enter' && e.tagName === 'INPUT' && e.form) { const b = [...e.form.elements].find((x) => x.type === 'submit'); if (b) b.click(); else e.form.requestSubmit() }
+  e.dispatchEvent(new KeyboardEvent('keyup', k))
 }
 /// Talks to mac-drive.m: a line of JSON for each question and each answer.
 export function passed(socket) {
