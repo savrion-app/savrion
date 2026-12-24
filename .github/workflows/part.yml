@@ -1,0 +1,104 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: last-texts"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / Text that is not written"
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "Text that is not written"
+        run: |
+          set +e; bad=0; cd ui; D="$PWD"; demo() { npx --no-install vite build --mode demo --outDir "$D/$1" --emptyOutDir --logLevel error; }
+          npx --no-install tsc --noEmit -p .; r=$?; echo "STEP types $r"; [ $r = 0 ] || bad=1
+          demo d-new; cp src/drafts.ts keep.ts
+          cat > take.py <<'PY'
+          import re, sys
+          s = open('keep.ts', encoding='utf-8', newline='').read(); w = sys.argv[1]
+          def r(a, b):
+              global s
+              assert s.count(a) == 1, a; s = s.replace(a, b)
+          if w == 'name':
+              i = s.index('  for (const d of draftsIn(task, from)) {'); j = s.index('/// Everything that still waits a moment', i)
+              s = s[:i] + "  for (const d of draftsIn(task, from)) { const path = to + d.path.slice(from.length); dropDraft(task, d.path); keepDraft({ ...d, path }) }\n}\n" + s[j:]
+          if w == 'busy': r('if (d) ours.add(k); else ours.delete(k)', 'ours.delete(k)'); r('catch { if (d && !drafts.bad)', 'catch { if (d) ours.add(k); if (d && !drafts.bad)')
+          if w == 'quit': r('[...new Set([...late.keys(), ...ours])]', '[...late.keys()]')
+          open('src/drafts.ts', 'w', encoding='utf-8', newline='').write(s)
+          PY
+          for w in name busy quit; do python take.py $w || echo "NOT CHANGED"; demo d-$w; done; cp keep.ts src/drafts.ts
+          for w in name busy quit; do for i in 1 2; do SAVRION_DEMO="$D/d-$w" node test/work.mjs 'not written'; echo "STEP must be red without $w $i $?"; done; done
+          for i in 1 2 3; do SAVRION_DEMO="$D/d-new" node test/work.mjs 'not written'; r=$?; echo "STEP not written $i $r"; [ $r = 0 ] || bad=1; done
+          for t in work edit-kept windows detached-close updates; do [ -f test/$t.mjs ] || { echo "no $t"; continue; }; SAVRION_DEMO="$D/d-new" node test/$t.mjs; r=$?; echo "STEP $t $r"; [ $r = 0 ] || bad=1; done
+          npm test; r=$?; echo "STEP npm test $r"; [ $r = 0 ] || bad=1; exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / npm test for the texts"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "npm test for the texts"
+        run: |
+          set +e; cd ui; npm test; r=$?; echo "STEP npm test $r"; exit $r
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "win22 / The last words in two real windows"
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "The last words in two real windows"
+        run: |
+          set +e; bad=0; python -m pip install --disable-pip-version-check --quiet psutil Pillow; export E2E_OUT="$RUNNER_TEMP/e2e"
+          put() { mkdir -p "$1"; cp target/release/savrion.exe target/release/savrion-engine.exe "$1/"; }
+          cargo build --release --locked -j 4 -p engine -p savrion --bins; r=$?; echo "STEP build new $r"; [ $r = 0 ] || exit 1; put p-new
+          cp ui/src/windows.tsx keep.tsx; sed -i 's/saveBeforeMove(mine), filesKept()\]/saveBeforeMove(mine), true]/' ui/src/windows.tsx; cmp -s ui/src/windows.tsx keep.tsx && echo "NOT CHANGED"
+          npm --prefix ui run build >/dev/null; touch apps/desktop/build.rs apps/desktop/src/*.rs; cargo build --release --locked -j 4 -p savrion --bins; r=$?; echo "STEP build old $r"; [ $r = 0 ] || exit 1; put p-old; cp keep.tsx ui/src/windows.tsx
+          for i in 1 2 3 4 5; do node ui/test/e2e/run.mjs p-old --only edits 'window of its own'; echo "STEP without the wait $i $?"; done
+          for i in 1 2 3 4 5; do node ui/test/e2e/run.mjs p-new --only edits 'window of its own'; r=$?; echo "STEP two windows $i $r"; [ $r = 0 ] || bad=1; done
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
