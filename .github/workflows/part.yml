@@ -1,0 +1,108 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: planfirst-kept"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / Claude Code, new"
+    runs-on: windows-2025
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "Claude Code, new"
+        run: |
+          bash bench/planfirst.sh new
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / agents"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "agents"
+        run: |
+          mkdir -p out; end=0
+          t() { local n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "ok $n" | tee -a out/rows.txt; else echo "NOT RIGHT $n" | tee -a out/rows.txt; tail -60 out/$n.txt; end=1; fi; grep -E "^test result|^running|FAILED$|failed$|already saved" out/$n.txt | tee -a out/rows.txt || true; }
+          t format cargo fmt --all --check
+          t clippy cargo clippy -p agents --all-targets --locked -- -D warnings
+          t examples cargo build --workspace --examples --locked
+          t agents cargo test -p agents --locked --lib
+          echo "RED is right from here: each repair taken out alone" | tee -a out/rows.txt
+          f=crates/agents/src/chat.rs
+          one() { echo "== $1" | tee -a out/rows.txt; sed -i "$2" $f; git diff --stat -- $f | tail -1 | tee -a out/rows.txt; (cargo test -p agents --locked --lib an_old_plan_file_never_hides || true) 2>&1 | grep -E "^test |panicked" | tee -a out/rows.txt || true; git checkout -q -- $f; }
+          one "the same plan with words before it" 's/Some(old) if said.contains(&old) =>/Some(old) if false \&\& said.contains(\&old) =>/'
+          one "ask for the whole plan again" 's/_ if again => WHOLE_PLAN/_ if again => NO_PLAN/'
+          one "the old plan is kept" 's/if !plan.contains(old) \&\& !self.plan_shown/if false \&\& !self.plan_shown/'
+          one "only when it was never shown" 's/if !plan.contains(old) \&\& !self.plan_shown.contains(old)/if !plan.contains(old)/'
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / window"
+    runs-on: windows-2025
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "window"
+        run: |
+          mkdir -p out; end=0; cd ui
+          npx tsc --noEmit > ../out/types.txt 2>&1 && echo "ok types" >> ../out/rows.txt || { end=1; echo "NOT RIGHT types" >> ../out/rows.txt; tail ../out/types.txt; }
+          npm run demo > ../out/demo.txt 2>&1
+          npm test > ../out/unit.txt 2>&1 && echo "ok unit" >> ../out/rows.txt || { end=1; echo "NOT RIGHT unit" >> ../out/rows.txt; grep -E "^not ok" ../out/unit.txt | head; }
+          for n in chat chat-states recovery-design; do if node test/$n.mjs > ../out/$n.txt 2>&1; then echo "ok $n" | tee -a ../out/rows.txt; else end=1; echo "NOT RIGHT $n" | tee -a ../out/rows.txt; tail -30 ../out/$n.txt; fi; done
+          echo "RED is right from here: the window before" >> ../out/rows.txt
+          git checkout -q HEAD -- . ; sed -i "s/^      case 'note': .*/      case 'note': this.line(e, 'note', '', e.data.text); break/" src/rows.ts; sed -i "s/ if (r.icon === 'note' \&\& r.raw) out.push(closed(r.raw));//" src/chatfile.ts; git diff --stat >> ../out/rows.txt
+          node --test --test-reporter=tap test/unit.mjs test/savechat.mjs 2>&1 | grep -E "^ *not ok" >> ../out/rows.txt || true
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
