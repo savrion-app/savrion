@@ -781,6 +781,7 @@ fn task_of(project: &Id, number: u32, pull: bool, quote: String) -> Call {
         setting: Setting::AskMe,
         after_plan: None,
         solve: false,
+        send: None,
     }
 }
 async fn quote(w: &mut Window, project: &Id, part: GitHubPart) -> (String, String) {
@@ -893,6 +894,32 @@ async fn github_task_rejects_retargeted_or_replaced_quotes() {
     std::fs::remove_file(&path).unwrap();
     assert_eq!(kind(w.ask(start()).await), ProblemKind::GithubMoved);
     assert!(h.changes().is_empty());
+}
+
+/// The quote is used up by the first one, so only the number can tell that it's the same start.
+#[tokio::test]
+async fn a_start_from_an_issue_that_comes_again_is_the_same_task() {
+    let h = Hub::new();
+    let _engine = h.start();
+    let mut w = h.p.window().await;
+    let project = w.add_project(&h.p.project()).await.id;
+    let part = GitHubPart::Issue {
+        number: 389,
+        picked: vec![],
+    };
+    let (path, _) = quote(&mut w, &project, part).await;
+    let mut call = task_of(&project, 389, false, path);
+    if let Call::GithubTask { send, .. } = &mut call {
+        *send = Some("one".into());
+    }
+    let task = begin(&mut w, call.clone()).await;
+    assert_eq!(begin(&mut w, call.clone()).await, task);
+    if let Call::GithubTask { text, .. } = &mut call {
+        *text = "other words".into();
+    }
+    let no = w.ask(call).await.unwrap_err();
+    assert!(no.text.contains("other words"), "{no:?}");
+    assert_eq!(h.p.window().await.tasks.len(), 1);
 }
 
 #[tokio::test]
