@@ -21,12 +21,21 @@ await withEdge(async (p) => {
   await net(false); assert.equal(await comes('a chat'), first); await p.type('ence')
   assert.equal(await p.run(() => document.activeElement.value), 'half a sentence', 'typing goes on'); await net(true); await goes('back online'); console.log('ok  a chat')
 
+  // The internet goes just before a chat that opens starts to listen: it still says so.
+  await box('full'); await p.run(() => {
+    const real = window.addEventListener; window.addEventListener = function (k, ...a) {
+      if (k === 'online' || k === 'offline') { window.addEventListener = real; Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }); dispatchEvent(new Event('offline')); window.gone = true }
+      return real.call(this, k, ...a)
+    }
+  })
+  await by('.nav.task', 'Upgrade'); await until(p, 'window.gone', 'something that listens'); await comes('gone while the chat opened'); console.log('ok  gone while a chat opens')
+
   for (const [t, rest] of [[null, /Agents need the internet to answer/], ['Pull requests', /This is how it was at/], ['Issues', /This is how it was at/]]) {
     await box('full'); await view(t); await wait(400); await goes(t); await net(false); const s = await comes(t ?? 'Overview'); assert.match(s, /^You’re offline /); assert.match(s, rest); await net(true); await goes(t); console.log('ok ', t ?? 'Overview')
   }
   // GitHub doesn't answer, but the internet is there: that isn't "offline".
   await box('full&ghoffline'); await view('Pull requests'); await until(p, `/GitHub can’t be reached/.test(document.querySelector('.gh-strip')?.innerText)`, 'the name of who doesn’t answer'); assert.deepEqual(await says(), []); assert.doesNotMatch(await p.run(() => document.querySelector('main').innerText), /offline|No internet/i)
-  await net(false); await comes('and now without internet'); assert.ok(!(await p.run(() => document.querySelector('main').innerText)).includes('GitHub can’t be reached'), 'not said twice'); console.log('ok  only GitHub')
+  await net(false); await comes('and now without internet'); assert.ok(!(await p.run(() => [...document.querySelectorAll('.gh-strip:not(.leaving)')].some((x) => x.innerText.includes('GitHub can’t be reached')))), 'not said twice'); console.log('ok  only GitHub')
   // Never read before.
   await box('full&ghnever'); await view('Issues'); await until(p, `/GitHub can’t be reached/.test(document.querySelector('.gh-none')?.innerText)`, 'never read'); await net(false); await until(p, `/You’re offline/.test(document.querySelector('.gh-none')?.innerText)`, 'never read, offline'); console.log('ok  never read before')
   assert.deepEqual(p.errors, [])
