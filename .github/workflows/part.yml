@@ -1,0 +1,69 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: pdf-password"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / npm test and see with motion"
+    runs-on: windows-2025
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "npm test and see with motion"
+        run: |
+          mkdir -p out; bad=0
+          sed -i "s/'--headless=new', /'--headless=new', '--force-prefers-no-reduced-motion', /" ui/test/edge.mjs; grep -c force-prefers-no-reduced-motion ui/test/edge.mjs
+          npm --prefix ui test > out/npm.txt 2>&1 || { bad=1; echo "RED npm test"; }
+          grep -E "first script|^. (tests|pass|fail) " out/npm.txt || true
+          npm --prefix ui run demo > /dev/null
+          for i in 1 2 3 4 5; do echo "== password, time $i"; LATE=$PWD/out timeout 300 node ui/test/see.mjs pdf-password || { echo "RED password, time $i"; bad=1; }; done
+          for i in 1 2; do echo "== see, time $i"; LATE=$PWD/out timeout 900 node ui/test/see.mjs || { echo "RED see, time $i"; bad=1; }; done; exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / red without it"
+    runs-on: windows-2025
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "red without it"
+        run: |
+          mkdir -p out; bad=0
+          sed -i "s/'--headless=new', /'--headless=new', '--force-prefers-no-reduced-motion', /" ui/test/edge.mjs; grep -c force-prefers-no-reduced-motion ui/test/edge.mjs
+          OLD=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
+          cat > soft.cjs <<'EOS'
+          const fs = require('fs'); let s = fs.readFileSync('ui/test/see.mjs', 'utf8'); const r = (a, b) => { if (!s.includes(a)) throw new Error(a); s = s.replace(a, b) }
+          r('const clean = async (what, more) => {', 'const clean = async (...x) => { try { await clean1(...x); console.log("  good " + x[0]) } catch (e) { console.log("  RED " + e.message.replace(/\\s+/g, " ").slice(0, 260)) } }, clean1 = async (what, more) => {')
+          r("const n = await p.run('sent');", "if (!(await now()).box) { await p.run(() => document.querySelector('.see-p input').focus()); await p.type(T) } const n = await p.run('sent');")
+          r("assert.equal(await p.run('sent'), n + 1, 'sent once')", "console.log('  sent ' + (await p.run('sent') - n))")
+          fs.writeFileSync('ui/test/soft.mjs', s)
+          EOS
+          node soft.cjs
+          echo "== with the repair"; npm --prefix ui run demo > /dev/null; timeout 300 node ui/test/soft.mjs pdf-password | tee out/with.txt; grep -q RED out/with.txt && bad=1
+          echo "== without the repair"; echo "$OLD" | base64 -d | gunzip > ui/src/pdfview.tsx; npm --prefix ui run demo > /dev/null; timeout 300 node ui/test/soft.mjs pdf-password | tee out/without.txt || true
+          echo "red without it: $(grep -c RED out/without.txt)"; [ "$(grep -c RED out/without.txt)" -ge 5 ] || bad=1; exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
