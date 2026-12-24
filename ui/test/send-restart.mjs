@@ -86,6 +86,9 @@ await withEdge(async (p) => {
     await until(p, () => document.querySelector('[data-recovered-start] h3').textContent === 'Your message started a task', 'it started a task')
     assert.equal(await p.run(() => document.querySelector('.start .box textarea')?.value), '')
     assert.deepEqual(await p.run(() => window.starts), ['task.start'])
+    // Deleted after that: the card doesn't offer it as if it works.
+    await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.innerText.startsWith('Add a dark mode')).focus()); await p.key('Delete')
+    await until(p, () => document.querySelector('[data-recovered-start] h3')?.textContent === 'You deleted this task', 'it says so')
   })
 
   await part('a first message that may not have arrived is still starting, without Put back', async () => {

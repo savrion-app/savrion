@@ -124,6 +124,7 @@ export function plan(c: Copy, found: Task | null | undefined, target: Task | und
         return false
       } } }
   }
+  if (found?.deleted) return { icon: 'trash', title: 'You deleted this task', why: 'Your message started it, and it was deleted after that. It isn’t started again by itself.', main: back }
   if (found) return { icon: 'check', title: 'Your message started a task', why: 'The reply never came, so Savrion kept this copy. Check the task before you send it again.', main: open(found), more: back }
   const who = c.where?.agent ? agentName(c.where.agent) : 'the agent'
   // After a crash the engine may still be starting it, for example while it makes a working copy.
