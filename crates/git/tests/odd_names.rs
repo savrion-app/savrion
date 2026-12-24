@@ -167,3 +167,32 @@ fn a_name_is_taken_as_it_is() {
         assert_eq!(git::matching(&w.user, n, true), [w.user.join(n)], "{n:?}");
     }
 }
+
+/// Reading a pipe waits until something writes in it, and that can be never.
+#[cfg(unix)]
+#[test]
+fn a_pipe_with_the_name_of_a_file_stops_nothing() {
+    let (done, ends) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let (w, t) = (World::new(), T.to_string());
+        let desk = desk(&w);
+        let path = "src/a.ts".to_string();
+        w.git.desk_begin(&desk, &t, "e", std::slice::from_ref(&path)).unwrap();
+        write(&w.user, &path, "agent\n");
+        w.git.desk_end(&desk, &t, "e", std::slice::from_ref(&path)).unwrap();
+        fs::remove_file(w.user.join(&path)).unwrap();
+        assert!(program("mkfifo").arg(w.user.join(&path)).status().unwrap().success());
+        let put = Put { path: path.clone(), before: Some(b"agent\n".to_vec()), after: None, program: false };
+        let (came, left) = w.git.desk_put(&desk, &t, vec![put], false, false).unwrap();
+        assert!(came.is_empty() && left.len() == 1, "{came:?} {left:?}");
+        done.send("put").unwrap();
+        let undo = w.git.desk_undo(&desk, &t, None, None, false).unwrap().0;
+        assert!(undo.left.iter().any(|l| l.path == path), "{undo:?}");
+        done.send("undo").unwrap();
+        assert!(fs::symlink_metadata(w.user.join(&path)).is_ok_and(|m| !m.is_file()));
+        done.send("pipe").unwrap();
+    });
+    for step in ["put", "undo", "pipe"] {
+        assert_eq!(ends.recv_timeout(std::time::Duration::from_secs(30)), Ok(step), "{step} didn't end well");
+    }
+}
