@@ -844,6 +844,9 @@ mod tests {
         s.write(0, "of the user\n");
         s.git.catch_up(&s.top, &all, &hold).unwrap();
         assert_eq!(s.read(0), "of the user\n");
+        // A change in another file isn't looked at.
+        s.write(1, "of the user\n");
+        assert_eq!(s.git.changed_of(&s.top, &all).unwrap(), HashSet::new());
     }
 
     #[test]
