@@ -42,7 +42,7 @@ await withEdge(async (p) => {
     await p.run(() => document.querySelector('.say-p').scrollIntoView({ block: 'start' })); await shot(`files-1-answer-${theme}`)
     // The keyboard opens it, the arrows go through the chat, and Esc gives you back your place.
     await p.run(() => document.querySelector('.say-p').focus()); await p.key('Enter'); await there('.pic img'); assert.match((await text('.pic header'))[0], /^tides\.png 1 of 2/)
-    await p.key('ArrowRight'); assert.match((await text('.pic header'))[0], /^plan\.svg 2 of 2/); await until(p, `document.querySelector('.pic img.ink-dark')`, 'the ground, large'); await shot(`files-3-viewer-drawing-${theme}`)
+    await p.key('ArrowRight'); await until(p, `/^plan\\.svg 2 of 2/.test(document.querySelector('.pic header')?.innerText.replace(/\\s+/g, ' '))`, 'the next picture'); await until(p, `document.querySelector('.pic img.ink-dark')`, 'the ground, large'); await shot(`files-3-viewer-drawing-${theme}`)
     await p.key('Escape'); await wait(100); assert.ok(await p.run(() => document.activeElement?.classList.contains('say-p')))
   })
 
