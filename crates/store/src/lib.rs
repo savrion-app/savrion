@@ -88,7 +88,8 @@ pub struct Extra {
     /// The chat is back already, and the files aren't yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub going: Option<Going>,
-    /// A few bits of a hash of the words and files that `Task::send` came with.
+    /// A few bits of a hash of the words and files that `Task::send` came with. None: an older version, or a hidden value was
+    /// in the words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<u16>,
     /// Messages of the last 30 days that the user took out of the queue. Their numbers never send them again.

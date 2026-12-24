@@ -1987,6 +1987,8 @@ impl Engine {
         if let Some(p) = &project {
             task::hide_files(self, p, &chat, &[])?;
         }
+        let whole = |t: &String| self.store.hidden(&chat, t) == *t;
+        let said = said.filter(|_| whole(&first.text) && first.files.iter().all(whole));
         let now = time::now();
         // Hide values before shortening the title. The agent still gets the original message.
         let (id, title) = match own {
@@ -2410,6 +2412,24 @@ mod tests {
         assert!(e.hub.task(&task.id).is_none());
         assert!(e.store.tasks().unwrap().is_empty());
         assert!(lock(&e.extras).is_empty());
+    }
+
+    /// Savrion 0.2.0 gave a branch the number of its task.
+    #[tokio::test]
+    async fn a_branch_of_an_older_savrion_does_not_answer_for_its_task() {
+        let data = tempfile::tempdir().unwrap();
+        let e = Engine::open(data.path(), true).unwrap();
+        let mut first = failed();
+        (first.works, first.project) = (WorksIn::Alone, String::new());
+        first.send = Some("one".into());
+        first.created = "2026-12-20T10:00:00.000Z".into();
+        let mut branch = first.clone();
+        (branch.id, branch.chat) = ("branch".into(), "branch-chat".into());
+        branch.created = "2026-12-21T10:00:00.000Z".into();
+        for task in [branch, first.clone()] {
+            e.hub.change(Change::Task { task });
+        }
+        assert_eq!(e.hub.task_of_send("one").map(|t| t.id), Some(first.id));
     }
 
     /// Both starts looked before the other one was saved.
