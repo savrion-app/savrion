@@ -1,0 +1,32 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: start-both"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / old and new in turns"
+    runs-on: windows-2025
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "old and new in turns"
+        run: |
+          b() { npx vite build --outDir "$1" --emptyOutDir --logLevel warn; npx vite build --mode demo --outDir "$1-demo" --emptyOutDir --logLevel warn; }; git fetch -q --depth 1 origin cfe3c168bf37b1a7c23ac9e04cffbe244c30830e; git worktree add -q ../old FETCH_HEAD; (cd ../old/ui; npm ci --no-audit --no-fund --silent; b ../../savrion/ui/node_modules/.start/old); cd ui; b node_modules/.start/new; export SAVRION_DEMO=node_modules/.start; echo TRIAL; ROUNDS=2 RATES=1 node test/start-both.mjs; echo FULL; ROUNDS=30 node test/start-both.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
