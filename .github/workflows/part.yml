@@ -1,0 +1,43 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: release-013-arm64"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "mac / the real app, from 0.1.1 and 0.1.2"
+    runs-on: macos-15
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: savrion-macos-arm64, path: from, run-id: '51461155242', github-token: '${{ github.token }}' }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "the real app, from 0.1.1 and 0.1.2"
+        run: |
+          export ARCH=arm64; set -eu
+          (cd from && shasum -a 256 --check SHA256SUMS-$ARCH.txt); failed=0
+          TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX); export TMPDIR
+          clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit -o "$RUNNER_TEMP/drive.dylib" ui/test/window/mac-drive.m
+          for v in 0.1.1 0.1.2; do mkdir -p released/$v
+            for f in Savrion-macos-$ARCH.tar.gz SHA256SUMS.txt; do curl -fsSL --retry 3 -o released/$v/$f https://github.com/savrion-app/savrion/releases/download/v$v/$f; done
+            echo "== $v"; E2E_OUT="$PWD/out/$v" SAVRION_DRIVE_LIBRARY="$RUNNER_TEMP/drive.dylib" node packaging/test-self-update.mjs app released/$v/Savrion-macos-$ARCH.tar.gz from/Savrion-macos-$ARCH.tar.gz || { failed=1; echo "::error::from $v"; }
+          done
+          exit $failed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-mac, path: out, if-no-files-found: ignore, retention-days: 7 }
