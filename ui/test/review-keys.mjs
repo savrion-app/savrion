@@ -161,8 +161,10 @@ await withEdge(async (p) => {
     await click('.review .bar .b', 'Send back 2'); await until(p, 'window.letGo', 'the message is on its way')
     await click('.side .nav', 'Overview'); await there('.ov-task'); await until(p, `!document.querySelector('.review')`, 'another screen'); await p.key('ArrowLeft', { alt: true }); await there(box)
     await p.run((s) => { const e = document.querySelector(s); e.focus(); e.setSelectionRange(e.value.length, e.value.length) }, box); await p.type(' and more'); await p.key('Enter'); await wait(150)
-    await p.run(() => window.letGo()); await wait(500)
-    assert.deepEqual(await p.run(() => Object.keys(localStorage).filter((k) => k.startsWith('review:')).flatMap((k) => JSON.parse(localStorage[k]).comments.map((c) => c.text))), ['First words and more'])
+    const kept = () => p.run(() => Object.keys(localStorage).filter((k) => k.startsWith('review:')).flatMap((k) => JSON.parse(localStorage[k]).comments.map((c) => c.text)))
+    assert.deepEqual(await kept(), ['Why twice?', 'First words and more'], 'both are there until the answer comes')
+    await p.run(() => window.letGo()); for (let i = 0; i < 100 && (await kept()).length > 1; i++) await wait(100)
+    assert.deepEqual(await kept(), ['First words and more'])
   })
 
   await part('overview merge waits for review', async () => {
