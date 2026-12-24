@@ -276,6 +276,29 @@ await withEdge(async (p) => {
     await until(p, () => !localStorage.early || localStorage.early === 'null', 'nothing waits any more'); assert.equal(await again(), false); assert.equal((await rows()).length, 1); assert.equal((await asked('task.start')).length, 1)
   })
 
+  // The engine had the message all the same, and was only slow: its task comes after you changed the words here.
+  const arrives = () => p.run(() => { const copy = window.structuredClone; window.structuredClone = (v, o) => { const r = copy(v, o); if (r.t !== 'snapshot') return r; window.structuredClone = copy; const a = window.asked.find((x) => x.cmd === 'task.start').args, at = r.snapshot.tasks[0]?.created ?? new Date(Date.now() - 1000).toISOString()
+    return { t: 'changes', changes: [{ is: 'task', task: { id: 'kept', chat: 'kept-chat', project: '', title: 'Make a page', agent: a.agent, account: '', model: a.model, effort: a.effort, setting: a.setting, state: 'working', since: at, created: at, problem: null, lines: { files: 0, added: 0, removed: 0 }, question: null, queue: [], context: null, merge: null, seq: 0, now: null, deleted: null, checks: [], works: 'alone', also: [], no_undo: [], subagents: 0, put: { pinned: false }, send: a.send } }] } }; window.restart() })
+  const lost = async () => { await open('empty&signedout&restartlost'); await asks(); await send('Make a page'); await waits(); await signsIn(); await until(p, () => document.querySelector('.box.waits textarea'), 'it starts') }
+  const known = async () => { await p.run(() => window.restart()); await until(p, has('Savrion restarted before it could start'), 'now it is known') }
+  const edits = async () => { await press('.fr-e button', 'Edit message'); await until(p, () => document.activeElement?.matches('.fr-ed textarea'), 'the editor'); await p.type(' in green') }
+  const chatBox = async (t) => { await until(p, () => !localStorage.early || localStorage.early === 'null', 'nothing waits any more'); await until(p, () => document.querySelector('.chat .box:not(.waits) textarea'), 'the real chat'); await wait(300); assert.equal(await p.run(() => document.querySelector('.chat .box textarea').value), t); assert.equal((await rows()).length, 1) }
+  await test('its task comes late: what you typed since is in the box', async () => {
+    await lost(); await p.type('and this'); await known(); assert.equal((await bubble()).t, 'Make a page\nand this')
+    await arrives(); await chatBox('and this'); assert.equal((await asked('task.start')).length, 1)
+  })
+  await test('its task comes late: the message as you changed it is in the box', async () => {
+    await lost(); await known(); await edits(); await p.key('Enter'); await until(p, () => !document.querySelector('.fr-ed'), 'saved')
+    await arrives(); await chatBox('Make a page in green')
+  })
+  await test('its task comes while you still change the message: the new words are in the box', async () => {
+    await lost(); await known(); await edits(); await arrives(); await chatBox('Make a page in green')
+  })
+  await test('changed and sent again, and that starts: nothing of it stands in the box as well', async () => {
+    await lost(); await p.type('and this'); await known(); await press('.dock button', 'Send again')
+    await until(p, () => window.asked.filter((r) => r.cmd === 'task.start').length === 2, 'again'); await chatBox(''); assert.equal((await asked('task.start'))[1].text, 'Make a page\nand this')
+  })
+
   await test('a waiting chat has no window of its own: not from the menu, the keys or by dragging it out', async () => {
     await open('empty&signedout'); await send('Make a page'); await waits()
     const opened = () => p.run(() => window.asked.filter((x) => x.do === 'open').length), mouse = (type, x, y, more = {}) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !more.buttons ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, ...more })
