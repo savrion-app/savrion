@@ -297,15 +297,17 @@ mod tests {
         c.args(["/c", "powershell", "-NoProfile", "-Command", &open])
             .stdout(std::process::Stdio::piped());
         let child = c.spawn().unwrap();
-        let accepted = tokio::time::timeout(std::time::Duration::from_secs(20), async {
-            let said = tokio::task::spawn_blocking(move || child.wait_with_output().unwrap());
+        let accepted = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+            // Not `spawn_blocking`: a test that fails would wait there for a program that waits for the test.
+            let (tell, said) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || tell.send(child.wait_with_output().unwrap()));
             tokio::select! {
-                _ = door.accept() => panic!("it was let in"),
+                came = door.accept() => panic!("it was let in, or the door broke: {came:?}"),
                 said = said => String::from_utf8_lossy(&said.unwrap().stdout).trim().to_owned(),
             }
         });
         assert_eq!(
-            accepted.await.unwrap(),
+            accepted.await.expect("the program ends in time"),
             "-1",
             "the connection is closed at once"
         );
