@@ -9,7 +9,7 @@ import { taskItems } from './task-menu'
 import { keyOf, useSettings } from './theme'
 import type { FileChange, Problem, Task } from './types'
 import { baseOf } from './works'
-import { act, medium, nextTask, openTab, say, togglePanel, useCol, useLayer, useUi, view, waitingTasks } from './ui'
+import { act, medium, nextTask, openTab, panels, say, togglePanel, useCol, useLayer, useUi, view, waitingTasks } from './ui'
 import { Place } from './where'
 import { branchLine } from './stands'
 import { editAt } from './goto'
@@ -17,7 +17,7 @@ import { inFolders } from './startup-label'
 
 export function TaskTitle({ id }: { id: string }) {
   useWorld()
-  const t = useTask(id), u = useUi(), mirrored = useSettings().sidebar === 'right'; useSignal(sAny)
+  const t = useTask(id), mirrored = useSettings().sidebar === 'right'; useUi(); useSignal(sAny); useSignal(panels.s)
   const [edit, setEdit] = useState(() => renames.id === id), [menu, setMenu] = useState<false | 'window' | 'task'>(false), { on, many } = useCol()
   useLayoutEffect(() => { if (!on) return; act.rename = () => setEdit(true); return () => { act.rename = undefined } }, [on])
   useEffect(() => { renames.id = null }, [])
@@ -30,7 +30,7 @@ export function TaskTitle({ id }: { id: string }) {
     <TitleBar right={<>
       {editor && <Editor t={t} button first={() => setMenu(false)} />}
       {others && !many && <NextB n={waiting.length} />}
-      {inChat && <B k="gho" icon={mirrored ? 'panel-left' : 'panel-right'} lab={`${u.panel ? 'Hide' : 'Show'} the changes, ${keyOf('panel')}`} data-shot="panel" onClick={togglePanel} />}
+      {inChat && <B k="gho" icon={mirrored ? 'panel-left' : 'panel-right'} lab={`${panels.n ? 'Hide' : 'Show'} the ${medium() || t.lines.files ? 'changes' : 'files'}, ${keyOf('panel')}`} data-shot="panel" onClick={togglePanel} />}
       <span className="drop down"><B k="gho" icon="ellipsis" lab="More for this task" aria-haspopup="menu" aria-expanded={!!menu} data-opens={menu ? 'on' : undefined} onClick={() => setMenu(menu ? false : mine ? 'window' : 'task')} />{menu === 'window' && <Suspense fallback={null}><OwnMenu close={() => setMenu(false)} more={() => setMenu('task')} /></Suspense>}{menu === 'task' && <Menu className="end" style={{ width: 'max-content' }} label="This task" close={() => setMenu(false)} items={taskItems([t], editor || !canEdit(t) ? undefined : () => act.editor?.())} />}{!editor && <Editor t={t} first={() => setMenu(false)} />}</span>{many && <Suspense fallback={null}><ColActs id={id} /></Suspense>}</>}>
       <AgentLogo a={t.agent} z={15} />
       {edit ? <Rename t={t} done={() => setEdit(false)} /> : <h1 title={t.title} dir="auto" data-tauri-drag-region={many ? undefined : true} onPointerDown={many ? (e) => dragChat(e, id) : undefined} onMouseDown={(e) => {

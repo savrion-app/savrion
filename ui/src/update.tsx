@@ -72,7 +72,7 @@ export function Problem({ why, u, first, bare }: { why: Why; u: Updates; first?:
 }
 
 function WhatsNew({ u, close }: { u: Updates; close: () => void }) {
-  const w = useWorld(), it = u.ready ?? u.done, works = [...w.tasks.values()].some(waitsForTask), runs = u.doing === null && u.calm?.runs.length ? u.calm.runs : null
+  const w = useWorld(), it = u.ready ?? u.done, all = [...w.tasks.values()].filter(waitsForTask), works = all.length > 0, asks = works && all.every((t) => t.state === 'question'), runs = u.doing === null && u.calm?.runs.length ? u.calm.runs : null
   const why = u.problem ? whyOf(u.problem, u) : null, getting = u.doing === 'getting' || u.doing === 'looking'
   // Nothing is left to show: it was seen, thrown away, or the problem went.
   const empty = !it && !why && !getting
@@ -103,10 +103,10 @@ function WhatsNew({ u, close }: { u: Updates; close: () => void }) {
     {why && <Problem why={why} u={u} bare={!!failed} />}
     {going && <Bar label="Restarting" />}
     {u.ready && (!failed || again) && <p className="upd-n" role="status">{going ? `Savrion closes, ${u.admin ? 'your computer asks for your password, ' : ''}installs ${it.version} and opens again.`
-      : waiting ? `${u.calm?.works.length ? `${named(u.calm.works)} isn’t done yet. ` : ''}Savrion restarts by itself when no agent works and you aren’t typing.`
+      : waiting ? `${u.calm?.works.length ? `${named(u.calm.works)} ${asks && u.calm.works.every((x) => all.some((t) => t.title === x)) ? `wait${u.calm.works.length > 1 ? '' : 's'} for your answer` : 'isn’t done yet'}. ` : ''}Savrion restarts by itself when no agent works and you aren’t typing.`
       : runs ? `This ends ${named(runs)}, which an agent started. You can start it again from its chat.`
       : again ? `Trying again restarts Savrion${works ? ' once no agent works' : ''}. ${stays}`
-      : works ? `An agent is still working. Savrion restarts once none is. ${stays}`
+      : works ? `An agent ${asks ? 'waits for your answer. Savrion restarts once it’s done' : 'is still working. Savrion restarts once none is'}. ${stays}`
       : u.admin ? `Your computer asks for your password first. ${stays}` : `${stays} Quitting Savrion installs it too.`}</p>}
     {!going && <div className="acts">{!u.ready ? <B k="pri" h={34} data-first onClick={close}>Close</B>
       : waiting ? <><B k="pri" h={34} data-first onClick={late(close)}>Fine</B><B k="gho" h={34} onClick={late(() => void update({ do: 'cancel' }))}>Don’t restart</B></>
