@@ -109,6 +109,22 @@ await withEdge(async (p) => {
     await row('.env'); await sees('holds secrets', '.fp'); assert.equal(await p.run(`!!${find('.fp .b', 'Change this file')}`), false)
   })
 
+  await part('own window', async () => {
+    // Typed here, typed on in a window of its own, and back: the newest words are there, not the ones this window remembers.
+    await open(); await files(); await row('src'); await edit('README.md'); await toEnd(); await p.type('From the first window'); await sees('Not saved', '.fp header'); await wait(600)
+    await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.key('n', { ctrl: true, shift: true }); await until(p, `document.querySelector('.nav.task [aria-label="In its own window"]')`, 'the chat has a window of its own'); await not('.ed')
+    // The other window isn't there in the demo, so what it writes is written here, in the same place.
+    const id = await p.run(() => new Promise((yes, no) => {
+      const r = indexedDB.open('unsaved', 1); r.onerror = no
+      r.onsuccess = () => { const t = r.result.transaction('drafts', 'readwrite'), s = t.objectStore('drafts'), c = s.openCursor(); let id; c.onsuccess = () => { const x = c.result; if (!x) return; id = x.value.task; x.update({ ...x.value, text: x.value.text + ' and the second' }) }; t.oncomplete = () => { r.result.close(); yes(id) } }
+    }))
+    await p.run((task) => { window.fromWindow({ is: 'list', all: [] }); window.fromWindow({ is: 'left', task, draft: null, then: 'open' }) }, id)
+    await until(p, `document.querySelector('.chat .box textarea')`, 'the chat is back'); if (!(await n('.tr'))) await files(); if (!(await n('.ed .cm-content'))) await row('README.md')
+    await until(p, `document.querySelector('.ed .cm-content')`, 'the editor'); await toEnd(); await holds('From the first window and the second')
+    // And it stays that way in what is kept.
+    await p.type('!'); await wait(700); await click('.fp .b', 'Close the file'); await not('.fp'); await click('.ft-u', 'README.md isn’t saved yet'); await until(p, `document.querySelector('.ed .cm-content')`, 'once more'); await toEnd(); await holds('and the second!')
+  })
+
   await part('keys', async () => {
     await open(); await files(); await row('src'); await row('src/app'); await edit('src/app/planner.ts'); await toEnd()
     // Tab is room in the way of the file, and the colours follow a comment that is still open.
