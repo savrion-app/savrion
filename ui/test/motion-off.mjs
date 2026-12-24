@@ -25,6 +25,16 @@ await withEdge(async (p) => {
   await again('a chat', `() => document.querySelectorAll('.nav.task')[0].click()`, `() => true`)
   await p.run(() => [...document.querySelectorAll('.side .nav')].find((e) => e.innerText.startsWith('Overview')).click()); await until(p, `document.querySelectorAll('.ov-need .ov-line').length > 2`, 'the overview'); await wait(700)
   await again('a row', `() => document.querySelectorAll('.ov-need .ov-line')[1].click()`, `(m) => m.a.id === 'glide'`)
+  // Words that an agent writes, and your own message above them: every new line moves the chat a little.
+  await p.run(() => [...document.querySelectorAll('.ov .ov-n')].find((b) => b.innerText.startsWith('Where do we round')).click()); await until(p, `document.querySelector('.dock .box textarea')`, 'the chat'); await wait(700)
+  await p.run(() => { moved = []; return savrionDemo.stream('Where do we round', 'Every price is rounded once, to whole cents, right before it is saved.\n\n'.repeat(30), 24, 16) })
+  assert.ok(await p.run(() => moved.filter((m) => m.a.effect.composite === 'add').length) > 5, 'the words flow')
+  // A whole block at once moves the chat further than a line.
+  await p.run(() => savrionDemo.stream('Where do we round', 'One moment.\n\n'.padEnd(200, 'A little more. ') + '\n\n' + '- Every price is rounded once\n'.repeat(12), 200, 400))
+  assert.ok(await p.run(() => moved.some((m) => m.a.effect.composite === 'add' && Math.abs(parseFloat(m.a.effect.getKeyframes()[0].transform.slice(11))) > 40)), 'a block glides')
+  await p.run(() => document.querySelector('.box textarea').focus()); await p.type('And in the bill?'); await p.key('Enter'); await until(p, `moved.some((m) => m.el.matches('.bubble'))`, 'your message settles')
+  for (let i = 0; i < 50 && (await left()).length; i++) await wait(100)
+  assert.deepEqual(await left(), [], 'what flowed is let go of')
   assert.deepEqual(p.errors, [])
 })
 console.log('ok  what moved is let go of')

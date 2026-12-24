@@ -3,6 +3,8 @@ import type { Row } from './rows'
 import { calm, DUR, EASE } from './ui'
 
 const MS = DUR.base
+/// Taken off once it is done, for the memory of the page (motion.ts, `run`): while an agent writes, every new line is one more.
+const off = (a: Animation) => { if (a.playState === 'finished') a.cancel() }
 /// Only you let go of the end. The browser also moves a page by itself, for example when it became shorter, and then the chat stays.
 /// `up`: whether you are moving the page upwards, or by hand, right now.
 export function hands(b: HTMLElement) {
@@ -31,14 +33,14 @@ export class Glide {
     if (Math.abs(all) < 1) return
     // Added to where it stands, so that the length of the page doesn't change.
     const a = e.animate([{ transform: `translateY(${all}px)` }, { transform: 'translateY(0px)' }], { duration: MS, easing: EASE, composite: 'add' })
-    this.runs.set(e, { a, d: all }); a.onfinish = () => { if (this.runs.get(e)?.a === a) this.runs.delete(e) }
+    this.runs.set(e, { a, d: all }); a.onfinish = () => { if (this.runs.get(e)?.a === a) this.runs.delete(e); off(a) }
   }
   /// Lines that flow end by themselves within a moment, also when you send something; only another size of the window ends them.
   stop(all = false) { for (const r of this.runs.values()) r.a.cancel(); this.runs.clear(); if (all) { for (const a of this.flowing) a.cancel(); this.flowing.clear() } }
   /// A line that an agent writes: added on top of what still moves, so the curve never starts again and the words flow.
   private flow(e: HTMLElement, d: number) {
     const a = e.animate([{ transform: `translateY(${d}px)` }, { transform: 'translateY(0px)' }], { duration: MS, easing: EASE, composite: 'add' })
-    this.flowing.add(a); a.onfinish = a.oncancel = () => this.flowing.delete(a)
+    this.flowing.add(a); a.oncancel = () => this.flowing.delete(a); a.onfinish = () => { this.flowing.delete(a); off(a) }
   }
   /// After everything stands in its new place. `spot`: the top and height of a row in the view. `from`: how far it was from the end, for a jump to it.
   done(win: HTMLElement, rows: Row[], first: number, last: number, spot: (i: number) => Spot, stick: boolean, from = 0) {
@@ -54,7 +56,8 @@ export class Glide {
     if (mine && (!before || Math.abs(before.h - mine.h) > 1)) {
       this.stop()
       // A new one settles gently into the place it already has: it starts almost there and almost seen.
-      if (!before) win.querySelector(`:scope > [data-i="${end}"] .bubble`)?.animate([{ opacity: 0.4, transform: 'translateY(6px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: DUR.base, easing: EASE })
+      const b = before ? null : win.querySelector(`:scope > [data-i="${end}"] .bubble`), a = b?.animate([{ opacity: 0.4, transform: 'translateY(6px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: DUR.base, easing: EASE })
+      if (a) a.onfinish = () => off(a)
       return
     }
     if (from > 1) { this.stop(); this.go(win, Math.min(from, 480)); return }
