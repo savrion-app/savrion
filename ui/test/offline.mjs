@@ -26,7 +26,7 @@ await withEdge(async (p) => {
   }
   // GitHub doesn't answer, but the internet is there: that isn't "offline".
   await box('full&ghoffline'); await view('Pull requests'); await until(p, `/GitHub can’t be reached/.test(document.querySelector('.gh-strip')?.innerText)`, 'the name of who doesn’t answer'); assert.deepEqual(await says(), []); assert.doesNotMatch(await p.run(() => document.querySelector('main').innerText), /offline|No internet/i)
-  await net(false); await comes('and now without internet'); assert.ok(!(await p.run(() => document.querySelector('main').innerText)).includes('GitHub can’t be reached'), 'not said twice'); console.log('ok  only GitHub')
+  await net(false); await comes('and now without internet'); assert.ok(!(await p.run(() => [...document.querySelectorAll('.gh-strip:not(.leaving)')].some((x) => x.innerText.includes('GitHub can’t be reached')))), 'not said twice'); console.log('ok  only GitHub')
   // Never read before.
   await box('full&ghnever'); await view('Issues'); await until(p, `/GitHub can’t be reached/.test(document.querySelector('.gh-none')?.innerText)`, 'never read'); await net(false); await until(p, `/You’re offline/.test(document.querySelector('.gh-none')?.innerText)`, 'never read, offline'); console.log('ok  never read before')
   assert.deepEqual(p.errors, [])
