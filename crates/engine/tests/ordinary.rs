@@ -267,3 +267,36 @@ async fn nothing_is_refused_when_every_file_has_a_copy() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// Between quotes `~` is only a letter to Bash. The home folder here is one of the test, never the real one.
+#[tokio::test]
+async fn a_quoted_home_folder_stays_where_it_is() {
+    for (command, home_goes) in [
+        ("rm -rf \"~/old\"", false),
+        ("rm -rf '~/old'", false),
+        ("rm -rf \\~/old", false),
+        ("rm -rf './~/old'", false),
+        ("rm -rf ~/old", true),
+        ("rm -rf \"$HOME/old\"", true),
+    ] {
+        let p = Place::new();
+        let home = p.data().with_file_name("home");
+        large(&home.join("old/film.mov"));
+        let mut c = p.command("50", &["--fake"]);
+        c.env("HOME", &home).env("USERPROFILE", &home);
+        let _engine = Engine(c.spawn().unwrap());
+        let mut w = p.window().await;
+        let task = begin(&p, &mut w, true).await;
+        let (no, went) = run(&mut w, &task, command).await;
+        println!("{command}: {no:?} {went:?}");
+        assert_eq!(
+            !home.join("old").exists(),
+            home_goes,
+            "{command}: {no:?} {went:?}"
+        );
+        assert!(
+            no.is_empty() && went.is_empty() != home_goes,
+            "{command}: {no:?} {went:?}"
+        );
+    }
+}
