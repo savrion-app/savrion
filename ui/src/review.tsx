@@ -272,8 +272,9 @@ function Open({ task, file }: { task: Task; file?: string }) {
 
   // ---------- which changes you see, and how
   const cols = useCols(box, wraps), chat = chatOf(task)
-  // Only what happens in the chat counts here, not the words of an answer that is still being written.
-  useSyncExternalStore(chat.signal.sub, () => `${chat.state} ${chat.more} ${chat.events.length} ${chat.events.at(-1)?.seq}`); useEffect(() => { void chat.load() }, [chat])
+  // Only what happens in the chat counts here, not the words of an answer that is still being written. What you type in a comment shows
+  // beside the code too: it is in the comment already, and is seen when the next words come.
+  useSyncExternalStore(chat.signal.sub, () => `${chat.state} ${chat.more} ${chat.events.length} ${chat.events.at(-1)?.seq} ${mine.comments.map((c) => c.text).join('\n')}`); useEffect(() => { void chat.load() }, [chat])
   // Before every message of yours the engine keeps how the files were. Since the first message is the same as everything.
   // After a merge it counts from the first message that came then: what is merged isn't a change anymore.
   const rows = chat.rows.list, mark = rows.findLastIndex((r) => r.k === 'me' && r.commit), cut = rows.findLastIndex((r, i) => i < mark && r.k === 'line' && r.icon === 'merge')
