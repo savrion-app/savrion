@@ -60,5 +60,6 @@ export function moveDrafts(task: Id, from: string, to: string) {
 }
 /// Everything that still waits a moment, at once.
 export const flushDrafts = () => Promise.all([...late.keys()].map(put))
+export const draftsWait = () => late.size > 0
 addEventListener('pagehide', () => void flushDrafts())
 document.addEventListener('visibilitychange', () => { if (document.hidden) void flushDrafts() })
