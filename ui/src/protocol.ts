@@ -616,7 +616,11 @@ setting: Setting, } } | { "cmd": "said.find", "args": { text: string, limit: num
 /**
  * It clashes with the branch it goes into: the agent puts them together first, as `task.solve` does. 
  */
-solve?: boolean, } } | { "cmd": "github.draft", "args": { task: string, } } | { "cmd": "task.pull", "args": { task: string, seen: string, repo: string, branch_repo: string, branch: string, into: string, title: string, text: string, message: string, leave: Array<string>, reviewers: Array<string>, draft: boolean, } } | { "cmd": "task.push", "args": { task: string, seen: string, branch_repo: string, branch: string, message: string, leave: Array<string>, after: string | null, } } | { "cmd": "github.signin", "args": Record<symbol, never> } | { "cmd": "github.signin.stop", "args": Record<symbol, never> } | { "cmd": "task.solve", "args": { task: string, text?: string | null, } } | { "cmd": "task.solve.back", "args": { task: string, } } | { "cmd": "git.look", "args": { task?: string | null, } } | { "cmd": "clash.answer", "args": { id: string, first: string | null, text?: string | null, } } | { "cmd": "project.pull", "args": { project: string, } } | { "cmd": "project.branches", "args": { project: string, } } | { "cmd": "project.branch.open", "args": { project: string, branch: BranchRef, } } | { "cmd": "project.branch.new", "args": { project: string, name: string, } } | { "cmd": "file.keep", "args": { name: string, data: string, } } | { "cmd": "file.look", "args": { file: string, 
+solve?: boolean, 
+/**
+ * As in `task.start`. Only when `World::once` says so. 
+ */
+send?: string | null, } } | { "cmd": "github.draft", "args": { task: string, } } | { "cmd": "task.pull", "args": { task: string, seen: string, repo: string, branch_repo: string, branch: string, into: string, title: string, text: string, message: string, leave: Array<string>, reviewers: Array<string>, draft: boolean, } } | { "cmd": "task.push", "args": { task: string, seen: string, branch_repo: string, branch: string, message: string, leave: Array<string>, after: string | null, } } | { "cmd": "github.signin", "args": Record<symbol, never> } | { "cmd": "github.signin.stop", "args": Record<symbol, never> } | { "cmd": "task.solve", "args": { task: string, text?: string | null, } } | { "cmd": "task.solve.back", "args": { task: string, } } | { "cmd": "git.look", "args": { task?: string | null, } } | { "cmd": "clash.answer", "args": { id: string, first: string | null, text?: string | null, } } | { "cmd": "project.pull", "args": { project: string, } } | { "cmd": "project.branches", "args": { project: string, } } | { "cmd": "project.branch.open", "args": { project: string, branch: BranchRef, } } | { "cmd": "project.branch.new", "args": { project: string, name: string, } } | { "cmd": "file.keep", "args": { name: string, data: string, } } | { "cmd": "file.look", "args": { file: string, 
 /**
  * Used once. 
  */
@@ -2013,7 +2017,11 @@ setting: Setting, } } | { "cmd": "said.find", "args": { text: string, limit: num
 /**
  * It clashes with the branch it goes into: the agent puts them together first, as `task.solve` does. 
  */
-solve?: boolean, } } | { "cmd": "github.draft", "args": { task: string, } } | { "cmd": "task.pull", "args": { task: string, seen: string, repo: string, branch_repo: string, branch: string, into: string, title: string, text: string, message: string, leave: Array<string>, reviewers: Array<string>, draft: boolean, } } | { "cmd": "task.push", "args": { task: string, seen: string, branch_repo: string, branch: string, message: string, leave: Array<string>, after: string | null, } } | { "cmd": "github.signin", "args": Record<symbol, never> } | { "cmd": "github.signin.stop", "args": Record<symbol, never> } | { "cmd": "task.solve", "args": { task: string, text?: string | null, } } | { "cmd": "task.solve.back", "args": { task: string, } } | { "cmd": "git.look", "args": { task?: string | null, } } | { "cmd": "clash.answer", "args": { id: string, first: string | null, text?: string | null, } } | { "cmd": "project.pull", "args": { project: string, } } | { "cmd": "project.branches", "args": { project: string, } } | { "cmd": "project.branch.open", "args": { project: string, branch: BranchRef, } } | { "cmd": "project.branch.new", "args": { project: string, name: string, } } | { "cmd": "file.keep", "args": { name: string, data: string, } } | { "cmd": "file.look", "args": { file: string, 
+solve?: boolean, 
+/**
+ * As in `task.start`. Only when `World::once` says so. 
+ */
+send?: string | null, } } | { "cmd": "github.draft", "args": { task: string, } } | { "cmd": "task.pull", "args": { task: string, seen: string, repo: string, branch_repo: string, branch: string, into: string, title: string, text: string, message: string, leave: Array<string>, reviewers: Array<string>, draft: boolean, } } | { "cmd": "task.push", "args": { task: string, seen: string, branch_repo: string, branch: string, message: string, leave: Array<string>, after: string | null, } } | { "cmd": "github.signin", "args": Record<symbol, never> } | { "cmd": "github.signin.stop", "args": Record<symbol, never> } | { "cmd": "task.solve", "args": { task: string, text?: string | null, } } | { "cmd": "task.solve.back", "args": { task: string, } } | { "cmd": "git.look", "args": { task?: string | null, } } | { "cmd": "clash.answer", "args": { id: string, first: string | null, text?: string | null, } } | { "cmd": "project.pull", "args": { project: string, } } | { "cmd": "project.branches", "args": { project: string, } } | { "cmd": "project.branch.open", "args": { project: string, branch: BranchRef, } } | { "cmd": "project.branch.new", "args": { project: string, name: string, } } | { "cmd": "file.keep", "args": { name: string, data: string, } } | { "cmd": "file.look", "args": { file: string, 
 /**
  * Used once. 
  */
@@ -2941,7 +2949,7 @@ git: Problem | null, waits: Array<Wait>,
  */
 clashes?: Array<TaskClash>, 
 /**
- * This engine knows `send` in `task.send`, so a message that comes again isn't sent twice. An older one says nothing and
+ * This engine knows `send` in `task.send` and `github.task`, so a message that comes again isn't sent twice. An older one says nothing and
  * takes no notice of it.
  */
 once?: boolean, };

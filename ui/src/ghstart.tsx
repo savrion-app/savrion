@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { tell } from './ask'
-import { sendOnce } from './once'
+import { sendOnce, startOnce } from './once'
 import { type Choice, Composer } from './composer'
 import { afterPlan, choseMode, lastChoice } from './first'
 import { taskOf } from './github'
@@ -52,7 +52,7 @@ export function useQuote(project: Id, part: GitHubPart | null, revision: string 
   return part && result?.key === key ? result : { quote: null, problem: null }
 }
 export async function startTask(b: { project: Id; number: number; pull: boolean; title: string; solve?: boolean }, c: Choice, text: string, quote: string, files: string[]): Promise<boolean> {
-  const r = await tell({ cmd: 'github.task', args: { project: b.project, number: b.number, pull: b.pull, title: b.title, quote, text, files, ...c, after_plan: afterPlan(), solve: b.solve ?? false } })
+  const r = await startOnce({ project: b.project, number: b.number, pull: b.pull, title: b.title, quote, text, files, ...c, after_plan: afterPlan(), solve: b.solve ?? false })
   if (r?.is !== 'task') return false
   world.tasks.has(r.task.id) || world.tasks.set(r.task.id, r.task); looked(r.task); go({ at: 'chat', task: r.task.id })
   return true
