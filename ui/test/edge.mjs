@@ -183,6 +183,7 @@ async function drive(use, how) {
       }),
       /// Every page starts like on a new computer. `keep`: with what the last one saved.
       open: async (query, keep = false) => {
+        pages++
         if (!keep || site < 0) site = (site + 1) % 4
         if (!sites[site]) {
           const web = sites[site] = createServer(serve)
@@ -218,9 +219,14 @@ export async function till(f, what, ms = 25_000) {
   late(t, name())
 }
 
+/// How many pages this test file opened. One more when the first has come.
+let pages = 0
 /// Waits until something is true on the page. Long, because other work on this computer can hold a page up for seconds.
+/// The first page of a test file can take far longer on a machine that just started, so the first wait there gets a minute. Later waits don't,
+/// so a slow app still shows. A limit under 15 seconds measures something and stays.
 export async function until(p, f, what, ms = 25_000) {
   const t = Date.now()
+  if (pages === 1 && ms >= 15_000) ms = Math.max(ms, 60_000)
   // The page itself can hang too: then the error of that request says what was waited for.
   const yes = () => p.run(`!!(${typeof f === "string" ? f : `(${f})()`})`).catch((e) => { throw e.hung ? Object.assign(new Error(`${e.message}. It waited for: ${what}`), { hung: true }) : e })
   while (!(await yes())) {
@@ -232,5 +238,6 @@ export async function until(p, f, what, ms = 25_000) {
     }
     await wait(60)
   }
+  if (pages === 1) pages++
   late(t, what)
 }
