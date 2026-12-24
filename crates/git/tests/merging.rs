@@ -882,6 +882,90 @@ fn work_of_the_user_after_a_crash_is_kept() {
     w.merge("t", &c).unwrap();
 }
 
+/// A project with a folder, and a task that made a file of it.
+fn folder_became_a_file(w: World, name: &str) -> (World, git::Copy) {
+    write(&w.user, &format!("{name}/a.txt"), "a\n");
+    write(&w.user, &format!("{name}/deep/b.txt"), "b\n");
+    if w.project.base.is_some() {
+        commit_all(&w.user, "a folder");
+    }
+    let c = w.copy("t");
+    fs::remove_dir_all(c.folder.join(name)).unwrap();
+    write(&c.folder, "place", "a file\n");
+    (w, c)
+}
+
+const YOURS: &str = "something of your own";
+
+#[test]
+fn what_the_user_has_in_a_folder_stays() {
+    for w in [World::new(), World::documents()] {
+        let (w, c) = folder_became_a_file(w, "place");
+        for own in ["place/.env", "place/deep/.env"] {
+            write(&w.user, own, "KEY=mine\n");
+            w.refused("t", &c, FolderBusy, YOURS);
+            assert_eq!(read_text(&w.user, own), "KEY=mine\n");
+            fs::remove_file(w.user.join(own)).unwrap();
+        }
+        // An empty one isn't in the way.
+        fs::create_dir_all(w.user.join("place/empty/too")).unwrap();
+        if w.project.base.is_some() {
+            w.merge("t", &c).unwrap();
+            assert_eq!(read_text(&w.user, "place"), "a file\n");
+        }
+    }
+}
+
+/// What is somewhere else on the computer stays too.
+#[test]
+fn what_is_somewhere_else_stays_whole() {
+    let (w, c) = folder_became_a_file(World::new(), "place");
+    let far = w.dir.path().join("far");
+    write(&far, "in/p.txt", "precious\n");
+    for link in ["place/x.local", "place/deep/x.local"] {
+        let link = w.user.join(link);
+        junction(&link, &far);
+        w.refused("t", &c, FolderBusy, YOURS);
+        assert_eq!(read_text(&far, "in/p.txt"), "precious\n");
+        assert_eq!(read_text(&link, "in/p.txt"), "precious\n");
+        computer::unlink_folder(&link).unwrap();
+    }
+    w.merge("t", &c).unwrap();
+    assert_eq!(read_text(&w.user, "place"), "a file\n");
+}
+
+/// The same on a Mac and Linux.
+#[cfg(unix)]
+#[test]
+fn what_is_somewhere_else_stays_whole_on_unix() {
+    let (w, c) = folder_became_a_file(World::new(), "place");
+    let far = w.dir.path().join("far");
+    write(&far, "p.txt", "precious\n");
+    let link = w.user.join("place/x.local");
+    let up = Path::new("../..").join(far.strip_prefix(w.dir.path()).unwrap());
+    for to in [far.clone(), far.join("p.txt"), up, "nowhere".into()] {
+        std::os::unix::fs::symlink(&to, &link).unwrap();
+        w.refused("t", &c, FolderBusy, YOURS);
+        assert_eq!(read_text(&far, "p.txt"), "precious\n");
+        assert_eq!(fs::read_link(&link).unwrap(), to);
+        fs::remove_file(&link).unwrap();
+    }
+    w.merge("t", &c).unwrap();
+    assert_eq!(read_text(&w.user, "place"), "a file\n");
+}
+
+/// Where that is the same name, the folder can have other capitals than the file.
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn such_a_folder_with_other_capitals() {
+    let (w, c) = folder_became_a_file(World::new(), "Place");
+    write(&w.user, "Place/.env", "KEY=mine\n");
+    w.refused("t", &c, FolderBusy, YOURS);
+    fs::remove_file(w.user.join("Place/.env")).unwrap();
+    w.merge("t", &c).unwrap();
+    assert_eq!(read_text(&w.user, "place"), "a file\n");
+}
+
 /// A kill while the journal was written leaves `<id>.new`. The next start takes it away, and nothing else.
 #[test]
 fn a_half_written_journal_goes_at_the_next_start() {

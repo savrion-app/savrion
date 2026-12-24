@@ -496,6 +496,8 @@ impl Git {
                 return Err(busy(refresh));
             }
             let found = self.no_planted(&top, &plan.files, Some(commit), hold)?;
+            // Once more, right before Git writes.
+            room_is_free(&top, &plan.files)?;
             started = true;
             let out = git().knowing(found).args(["read-tree", "-m", "-u", &plan.tip, commit]).run()?;
             if out.code != 0 {
@@ -986,9 +988,28 @@ fn places_are_free(top: &Path, files: &[Entry]) -> Result<(), Problem> {
     Err(named(ProblemKind::FolderBusy, text, taken.into_iter().collect()))
 }
 
+/// The same, only for folders that make room for a file. Quick, also with many new files.
+fn room_is_free(top: &Path, files: &[Entry]) -> Result<(), Problem> {
+    let mut folders = HashSet::new();
+    for e in files.iter().filter(|e| e.state == 'D') {
+        for (i, _) in e.path.rmatch_indices('/') {
+            if !folders.insert(lower(&e.path[..i])) {
+                break;
+            }
+        }
+    }
+    let comes = |e: &Entry| e.state == 'A' && folders.contains(&lower(&e.path));
+    if folders.is_empty() || !files.iter().any(comes) {
+        return Ok(());
+    }
+    let some: Vec<Entry> = files.iter().filter(|e| e.state == 'D' || comes(e)).cloned().collect();
+    places_are_free(top, &some)
+}
+
 /// Where the user has something of their own in the place of a new file, or a link in the place of a folder.
 pub(crate) fn taken(top: &Path, files: &[Entry]) -> HashSet<String> {
     let gone: HashSet<String> = files.iter().filter(|e| e.state == 'D').map(|e| lower(&e.path)).collect();
+    let goes: HashSet<&str> = files.iter().filter(|e| e.state == 'D').map(|e| e.path.as_str()).collect();
     let mut taken = HashSet::new();
     // Each folder once: what is there, if it isn't a folder. True: a link.
     let mut seen: HashMap<&str, Option<bool>> = HashMap::new();
@@ -1011,8 +1032,13 @@ pub(crate) fn taken(top: &Path, files: &[Entry]) -> HashSet<String> {
             && let Ok(m) = fs::symlink_metadata(top.join(&e.path))
         {
             let path = lower(&e.path);
-            // A folder whose files all go may become a file. Git still looks if the user has more in it.
-            if !gone.contains(&path) && !(m.is_dir() && gone.iter().any(|g| within(g, &path))) {
+            // A folder whose files all go may become a file, when nothing else is in it.
+            let room = || {
+                m.is_dir()
+                    && gone.iter().any(|g| within(g, &path))
+                    && !crate::swap::holds_more(&top.join(&e.path), &e.path, &goes)
+            };
+            if !gone.contains(&path) && !room() {
                 taken.insert(e.path.clone());
             }
         }

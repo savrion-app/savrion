@@ -3,6 +3,7 @@
 //! Both go from one snapshot to another, and only touch a file that is still as the first one says. What anybody changed since
 //! then stays as it is, and `Undo::left` says so.
 
+use crate::merge::link_before;
 use crate::scan::Mode;
 use crate::tree::{Entry, Tree, within};
 use crate::{Git, State, Task, other};
@@ -196,16 +197,40 @@ fn above(name: &str) -> impl Iterator<Item = &str> {
     name.rmatch_indices('/').map(|(i, _)| &name[..i])
 }
 
+/// Folders that have to make room for a file, and have something in them that no snapshot has.
+pub(crate) fn unsaved(top: &Path, changed: &[Entry]) -> Vec<String> {
+    let gone: HashSet<&str> = changed.iter().filter(|e| e.state == 'D').map(|e| e.path.as_str()).collect();
+    let lost = |e: &&Entry| {
+        let full = top.join(&e.path);
+        e.state != 'D'
+            && Mode::of(&e.new_mode) != Mode::Submodule
+            && fs::symlink_metadata(&full).is_ok_and(|m| m.is_dir())
+            // A link on the way there goes first, and what it leads to stays.
+            && link_before(top, &e.path).is_none()
+            && holds_more(&full, &e.path, &gone)
+    };
+    changed.iter().filter(lost).map(|e| e.path.clone()).collect()
+}
+
 /// A file in this folder that doesn't make room.
-fn holds_more(folder: &Path, name: &str, gone: &HashSet<&str>) -> bool {
+pub(crate) fn holds_more(folder: &Path, name: &str, gone: &HashSet<&str>) -> bool {
     let Ok(all) = fs::read_dir(folder) else {
         return true;
     };
-    all.flatten().any(|e| {
+    all.into_iter().any(|e| {
+        // What can't be read is there.
+        let Ok(e) = e else { return true };
         let name = format!("{name}/{}", e.file_name().to_string_lossy());
         match e.file_type() {
             Ok(t) if t.is_dir() => holds_more(&e.path(), &name, gone),
-            _ => !gone.contains(name.as_str()),
+            _ if gone.contains(name.as_str()) => false,
+            // The same file, with other capitals in its name.
+            _ => {
+                !cfg!(any(windows, target_os = "macos")) || {
+                    let small = name.to_lowercase();
+                    !gone.iter().any(|g| g.to_lowercase() == small)
+                }
+            }
         }
     })
 }

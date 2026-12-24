@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use git::{Branch, Net, Onto, Push, Pushed};
 use protocol::{ClashKind, Problem, ProblemKind};
+use std::fs;
 use std::path::PathBuf;
 
 const URL: &str = "https://github.com/tide/pool.git";
@@ -508,4 +509,38 @@ fn what_is_new_on_github_comes_into_the_users_folder_or_nothing_changes() {
     assert_same_bytes(&before, &all(&user));
     assert_eq!(sh(&user, &["status", "--porcelain"]), "");
     assert!(!user.join(".git/MERGE_HEAD").exists());
+}
+
+#[test]
+fn getting_the_newest_leaves_what_the_user_has() {
+    let h = Hub::new();
+    let user = h.w.user.clone();
+    write(&user, "place/a.txt", "a\n");
+    commit_all(&user, "a folder");
+    sh(&user, &["push", "-q", "-u", "origin", "main"]);
+    let hers = h.w.dir.path().join("hers");
+    sh(&h.bare, &["clone", "-q", "-b", "main", h.bare.to_str().unwrap(), hers.to_str().unwrap()]);
+    fs::remove_dir_all(hers.join("place")).unwrap();
+    write(&hers, "place", "a file\n");
+    commit_all(&hers, "a file");
+    sh(&hers, &["push", "-q", "origin", "main"]);
+
+    let get = || h.w.git.bring(&h.w.project, &h.net);
+    let far = h.w.dir.path().join("far");
+    write(&far, "p.txt", "precious\n");
+    let refused = || {
+        let before = all(&user);
+        let said = get().unwrap_err();
+        assert!(said.kind == ProblemKind::FolderBusy && said.text.contains("something of your own"), "{said:?}");
+        assert_same_bytes(&before, &all(&user));
+        assert_eq!(read_text(&far, "p.txt"), "precious\n");
+    };
+    write(&user, "place/.env", "KEY=mine\n");
+    refused();
+    fs::remove_file(user.join("place/.env")).unwrap();
+    junction(&user.join("place/x.local"), &far);
+    refused();
+    computer::unlink_folder(&user.join("place/x.local")).unwrap();
+    get().unwrap();
+    assert_eq!(read_text(&user, "place"), "a file\n");
 }

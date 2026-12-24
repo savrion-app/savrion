@@ -487,7 +487,13 @@ impl Git {
     /// `goes`: these are removed, also when the `.gitignore` of `goal` leaves them out.
     fn put_surely(&self, t: &Task, now: &State, goal: &str, goes: &HashSet<String>) -> Result<(), Problem> {
         let tree = self.tree(t);
-        let gone = tree.between(&now.raw, goal)?.into_iter().filter(|e| e.state == 'D').map(|e| e.path);
+        let changed = tree.between(&now.raw, goal)?;
+        let lost = swap::unsaved(&t.copy, &changed);
+        if !lost.is_empty() {
+            let text = "A file has to come in the place of a folder, and Savrion has no copy of everything in there. Move or delete it first";
+            return Err(merge::named(ProblemKind::FolderBusy, text, lost));
+        }
+        let gone = changed.into_iter().filter(|e| e.state == 'D').map(|e| e.path);
         let gone: Vec<String> = gone.filter(|p| !goes.contains(p)).collect();
         if !gone.is_empty() {
             // What isn't in the list of Git stays.
