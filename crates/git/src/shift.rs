@@ -1,6 +1,7 @@
 //! What a task changed, on its way between its copy and a folder.
 
 use crate::merge::blobs;
+use crate::scan::not_a_name;
 use crate::{Git, Put, other};
 use protocol::{Id, LeftAlone, Problem};
 use std::fs;
@@ -67,6 +68,11 @@ impl Git {
             let mut no = |why: &str| left.push(LeftAlone { path: f.path.clone(), why: why.into() });
             let full = t.copy.join(&f.path);
             if !plain_way(&t.copy, &f.path) {
+                no(LINK);
+                continue;
+            }
+            // A change belongs to a file.
+            if fs::symlink_metadata(&full).is_ok_and(|m| !m.is_file()) {
                 no(LINK);
                 continue;
             }
@@ -145,7 +151,7 @@ impl Git {
 /// If nothing on the way to this file is a link or a file.
 fn plain_way(top: &Path, path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
-    let fine = |p: &&str| !["", ".", ".."].contains(p) && !p.contains(['\\', ':']) && !p.eq_ignore_ascii_case(".git");
+    let fine = |p: &&str| !not_a_name(p) && !p.contains(['\\', ':']);
     let mut at = top.to_path_buf();
     let folders = &parts[..parts.len() - 1];
     parts.iter().all(fine)

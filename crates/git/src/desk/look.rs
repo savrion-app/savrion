@@ -12,7 +12,7 @@ use super::steps::{self, BEHIND, Busy};
 use super::store::{From, Kept, Rank};
 use super::worth::{made, small_out, whole};
 use crate::push::key_file;
-use crate::scan::{can_save, is_env};
+use crate::scan::{can_save, is_env, not_a_name};
 use crate::tree::ignored;
 use crate::{other, run};
 use protocol::{Id, Problem};
@@ -415,8 +415,8 @@ impl Room<'_> {
         }
         let mut at = self.top.clone();
         let parts: Vec<&str> = path.split('/').collect();
-        let fine = |p: &&str| !p.is_empty() && *p != "." && *p != ".." && !p.contains(['\\', ':']);
-        if !parts.iter().all(|p| fine(p) && !p.eq_ignore_ascii_case(".git")) {
+        let fine = |p: &&str| !not_a_name(p) && !p.contains(['\\', ':']);
+        if !parts.iter().all(fine) {
             return false;
         }
         parts.iter().all(|p| {

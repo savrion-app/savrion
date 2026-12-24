@@ -157,6 +157,20 @@ pub fn can_save(name: &str) -> bool {
     !(device || short_git || name.ends_with(['.', ' ']) || name.contains(['\\', ':']))
 }
 
+/// If this part of a name can't be of a file of the user.
+pub fn not_a_name(part: &str) -> bool {
+    not_a_name_on(part, cfg!(windows))
+}
+
+/// `windows` is an argument, so each system can be tested on the other.
+fn not_a_name_on(part: &str, windows: bool) -> bool {
+    // Windows has its own rules for names.
+    let part = if windows { part.trim_end_matches(['.', ' ']) } else { part };
+    let start = part.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("git~"));
+    let short = windows && start && part[4..].bytes().all(|b| b.is_ascii_digit());
+    ["", ".", ".."].contains(&part) || part.eq_ignore_ascii_case(".git") || short
+}
+
 /// All `.env` files of a folder, without the ones that belong to packages.
 pub fn env_files(dir: &Path, rel: &str, found: &mut Vec<String>) {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -188,5 +202,23 @@ fn each_entry_has_its_kind() {
     assert_eq!(kind("120000"), "link");
     for mode in ["100644", "100755", "000000", ""] {
         assert_eq!(kind(mode), "file", "{mode}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn which_names_a_file_can_have() {
+        for name in ["", ".", "..", ".git", ".GIT"] {
+            assert!(not_a_name_on(name, true) && not_a_name_on(name, false), "{name:?}");
+        }
+        for name in [".git.", ".git ", ".Git. .", "GIT~1", "git~12.", ".. ", "..."] {
+            assert!(not_a_name_on(name, true) && !not_a_name_on(name, false), "{name:?}");
+        }
+        for name in [".gitignore", ".github", "git", "git~notes", "a.git", "é.txt", "aux.c"] {
+            assert!(!not_a_name_on(name, true) && !not_a_name_on(name, false), "{name:?}");
+        }
     }
 }
