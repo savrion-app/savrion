@@ -1,0 +1,16 @@
+import { writeFileSync } from 'node:fs'
+import { until, wait, withEdge } from './edge.mjs'
+const out = process.argv[2]
+await withEdge(async (p) => {
+  const blank = () => p.run(() => [...document.querySelectorAll('svg.i[stroke=currentColor]')].filter((s) => s.checkVisibility() && !s.innerHTML).map((s) => (s.closest('button')?.innerText || s.closest('button')?.ariaLabel || s.parentElement.className).trim().slice(0, 30)))
+  const use = () => p.run(() => [...document.querySelectorAll('.side-b .nav')].map((b) => [b.innerText.replace(/\s+/g, ' '), Math.round(b.getBoundingClientRect().top), !!b.querySelector('.gauge')].join('/')).join(' | '))
+  for (const [name, q, file] of [['icons, a new person', '?empty', /icons-more/], ['icons, with chats', '?full&still', /icons-more/], ['rings', '?full&still&use=0,78,84', /side-usage/]]) {
+    await p.size(1100, 760); p.slow(file); await p.open(q); await until(p, `document.querySelector('.box textarea, .hello-in, .chat')`, 'a screen', 15000).catch(() => console.log('   nothing but the frame while it is held')); await wait(2500)
+    console.log(name, '| held:', p.held(), '| parts there:', await p.run('document.documentElement.dataset.parts !== undefined'), '| icons without a drawing:', JSON.stringify(await blank()), '|', await use()); writeFileSync(`${out}/${name.replace(/\W+/g, '-')}.png`, await p.shot())
+    if (q.startsWith('?full') && name.startsWith('icons')) { await p.run(() => [...document.querySelectorAll('.nav.task')][1].click()); await wait(1500); console.log('   a chat pressed meanwhile:', await p.run(`!!document.querySelector('.chat .row, .review .bar, .chat .box')`), JSON.stringify(await blank())); writeFileSync(`${out}/chat-while-held.png`, await p.shot()) }
+    p.slow(); const t = Date.now(); await until(p, `document.querySelector('.box textarea, .hello-in, .chat')`, 'a screen'); console.log('   screen after release: ' + (Date.now() - t) + ' ms'); await wait(2500); console.log('   after:', JSON.stringify(await blank()), '|', await use(), '| errors', p.errors.length); p.errors.length = 0
+  }
+  // How long a row of a plan stands there before its ring, and how long an icon is missing, as the page opens.
+  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.seen = {}; { const look = () => { const now = performance.now(), rows = document.querySelectorAll('.nav.use').length; if (rows) seen.row ??= now; if (document.querySelector('.nav.use .gauge')) seen.ring ??= now; const none = [...document.querySelectorAll('svg.i[stroke=currentColor]')].some((s) => !s.innerHTML); if (none) { seen.gap ??= now; seen.gapEnd = undefined } else if (seen.gap) seen.gapEnd ??= now; requestAnimationFrame(look) }; requestAnimationFrame(look) }` })
+  for (const rate of [1, 4, 8]) { const l = []; for (let i = 0; i < 6; i++) { await p.size(1100, 760); await p.cdp('Emulation.setCPUThrottlingRate', { rate }); await p.open('?full&still&use=0,78,84'); await until(p, `document.querySelector('.nav.use .gauge')`, 'the rings'); await wait(1500); l.push(await p.run(() => [Math.round(seen.ring - seen.row), seen.gap ? Math.round((seen.gapEnd ?? performance.now()) - seen.gap) : 0])) } console.log(`LATER ${rate}x: ring after its row, ms: ${l.map((x) => x[0]).join(' ')} | a place without its icon, ms: ${l.map((x) => x[1]).join(' ')}`) }
+})
