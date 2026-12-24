@@ -427,7 +427,9 @@ fn own_rules(cwd: &Path) -> Option<String> {
     let read = |f: &str| {
         let file = cwd.join(f);
         let small = std::fs::metadata(&file).is_ok_and(|m| m.len() <= 256 * 1024);
-        small.then(|| std::fs::read_to_string(file).ok()).flatten()
+        small
+            .then(|| computer::read_plain_text(&file).ok())
+            .flatten()
     };
     let all = ["CLAUDE.md", ".claude/CLAUDE.md"]
         .into_iter()
@@ -1028,5 +1030,17 @@ mod tests {
         let found = limits(&usage);
         let names: Vec<_> = found.iter().map(|l| (l.name.as_str(), l.used)).collect();
         assert_eq!(names, [("5 hours", 42.5), ("Week, Fable", 7.0)]);
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn a_pipe_has_no_instructions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let name = tmp.path().join("CLAUDE.md");
+        let name = std::ffi::CString::new(name.to_str().unwrap()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+        let (done, ends) = std::sync::mpsc::channel();
+        std::thread::spawn(move || drop(done.send(own_rules(tmp.path()))));
+        assert_eq!(ends.recv_timeout(Duration::from_secs(20)), Ok(None));
     }
 }

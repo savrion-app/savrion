@@ -87,7 +87,7 @@ fn text(top: &Path, name: &str) -> Option<String> {
     if !plain_name(name) || agents::place(top, name) != Place::Inside {
         return None;
     }
-    std::fs::read_to_string(top.join(name)).ok()
+    computer::read_plain_text(&top.join(name)).ok()
 }
 
 /// The key as it is kept: without the lines of `.npmrc` that can hold a token.
@@ -210,5 +210,16 @@ pub fn clean(data: &Path) {
         if key.is_none() || old {
             remove(&path);
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    #[test]
+    fn a_pipe_is_not_a_lock_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        crate::fifo::make(&tmp.path().join("package-lock.json"));
+        let text = move || super::text(tmp.path(), "package-lock.json");
+        assert_eq!(crate::fifo::in_time(text), None);
     }
 }

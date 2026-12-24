@@ -15,6 +15,11 @@ struct Room {
     desk: Desk,
 }
 
+/// As a command finds them.
+fn found(top: &Path, names: &[&str]) -> Vec<PathBuf> {
+    names.iter().flat_map(|n| git::matching(top, n, true)).collect()
+}
+
 impl Room {
     fn new(w: World) -> Room {
         let desk = Desk { key: "p".into(), top: w.user.clone() };
@@ -492,10 +497,11 @@ fn only_what_nobody_has_is_moved_before_a_command_deletes_it() {
     let t = A.to_string();
     let names = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     r.w.git.desk_begin(&r.desk, &t, "d", &[]).unwrap();
-    let went =
-        r.w.git
-            .desk_rescue(&r.desk, &t, "Clean up", &names(&["src", "node_modules", "video/*", "nothing"]), false)
-            .unwrap();
+    let went = r
+        .w
+        .git
+        .desk_rescue(&r.desk, &t, "Clean up", &found(&r.w.user, &["src", "node_modules", "video/*", "nothing"]), false)
+        .unwrap();
     assert_eq!((went.went, went.left.len(), went.bytes), (names(&["video/film.mov"]), 0, 101_000_000));
     for gone in ["src", "node_modules", "video"] {
         fs::remove_dir_all(r.w.user.join(gone)).unwrap();
@@ -509,11 +515,11 @@ fn only_what_nobody_has_is_moved_before_a_command_deletes_it() {
 
     // Another task runs a command while this one is taken back. It didn't make those files.
     r.w.git.desk_begin(&r.desk, &t, "d2", &[]).unwrap();
-    r.w.git.desk_rescue(&r.desk, &t, "Clean up", &names(&["video"]), false).unwrap();
+    r.w.git.desk_rescue(&r.desk, &t, "Clean up", &found(&r.w.user, &["video"]), false).unwrap();
     r.w.git.desk_end(&r.desk, &t, "d2", &[]).unwrap();
     r.w.git.desk_begin(&r.desk, &B.to_string(), "b", &[]).unwrap();
     r.undo(A, None, None);
-    r.w.git.desk_rescue(&r.desk, &t, "Clean up", &names(&["other"]), false).unwrap();
+    r.w.git.desk_rescue(&r.desk, &t, "Clean up", &found(&r.w.user, &["other"]), false).unwrap();
     r.w.git.held_back(&r.w.git.held()[0].id, None).unwrap();
     assert!(r.names(B).is_empty(), "{:?}", r.names(B));
     r.w.git.desk_end(&r.desk, &B.to_string(), "b", &[]).unwrap();
@@ -523,7 +529,7 @@ fn only_what_nobody_has_is_moved_before_a_command_deletes_it() {
     let t = "t".to_string();
     let desk = Desk { key: t.clone(), top: c.folder.clone() };
     let full = outside.to_string_lossy().into_owned();
-    let went = r.w.git.desk_rescue(&desk, &t, "Clean up", &names(&["src", &full]), true).unwrap();
+    let went = r.w.git.desk_rescue(&desk, &t, "Clean up", &found(&c.folder, &["src", &full]), true).unwrap();
     assert!(went.went.len() == 1 && !outside.exists() && c.folder.join("src").exists(), "{went:?}");
     let (back, left) = r.w.git.aside_back(&desk, &t, &c.start, false).unwrap();
     assert!(back.len() == 1 && left.is_empty() && read(&outside, "one.mov") == docx(3));
@@ -1099,7 +1105,7 @@ fn packages_go_and_a_folder_with_their_name_stays() {
     let r = Room::new(w);
     r.message(A);
     let rescue = |p: &str| {
-        let got = r.w.git.desk_rescue(&r.desk, &A.to_string(), "t", &[p.into()], false).unwrap();
+        let got = r.w.git.desk_rescue(&r.desk, &A.to_string(), "t", &found(&r.w.user, &[p]), false).unwrap();
         (got.went, got.bytes)
     };
     assert_eq!(rescue("node_modules"), (vec![], 0));
@@ -1120,7 +1126,7 @@ fn a_link_with_a_slash_is_what_is_behind_it() {
     junction(&w.user.join("link"), &outside);
     let r = Room::new(w);
     r.message(A);
-    let rescue = |p: &str| r.w.git.desk_rescue(&r.desk, &A.to_string(), "t", &[p.into()], false).unwrap();
+    let rescue = |p: &str| r.w.git.desk_rescue(&r.desk, &A.to_string(), "t", &found(&r.w.user, &[p]), false).unwrap();
     assert!(rescue("link").went.is_empty() && outside.join("mine.mov").exists());
     let got = rescue("link/");
     assert!(got.went.len() == 1 && got.went[0].ends_with("films/mine.mov"), "{got:?}");

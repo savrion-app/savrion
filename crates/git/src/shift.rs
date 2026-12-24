@@ -1,6 +1,8 @@
 //! What a task changed, on its way between its copy and a folder.
 
+use crate::desk::NAME;
 use crate::merge::blobs;
+use crate::scan::stays_in;
 use crate::{Git, Put, other};
 use protocol::{Id, LeftAlone, Problem};
 use std::fs;
@@ -66,6 +68,10 @@ impl Git {
         for f in files {
             let mut no = |why: &str| left.push(LeftAlone { path: f.path.clone(), why: why.into() });
             let full = t.copy.join(&f.path);
+            if !stays_in(&f.path) {
+                no(NAME);
+                continue;
+            }
             if !plain_way(&t.copy, &f.path) {
                 no(LINK);
                 continue;
@@ -142,17 +148,15 @@ impl Git {
     }
 }
 
-/// If nothing on the way to this file is a link or a file.
+/// If nothing on the way to this file is a link or a file. Its name is one that [`stays_in`] knows.
 fn plain_way(top: &Path, path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
-    let fine = |p: &&str| !["", ".", ".."].contains(p) && !p.contains(['\\', ':']) && !p.eq_ignore_ascii_case(".git");
     let mut at = top.to_path_buf();
     let folders = &parts[..parts.len() - 1];
-    parts.iter().all(fine)
-        && folders.iter().all(|p| {
-            at.push(p);
-            fs::symlink_metadata(&at).map_or(true, |m| m.is_dir())
-        })
+    folders.iter().all(|p| {
+        at.push(p);
+        fs::symlink_metadata(&at).map_or(true, |m| m.is_dir())
+    })
 }
 
 pub(crate) fn without_returns(bytes: &[u8]) -> Vec<u8> {

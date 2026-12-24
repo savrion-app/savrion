@@ -268,6 +268,167 @@ async fn nothing_is_refused_when_every_file_has_a_copy() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// On Mac and Linux a `\` is a letter in a name, so these are two files.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_file_with_a_backslash_in_its_name_is_kept() {
+    for command in [
+        r"rm 'raw/old\c.mov'",
+        r"rm raw/old\\c.mov",
+        r#"rm "raw/old\c.mov""#,
+        r"rm raw/old\\*.mov",
+        r"find raw -maxdepth 1 -name 'old\\c.mov' -delete",
+    ] {
+        let p = Place::new();
+        let _engine = p.start("50");
+        let mut w = p.window().await;
+        let task = begin(&p, &mut w, true).await;
+        let (real, other) = (
+            p.project().join(r"raw/old\c.mov"),
+            p.project().join("raw/old/c.mov"),
+        );
+        large(&real);
+        let (no, went) = run(&mut w, &task, command).await;
+        println!("{command}: {no:?} {went:?}");
+        assert!(other.exists(), "{command} moved the other file: {went:?}");
+        assert!(
+            !real.exists() && no.is_empty(),
+            "{command} did not keep the file: {no:?} {went:?}"
+        );
+        assert!(
+            went.len() == 1 && went[0].ends_with(r"raw/old\c.mov"),
+            "{command}: {went:?}"
+        );
+    }
+}
+
+/// For each command the file that it deletes, and one with almost the same name. The first is kept, or the command doesn't
+/// run. The second stays where it is.
+#[cfg(unix)]
+async fn keeps(rows: &[(&str, &str, &str)]) {
+    let mut wrong = vec![];
+    for (command, first, second) in rows {
+        let p = Place::new();
+        let _engine = p.start("50");
+        let mut w = p.window().await;
+        let task = begin(&p, &mut w, true).await;
+        std::fs::write(p.project().join("name.txt"), "film.mov\n").unwrap();
+        let (first, second) = (p.project().join(first), p.project().join(second));
+        large(&first);
+        large(&second);
+        let (no, went) = run(&mut w, &task, command).await;
+        let kept = !first.exists() && went.iter().any(|f| first.ends_with(f))
+            || !no.is_empty() && first.exists();
+        if !kept || !second.exists() {
+            wrong.push(format!("{command}\n   {no:?} {went:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// On Mac and Linux these are letters in a name too.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_name_with_a_space_or_a_question_mark_is_kept() {
+    keeps(&[
+        (r#"rm "raw/a.mov ""#, r"raw/a.mov ", r"raw/a.mov"),
+        (r#"rm 'raw/ a.mov'"#, r"raw/ a.mov", r"raw/a.mov"),
+        (r#"cd raw && rm ' a.mov'"#, r"raw/ a.mov", r"raw/a.mov"),
+        (
+            r#"find raw -name 'Why\?.mov' -delete"#,
+            r"raw/Why?.mov",
+            r"raw/Why1.mov",
+        ),
+        (
+            r#"find raw -name 'a.mov ' -delete"#,
+            r"raw/a.mov ",
+            r"raw/a.mov",
+        ),
+    ])
+    .await;
+}
+
+/// The folder before the unknown part ends at a `/` there, and not at a `\`.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unknown_name_behind_a_backslash_is_not_missed() {
+    keeps(&[(
+        r#"n=$(cat name.txt); rm "raw/old\\$n""#,
+        r"raw/old\film.mov",
+        r"raw/old/film.mov",
+    )])
+    .await;
+}
+
+/// To Windows these two begin at the top of a disk.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_name_that_begins_like_a_disk_is_in_its_folder() {
+    keeps(&[
+        (r#"cd raw && rm '\a.mov'"#, r"raw/\a.mov", r"\a.mov"),
+        (r#"cd raw && rm 'a:b.mov'"#, r"raw/a:b.mov", r"a:b.mov"),
+    ])
+    .await;
+}
+
+/// `read` without `-r` takes a `\` out of the name, and spaces off its ends.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_loop_that_changes_a_name_is_not_followed() {
+    keeps(&[
+        (
+            r#"find raw -name 'old\\*' | while read f; do rm "$f"; done"#,
+            r"raw/oldc.mov",
+            r"raw/old\c.mov",
+        ),
+        (
+            r#"find raw -name 'b.mov*' | while read -r f; do rm "$f"; done"#,
+            r"raw/b.mov",
+            r"raw/b.mov ",
+        ),
+        (
+            r#"find raw -name 'y.mov*' | while read -r f; do rm "$f"; done"#,
+            r"raw/y.mov",
+            "raw/y.mov\nx",
+        ),
+        (
+            r#"cd raw && ls old\\* | while read f; do rm "$f"; done"#,
+            r"raw/oldc.mov",
+            r"raw/old\c.mov",
+        ),
+        (
+            r#"cd raw && ls *z.mov | while read -r f; do rm "$f"; done"#,
+            r"raw/z.mov",
+            r"raw/ z.mov",
+        ),
+        (
+            r#"cd raw && printf '%s\n' ' z.mov' | while IFS= read -r f; do rm "$f"; done"#,
+            r"raw/ z.mov",
+            r"raw/z.mov",
+        ),
+    ])
+    .await;
+}
+
+/// Git writes these names in another way than they are.
+#[cfg(unix)]
+#[tokio::test]
+async fn what_git_clean_deletes_is_kept_under_every_name() {
+    keeps(&[
+        (
+            r#"git clean -fdx -e '[abo]*.mov' -e old raw"#,
+            r"raw/z\c.mov",
+            r"raw/a.mov",
+        ),
+        (
+            r#"git clean -fdx -e '[abo]*.mov' -e old raw"#,
+            r#"raw/"z".mov"#,
+            r"raw/a.mov",
+        ),
+    ])
+    .await;
+}
+
 /// Between quotes `~` is only a letter to Bash. The home folder here is one of the test, never the real one.
 #[tokio::test]
 async fn a_quoted_home_folder_stays_where_it_is() {

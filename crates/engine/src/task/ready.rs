@@ -862,8 +862,9 @@ fn copy_file(from: &Path, to: &Path, name: &str) -> Result<String, String> {
         return Err("leads out of the project, so it stays there.".into());
     }
     let (source, target) = (from.join(name), to.join(name));
-    let file = std::fs::File::open(&source).map_err(|e| match e.kind() {
+    let file = computer::open_plain(&source).map_err(|e| match e.kind() {
         ErrorKind::NotFound => "isn't in your folder anymore.".to_string(),
+        ErrorKind::InvalidInput => "isn't a file.".to_string(),
         _ => "can't be opened.".to_string(),
     })?;
     if !file.metadata().is_ok_and(|m| m.is_file()) {

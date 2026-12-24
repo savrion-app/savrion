@@ -32,7 +32,7 @@ pub struct Rescue {
 #[derive(Default)]
 struct Look {
     /// Per step.
-    paths: Vec<Vec<String>>,
+    paths: Vec<Vec<PathBuf>>,
     /// Why the command can't run as it is.
     held: Vec<String>,
 }
@@ -104,7 +104,7 @@ impl Rescue {
                 Ok(r) => (r.went, r.left, r.bytes),
                 Err(p) => {
                     let left = paths.iter().map(|path| LeftAlone {
-                        path: path.clone(),
+                        path: path.to_string_lossy().into_owned(),
                         why: p.text.clone(),
                     });
                     (vec![], left.collect(), 0)
@@ -193,7 +193,7 @@ impl Rescue {
     }
 
     /// Without what the agent made itself for a moment: that just goes.
-    fn names(&self, paths: Vec<PathBuf>) -> Vec<String> {
+    fn names(&self, paths: Vec<PathBuf>) -> Vec<PathBuf> {
         let real = |p: &Path| p.canonicalize().ok();
         let (temp, top) = (real(&std::env::temp_dir()), real(&self.top));
         let passes = |p: &PathBuf| {
@@ -210,8 +210,7 @@ impl Rescue {
             };
             within(&temp) && !within(&top) && new()
         };
-        let stays = paths.into_iter().filter(|p| !passes(p));
-        stays.map(|p| p.to_string_lossy().into_owned()).collect()
+        paths.into_iter().filter(|p| !passes(p)).collect()
     }
 }
 

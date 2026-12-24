@@ -33,9 +33,9 @@ impl Git {
         files.extend(between.into_iter().map(|f| (f.join(".gitignore"), f.to_path_buf())));
         let mut all = String::new();
         for (file, at) in files {
-            let Ok(text) = std::fs::read(&file) else { continue };
+            let Ok(text) = computer::read_plain(&file) else { continue };
             let Ok(sub) = folder.strip_prefix(&at) else { continue };
-            let sub = sub.to_string_lossy().replace('\\', "/");
+            let sub = crate::slashes(&sub.to_string_lossy());
             for rule in String::from_utf8_lossy(&text).lines().filter_map(|l| below(l, &sub)) {
                 all += &rule;
                 all.push('\n');

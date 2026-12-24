@@ -9,7 +9,7 @@ use super::look::online;
 use super::store::BIG;
 use super::{Room, excludes};
 use crate::tree::{ignored, look};
-use crate::{Desk, Git, delete, plain_path, sys};
+use crate::{Desk, Git, delete, plain_path, slashes, sys};
 use protocol::{Id, LeftAlone, Lost, Problem};
 use std::collections::HashSet;
 use std::fs;
@@ -132,23 +132,30 @@ impl Git {
     /// What nobody could bring back if these files, folders or patterns such as `*.mov` went away now. Without `paths`: of the
     /// whole folder. Quick: it waits for nobody and reads no file. What changed since the last look counts as not kept.
     pub fn desk_lost(&self, desk: &Desk, paths: &[String]) -> Result<Lost, Problem> {
-        let mut gone = self.would_go(desk, paths)?;
+        let found: Vec<PathBuf> = match paths.is_empty() {
+            true => vec![],
+            false => {
+                let top = plain_path(&desk.top)?;
+                paths.iter().flat_map(|p| matching(&top, p, true)).collect()
+            }
+        };
+        let mut gone = self.would_go(desk, (!paths.is_empty()).then_some(&found))?;
         gone.sort_by(|a, b| (b.1, &a.0).cmp(&(a.1, &b.0)));
         let (count, bytes) = (gone.len() as u32, gone.iter().map(|g| g.1).sum());
         let files = gone.into_iter().take(NAMES).map(|(path, _, why)| LeftAlone { path, why: why.into() }).collect();
         Ok(Lost { files, count, bytes })
     }
 
-    /// For a command that is about to delete these, as [`Git::desk_lost`] takes them: moves away what nobody could bring
-    /// back, so the command finds only the rest. Gives what went, how large that was, and what had to stay, with why. An Undo
-    /// of this task brings it back. `copy`: it works in a copy with snapshots, so only what is outside of that counts.
-    /// `title`: of the task, for the list of [`Git::held`].
+    /// For a command that is about to delete these, each one a whole path as [`matching`] finds it: moves away what nobody
+    /// could bring back, so the command finds only the rest. Gives what went, how large that was, and what had to stay, with
+    /// why. An Undo of this task brings it back. `copy`: it works in a copy with snapshots, so only what is outside of that
+    /// counts. `title`: of the task, for the list of [`Git::held`].
     pub fn desk_rescue(
         &self,
         desk: &Desk,
         task: &Id,
         title: &str,
-        paths: &[String],
+        paths: &[PathBuf],
         copy: bool,
     ) -> Result<Rescued, Problem> {
         let all = self.would_lose(desk, paths, copy)?;
@@ -167,16 +174,17 @@ impl Git {
     }
 
     /// Which of these [`Git::desk_rescue`] would move away now.
-    pub fn desk_would_rescue(&self, desk: &Desk, paths: &[String], copy: bool) -> Result<Vec<String>, Problem> {
+    pub fn desk_would_rescue(&self, desk: &Desk, paths: &[PathBuf], copy: bool) -> Result<Vec<String>, Problem> {
         let all = self.would_lose(desk, paths, copy)?;
-        Ok(all.into_iter().map(|a| a.0.to_string_lossy().replace('\\', "/")).collect())
+        Ok(all.into_iter().map(|a| crate::slashes(&a.0.to_string_lossy())).collect())
     }
 
     /// Every one of these with something that nobody could bring back, and what that is.
-    fn would_lose(&self, desk: &Desk, paths: &[String], copy: bool) -> Result<Vec<(PathBuf, Vec<Gone>)>, Problem> {
+    fn would_lose(&self, desk: &Desk, paths: &[PathBuf], copy: bool) -> Result<Vec<(PathBuf, Vec<Gone>)>, Problem> {
         let top = plain_path(&desk.top)?;
         let mut all: Vec<(PathBuf, String)> = vec![];
-        for path in paths.iter().flat_map(|p| matching(&top, p, true)) {
+        let there = paths.iter().filter(|p| fs::symlink_metadata(p).is_ok());
+        for path in there.map(|p| p.components().collect::<PathBuf>()) {
             match inside(&top, &path) {
                 // Everything in the folder: one by one, so what we do have stays for the command.
                 Some(rel) if rel.is_empty() && !copy => {
@@ -188,18 +196,19 @@ impl Git {
                 None => all.push((path.clone(), whole(&path))),
             }
         }
-        let names: Vec<String> = all.iter().map(|a| a.0.to_string_lossy().into_owned()).collect();
+        let names: Vec<PathBuf> = all.iter().map(|a| a.0.clone()).collect();
         if names.is_empty() {
             return Ok(vec![]);
         }
-        let gone = self.would_go(desk, &names)?;
+        let gone = self.would_go(desk, Some(&names))?;
         let under = |a: &str, b: &str| a == b || a.strip_prefix(b).is_some_and(|r| r.starts_with('/'));
         let lost = |rel: &str| gone.iter().filter(|g| under(&g.0, rel)).cloned().collect::<Vec<Gone>>();
         let all = all.into_iter().map(|(path, rel)| (path, lost(&rel)));
         Ok(all.filter(|a| !a.1.is_empty()).collect())
     }
 
-    fn would_go(&self, desk: &Desk, paths: &[String]) -> Result<Vec<Gone>, Problem> {
+    /// None: everything in the folder.
+    fn would_go(&self, desk: &Desk, paths: Option<&Vec<PathBuf>>) -> Result<Vec<Gone>, Problem> {
         let top = plain_path(&desk.top)?;
         let dir = self.desk_dir(&desk.key);
         let table = super::book::table(&dir).map(|(_, t)| t).unwrap_or_default();
@@ -208,19 +217,19 @@ impl Git {
         // The history of a project in there. Git itself says when it's deleted with the whole folder.
         let mut history = vec![];
         let mut packed = vec![];
-        if paths.is_empty() {
+        if paths.is_none() {
             list(&top, "", false, &mut all, &mut vec![], &mut packed);
         }
-        for path in paths.iter().flat_map(|p| matching(&top, p, true)) {
-            match inside(&top, &path) {
+        for path in paths.into_iter().flatten() {
+            match inside(&top, path) {
                 Some(rel) if rel.split('/').any(|p| p.eq_ignore_ascii_case(".git")) => {
                     gone.push((rel, 0, HISTORY));
                 }
                 Some(rel) => list(&top, &rel, false, &mut all, &mut history, &mut packed),
                 None => {
                     // Outside it can be a whole disk. Then this much has to do.
-                    let size = files_until(&path, Instant::now() + LOOK).iter().map(|f| f.1).sum();
-                    gone.push((whole(&path), size, "It's outside the folder where this task works."));
+                    let size = files_until(path, Instant::now() + LOOK).iter().map(|f| f.1).sum();
+                    gone.push((whole(path), size, "It's outside the folder where this task works."));
                 }
             }
         }
@@ -329,7 +338,9 @@ impl Git {
 /// names that begin with a dot, as PowerShell does and a Unix shell doesn't. With a `/` behind a link it's what is in the
 /// folder that the link leads to, because that is what a command deletes then.
 pub fn matching(top: &Path, pattern: &str, dots: bool) -> Vec<PathBuf> {
-    let pattern = plain_name(pattern.trim().trim_matches(['"', '\'']).replace('\\', "/"));
+    // Elsewhere a space and a quote are letters in a name too.
+    let pattern = if cfg!(windows) { pattern.trim().trim_matches(['"', '\'']) } else { pattern };
+    let pattern = plain_name(slashes(pattern));
     let whole = Path::new(&pattern);
     let mut found = vec![if whole.is_absolute() { PathBuf::new() } else { top.to_path_buf() }];
     let parts = whole.components().map(|c| c.as_os_str().to_string_lossy().into_owned());
@@ -413,14 +424,14 @@ pub fn inside(top: &Path, path: &Path) -> Option<String> {
         None => path.canonicalize().ok()?,
     };
     let top = top.canonicalize().ok()?;
-    Some(real.strip_prefix(top).ok()?.to_str()?.replace('\\', "/"))
+    Some(crate::slashes(real.strip_prefix(top).ok()?.to_str()?))
 }
 
 /// The whole name of something outside the folder, without `..` and links on the way.
 pub fn whole(path: &Path) -> String {
     let real = path.parent().and_then(|p| plain_path(&p.canonicalize().ok()?).ok());
     let full = real.zip(path.file_name()).map_or_else(|| path.to_path_buf(), |(p, name)| p.join(name));
-    full.to_string_lossy().replace('\\', "/")
+    crate::slashes(&full.to_string_lossy())
 }
 
 /// All files in it with their sizes. Links are never followed.

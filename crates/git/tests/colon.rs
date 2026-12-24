@@ -148,13 +148,7 @@ fn the_users_own_folder_with_such_a_file() {
         }
         let undo = w.git.desk_undo(&desk, &t, None, None, false).map_err(say)?.0;
         let (lost, is, there) = (gone(&w.user), read_text(&w.user, name), w.user.join(&new).exists());
-        // An Undo in the own folder doesn't write names with a `:` in them. Then it says so for each, and they stay as they are.
-        let left: Vec<&str> = undo.left.iter().map(|l| l.path.as_str()).collect();
-        let fine = match name.contains(':') {
-            true => is == "changed\n" && there && left == [name, &new[..]],
-            false => is == "the user's\n" && !there && left.is_empty(),
-        };
-        if !fine || !lost.is_empty() {
+        if is != "the user's\n" || there || !undo.left.is_empty() || !lost.is_empty() {
             return Err(format!("undo, lost {lost:?}, {is:?}, new: {there}, {undo:?}"));
         }
         // A commit takes it along.

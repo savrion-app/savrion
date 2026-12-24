@@ -590,3 +590,28 @@ async fn packages_are_installed_and_then_kept_ready_for_the_next_task() {
     assert!(w.extra.copy.join("node_modules/a/i.js").is_file());
     assert!(!world.data.join("ready/x").exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_pipe_is_not_copied() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (from, to) = (tmp.path().join("from"), tmp.path().join("to"));
+    fs::create_dir_all(&from).unwrap();
+    fs::create_dir_all(&to).unwrap();
+    crate::fifo::make(&from.join(".env"));
+    let said = crate::fifo::in_time(move || {
+        let _tmp = tmp;
+        copy_file(&from, &to, ".env")
+    });
+    assert_eq!(said.unwrap_err(), "isn't a file.");
+}
+
+/// Its values can't be hidden, so the task stops with a reason. This comes before the files are copied.
+#[cfg(unix)]
+#[test]
+fn a_pipe_with_the_values_of_a_project_stops_with_a_reason() {
+    let tmp = tempfile::tempdir().unwrap();
+    crate::fifo::make(&tmp.path().join(".env"));
+    let said = crate::fifo::in_time(move || env_text(&tmp.path().join(".env")));
+    assert!(said.unwrap_err().text.contains("can't read the .env file"));
+}

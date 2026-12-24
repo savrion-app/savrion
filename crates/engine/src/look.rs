@@ -181,7 +181,7 @@ fn reaches(path: &Path) -> Option<&'static str> {
         _ => {}
     }
     let mut start = Vec::with_capacity(8192);
-    let file = std::fs::File::open(path).ok()?;
+    let file = computer::open_plain(path).ok()?;
     file.take(8192).read_to_end(&mut start).ok()?;
     // Text in UTF-16 has zeros too, but it begins with its mark.
     let text =
@@ -387,5 +387,14 @@ mod tests {
                 .line,
             None
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_says_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        crate::fifo::make(&tmp.path().join("notes"));
+        let says = move || reaches(&tmp.path().join("notes"));
+        assert_eq!(crate::fifo::in_time(says), None);
     }
 }

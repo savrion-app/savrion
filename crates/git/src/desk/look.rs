@@ -12,7 +12,7 @@ use super::steps::{self, BEHIND, Busy};
 use super::store::{From, Kept, Rank};
 use super::worth::{made, small_out, whole};
 use crate::push::key_file;
-use crate::scan::{can_save, is_env};
+use crate::scan::{can_save, is_env, stays_in};
 use crate::tree::ignored;
 use crate::{other, run};
 use protocol::{Id, Problem};
@@ -84,6 +84,10 @@ const NEAR: u64 = 2 * BEHIND;
 
 /// A file that a step names: what we had of it, whose it is, and if the project leaves it out.
 type Want = (String, Option<Known>, By, bool);
+
+/// Why Savrion doesn't write a file.
+pub const NAME: &str = "Savrion can't write a file with this name here.";
+pub const LINK: &str = "There is a link in its place now, and that leads somewhere else.";
 
 /// More files than this that the project leaves out are made by a program, so we keep no copy of them.
 const OUT_FILES: usize = 2000;
@@ -390,7 +394,7 @@ impl Room<'_> {
             return known.clone();
         }
         let real = fs::canonicalize(&self.top).ok().zip(fs::canonicalize(self.top.join(path)).ok());
-        let real = real.and_then(|(top, p)| Some(p.strip_prefix(top).ok()?.to_str()?.replace('\\', "/")));
+        let real = real.and_then(|(top, p)| Some(crate::slashes(p.strip_prefix(top).ok()?.to_str()?)));
         real.filter(|r| r.to_lowercase() == low).unwrap_or_else(|| path.into())
     }
 
@@ -407,22 +411,29 @@ impl Room<'_> {
 
     /// If this name leads to a place in the folder, without a link on the way and not in `.git`.
     pub fn is_real(&self, path: &str) -> bool {
+        self.why_not(path).is_none()
+    }
+
+    /// Why this name doesn't lead to such a place.
+    pub fn why_not(&self, path: &str) -> Option<&'static str> {
         if outside(path) {
             // What is before its name has no links in it already.
             let names = path.split('/').filter(|p| !p.is_empty()).skip(usize::from(cfg!(windows)));
             let link = fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink());
-            return !link && names.into_iter().all(|n| can_save(n) && n != "." && n != "..");
+            return match names.into_iter().all(|n| can_save(n) && n != "." && n != "..") {
+                false => Some(NAME),
+                true => link.then_some(LINK),
+            };
         }
         let mut at = self.top.clone();
-        let parts: Vec<&str> = path.split('/').collect();
-        let fine = |p: &&str| !p.is_empty() && *p != "." && *p != ".." && !p.contains(['\\', ':']);
-        if !parts.iter().all(|p| fine(p) && !p.eq_ignore_ascii_case(".git")) {
-            return false;
+        if !stays_in(path) {
+            return Some(NAME);
         }
-        parts.iter().all(|p| {
+        let mut link = path.split('/').map(|p| {
             at.push(p);
-            fs::symlink_metadata(&at).map_or(true, |m| !m.is_symlink())
-        })
+            fs::symlink_metadata(&at).is_ok_and(|m| m.is_symlink())
+        });
+        link.any(|l| l).then_some(LINK)
     }
 
     /// If no file has this name anymore. A folder that can't be read, or one that's a link now, says nothing about what is in

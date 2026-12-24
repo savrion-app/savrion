@@ -700,4 +700,14 @@ mod tests {
         }
         assert!(decode(b"N=caf\xe9\nA=secret").contains("A=secret"));
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_is_not_a_file_to_keep_or_show() {
+        let tmp = tempfile::tempdir().unwrap();
+        crate::fifo::make(&tmp.path().join("a.png"));
+        let none =
+            move || before(tmp.path(), "a.png").is_none() && picture(tmp.path(), "a.png").is_none();
+        assert!(crate::fifo::in_time(none));
+    }
 }

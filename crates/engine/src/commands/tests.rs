@@ -633,3 +633,13 @@ fn files_that_run_later_are_found_under_every_name() {
         assert!(!runs_later(f), "{f}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_pipe_in_the_place_of_the_settings_of_git() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(tmp.path().join(".git")).unwrap();
+    crate::fifo::make(&tmp.path().join(".git/config"));
+    let never = crate::fifo::in_time(move || read(tmp.path(), "git status", B, "").never);
+    assert_eq!(never, Some(GIT));
+}

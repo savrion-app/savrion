@@ -481,3 +481,18 @@ fn no_server_passes_for_our_own() {
     );
     assert!(link::parse("npx x", Some("SAVRION")).is_err());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_skill_with_a_pipe_in_it_waits_for_nothing() {
+    let p = Place::new();
+    p.skill("project/.claude/skills/odd", "odd", "x");
+    crate::fifo::make(&p.at("project/.claude/skills/odd/run.sh"));
+    let said = crate::fifo::in_time(move || {
+        let top = p.at("project");
+        let found = read::in_project(&top);
+        let item = found.items.iter().find(|i| i.name == "odd").unwrap();
+        super::contents(item, &top).map(|files| files.len())
+    });
+    assert_eq!(said, Err("One of its files can’t be read.".into()));
+}

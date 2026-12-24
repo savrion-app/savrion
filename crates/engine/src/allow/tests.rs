@@ -509,3 +509,12 @@ fn an_edit_of_several_files_is_as_strict_as_its_strictest() {
         assert_eq!(ids(&[other, "a.js"]), ["allow", "deny"], "{other}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_pipe_has_no_seal() {
+    let tmp = copy();
+    crate::fifo::make(&tmp.path().join("run.js"));
+    let seal = move || seals(tmp.path(), BTreeSet::from([&"run.js".to_string()]));
+    assert_eq!(crate::fifo::in_time(seal), None);
+}

@@ -43,7 +43,12 @@ impl Ground {
     /// away what nobody could bring back, so the command finds only the rest, and an Undo of the task brings it back. It takes
     /// no time, however large it is, and asks nobody. Call it after the look that comes before each command, and only when
     /// the step may go. Only the user deletes it for good: see `held.read`.
-    pub fn rescue(&self, e: &Engine, task: &Id, paths: &[String]) -> Result<git::Rescued, Problem> {
+    pub fn rescue(
+        &self,
+        e: &Engine,
+        task: &Id,
+        paths: &[std::path::PathBuf],
+    ) -> Result<git::Rescued, Problem> {
         let title = e.hub.task(task).map(|t| t.title).unwrap_or_default();
         match self {
             Ground::Copy => e
@@ -58,7 +63,7 @@ impl Ground {
         &self,
         e: &Engine,
         task: &Id,
-        paths: &[String],
+        paths: &[std::path::PathBuf],
     ) -> Result<Vec<String>, Problem> {
         match self {
             Ground::Copy => e.git.desk_would_rescue(&copy_desk(e, task), paths, true),

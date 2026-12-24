@@ -145,9 +145,17 @@ pub fn cmd_words(text: &str) -> Option<Vec<String>> {
     (!quoted).then_some(all)
 }
 
-/// It doesn't matter for this name where the command is.
+/// It doesn't matter for this name where the command is, on one of the systems.
 pub fn whole(path: &str) -> bool {
     path.starts_with(['/', '\\', '~', TOP]) || path.as_bytes().get(1) == Some(&b':')
+}
+
+/// The same, but exactly as this shell on this system takes it.
+pub fn from_top(path: &str, shell: Shell) -> bool {
+    match cfg!(windows) || shell == Shell::PowerShell {
+        true => whole(path),
+        false => path.starts_with(['/', '~', TOP]),
+    }
 }
 
 /// Without `..`, as a shell does it when it goes somewhere.
@@ -174,9 +182,17 @@ pub fn straight(path: &str) -> String {
     }
 }
 
+/// With a `/` between its parts. In a Unix shell on Mac and Linux a `\` is a letter in a name.
+pub fn parted(path: &str, shell: Shell) -> String {
+    match shell {
+        Shell::PowerShell => path.replace('\\', "/"),
+        Shell::Bash => git::slashes(path),
+    }
+}
+
 /// A `/` at the end stays: behind a link it's something else than without.
 pub fn join(cwd: &str, to: &str, shell: Shell, world: &dyn World) -> String {
-    let mut to = to.replace('\\', "/");
+    let mut to = parted(to, shell);
     if let Some(own) = to.strip_prefix(TOP) {
         return own.strip_prefix('/').unwrap_or(own).to_string();
     }
@@ -204,7 +220,7 @@ pub fn join(cwd: &str, to: &str, shell: Shell, world: &dyn World) -> String {
     }
     if own && cwd.is_empty() && to.starts_with('~') {
         format!("./{to}")
-    } else if !own && whole(&to) || cwd.is_empty() {
+    } else if !own && from_top(&to, shell) || cwd.is_empty() {
         to
     } else if to.is_empty() || to == "." {
         cwd.into()

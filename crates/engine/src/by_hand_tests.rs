@@ -571,3 +571,36 @@ fn a_save_keeps_what_the_system_knows_of_the_file() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_pipe_does_not_open() {
+    let t = two();
+    crate::fifo::make(&t.top.join("src/pipe"));
+    assert!(crate::fifo::in_time(
+        move || open(&t.top, "src/pipe").is_err()
+    ));
+}
+
+/// `SAVRION_OPEN=<folder> cargo test -p engine --release how_fast_files_open -- --ignored --nocapture`
+#[test]
+#[ignore = "only to measure"]
+fn how_fast_files_open() {
+    let top = PathBuf::from(std::env::var("SAVRION_OPEN").unwrap());
+    let mut names = vec![];
+    for folder in fs::read_dir(&top)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+    {
+        for file in fs::read_dir(folder.path()).unwrap().flatten() {
+            let (a, b) = (folder.file_name(), file.file_name());
+            names.push(format!("{}/{}", a.to_string_lossy(), b.to_string_lossy()));
+        }
+    }
+    names.sort_unstable();
+    names.retain(|n| !n.starts_with(".git"));
+    let began = std::time::Instant::now();
+    names.iter().for_each(|n| drop(open(&top, n).unwrap()));
+    println!("opened {} files in {:?}", names.len(), began.elapsed());
+}

@@ -826,7 +826,7 @@ fn inside(folder: &Path, path: &str) -> Option<PathBuf> {
 
 /// The name and the description at the top of a skill. Without a description its first line counts, as in Claude Code.
 fn head(file: &Path) -> Option<(Option<String>, String)> {
-    let open = std::fs::File::open(file).ok()?;
+    let open = computer::open_plain(file).ok()?;
     let mut bytes = vec![];
     open.take(HEAD).read_to_end(&mut bytes).ok()?;
     let text = String::from_utf8_lossy(&bytes);
@@ -911,4 +911,15 @@ pub fn only_one(v: &Value) -> Option<(String, Map<String, Value>)> {
         .or_else(|| v.as_object())?;
     let (name, one) = all.iter().next().filter(|_| all.len() == 1)?;
     Some((name.clone(), one.as_object()?.clone()))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    #[test]
+    fn a_pipe_is_not_a_skill() {
+        let tmp = tempfile::tempdir().unwrap();
+        crate::fifo::make(&tmp.path().join("SKILL.md"));
+        let head = move || super::head(&tmp.path().join("SKILL.md")).is_none();
+        assert!(crate::fifo::in_time(head));
+    }
 }

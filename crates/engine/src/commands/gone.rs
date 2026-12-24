@@ -9,7 +9,8 @@
 
 use super::Shell;
 use super::names::{
-    HOLE, MANY, TOP, braces, brackets, cmd_pieces, cmd_words, join, like, straight, whole,
+    HOLE, MANY, TOP, braces, brackets, cmd_pieces, cmd_words, from_top, join, like, parted,
+    straight, whole,
 };
 use super::parts::{Join, List, Node, Part, Words, parts, plain};
 use std::collections::HashMap;
@@ -81,7 +82,7 @@ impl World for Here<'_> {
     fn top(&self, path: &str) -> Option<String> {
         let at = self.at(path);
         let top = at.ancestors().find(|a| a.join(".git").exists())?;
-        Some(top.to_string_lossy().replace('\\', "/"))
+        Some(git::slashes(&top.to_string_lossy()))
     }
 
     fn real(&self, path: &str) -> Option<String> {
@@ -90,7 +91,7 @@ impl World for Here<'_> {
         if !at.ancestors().any(link) {
             return None;
         }
-        let real = at.canonicalize().ok()?.to_string_lossy().replace('\\', "/");
+        let real = git::slashes(&at.canonicalize().ok()?.to_string_lossy());
         Some(match real.strip_prefix("//?/UNC/") {
             Some(rest) => format!("//{rest}"),
             None => real.trim_start_matches("//?/").to_string(),
@@ -227,7 +228,7 @@ pub fn gone(command: &str, shell: Shell, folder: &str, world: &dyn World) -> Gon
     let mut at = State {
         shell,
         began: None,
-        cwd: Some(folder.replace('\\', "/").trim_end_matches('/').to_string()),
+        cwd: Some(parted(folder, shell).trim_end_matches('/').to_string()),
         old: None,
         stack: vec![],
         vars: HashMap::new(),
@@ -780,9 +781,15 @@ impl Walk<'_> {
                 self.calm += 1;
                 self.list(looks, at, below);
                 self.calm -= 1;
+                let gets = reads(looks);
+                let same = |all: &Vec<Val>| {
+                    let raw = gets.as_ref().is_some_and(|g| g.1);
+                    cfg!(windows) || !all.iter().any(|v| self.changes(v, raw, at))
+                };
+                let piped = piped.filter(same);
                 // `find … | while read -r f; do`
-                match (reads(looks), piped) {
-                    (Some(name), Some(found)) => {
+                match (gets, piped) {
+                    (Some((name, _)), Some(found)) => {
                         for v in lines(found) {
                             at.vars.insert(name.clone(), Some(vec![v]));
                             if self.list(does, at, below) && self.end != End::Turn {
@@ -823,6 +830,21 @@ impl Walk<'_> {
             }
         }
         false
+    }
+
+    /// Whether `read` makes another name of this. `raw`: with `-r`.
+    fn changes(&self, v: &Val, raw: bool, at: &State) -> bool {
+        let odd = |n: &str| !raw && n.contains('\\') || n.contains('\n') || n.trim() != n;
+        match v {
+            Val::Is(t) | Val::Text(t) => t.lines().any(odd),
+            Val::Glob(_) | Val::Found(_) => {
+                let names = self.now(&Arg::from(v.clone()), at);
+                // What is in front of a name isn't always in what `read` gets.
+                names.iter().any(|n| n.split('/').any(odd))
+            }
+            Val::Out(all) => all.iter().any(|v| self.changes(v, raw, at)),
+            _ => false,
+        }
     }
 
     /// Something that may or may not run.
@@ -1880,7 +1902,7 @@ impl Walk<'_> {
     fn named(&self, text: &str, at: &State) -> Option<String> {
         match &at.cwd {
             Some(c) => Some(join(c, text, at.shell, self.world)),
-            None if whole(text) => Some(join("", text, at.shell, self.world)),
+            None if from_top(text, at.shell) => Some(join("", text, at.shell, self.world)),
             None => None,
         }
     }
@@ -2079,7 +2101,8 @@ impl Walk<'_> {
         }
         if let Some(hole) = a.hole {
             // The folder that it's in, when that much is there.
-            let folder = a.text[..hole].rfind(['/', '\\']).map(|n| &a.text[..=n]);
+            let ends = |c| c == '/' || c == '\\' && (cfg!(windows) || at.power());
+            let folder = a.text[..hole].rfind(ends).map(|n| &a.text[..=n]);
             let under = folder.filter(|_| !a.new).and_then(|u| self.path(u, at));
             let under = under.or_else(|| at.cwd.clone().filter(|_| a.inside).map(here));
             let under = under.or_else(|| a.under.clone());
@@ -3411,8 +3434,8 @@ fn assigned(word: &[Part]) -> Option<(&str, &str)> {
     fine.then_some((name, value))
 }
 
-/// `read -r f` in what a loop looks at.
-fn reads(looks: &List) -> Option<String> {
+/// `read -r f` in what a loop looks at, and whether it has that `-r`.
+fn reads(looks: &List) -> Option<(String, bool)> {
     let (Node::One(w), _) = looks.first()? else {
         return None;
     };
@@ -3421,7 +3444,13 @@ fn reads(looks: &List) -> Option<String> {
     let mut names = words[n + 1..]
         .iter()
         .filter(|w| !w.starts_with('-') && !w.is_empty());
-    names.next().filter(|_| names.next().is_none()).cloned()
+    let name = names.next().filter(|_| names.next().is_none())?;
+    // What is behind one of these letters belongs to it: `-dr` ends each name at an `r`.
+    let raw = |w: &String| {
+        let mut letters = w.strip_prefix('-').unwrap_or_default().chars();
+        letters.find(|c| "radinNptuk".contains(*c)) == Some('r')
+    };
+    Some((name.clone(), words[n + 1..].iter().any(raw)))
 }
 
 /// The names of all variables that get another value in here.

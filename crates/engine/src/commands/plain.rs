@@ -4,6 +4,7 @@
 //! When in doubt it can write: then it only waits a moment too long.
 
 use super::Shell;
+use super::names::parted;
 use super::words::{Piece, pieces};
 
 #[derive(Debug, Default, PartialEq)]
@@ -43,9 +44,9 @@ pub fn plain(command: &str, shell: Shell, folder: &str) -> Plain {
         };
     }
     let mut names = vec![];
-    let mut at = folder.replace('\\', "/");
+    let mut at = parted(folder, shell);
     let mut add = |at: &str, name: &str| {
-        let name = name.replace('\\', "/");
+        let name = parted(name, shell);
         let odd = name.is_empty() || name.starts_with('-') || name.contains(['*', '?', '\n']);
         if !odd && let Some(path) = join(at, &name) {
             names.push(path);
@@ -57,10 +58,7 @@ pub fn plain(command: &str, shell: Shell, folder: &str) -> Plain {
                 let words: Vec<&str> = p.words.iter().map(|w| w.text.as_str()).collect();
                 if ["cd", "set-location", "sl", "pushd"].contains(&words[0].to_lowercase().as_str())
                 {
-                    if let Some(to) = words
-                        .get(1)
-                        .and_then(|to| join(&at, &to.replace('\\', "/")))
-                    {
+                    if let Some(to) = words.get(1).and_then(|to| join(&at, &parted(to, shell))) {
                         at = to;
                     }
                     continue;
