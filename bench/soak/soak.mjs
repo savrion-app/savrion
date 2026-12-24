@@ -156,7 +156,7 @@ await withWindow(web, async (w) => {
   }
   const open = async (id) => {
     if (await at() === id) return
-    if (await seen(id)) await t.click(row(id)); else { const first = await find(id); await t.click('.find-l .hit', tag(first.n)) }
+    if (await seen(id)) await t.click(row(id)); else { const first = await find(id); await t.click('.find-l .hit .hit-t, .find-l .hit > span > b', tag(first.n)) /* the name: a question in the row has clicks of its own */ }
     await t.until(`document.querySelector('.nav.task.on')?.dataset.key === ${str(id)} && !!document.querySelector('[data-chat]')`, 'the chat')
   }
   const fresh = async () => { await t.key('n', { ctrl: true }); await t.until(`(() => { const e = document.querySelector('.start textarea'); return !!e && e.checkVisibility() && !e.value })()`, 'an empty start screen'); await sleep(250) }
@@ -213,6 +213,7 @@ await withWindow(web, async (w) => {
       if (aside === 'another chat') { await open(probes[0].task); await sleep(400); await open(s.task) } else if (aside) { await visit(aside); await open(s.task) }
       await sleep(200); await downs[down](); await sleep(350); wandered.after = await waits(); put('wander.jsonl', wandered); if (wandered.after?.waits > 1) fault('a waiting message more than once', str(wandered))
     }
+    await downs.jump(); await sleep(300) // Savrion keeps the place of a chat, and at the end every chat has to show its last words.
   })
   const visit = async (where) => {
     if (where === 'Overview') { await t.click('.side > .nav', 'Overview'); await t.until(`!!document.querySelector('.ov')`, 'the overview'); await sleep(500); await t.run(`(() => { const o = document.querySelector('.ov'); o.scrollTop = o.scrollHeight; setTimeout(() => { o.scrollTop = 0 }, 250) })()`); await sleep(500); return }
