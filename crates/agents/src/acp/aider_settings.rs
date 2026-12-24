@@ -260,10 +260,10 @@ pub(super) async fn look(cwd: &Path, files: &[PathBuf]) -> Result<&'static [&'st
             let path = folder.join(name);
             let shown = path.display().to_string();
             let shown = shown.trim_start_matches(r"\\?\");
-            if !clear(&path) {
+            // Another program can end somewhere else behind it.
+            if std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_symlink()) {
                 return Err(format!(
-                    "Aider didn't start, because {shown} is a link that Savrion can't follow to a file. Put the file \
-                     itself there, or use another agent."
+                    "Aider didn't start, because {shown} is a link. Put the file itself there, or use another agent."
                 ));
             }
             let bytes = match std::fs::metadata(&path) {
@@ -320,12 +320,6 @@ pub(super) async fn look(cwd: &Path, files: &[PathBuf]) -> Result<&'static [&'st
     } else {
         &[]
     })
-}
-
-/// Not for a link that leads to anything else than one file, or nowhere: Aider can see something else behind it.
-fn clear(path: &Path) -> bool {
-    let link = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink());
-    !link || std::fs::metadata(path).is_ok_and(|m| m.is_file())
 }
 
 /// Whether Git keeps the folder with Aider's map, or can't tell. Aider then works without a map and leaves that folder
@@ -987,24 +981,36 @@ mod tests {
     }
 
     #[cfg(unix)]
-    #[test]
-    fn a_link_leads_to_one_file() {
+    #[tokio::test]
+    async fn settings_are_files_and_not_links() {
         use std::os::unix::fs::symlink;
         let d = tempfile::tempdir().unwrap();
-        std::fs::write(d.path().join("other.txt"), "").unwrap();
+        let inner = d.path().join("inner");
+        std::fs::create_dir_all(inner.join(".git")).unwrap();
+        for file in [
+            d.path().join("fine.txt"),
+            inner.join("fine.txt"),
+            inner.join("a.py"),
+        ] {
+            std::fs::write(file, "").unwrap();
+        }
+        let files = [inner.join("a.py")];
         for name in [".aider.conf.yml", ".aider.model.settings.yml", ".env"] {
-            let link = d.path().join(name);
-            assert!(clear(&link), "not there");
-            symlink("other.txt", &link).unwrap();
-            assert!(clear(&link), "a file");
-            for to in ["/proc/self/cwd/other.txt", "/proc/self/cwd", ".", "nowhere"] {
-                std::fs::remove_file(&link).unwrap();
-                symlink(to, &link).unwrap();
-                assert!(!clear(&link), "{to}");
+            for folder in [d.path(), &inner] {
+                let path = folder.join(name);
+                for to in ["fine.txt", "/proc/self/cwd/Cargo.toml", ".", "nowhere"] {
+                    symlink(to, &path).unwrap();
+                    let why = look(d.path(), &files).await.unwrap_err();
+                    assert!(
+                        why.contains("is a link") && why.contains(name),
+                        "{to}: {why}"
+                    );
+                    std::fs::remove_file(&path).unwrap();
+                }
+                std::fs::write(&path, "").unwrap();
+                assert!(look(d.path(), &files).await.is_ok(), "a file");
+                std::fs::remove_file(&path).unwrap();
             }
-            std::fs::remove_file(&link).unwrap();
-            std::fs::write(&link, "").unwrap();
-            assert!(clear(&link), "no link");
         }
     }
 
