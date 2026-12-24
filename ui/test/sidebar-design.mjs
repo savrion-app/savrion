@@ -8,7 +8,7 @@ await withEdge(async p => {
   for (const [width, height, size] of [[1366, 768, 1], [1366, 768, 1.5], [1024, 600, 1]]) {
     await p.size(width, height)
     await p.open('?full&still')
-    await see('document.querySelector(".side .nav.task") && document.querySelector(".side .nav.use")')
+    await see('document.querySelector(".side .nav.task") && document.querySelector(".side .nav.use .gauge")')
     if (size !== 1) await p.run(s => { document.documentElement.style.fontSize = s + 'px' }, size)
     await wait(250)
     const details = await p.run(() => {

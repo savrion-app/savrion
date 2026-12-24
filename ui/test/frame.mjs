@@ -186,7 +186,7 @@ await withEdge(async (p) => {
     await open('?full&still'); assert.equal(await n('.nav.task .new'), 0, 'what was there before the first start isn’t new')
     assert.equal(await n('.horizon .planet'), 0, 'New task has its own planet, the sidebar none'); assert.equal(await n('.sky .planet'), 1)
     await task('Where do we'); assert.equal(await n('.horizon .planet'), 0, 'the sidebar only has one when you choose that')
-    const use = await p.run(() => [...document.querySelectorAll('.nav.use')].map((x) => x.innerText.replace(/\s+/g, ' ')))
+    await there('.nav.use .gauge'); const use = await p.run(() => [...document.querySelectorAll('.nav.use')].map((x) => x.innerText.replace(/\s+/g, ' ')))
     assert.ok(use.some((x) => /^Codex 91%, resets /.test(x)) && !use.some((x) => /% used|should last/i.test(x)), `a nearly full plan says how much and when it starts again: ${use}`)
     await click('.side > .nav', 2); await there('.side-l[aria-label=Projects]'); assert.equal(await n('.side-l[aria-label=Projects] .nav'), 3, 'one line per project'); assert.equal(await n('.nav.task'), 0)
     await click('.side-l[aria-label=Projects] .nav', 1); await there('.ov-chip'); await click('.side-l[aria-label=Projects] .nav', 1); await not('.ov-chip')
