@@ -808,7 +808,7 @@ impl Walk<'_> {
 
     /// Whether `read` makes another name of this. `raw`: with `-r`.
     fn changes(&self, v: &Val, raw: bool, at: &State) -> bool {
-        let odd = |n: &str| !raw && n.contains('\\') || n.trim() != n;
+        let odd = |n: &str| !raw && n.contains('\\') || n.contains('\n') || n.trim() != n;
         match v {
             Val::Is(t) | Val::Text(t) => t.lines().any(odd),
             Val::Glob(_) | Val::Found(_) => {

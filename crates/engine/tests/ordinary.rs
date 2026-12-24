@@ -387,6 +387,11 @@ async fn a_loop_that_changes_a_name_is_not_followed() {
             r"raw/b.mov ",
         ),
         (
+            r#"find raw -name 'y.mov*' | while read -r f; do rm "$f"; done"#,
+            r"raw/y.mov",
+            "raw/y.mov\nx",
+        ),
+        (
             r#"cd raw && ls old\\* | while read f; do rm "$f"; done"#,
             r"raw/oldc.mov",
             r"raw/old\c.mov",
