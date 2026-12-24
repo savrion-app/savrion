@@ -1,0 +1,69 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: next022-three"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / undo"
+    runs-on: windows-2025
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "undo"
+        run: |
+          set +e +o pipefail; mkdir -p out
+          un() { local ok=0 bad=0; for i in $(seq 40); do if timeout 300 cargo test -p engine --locked --test whole undone::an_undo_in_a_copy > out/$1-$i.txt 2>&1; then ok=$((ok+1)); else bad=$((bad+1)); grep -hE "panicked|Err. value" out/$1-$i.txt | cut -c1-220 | tee -a out/rows.txt; fi; done; echo "$1: $ok green, $bad red" | tee -a out/rows.txt; }
+          cargo clippy -p engine --all-targets --locked -- -D warnings > out/clippy.txt 2>&1 && echo ok clippy >> out/rows.txt || echo NOT RIGHT clippy >> out/rows.txt
+          cargo build --workspace --examples --locked > out/build.txt 2>&1
+          un repaired
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / page"
+    runs-on: windows-2025
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "page"
+        run: |
+          set +e +o pipefail; mkdir -p out
+          see() { local ok=0 bad=0; for i in $(seq 40); do if timeout 300 node ui/test/see.mjs page > out/$1-$i.txt 2>&1; then ok=$((ok+1)); else bad=$((bad+1)); grep -hE "^Error|AssertionError|Waited" out/$1-$i.txt | tail -1 | cut -c1-200 | tee -a out/rows.txt; fi; done; echo "$1: $ok green, $bad red" | tee -a out/rows.txt; }
+          npm --prefix ui run demo > out/demo.txt 2>&1
+          see repaired
+          node ui/test/see.mjs > out/whole.txt 2>&1 && echo ok the whole file >> out/rows.txt || echo NOT RIGHT the whole file >> out/rows.txt
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
