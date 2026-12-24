@@ -143,7 +143,7 @@ fn many_files() -> World {
         write(&w.user, &name(i), format!("// file {i}\n"));
     }
     commit_all(&w.user, "many");
-    for (branch, n) in [("few", 3), ("lots", 10_000)] {
+    for (branch, n) in [("few", 3), ("fifty", 50), ("lots", 10_000)] {
         sh(&w.user, &["switch", "-qc", branch, "main"]);
         for i in 0..n {
             write(&w.user, &name(i), format!("// file {i} of {branch}\n"));
@@ -192,6 +192,81 @@ fn opening_another_branch() {
     }
 }
 
+/// Opens a branch and goes back, in a folder that `versions_of_opening_a_branch` made.
+#[test]
+#[ignore = "started by the other one"]
+fn there_and_back() {
+    own_settings();
+    let var = |n: &str| std::env::var(n).unwrap_or_default();
+    let dir = std::path::PathBuf::from(var("SAVRION_DIR"));
+    if var("SAVRION_CACHE") == "true" {
+        sh(&dir, &["config", "--global", "core.fscache", "true"]);
+    }
+    let git = git::Git::new(dir.join("data")).unwrap();
+    let project = protocol::Project {
+        id: "p".into(),
+        name: "P".into(),
+        folder: var("SAVRION_USER"),
+        base: Some("main".into()),
+        tasks: 0,
+        used: String::new(),
+        works: None,
+    };
+    let open = |name: &str| {
+        let b = protocol::BranchRef { name: name.into(), remote: None };
+        timed(|| drop(git.open_branch(&project, git::Open::There(&b), &["p".to_string()], || Ok(())).unwrap()))
+    };
+    // The first time it also looks for Git.
+    open("few");
+    open("main");
+    for _ in 0..var("SAVRION_TIMES").parse().unwrap() {
+        println!("took {}", open(&var("SAVRION_BRANCH")));
+        println!("took {}", open("main"));
+    }
+}
+
+/// More versions of this program next to each other, on the same computer and in the same folder. `SAVRION_WAYS`: a name
+/// and a test program on each line, with a tab between them.
+#[test]
+#[ignore = "measures"]
+fn versions_of_opening_a_branch() {
+    let w = many_files();
+    let ways = std::env::var("SAVRION_WAYS").unwrap();
+    let ways: Vec<(&str, &str)> = ways.lines().filter_map(|l| l.split_once('\t')).collect();
+    for cache in if cfg!(windows) { vec!["true", "false"] } else { vec!["false"] } {
+        for (branch, rounds, times) in [("few", 12, 2), ("fifty", 8, 2), ("lots", 3, 1)] {
+            // Without it every look is slow, and that says enough with the first one.
+            if cfg!(windows) && cache == "false" && branch != "few" {
+                continue;
+            }
+            let mut took = vec![vec![]; ways.len() + 1];
+            for round in 0..rounds {
+                for n in 0..ways.len() {
+                    // Each round begins with another one.
+                    let n = (n + round) % ways.len();
+                    let mut c = program(ways[n].1);
+                    c.args(["--exact", "there_and_back", "--nocapture", "--ignored"]).env("SAVRION_DIR", w.dir.path());
+                    c.env("SAVRION_USER", &w.user).env("SAVRION_CACHE", cache).env("SAVRION_BRANCH", branch);
+                    let out = c.env("SAVRION_TIMES", times.to_string()).output().unwrap();
+                    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+                    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+                    let ms = said.lines().filter_map(|l| l.split_once("took ")?.1.parse::<f64>().ok());
+                    took[n].extend(ms);
+                }
+                for to in [branch, "main"] {
+                    let fast = format!("core.fscache={cache}");
+                    took[ways.len()].push(timed(|| drop(sh(&w.user, &["-c", &fast, "switch", "-q", to]))));
+                }
+            }
+            println!("\n==== {branch}, core.fscache {cache}");
+            for (name, all) in ways.iter().map(|w| w.0).chain(["plain git switch"]).zip(took) {
+                let best = all.iter().copied().fold(f64::MAX, f64::min);
+                println!("{:7.0} ms (best {best:.0}, {} times)  {name}", middle(all.clone()), all.len());
+            }
+        }
+    }
+}
+
 fn middle(mut all: Vec<f64>) -> f64 {
     all.sort_by(f64::total_cmp);
     all.get(all.len() / 2).copied().unwrap_or(f64::NAN)
@@ -225,7 +300,7 @@ fn steps(log: &str, began: f64) -> Vec<Step> {
             }
             let short = |a: &&str| match *a {
                 a if a.len() == 40 && a.bytes().all(|b| b.is_ascii_hexdigit()) => "<id>".to_string(),
-                a => ["few", "lots", "main"].iter().fold(a.to_string(), |a, b| a.replace(b, "<branch>")),
+                a => ["few", "fifty", "lots", "main"].iter().fold(a.to_string(), |a, b| a.replace(b, "<branch>")),
             };
             let words: Vec<String> = rest.iter().map(short).collect();
             let mut what: String = words.join(" ").chars().take(58).collect();
