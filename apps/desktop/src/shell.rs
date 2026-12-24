@@ -474,6 +474,11 @@ pub fn show_without_a_tray(app: &AppHandle) {
 }
 
 pub fn show(app: &AppHandle) {
+    // What is typed in a window that comes back now would be lost.
+    #[cfg(target_os = "macos")]
+    if crate::mac_quit::ending() {
+        return;
+    }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -612,6 +617,22 @@ fn quit(app: &AppHandle) {
 pub fn end(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     crate::mac_quit::ends();
+    tidy(app);
+    #[cfg(target_os = "macos")]
+    crate::mac_quit::leave(app);
+    #[cfg(not(target_os = "macos"))]
+    app.exit(0);
+}
+
+/// Another Savrion takes our place and has the lock already, so this one doesn't wait for anything.
+pub fn end_at_once(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    crate::mac_quit::ends();
+    tidy(app);
+    app.exit(0);
+}
+
+fn tidy(app: &AppHandle) {
     crate::chats::keep(app);
     #[cfg(windows)]
     if crate::test_place().is_none() {
@@ -627,7 +648,6 @@ pub fn end(app: &AppHandle) {
     if crate::test_place().is_none() {
         crate::mac_notify::close_all();
     }
-    app.exit(0);
 }
 
 #[cfg(test)]

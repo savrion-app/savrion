@@ -14,11 +14,15 @@ use objc2::{MainThreadMarker, class, msg_send, sel};
 use objc2_app_kit::NSApplication;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 /// Shorter than macOS waits before it says that Savrion stopped it from shutting down.
 const PATIENCE: Duration = Duration::from_secs(25);
+
+/// WebKit writes what a page keeps in localStorage to disk 500 ms after the change, in a process of its own that ends with us.
+/// The page can't see when that is done. Without this wait the last words of a message box can be gone at the next start.
+const WRITES: Duration = Duration::from_millis(700);
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 /// Savrion ends by its own choice now, so nothing is asked anymore.
@@ -80,6 +84,28 @@ pub fn ends() {
     ENDS.store(true, Ordering::SeqCst);
 }
 
+pub fn ending() -> bool {
+    ENDS.load(Ordering::SeqCst)
+}
+
+/// The windows go at once, and Savrion a moment later. A page that hides also saves what still waited.
+/// Nothing is asked here, so it ends whatever the windows do.
+pub fn leave(app: &AppHandle) {
+    let (hides, ends) = (app.clone(), app.clone());
+    let _ = app.run_on_main_thread(move || {
+        for window in hides.webview_windows().values() {
+            let _ = window.hide();
+        }
+    });
+    let later = std::thread::Builder::new().spawn(move || {
+        std::thread::sleep(WRITES);
+        ends.exit(0);
+    });
+    if later.is_err() {
+        app.exit(0);
+    }
+}
+
 extern "C-unwind" fn should_end(_: &AnyObject, _: Sel, _: *mut AnyObject) -> usize {
     let (ends, session) = (ENDS.load(Ordering::SeqCst), session_ends());
     let answer = answer(ends, session, WAITS.load(Ordering::SeqCst));
@@ -122,11 +148,15 @@ fn before_the_end(app: AppHandle) {
         // It asks every window to save, and waits a moment for them. What can't be saved now can't be saved by waiting longer.
         let _ = tauri::async_runtime::spawn_blocking(move || crate::update::windows_drafts(&check))
             .await;
+        let saved = Instant::now();
         // The engine stops when nothing works. Otherwise it says what does.
         let stop = app.state::<Link>().ask(protocol::Call::EngineStop {});
         let busy = match tokio::time::timeout(Duration::from_secs(5), stop).await {
             Ok(Some(protocol::Outcome::Err(p))) => p.text,
-            _ => return reply(true),
+            _ => {
+                tokio::time::sleep(WRITES.saturating_sub(saved.elapsed())).await;
+                return reply(true);
+            }
         };
         if crate::seam("the end of the session waits for active work").is_some() {
             return;
