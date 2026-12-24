@@ -64,7 +64,8 @@ assert.ok(hosted, 'This installs programs and opens windows, so it only runs on 
 const VERSION = versionHere(), OUT = process.env.E2E_OUT ?? join(root, 'out'); mkdirSync(OUT, { recursive: true })
 const top = mkdtempSync(join(tmpdir(), 'savrion-self-')), data = join(top, 'data'), web = join(top, 'web'), apps = join(top, 'My apps'), said = join(top, 'window.txt')
 for (const d of [data, web, apps]) mkdirSync(d, { mode: 0o700 })
-const NEWS = ['A test of the update.', 'Your chats are still there.'], PLATFORM = { app: `macos-${process.arch}`, folder: 'linux-x64', appimage: 'linux-x64-appimage', deb: 'linux-x64-deb' }[kind]
+// Only on this test branch, `public`: no list of this test and no key of it. The released program asks the real release on GitHub.
+const PUBLIC = how === 'public', NEWS = ['A test of the update.', 'Your chats are still there.'], PLATFORM = { app: `macos-${process.arch}`, folder: 'linux-x64', appimage: 'linux-x64-appimage', deb: 'linux-x64-deb' }[kind]
 const FILE = { app: `Savrion-macos-${process.arch}.tar.gz`, folder: 'Savrion-linux-x64.tar.gz', appimage: 'Savrion-linux-x64.AppImage', deb: 'Savrion-linux-x64.deb' }[kind]
 /// What the user starts, and what is replaced as a whole.
 const program = { app: join(apps, 'Savrion.app/Contents/MacOS/savrion'), folder: join(apps, 'Savrion/savrion'), appimage: join(apps, FILE), deb: '/opt/savrion/savrion' }[kind], target = { app: join(apps, 'Savrion.app'), folder: join(apps, 'Savrion'), appimage: program, deb: '/opt/savrion' }[kind]
@@ -93,7 +94,7 @@ async function end() {
   await until(() => { for (const name of ['savrion', 'savrion-engine']) ids(name).forEach(kill); return !ids('savrion').length && !ids('savrion-engine').length }, 'all of it is gone'); await sleep(1000)
 }
 let key, server; const more = {}
-const env = () => ({ ...process.env, ...more, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '20', SAVRION_UPDATES: `http://127.0.0.1:${server.address().port}/ ${key} 300`, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none') })
+const env = () => ({ ...process.env, ...more, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '20', ...(!PUBLIC && { SAVRION_UPDATES: `http://127.0.0.1:${server.address().port}/ ${key} 300` }), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none') })
 async function open() {
   const got = await openWebkit({ program, top, said, env: env(), pids: () => ids('savrion') }); page = got.page; child = got.child
   await page.until(`document.querySelector('textarea')`, 'the start screen', 40_000); await page.until(() => !!window.__TAURI_INTERNALS__?.invoke, 'the way to the window')
@@ -209,6 +210,51 @@ async function byHand() {
   await end(); say(`Installing ${VERSION} by hand over ${OLD}, whose engine still worked, went well`)
 }
 
+/// Settings, General: the button that a user presses. Savrion may have looked by itself already. Then it has the new version, or a time.
+async function checkNow(t) {
+  await until(async () => !(await state()).doing, 'it is free', 180_000); await t.click('.nav', 'Settings'); await page.until(`document.querySelector('.set-version')`, 'Settings, General')
+  const by = !(await state()).ready; if (by) { await t.click('.set-version button', 'Check now'); await sleep(500) }
+  const s = await until(async () => { const x = await state(); return !x.doing && x.looked && x }, 'the answer of GitHub', 180_000); await sleep(700)
+  return { s, by, words: await page.run(`document.querySelector('.set-version').innerText`) }
+}
+async function publicly() {
+  const unpacked = join(top, 'unpacked'); mkdirSync(unpacked)
+  if (kind === 'deb') run('dpkg-deb', '-x', fresh, unpacked); else if (kind !== 'appimage') run('tar', '-xzf', fresh, '-C', unpacked)
+  const inside = { app: 'Savrion.app/Contents/MacOS', folder: 'Savrion', deb: 'opt/savrion' }[kind], want = kind === 'appimage' ? sum(fresh) : sum(join(unpacked, inside, 'savrion'))
+  const isNew = () => { try { return sum(program) === want && (kind === 'appimage' || ['savrion-engine', 'savrion-dictation'].every((f) => sum(join(dirname(program), f)) === sum(join(unpacked, inside, f)))) } catch { return false } }
+  await step('the released version is installed', () => install(isNew))
+  let t = await open(), one; const OLD = (await state()).version; assert.equal(OLD, '0.1.2')
+  await step(`${OLD} makes a chat that changes a file, and a draft`, async () => {
+    assert.equal((await state()).can, true); await t.folder(shop(join(top, 'shop')), 'shop'); await t.say('fix the total'); await t.wait(() => t.events().some((e) => e.type === 'turn.done'), 'the answer', 60_000)
+    one = await t.task(); await t.say('An idea that I didn’t send yet', { send: false }); await sleep(1500)
+  })
+  const chats = () => new Map(readdirSync(join(data, 'chats')).map((c) => [c, readFileSync(join(data, 'chats', c, 'events.jsonl'), 'utf8')])), had = chats()
+  await step(`${OLD} finds ${VERSION} on GitHub, signed with the real key`, async () => {
+    const { s, by, words } = await checkNow(t); say(`${by ? 'Check now' : 'By itself'}: ${words.replace(/\s+/g, ' ')}`); await look('1 found')
+    assert.equal(s.problem, null, str(s)); assert.equal(s.ready?.version, VERSION, str(s)); say(`It says what is new: ${s.ready.news.length} lines, the first is “${s.ready.news[0]}”`); await t.key('Escape')
+  })
+  await step(`${OLD} becomes ${VERSION} after a click, and opens again by itself`, async () => {
+    const was = ids('savrion'), set = mac ? Object.entries(env()).filter(([k]) => /^(SAVRION|GIT)_/.test(k)) : []; assert.equal(was.length, 1); for (const [k, v] of set) run('launchctl', 'setenv', k, v)
+    try {
+      await restart(t); await until(() => !ids('savrion').includes(was[0]), 'the old window goes', 60_000); const [now] = await until(() => { const n = ids('savrion'); return n.length && n }, 'Savrion opens again by itself', 180_000)
+      await until(() => { try { const k = JSON.parse(readFileSync(join(data, 'update/state.json'), 'utf8')); return k.done?.version === VERSION && !k.tried } catch { return false } }, 'the new one says that it came'); await sleep(8000); assert.deepEqual(ids('savrion'), [now], 'it stays open')
+    } finally { for (const [k] of set) run('launchctl', 'unsetenv', k) }
+    assert.ok(isNew(), 'the programs are the ones of the release'); assert.equal(engine().by, VERSION); await look('2 opened by itself')
+    if (kind !== 'deb') assert.deepEqual(readdirSync(apps), [basename(target)], 'nothing is left over')
+    if (kind === 'app') run('codesign', '--verify', '--deep', '--strict', target)
+    if (kind === 'deb') { assert.equal(run('dpkg-query', '-W', '-f=${Version} ${Status}', 'savrion'), `${VERSION} install ok installed`); assert.equal(run('dpkg', '--verify', 'savrion').trim(), '') }
+  })
+  await end(); t = await open()
+  await step('the chat, its file and the draft are there', async () => {
+    const s = await state(); assert.equal(s.version, VERSION); assert.equal(s.problem, null); for (const [c, text] of had) assert.ok(readFileSync(join(data, 'chats', c, 'events.jsonl'), 'utf8').startsWith(text), c)
+    await t.click(`.nav.task[data-key=${str(one)}]`, '', 30_000); await page.until(`[...document.querySelectorAll('.chat')].some((e) => e.innerText.includes('fix the total'))`, 'the old chat', 30_000); await page.until(`${t.find('textarea')}?.value === 'An idea that I didn’t send yet'`, 'the draft', 20_000); await look('3 after')
+  })
+  await end(); rmSync(data, { recursive: true }); mkdirSync(data, { mode: 0o700 }); t = await open()
+  await step(`a fresh ${VERSION} finds nothing newer`, async () => {
+    const { s, words } = await checkNow(t); say(`Fresh: ${words.replace(/\s+/g, ' ')}`); await look('4 fresh'); assert.equal(s.version, VERSION); assert.equal(s.ready, null); assert.equal(s.problem, null, str(s)); assert.match(words, /No newer version was found at the last check\./)
+  })
+  await end(); say(`The real update from ${OLD} to ${VERSION} went well`)
+}
 async function byItself() {
   const other = makeKey('other.pem'), keys = process.env.SAVRION_TEST_KEYS
   if (keys) { copyFileSync(join(keys, 'new.pem'), join(top, 'key.pem')); key = readFileSync(join(keys, 'new-public.txt'), 'utf8').trim(); assert.equal(trusts(), key, 'this checkout trusts another key') } else key = makeKey('key.pem')
@@ -413,7 +459,7 @@ async function olderMac() {
 }
 
 try {
-  await (how === 'by-hand' ? byHand() : how === 'older-mac' ? olderMac() : byItself())
+  await (how === 'by-hand' ? byHand() : how === 'older-mac' ? olderMac() : PUBLIC ? publicly() : byItself())
 } catch (e) {
   await look('failed'); say(`**failed**: ${e.message.split('\n')[0]}`); console.log(e.stack)
   const tell = (what, f) => { try { console.log(`---- ${what}\n${f()}`) } catch (x) { console.log(`---- ${what}: ${x.message}`) } }

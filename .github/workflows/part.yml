@@ -1,0 +1,100 @@
+# Only on this test branch: the released 0.1.2 updates itself to the released 0.2.0. It builds nothing, has no secrets and publishes nothing.
+name: "Part: the real update to 0.2.0"
+on:
+  push:
+    branches: [test/part-released]
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  FROM: https://github.com/savrion-app/savrion/releases/download
+  LATEST: https://github.com/savrion-app/savrion/releases/latest/download
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - name: The released 0.1.2 becomes the released 0.2.0
+        run: |
+          curl -fsSL --retry 3 -O "$FROM/v0.1.2/Savrion-0.1.2-setup.exe" -O "$LATEST/Savrion-0.2.0-setup.exe"
+          node packaging/test-released-windows.mjs Savrion-0.1.2-setup.exe Savrion-0.2.0-setup.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: released-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  linux:
+    name: Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - name: What it needs
+        run: |
+          for v in v0.1.2 v0.2.0; do mkdir -p "released/$v"; for f in Savrion-linux-x64.tar.gz Savrion-linux-x64.AppImage Savrion-linux-x64.deb; do curl -fsSL --retry 3 -o "released/$v/$f" "$FROM/$v/$f"; done; done
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libxdo3 libwebkit2gtk-4.1-0 libgtk-3-0 librsvg2-2 libayatana-appindicator3-1 desktop-file-utils fuse3 pkexec polkitd \
+            webkit2gtk-driver xvfb xauth openbox xdotool imagemagick dbus libegl1 libgl1 libgles2 libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core
+          sudo chmod 755 /opt
+          sudo tee /etc/polkit-1/rules.d/49-savrion-test.rules > /dev/null <<'RULE'
+          polkit.addRule(function (action, subject) {
+            if (action.id === 'org.freedesktop.policykit.exec' && action.lookup('program') === '/opt/savrion/savrion' && subject.user === 'runner')
+              return polkit.Result.YES
+          })
+          RULE
+          sudo systemctl restart polkit
+      - name: The released 0.1.2 becomes the released 0.2.0
+        run: |
+          printf 'openbox &\nnode packaging/test-self-update.mjs "$1" "released/v0.1.2/$2" "released/v0.2.0/$2" public\n' > "$RUNNER_TEMP/session.sh"
+          XDG_RUNTIME_DIR=$(mktemp -d); export XDG_RUNTIME_DIR E2E_OUT="$PWD/out"; failed=0
+          for one in 'folder Savrion-linux-x64.tar.gz' 'appimage Savrion-linux-x64.AppImage' 'deb Savrion-linux-x64.deb'; do
+            echo "== $one"
+            # shellcheck disable=SC2086 # two words
+            xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' dbus-run-session -- bash "$RUNNER_TEMP/session.sh" $one || { failed=1; echo "::error::$one"; }
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: released-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  mac:
+    name: Mac ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{ arch: arm64, os: macos-15 }, { arch: x64, os: macos-15-intel }]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env: { ARCH: '${{ matrix.arch }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - name: install.sh from the release installs 0.2.0, and the .dmg has the same app
+        run: |
+          mkdir "$RUNNER_TEMP/apps"; curl -fsSL "$LATEST/install.sh" | SAVRION_DIR="$RUNNER_TEMP/apps" sh
+          app="$RUNNER_TEMP/apps/Savrion.app"; codesign --verify --deep --strict "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = 0.2.0
+          curl -fsSL --retry 3 -o s.dmg "$LATEST/Savrion-macos-$ARCH.dmg"; hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" s.dmg > /dev/null
+          diff -r "$RUNNER_TEMP/dmg/Savrion.app" "$app"; hdiutil detach "$RUNNER_TEMP/dmg" > /dev/null; echo "install.sh and the .dmg give the same 0.2.0"
+      - name: The released 0.1.2 becomes the released 0.2.0
+        if: ${{ !cancelled() }}
+        run: |
+          for v in v0.1.2 v0.2.0; do mkdir -p "released/$v"; for f in "Savrion-macos-$ARCH.tar.gz" SHA256SUMS.txt; do curl -fsSL --retry 3 -o "released/$v/$f" "$FROM/$v/$f"; done; done
+          TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX); export TMPDIR
+          clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit -o "$RUNNER_TEMP/drive.dylib" ui/test/window/mac-drive.m
+          E2E_OUT="$PWD/out" SAVRION_DRIVE_LIBRARY="$RUNNER_TEMP/drive.dylib" node packaging/test-self-update.mjs app "released/v0.1.2/Savrion-macos-$ARCH.tar.gz" "released/v0.2.0/Savrion-macos-$ARCH.tar.gz" public
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'released-mac-${{ matrix.arch }}', path: out, if-no-files-found: ignore, retention-days: 7 }
