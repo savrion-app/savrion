@@ -1,0 +1,32 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: unseen-stop2"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / its own test, 8x, red without, and around it"
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "its own test, 8x, red without, and around it"
+        run: |
+          cd ui; set +e; npm run build | grep 'index-.*js'; npm run demo; go() { for i in $(seq $1); do if node test/unseen-stop.mjs > o.txt 2>&1; then echo "GREEN $2"; else echo "RED $2"; grep -v '^ok ' o.txt | grep 'instead\|Error' | cut -c1-400; fi; done; }; go 6 normal; cp test/unseen-stop.mjs keep.txt; sed -i 's/^await withEdge(async (p) => {$/&\n  await p.cdp("Emulation.setCPUThrottlingRate", { rate: 8 })/' test/unseen-stop.mjs; go 6 8x; cp keep.txt test/unseen-stop.mjs; for t in second-press second-press chat follow low-chat first-send subagents keyboard waiting a11y; do if node test/$t.mjs > o.txt 2>&1; then echo "OK $t"; else echo "NOT OK $t"; grep -v '^ok ' o.txt | tail -25; fi; done; npm test 2>&1 | grep -E '^(✖|ℹ (tests|pass|fail))'; cp src/kit/planet.tsx keep2.txt; sed -i 's/const from = down.current || e.timeStamp/const from = e.timeStamp/' src/kit/planet.tsx; git diff --stat -- src; npm run demo; go 2 LETTING-GO-COUNTS; cp keep2.txt src/kit/planet.tsx; sed -i 's/ || (e.detail \&\& from < seen.current)//' src/kit/planet.tsx; npm run demo; go 2 WITHOUT; true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
