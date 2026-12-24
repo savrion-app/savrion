@@ -33,7 +33,9 @@ const HOOK = `(() => {
   }
   // How long an agent works counts on, and would be another picture each time.
   const at = Date.now(), Was = Date; window.Date = class extends Was { constructor(...a) { if (a.length) super(...a); else super(at) } static now() { return at } }
-  const s = document.createElement('style'); s.textContent = '* { caret-color: transparent !important; cursor: none !important }'; document.head.append(s)
+  // The words of the demo come when the script says so, a piece at a time.
+  const later = window.setTimeout; window.gates = []; window.setTimeout = (f, ms, ...a) => ms === 77 ? (gates.push(f), 0) : later(f, ms, ...a)
+  const s = document.createElement('style'); s.textContent = '*::-webkit-scrollbar-thumb { background: transparent !important } * { caret-color: transparent !important; cursor: none !important }'; document.head.append(s)
   return 1
 })()`
 const row = (t) => `[...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(${str(t)}))`
@@ -54,6 +56,18 @@ const scenes = [
   { name: 'the overview comes', before: [open(A)], act: `document.querySelector('.side .nav:not(.task)').click()` },
   { name: 'settings go', before: [open(A), key(',', 'ctrlKey: true')], needs: '.set-in', act: open(B) },
 ]
+// Words that come in while an agent writes. every: a piece each so many steps. again: on its own chat, until all of it is there.
+const W = 'Where do we round', line = 'Every price is rounded once, to whole cents, right before it is saved, so two sums never differ. ', write = (text, size) => `void savrionDemo.stream(${str(W)}, ${str(text)}, ${size}, window.free ? 16 : 77)`
+const first = 'Only once, right before the price is saved.', long = Array.from({ length: 40 }, (_, i) => `${i + 1}. ${line}`).join('\n\n'), code = 'This is how it is done now.\n\n```ts\n' + Array.from({ length: 40 }, (_, i) => `export const part${i} = (cents: number) => Math.round(cents * ${i + 1})`).join('\n') + '\n```\n\nAnd that is all.'
+const drain = `(async () => { for (let n = 0; n < 4000 && (gates.length || document.querySelector('.send.run')); n++) { gates.shift()?.(); await new Promise((f) => setTimeout(f, 4)) } })()`, words = { before: [open(W)], end: drain, words: true }
+if (process.env.WORDS) scenes.length = 0
+scenes.push(
+  { ...words, name: 'the first words', act: write(first, 8), every: 4 },
+  { ...words, name: 'a long answer', act: write(long, 60), every: 2, pre: 30 },
+  { ...words, name: 'a code block', act: write(code, 70), every: 2, pre: 12 },
+  { ...words, name: 'a stop halfway', act: write(long, 60), every: 2, pre: 20, mid: [12, `(() => { gates.length = 0; document.querySelector('.send.run').click() })()`], end: `(gates.length = 0, 1)` },
+  { ...words, name: 'scrolling up while it writes', act: write(long, 60), every: 2, pre: 30, mid: [10, `(() => { const c = document.querySelector('[data-chat]'); c.dispatchEvent(new WheelEvent('wheel', { deltaY: -240, bubbles: true })); c.scrollTop -= 240 })()`] },
+)
 let bad = 0
 // EDGE=1: in Edge without a window, to try the scenes on a PC.
 const shown = (use) => process.env.EDGE ? withEdge(async (p) => { await p.size(1366, 820); await p.media({ 'prefers-reduced-motion': 'no-preference' }); await p.open('?full&still&motion'); await use({ main: { run: p.run, type: p.type, key: p.key, shot: async (f) => writeFileSync(f, await p.shot()), until: async (f, what, ms = 15_000) => { for (const t = Date.now(); !(await p.run(f)); await sleep(60)) if (Date.now() - t > ms) throw new Error('Waited too long for: ' + what) } } }) }) : withWindow(() => '<!doctype html>', use, {}, undefined, { programs: process.argv[2] })
@@ -72,14 +86,16 @@ await shown(async (w) => {
     const runs = []; let moved = 0, gone = 0, kept = 0
     // The first one only warms up: what is read once stands ready afterwards.
     for (const way of ['warm', 'old', 'new', 'old', 'new']) {
-      await ready(s); await run(`(window.old = ${way === 'old'}, window.kept = window.gone = 0, held.clear(), window.step = 0, 1)`)
+      await ready(s); await run(`(window.free = false, window.old = ${way === 'old'}, window.kept = window.gone = 0, held.clear(), window.step = 0, 1)`)
       const pics = []; await run(`(() => { ${s.act}; return new Promise((f) => queueMicrotask(() => setTimeout(() => { hold(); f(1) }))) })()`)
+      if (s.pre) { for (let i = 0; i < s.pre; i++) await run('(gates.shift()?.(), new Promise((f) => setTimeout(() => { hold(); f(1) }, 20)))'); for (let i = 0; i < 25; i++) await run('forward()') }
       const last = 34
       for (let i = 0; i < last; i++) {
         if (s.mid?.[0] === i) await run(`(() => { ${s.mid[1]}; return new Promise((f) => setTimeout(() => { hold(); f(1) })) })()`)
+        if (s.every && i % s.every === 0) await run('(gates.shift()?.(), new Promise((f) => setTimeout(() => { hold(); f(1) }, 20)))')
         const n = await run('forward()'); if (way !== 'warm') { moved = Math.max(moved, n); const f = join(out, 'now.png'); await m.shot(f); pics.push(readFileSync(f)) }
       }
-      await run('(() => { for (const a of held.keys()) a.play(); held.clear(); return 1 })()'); if (s.after) await run(`void (${s.after})`); await sleep(500)
+      await run('(() => { for (const a of held.keys()) a.play(); held.clear(); return 1 })()'); if (s.after) await run(`void (${s.after})`); if (s.end) await run(`(${s.end}, 1)`); if (s.words) await sleep(1500); await sleep(500)
       const n = await run('[window.kept, window.gone]'); if (way === 'old') kept += n[0]; if (way === 'new') gone += n[1]
       await run('(window.old = false, 1)'); if (way !== 'warm') runs.push(pics)
     }
@@ -95,7 +111,7 @@ await shown(async (w) => {
   await fresh()
   for (const way of ['old', 'new']) {
     await run(`(window.old = ${way === 'old'}, window.watch = true, window.ends = [], 1)`)
-    for (let i = 0; i < 5; i++) for (const s of scenes) try { await ready(s); await run(`void (${s.act})`); if (s.mid) { await sleep(90); await run(`void (${s.mid[1]})`) } await sleep(900); if (s.after) { await run(`void (${s.after})`); await sleep(500) } } catch (e) { log(`BROKE at its own speed, ${s.name}: ${e.message}`); bad++; await fresh(); await run(`(window.old = ${way === 'old'}, window.watch = true, 1)`) }
+    for (let i = 0; i < 5; i++) for (const s of scenes) try { await ready(s); await run(`(window.free = true, 1)`); await run(`void (${s.act})`); if (s.mid) { await sleep(90); await run(`void (${s.mid[1]})`) } await sleep(900); if (s.words) await m.until(`!document.querySelector('.send.run')`, 'the end of the answer', 40_000).catch(() => {}); if (s.after) { await run(`void (${s.after})`); await sleep(500) } } catch (e) { log(`BROKE at its own speed, ${s.name}: ${e.message}`); bad++; await fresh(); await run(`(window.old = ${way === 'old'}, window.watch = true, 1)`) }
     const l = await run('window.ends'), here = l.filter((x) => x.there), alone = here.filter((x) => !x.others), jump = alone.filter((x) => !x.same)
     log(`at its own speed, ${way === 'old' ? 'without' : 'with'} the repair: ${l.length} ends, ${here.length} on an element that stays, ${alone.length} with nothing else moving on it, ${jump.length} that look different afterwards; with something else moving too ${here.length - alone.length}`)
     for (const j of jump.slice(0, 12)) log(`  ${j.on}: ${j.s0}  ->  ${j.s1}`)
