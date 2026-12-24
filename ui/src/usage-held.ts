@@ -14,11 +14,13 @@ export function validHoldTime(at?: string | null): boolean {
   const ms = Date.parse(at)
   return ms >= 0 && new Date(ms).toISOString().startsWith(at.slice(0, 19))
 }
+/// A limit in a sentence: the 5-hour limit, the week limit.
+export const limitWord = (name: string) => `${name.toLowerCase().replace(/^(\d+) hours$/, '$1-hour')} limit`
 /// Even a damaged time keeps the message held until the user lets it go.
 export function heldWords(q: { until?: string | null; limit?: string | null }) {
   if (q.until == null) return ''
   if (!validHoldTime(q.until)) return 'Held · Invalid time'
-  return q.limit ? `Goes at ${clock(q.until)}, when the ${q.limit.toLowerCase()} limit starts again` : `Goes at ${clock(q.until)}`
+  return q.limit ? `Goes at ${clock(q.until)}, when the ${limitWord(q.limit)} starts again` : `Goes at ${clock(q.until)}`
 }
 
 /// When a move that waits happens, in words.
