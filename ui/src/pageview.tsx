@@ -1,9 +1,10 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { B, Icon } from './kit/kit'
 import { Ghost } from './panel'
 import { Foot, nameOf, No, Of, openOwn, saysOf, type Seen, sizeOf, useLinks } from './see'
 import { shell } from './store'
+import { hold, late } from './nav'
 import { linkIn } from './tree'
 import { bigPanel, showFile, tabs } from './ui'
 
@@ -14,17 +15,23 @@ type FromPage = { savrion?: 'page'; held?: 'script' | 'net'; link?: string; esc?
 
 /// More messages than this in a second, or more milliseconds of it to read them, and the page is only there to hold the app up.
 const MOST = 200, BUSY = 300
+/// The page tells about its scripts and about the internet apart. The line above it waits so long for more news, so that both buttons
+/// come at once and stand still.
+const CALM = 400
 
 export default function Page({ path, size, stamp, add }: Seen) {
   const task = useContext(Of), see = shell()?.see, el = useRef<HTMLIFrameElement>(null), [visit, ask] = useLinks()
   const [allow, setAllow] = useState({ scripts: false, net: false }), [held, setHeld] = useState({ script: false, net: false }), [src, setSrc] = useState<string | null>(null), [no, setNo] = useState<string | null>(see ? null : 'A web page can’t be shown in this window.'), [there, setThere] = useState(false)
+  // `back`: the keyboard was in the line when it went to wait for more news, so it comes back there.
+  const [calm, setCalm] = useState(held), line = useRef<HTMLDivElement>(null), back = useRef(false)
+  useEffect(() => { const t = setTimeout(() => setCalm(held), CALM); return () => clearTimeout(t) }, [held])
   const heard = useRef(0), loads = useRef(0), later = useRef(0), asked = useRef({ last: 0, open: new Set<number>() }), sent = useRef({ from: 0, n: 0, ms: 0 })
   // Each question has a number. Only an answer to one that is still open counts: whatever else a page sends says nothing about how it is.
   const question = () => { const q = asked.current; q.open.add(++q.last); el.current?.contentWindow?.postMessage({ there: q.last }, '*') }
   useEffect(() => {
     if (!see) return
     let on = true
-    setHeld({ script: false, net: false }); setNo(null); setThere(false)
+    setHeld({ script: false, net: false }); setNo(null); setThere(false); back.current = false
     see.page(task, path, allow.scripts, allow.net).then((a) => { if (on) { clearTimeout(later.current); loads.current = 0; sent.current = { from: 0, n: 0, ms: 0 }; setSrc(a) } }, (e) => { if (on) setNo(saysOf(e, 'This page can’t be shown here.')) })
     return () => { on = false; clearTimeout(later.current) }
   }, [task, path, stamp, allow.scripts, allow.net])
@@ -41,7 +48,7 @@ export default function Page({ path, size, stamp, add }: Seen) {
       if (m.here === true) setThere(true)
       else if (typeof m.here === 'number') { if (!asked.current.open.delete(m.here)) return; heard.current = now; clearTimeout(later.current); if (m.ready) setThere(true) }
       else if (m.failed) { clearTimeout(later.current); setSrc(null); setNo('This page can’t be shown here.') }
-      else if (m.held === 'script' || m.held === 'net') { const k = m.held; setHeld((h) => (h[k] ? h : { ...h, [k]: true })) }
+      else if (m.held === 'script' || m.held === 'net') { const k = m.held; if (line.current?.contains(document.activeElement)) back.current = true; setHeld((h) => (h[k] ? h : { ...h, [k]: true })) }
       else if (m.esc) { if (tabs.big) bigPanel(false); el.current.blur() }
       else if (typeof m.link === 'string') {
         // Another file of the project opens here too. Its address begins like that of this page.
@@ -72,9 +79,18 @@ export default function Page({ path, size, stamp, add }: Seen) {
   // Rules can stop what a script asks for, but no browser stops it from connecting to a site at all.
   const once = see?.alone ? ' Once scripts run, the page can let a website know that you opened it.' : ''
   const script = held.script && !allow.scripts, net = held.net && !allow.net, says = script && net ? `Scripts and the internet are off for this page.${once}` : script ? `Scripts are off for this page.${once}` : 'This page wants something from the internet. That’s off.'
-  return <>{(script || net) && !no && <div className="see-l" role="status"><Icon n="shield-check" z={14} /><span>{says}</span>
-    <div>{script && (see?.alone ? <B k="gho" h={26} title="Only for this page, until you close it. They can’t reach your files or Savrion." onClick={() => setAllow((a) => ({ ...a, scripts: true }))}>Run scripts</B> : <B k="gho" h={26} icon="external-link" title="On this system scripts only run in your browser" onClick={() => openOwn(task, path)}>Open in your browser</B>)}
-    {net && <B k="gho" h={26} icon="globe" title="Only for this page, until you close it. Sites can see that you opened it." onClick={() => setAllow((a) => ({ ...a, net: true }))}>Allow internet</B>}</div></div>}
+  const shows = (script || net) && calm === held && !no
+  useLayoutEffect(() => {
+    if (!shows) return
+    hold()
+    if (back.current && document.activeElement === document.body) line.current?.querySelector('button')?.focus()
+    back.current = false
+  }, [shows])
+  // The line goes in the same draw. What the page still asks for comes back in it.
+  const yes = (to: Partial<typeof allow>) => late(() => { setHeld({ script: false, net: false }); setAllow((a) => ({ ...a, ...to })) })
+  return <>{shows && <div className="see-l" role="status" ref={line}><Icon n="shield-check" z={14} /><span>{says}</span>
+    <div>{script && (see?.alone ? <B k="gho" h={26} title="Only for this page, until you close it. They can’t reach your files or Savrion." onClick={yes({ scripts: true })}>Run scripts</B> : <B k="gho" h={26} icon="external-link" title="On this system scripts only run in your browser" onClick={() => openOwn(task, path)}>Open in your browser</B>)}
+    {net && <B k="gho" h={26} icon="globe" title="Only for this page, until you close it. Sites can see that you opened it." onClick={yes({ net: true })}>Allow internet</B>}</div></div>}
     <div className="see-in">{src && !no && <iframe key={src} ref={el} className="see-f fp-s" src={src} sandbox="allow-scripts" referrerPolicy="no-referrer" onLoad={loaded} title={nameOf(path)} style={{ background: '#fff' }} />}
       {(no || !there) && <div className="see-over">{no ? <No path={path} more={allow.scripts && <B onClick={() => { setNo(null); setSrc(null); setAllow({ scripts: false, net: false }) }}>Show without scripts</B>}>{no}</No> : <div className="fp-g"><Ghost n={8} /></div>}</div>}</div>
     <Foot path={path} add={add} facts={['Web page', sizeOf(size)]} />{ask}</>

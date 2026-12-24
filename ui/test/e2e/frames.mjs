@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { makePdf } from '../see-files.mjs'
 import { assert, fact, sleep, str, windows } from './lib.mjs'
-import { chat, open } from './things.mjs'
+import { allow, chat, open } from './things.mjs'
 
 /// What an attacker would write. Each way asks to save a file with its own name: in a test that is a line in outside.txt.
 /// `plant` is only for proving that this test can see a key: the page then has the real one, as if it had leaked.
@@ -80,7 +80,7 @@ export default [
     await command('control-before.md'); await t.wait(() => came('control-before.md'), 'the command of the app itself')
     const keys = [], tries = async (button, name) => {
       const src = () => t.run(`document.querySelector('.fp .see-f')?.src`), old = await src()
-      await t.click('.see-l .b', button); await t.wait(async () => { const now = await src(); return now && now !== old }, 'the page again')
+      await allow(t, button); await t.wait(async () => { const now = await src(); return now && now !== old }, 'the page again')
       const s = await t.wait(async () => { try { return await t.main.frame('/page/', `document.body.dataset.all`) } catch { return null } }, 'every way was tried', 60_000), { had, heard, tried } = JSON.parse(s), got = heard.includes(key), rest = heard.filter((k) => k !== 'guess' && k !== key).length
       all[name] = { start: had.start !== 'undefined', sends: had.sends === 'function', ipc: had.ipc !== 'undefined' }; if (got || rest) keys.push(name)
       fact(`${name} heard ${heard.filter((k) => k === 'guess').length} times its own guess, ${heard.filter((k) => k === key).length} times the REAL key, and ${rest} other words. What it tried: ${tried.join(', ')}`)
