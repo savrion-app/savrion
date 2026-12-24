@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { tell } from './ask'
 import { count, signOf } from './kit/kit'
+import { later, tryAgain } from './part'
 import { shownText } from './shown'
 import { isEarly, sAny, stoppable, Signal, sTask, sWorld, useSignal, world } from './store'
 import { longDay } from './times'
@@ -31,7 +32,8 @@ export const mergeNow = (t: Task, into = intoOf(t)) => (t.merge && !t.merge.star
 export const left = (t: Task) => t.lines.files > 0 && t.state !== 'merged' && !direct(t)
 let asking: Task[] = []
 const sAsking = new Signal()
-export const ask = (ts: Task[]) => { asking = ts; sAsking.fire() }
+/// The question stands with the small messages. When that part couldn't be read it gets another try, or Delete would do nothing.
+export const ask = (ts: Task[]) => { asking = ts; sAsking.fire(); if (ts.length && !sAsking.heard) tryAgain() }
 /// Only asks first when work would go that isn't merged. Everything else just has Undo.
 export function remove(ts: Task[]) { if (ts.some(left)) ask(ts); else void drop(ts) }
 /// Tasks that are on their way out. A working one is stopped first, and the engine says so before it says that it's deleted.
@@ -59,5 +61,5 @@ export const goneOn = (t: Task) => day(Date.parse(t.deleted!))
 
 export const deleteWord = (ts: Task[]) => (ts.some(stoppable) ? 'Stop and delete' : 'Delete')
 /// Says what goes and what stays, before work goes that isn't merged.
-const DeletingLater = lazy(() => import('./deleting').then((m) => ({ default: m.DeletingDialog })))
+const DeletingLater = later(() => import('./deleting').then((m) => ({ default: m.DeletingDialog })))
 export function Deleting() { useSignal(sAsking); return asking.length ? <Suspense fallback={null}><DeletingLater asking={asking} /></Suspense> : null }

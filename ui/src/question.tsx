@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { asked } from './answers'
 import { allOf, alone, type Asking, GUARD, partOf, tell, toTool, useGiven } from './ask'
 import { AskedBy, type PlanEdit, planEdits, planOf, type PlanStep, sPlan, usePlanEdit } from './ask-more'
 import { going } from './going'
 import { B, Card, count, cx, Icon, Mark } from './kit/kit'
 import { Linked } from './linked'
+import { later } from './part'
 import { stepsOf } from './plain'
 import { shown } from './shown'
 import { agentName, shell } from './store'
@@ -15,7 +16,7 @@ import { shortcutLabel } from './command'
 
 /// The card in which an agent asks something: a permission, a choice or a plan.
 
-const Countdown = lazy(() => import('./away'))
+const Countdown = later(() => import('./away'))
 const editCount = (e: PlanEdit) => e.out.size + [...e.notes.entries()].filter(([i, t]) => t.trim() && !e.out.has(i)).length
 /// Your remarks as one message, so the agent can make a new plan.
 function planWords(steps: PlanStep[], e: PlanEdit) {

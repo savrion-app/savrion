@@ -79,7 +79,7 @@ function Computer() { useSignal(sWorld); useSignal(sTrouble); return world.waits
 const NewVersion = part(() => import('./update').then((m) => m.NewVersion)), NewHost = () => <Suspense fallback={null}><NewVersion /></Suspense>
 
 /// Each of these by itself: when one can't be drawn it stays away until the next screen, and nothing else notices.
-const Extras = ({ at, folder }: { at: string; folder?: boolean }) => <>{([['toast', Toast], ...(mine ? [] : [['computer', Computer] as const, ['new', NewHost] as const]), ['speak', Speak], ['shortcuts', Shortcuts], ['find', Find], ['later', Shelf], ['menus', RightClick], ['checks', ChecksHost], ['go', GoHost], ['feedback', FeedbackHost], ['setup', SetupHost], ...(folder ? [['folder', FolderHost] as const] : [])] as const).map(([name, X]) => <Safe key={name} at={at} part="extra" name={name}><X /></Safe>)}</>
+const Extras = ({ at, folder }: { at: string; folder?: boolean }) => <>{([['toast', Toast], ...(mine ? [] : [['computer', Computer] as const, ['new', NewHost] as const]), ['speak', Speak], ['shortcuts', Shortcuts], ['find', Find], ['later', Shelf], ['menus', RightClick], ['checks', ChecksHost], ['go', GoHost], ['feedback', FeedbackHost], ['setup', SetupHost], ...(folder ? [['folder', FolderHost] as const] : [])] as const).map(([name, X]) => <Safe key={name} at={at} part="extra" name={name} must={name === 'toast'}><X /></Safe>)}</>
 /// Also on the screens before the first list. Without this, a file of the shortcuts that couldn't be read took the whole window.
 /// Not so for Toast: without it there is no Undo and no question before deleting, so then the window has to say that it broke.
 const Keys = () => <Safe part="extra" name="shortcuts"><Shortcuts /></Safe>

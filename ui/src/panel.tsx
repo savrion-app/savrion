@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { opens } from './md'
 export { Panel } from './chat-parts'
+import { later } from './part'
 import { ask, busy, pushed, sFiles, useSignal } from './store'
 import type { FileChange, Problem, Question, Task } from './types'
 import { act, openTab, useCol } from './ui'
@@ -46,5 +47,5 @@ export function useOpened(task: Task): Opened | null {
 }
 
 /// What an agent wants to do, in plain words. It stands in details.tsx, which is only read when you ask for it.
-const More = lazy(() => import('./details'))
+const More = later(() => import('./details'))
 export const Details = (p: { task: Task; q: Question; close: () => void }) => <Suspense fallback={null}><More {...p} /></Suspense>

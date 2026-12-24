@@ -1,7 +1,8 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import type { Seen } from './accounts'
 import { onBack } from './comeback'
 import { B } from './kit/kit'
+import { later } from './part'
 import { ask, shell, world } from './store'
 import type { AgentKind } from './types'
 import { systemName } from './startup-label'
@@ -23,6 +24,6 @@ export function GetClaude() {
 }
 
 /// The sign-in of an agent, read only when one isn't signed in.
-const of = <P extends object>(pick: (m: typeof import('./signin')) => React.ComponentType<P>) => { const X = lazy(() => import('./signin').then((m) => ({ default: pick(m) }))) as unknown as React.ComponentType<P>; return (p: P) => <Suspense fallback={null}><X {...p} /></Suspense> }
+const of = <P extends object>(pick: (m: typeof import('./signin')) => React.ComponentType<P>) => { const X = later(() => import('./signin').then((m) => ({ default: pick(m) }))) as unknown as React.ComponentType<P>; return (p: P) => <Suspense fallback={null}><X {...p} /></Suspense> }
 export const SignHow = of<{ a: Seen; short?: boolean }>((m) => m.SignHow), SignMore = of<{ a: Seen }>((m) => m.SignMore)
 export const SignB = of<{ a: Seen; h?: number; then?: () => void; keys?: string; quiet?: boolean }>((m) => m.SignB)

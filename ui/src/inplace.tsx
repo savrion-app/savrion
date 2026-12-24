@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState } from 'react'
+import { Suspense, useState } from 'react'
 import { B, count, cx, Icon, Pm } from './kit/kit'
 import { useFiles } from './panel'
+import { later } from './part'
 import { shownName } from './shown'
 import { ask, busy, chatOf, sAny, useSignal, world } from './store'
 import type { Problem, Task } from './types'
@@ -10,7 +11,7 @@ import { moving, openCommit, undoWork } from './works'
 /// What a chat shows of a task without a copy: the line under its last answer, and its place next to the title. Read right after
 /// the start, because the first screen has no chat yet.
 
-const Made = lazy(() => import('./folder').then((m) => ({ default: m.MadeHere })))
+const Made = later(() => import('./folder').then((m) => ({ default: m.MadeHere })))
 /// Under the last answer of a task without a copy. It isn't a question: the work is there already.
 export function DoneLine({ task, commit, last }: { task: Task; commit: string | null; last: boolean }) {
   const chat = chatOf(task), { files } = useFiles(task, commit), n = files?.length ?? 0, l = (files ?? []).reduce((s, f) => [s[0] + f.added, s[1] + f.removed], [0, 0])
@@ -50,7 +51,7 @@ async function ownCopy(id: string) {
   moving.delete(id); sAny.fire()
 }
 
-const Where = lazy(() => import('./folder').then((m) => ({ default: m.WhereMenu })))
+const Where = later(() => import('./folder').then((m) => ({ default: m.WhereMenu })))
 /// Next to the title: the folder a task works in, or the way to give a chat one.
 export function Place({ task }: { task: Task }) {
   const [on, setOn] = useState(false), p = world.projects.get(task.project), name = shownName(p?.name ?? '')

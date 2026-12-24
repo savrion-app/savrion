@@ -6,7 +6,8 @@ import { till, until, wait, withEdge } from './edge.mjs'
 const only = process.argv[2], failed = [], str = JSON.stringify
 /// Files that can't be read, as when a disk or a scanner refuses them for a moment.
 let refused = null
-const more = (q, a, { pathname }) => { if (!refused?.test(pathname)) return false; q.socket.destroy(); return true }
+let asked = 0
+const more = (q, a, { pathname }) => { if (!refused?.test(pathname)) return false; asked++; q.socket.destroy(); return true }
 await withEdge(async (p) => {
   const there = (s, ms) => until(p, `document.querySelector(${str(s)})`, s, ms), not = (s) => until(p, `!document.querySelector(${str(s)})`, `no ${s}`)
   const has = (t) => p.run((t) => document.body.innerText.includes(t), t), sees = (t) => until(p, `document.body.innerText.includes(${str(t)})`, t)
@@ -127,6 +128,39 @@ await withEdge(async (p) => {
       await p.run(() => window.fromBackup({ on: false, done: null })); await there('.nav.task'); await there('.box textarea'); await wait(500); assert.equal(await broke(), '')
     })
   }
+  // A part that couldn't be read is read again when you ask for it again, without loading the window again.
+  const lost = async (file, use) => {
+    await open(); await until(p, 'localStorage.world', 'the list is kept'); await wait(500); try { refused = file; asked = 0; await p.open('?full&still', true); await there('.nav.task'); await till(() => asked > 0, 'refused'); await wait(2500); await use(() => { refused = null }) } finally { refused = null }
+  }
+  const keyList = async () => { await p.run(() => document.activeElement?.blur()); await p.key('/', { ctrl: true }) }
+  await test('again: the list of shortcuts opens once its file can be read', () => lost(/assets\/shortcuts-/, async (free) => {
+    await keyList(); await sees('The list of shortcuts didn’t open'); assert.ok(await has('Load the window again')); await wait(500); const n = asked; await wait(2500); assert.equal(asked, n, 'a file that stays away is not asked for without end')
+    free(); await keyList(); await there('.shortcuts'); await p.key('Escape'); await not('.shortcuts'); await wait(5200); await keyList(); await there('.shortcuts')
+  }))
+  await test('again: “Open it again” opens a page once its file can be read', () => lost(/assets\/settings-/, async (free) => {
+    const press = () => p.run(() => [...document.querySelectorAll('button')].find((b) => b.innerText.includes('Open it again')).click())
+    await p.key(',', { ctrl: true }); await sees('This page broke'); const n = asked; await wait(1500); assert.equal(asked, n, 'it waits for you')
+    free(); await press(); await there('.set-page')
+  }))
+  // As on Linux, where the page itself goes on refusing a file.
+  await test('again: when a second try fails too, the button loads the window again', () => lost(/assets\/settings-/, async (free) => {
+    const press = (t) => p.run((t) => [...document.querySelectorAll('button')].find((b) => b.innerText.includes(t)).click(), t)
+    await p.key(',', { ctrl: true }); await sees('This page broke'); await press('Open it again'); await sees('Load the window again'); free(); await p.run(() => { window.old = true }); await press('Load the window again'); await until(p, '!window.old', 'the window again'); await there('.nav.task, .set-page')
+  }))
+  await test('again: when the small messages stay away, the window says so at the first one', () => lost(/assets\/toasts-/, async (free) => {
+    assert.ok(!(await has('can’t be shown')), 'nothing before it matters'); await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Upgrade to Vite 8')).scrollIntoView({ block: 'center' })); await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) })
+    await mouse(...await spot('.nav.task', await p.run(() => [...document.querySelectorAll('.nav.task')].findIndex((b) => b.title.startsWith('Upgrade to Vite 8')))), 'right'); await there('[role=menu]'); await p.run(() => [...document.querySelectorAll('[role=menu] button, [role=menu] [role=menuitem]')].find((b) => /^(Stop and delete|Delete)/.test(b.innerText)).click())
+    await sees('The window can’t be shown'); assert.deepEqual(await said('task.delete'), [], 'nothing is deleted'); free(); await p.run(() => document.querySelector('.empty .b').click()); await there('.nav.task')
+  }))
+  await test('again: Delete asks, also when the small messages couldn’t be read before', () => lost(/assets\/toasts-/, async (free) => {
+    const remove = async (t) => { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).scrollIntoView({ block: 'center' }), t); const i = await p.run((t) => [...document.querySelectorAll('.nav.task')].findIndex((b) => b.title.startsWith(t)), t); await mouse(...await spot('.nav.task', i), 'right'); await there('[role=menu]'); await p.run(() => [...document.querySelectorAll('[role=menu] button, [role=menu] [role=menuitem]')].find((b) => /^(Stop and delete|Delete)/.test(b.innerText)).click()) }
+    free(); await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) }); await remove('Upgrade to Vite 8'); await there('.dialog.going'); assert.deepEqual(await said('task.delete'), [], 'nothing is deleted yet')
+    await p.key('Escape'); await not('.dialog.going')
+  }))
+  await test('again: a message brings its own part back', () => lost(/assets\/toasts-/, async (free) => {
+    free(); await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Where do we')).scrollIntoView({ block: 'center' })); const i = await p.run(() => [...document.querySelectorAll('.nav.task')].findIndex((b) => b.title.startsWith('Where do we')))
+    await mouse(...await spot('.nav.task', i), 'right'); await there('[role=menu]'); await p.run(() => [...document.querySelectorAll('[role=menu] button, [role=menu] [role=menuitem]')].find((b) => /^Delete/.test(b.innerText)).click()); await sees('is deleted'); assert.ok(await has('Undo'))
+  }))
   await test('box: Ctrl Z still works after a look at another chat', async () => {
     await open('?full&still', 'Upgrade to Vite 8'); await focus('.box textarea'); await p.type('first words'); await wait(1300); await p.type(' and more'); await wait(100)
     await p.run(() => { const e = document.querySelector('.box textarea'); e.select() }); await p.type('gone'); assert.equal(await text(), 'gone'); await wait(100)

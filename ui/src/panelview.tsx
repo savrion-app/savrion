@@ -1,10 +1,10 @@
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
+import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { agentAt, hasSite, sites, sWeb } from './browse'
 import { B, count, cx, Icon, Over, Pm } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { MergeLine, ReadyActs } from './merge'
 import { Ghost, type Opened, useFiles } from './panel'
-import { part } from './part'
+import { later, part } from './part'
 import { ask, busy, shell, terms, sTerms, useSignal, world } from './store'
 import { keyOf, onRight } from './theme'
 import { spotName } from './spots'
@@ -16,7 +16,7 @@ const elsewhereWords = (x: Spot) => (x.kind === 'cloud' ? 'This task runs in the
 /// What a plan says itself about when it is done and which files it touches. Only from its own headings, never guessed.
 const goalOf = (t: Task) => { const p = t.question?.kind === 'plan' ? t.question.plan : null; return p && (p.done_when?.trim() || p.will_change.length) ? p : null }
 // The files and the terminals come when you first open them.
-const Files = lazy(() => import('./filetab')), Term = lazy(() => import('./term')), Web = lazy(() => import('./web'))
+const Files = later(() => import('./filetab')), Term = later(() => import('./term')), Web = later(() => import('./web'))
 // For a task in your own folder, or without one: Undo and Commit, and the files a chat made.
 const DirectActs = part(() => import('./folder').then((m) => m.DirectActs)), MadeList = part(() => import('./folder').then((m) => m.MadeList))
 // What stands in Changes. The panel itself is there at once.

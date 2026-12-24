@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SetupCard } from './setup-open'
 import { type Asking, canUndo, doingOf, HaltCard, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useOnce } from './ask'
 import { Busy, Ghosts, History, Moving, Panel, Sheet, Todo, Under } from './chat-parts'
@@ -15,7 +15,7 @@ import { useSettings } from './theme'
 import { Beside } from './where'
 import { giveDropped, moving } from './works'
 import { Runs } from './runs-open'
-import { part, piece, useThere } from './part'
+import { later, part, piece, useThere } from './part'
 import { hideSubs, openOf, showAside } from './subagents-open'
 import type { Problem, Question, Task } from './types'
 import { going } from './going'
@@ -47,7 +47,7 @@ function List(props: { chat: Chat; task: Task }) {
   return Content ? <Suspense fallback={loading}><Content {...props} /></Suspense> : loading
 }
 /// The message a new task begins with, while its copy is being made ready.
-const Brings = lazy(() => import('./brought').then((m) => ({ default: m.BroughtLine })))
+const Brings = later(() => import('./brought').then((m) => ({ default: m.BroughtLine })))
 export const firstOf = (t: Task, c: Chat) => (c.state === 'ready' && (t.setup?.running || t.setup?.ask || (t.state === 'starting' && t.queue[0]?.until == null && !t.queue[0]?.schedule)) && !c.rows.list.some((r) => r.k === 'me') ? t.queue[0] ?? null : null)
 /// Between two steps nothing else moves, so this says that the agent is busy.
 /// The list the agent made for itself. One line, and all of it after a click.

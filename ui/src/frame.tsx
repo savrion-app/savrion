@@ -5,8 +5,8 @@ import { Logo } from './logo'
 import { mine, sAny, shell, useSignal, withShell, world } from './store'
 import { keyOf, useSettings } from './theme'
 import { timeOf } from './times'
-import { part, piece } from './part'
-import { canBack, canForward, go, narrow, sToast, step, told, toggleSide, ui, unsay, useCol, useUi, useView, waitingTasks } from './ui'
+import { part, piece, tryAgain } from './part'
+import { canBack, canForward, go, narrow, say, sToast, step, told, toggleSide, ui, unsay, useCol, useUi, useView, waitingTasks } from './ui'
 import './mac.css'
 
 // ---------- the title bar
@@ -112,4 +112,11 @@ export const Toast = piece(() => import('./toasts').then((m) => m.Toast))
 /// What a screen reader hears (speak.tsx), also in a file of its own.
 export const Speak = piece(() => import('./speak').then((m) => m.Speak))
 
-export const keysOpen: { f?: (on: boolean | null) => void } = {}
+export const keysOpen: { f?: (on: boolean | null) => void; /** Asked for before the list was there, and when. */ wanted?: number } = {}
+/// The list of shortcuts comes a moment after the start. When its file couldn't be read, this reads it again.
+export function openKeys(on: boolean | null) {
+  if (keysOpen.f) return keysOpen.f(on)
+  keysOpen.wanted = performance.now()
+  // On Linux the page keeps a file that it couldn't read for broken until the window is loaded again.
+  void import('./shortcuts').then(tryAgain, () => say('The list of shortcuts didn’t open', { bad: true, act: { t: 'Load the window again', do: () => location.reload() } }))
+}

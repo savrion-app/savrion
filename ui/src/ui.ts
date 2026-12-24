@@ -1,6 +1,7 @@
 import { createContext, type PointerEvent as Press, useContext, useLayoutEffect, useRef } from 'react'
 import type { IconName } from './kit/icons'
 import type { Sign } from './kit/kit'
+import { tryAgain } from './part'
 import type { Id, Task } from './types'
 import { busy, chatOf, elsewhere, isEarly, keep, mine, needsYou, sAny, seen, shell, Signal, sTask, sWorld, useSignal, wins, world } from './store'
 
@@ -314,6 +315,8 @@ export function say(text: string, o: Omit<Told, 'id' | 'at' | 'text'> = {}) {
   // Three at most, but only another error pushes out an error.
   if (told.length > 3) { const out = told.slice(0, -1).find((t) => !t.bad) ?? (o.bad && told[0]); told = told.filter((t) => t !== out) }
   sToast.fire()
+  // The part that shows them couldn't be read. It gets another try, and then shows this one too.
+  if (!sToast.heard) tryAgain()
 }
 export function unsay(id: number) { if (told.some((t) => t.id === id)) { told = told.filter((t) => t.id !== id); sToast.fire() } }
 export function unsayAs(as: string) { if (told.some((t) => t.as === as)) { told = told.filter((t) => t.as !== as); sToast.fire() } }

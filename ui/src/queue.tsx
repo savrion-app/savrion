@@ -1,9 +1,10 @@
-import { lazy, type Dispatch, type SetStateAction, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type Dispatch, type SetStateAction, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { tell, useOnce } from './ask'
 import { editing, editingQueue, firstOf } from './chat'
 import { draftState, giveBack } from './composer'
 import { B, cx, Icon } from './kit/kit'
 import { Gauge } from './kit/gauge'
+import { later } from './part'
 import { heldWords, planNow, usageTitle } from './usage'
 import { asAccount } from './accounts'
 import { branchLine } from './stands'
@@ -61,7 +62,7 @@ export function waiting(task: Task, chat: Chat): Mine[] {
 /// It waits for the internet. Once that is back the task starts, and then it's on its way, or waits for what the task does now: an
 /// answer that comes first, or your yes at a limit.
 export const offline = (t: Task, q: Queued) => q.offline === true && !busy(t) && t.state !== 'question'
-const Scheduled = lazy(() => import('./schedule-row'))
+const Scheduled = later(() => import('./schedule-row'))
 /// Beside the bubble of a message that waits, at the middle of it: when it goes, what you can do with it, and Cancel right next to the bubble.
 export function Waiting({ w, chat, edit, setEdit }: { w: Wait; chat: Chat; edit: string | null; setEdit: Dispatch<SetStateAction<string | null>> }) {
   const { q, run, among } = w, task = world.tasks.get(chat.task)!
