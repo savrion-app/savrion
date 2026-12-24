@@ -554,6 +554,8 @@ async function answer(r: Request): Promise<Reply> {
     if (on('restartsaved')) { await answer(r); await wait(300); setTimeout(() => send({ t: 'snapshot', snapshot: world }), 200) }
     no('engine_restarted', 'Savrion’s engine was restarted before this was done. Try it again.')
   }
+  // ?holdsend: the answer to a message waits until the test lets it go.
+  if (on('holdsend') && r.cmd === 'task.send') await new Promise<void>((y) => Object.assign(window, { letGo: y }))
   // ?refuseonce: only the first message that is sent is refused.
   if (on('refuseonce') && !restarted && r.cmd === 'task.send') { restarted = true; await wait(300); no('other', 'The disk is full, so this couldn’t be saved') }
   if (on('refuse') && (r.cmd === 'task.send' || r.cmd === 'queue.promote' || r.cmd === 'task.set' || r.cmd === 'task.start' || r.cmd === 'task.schedule' || r.cmd === 'queue.approve')) { await wait(600); no('other', 'The disk is full, so this couldn’t be saved') }

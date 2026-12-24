@@ -152,6 +152,17 @@ await withEdge(async (p) => {
     await withProblem({ kind: 'other', text: '1 file changed since you looked. Look at the changes again, then merge.', detail: 'payments/keys.ts' }); await until(p, 'window.ready', 'the changed files'); await sees('1 file changed since you looked'); await wait(300)
     await p.run(() => { window.old = true; location.reload() }); await until(p, () => !window.old, 'the window again'); await there('.nav.task'); if (!(await p.run(() => !!document.querySelector('.review')))) await task('Fix double charge'); await there(box)
     assert.equal(await p.run((s) => document.querySelector(s).value, box), 'Half a comm')
+    // The answer comes after you left and wrote more in the same comment. The screen that is gone doesn't put its older words back.
+    await open('?full&still&holdsend'); await task('Fix double charge'); await there('.review .num')
+    await press(await nth('.review .num', 3)); await there(box); await p.type('Why twice?'); await p.key('Enter'); await wait(150)
+    await press(await nth('.review .num', 6)); await there(box); await p.type('First words')
+    // A small window and back: everything is drawn again, and with it the button.
+    await p.size(800, 900); await wait(300); await p.size(1440, 900); await until(p, `[...document.querySelectorAll('.review .bar .b')].some((b) => b.innerText.startsWith('Send back 2'))`, 'both in the button'); await wait(400)
+    await click('.review .bar .b', 'Send back 2'); await until(p, 'window.letGo', 'the message is on its way')
+    await click('.side .nav', 'Overview'); await there('.ov-task'); await until(p, `!document.querySelector('.review')`, 'another screen'); await p.key('ArrowLeft', { alt: true }); await there(box)
+    await p.run((s) => { const e = document.querySelector(s); e.focus(); e.setSelectionRange(e.value.length, e.value.length) }, box); await p.type(' and more'); await p.key('Enter'); await wait(150)
+    await p.run(() => window.letGo()); await wait(500)
+    assert.deepEqual(await p.run(() => Object.keys(localStorage).filter((k) => k.startsWith('review:')).flatMap((k) => JSON.parse(localStorage[k]).comments.map((c) => c.text))), ['First words and more'])
   })
 
   await part('overview merge waits for review', async () => {
