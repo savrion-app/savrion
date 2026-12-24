@@ -39,6 +39,9 @@ struct Seen {
     planted: Planted,
 }
 
+/// Up to so many files it's quicker to ask Git about these than about all: each name costs a look through the whole list.
+const FEW: usize = 10;
+
 const HEADS: &str = "refs/heads/";
 const REMOTES: &str = "refs/remotes/";
 
@@ -327,7 +330,7 @@ impl Git {
         }
         let files = || {
             let planted = self.git.planted(top)?;
-            Ok((self.changed_with(top, Some(planted.clone()))?, planted))
+            Ok((self.changed_with(top, Some(planted.clone()), &[])?, planted))
         };
         let names = || {
             let (open, all) = self.open_and_all(project, top)?;
@@ -389,12 +392,21 @@ impl Git {
 
     /// Files with changes that aren't committed, staged or not. Without new files that Git doesn't know.
     fn changed(&self, top: &Path) -> Result<HashSet<String>, Problem> {
-        self.changed_with(top, None)
+        self.changed_with(top, None, &[])
     }
 
-    fn changed_with(&self, top: &Path, planted: Option<Planted>) -> Result<HashSet<String>, Problem> {
+    /// The same, when only these files count. With a few, Git looks at no other one.
+    fn changed_of(&self, top: &Path, files: &[Entry]) -> Result<HashSet<String>, Problem> {
+        let only: Vec<&str> = files.iter().filter(|e| e.state != 'A').map(|e| e.path.as_str()).collect();
+        // Windows takes about 32,000 letters in one command.
+        let few = only.len() <= FEW && only.iter().map(|n| n.len()).sum::<usize>() < 20_000;
+        self.changed_with(top, None, if few { &only } else { &[] })
+    }
+
+    /// `only`: these files. Empty: all of them.
+    fn changed_with(&self, top: &Path, planted: Option<Planted>, only: &[&str]) -> Result<HashSet<String>, Problem> {
         let ask = ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=no", "--ignore-submodules=all"];
-        let ask = self.git.user(top).args(ask);
+        let ask = self.git.user(top).env("GIT_LITERAL_PATHSPECS", "1").args(ask).arg(Path::new("--")).args(only);
         let ask = match planted {
             Some(p) => ask.knowing(p),
             None => ask,
@@ -478,7 +490,7 @@ impl Git {
     /// The branch is open, and some files can still be those of the one before. Gives those that stay so.
     fn catch_up(&self, top: &Path, files: &[Entry], hold: &Hold) -> Result<Vec<String>, Problem> {
         let behind = |files: &[Entry]| -> Result<Vec<Entry>, Problem> {
-            let changed = self.changed(top)?;
+            let changed = self.changed_of(top, files)?;
             let loose = self.left_over(top, files, 'D')?;
             let maybe = |e: &&Entry| match e.state {
                 'A' => false,
@@ -711,50 +723,99 @@ fn as_it_was(what: &str, out: &Out) -> Problem {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_branch_that_another_folder_opens_after_the_look() {
-        let dir = tempfile::tempdir().unwrap();
-        let top = dir.path().join("shop");
-        fs::create_dir(&top).unwrap();
-        let users = |args: &[&str]| {
+    struct Shop {
+        dir: tempfile::TempDir,
+        top: PathBuf,
+        git: Git,
+    }
+
+    impl Shop {
+        /// `main` is open, and `release` has other lines in each of these files.
+        fn new(files: usize) -> Shop {
+            let dir = tempfile::tempdir().unwrap();
+            let top = dir.path().join("shop");
+            fs::create_dir(&top).unwrap();
+            let git = Git::new(dir.path().join("data")).unwrap();
+            let s = Shop { top: plain_path(&top).unwrap(), dir, git };
+            s.users(&["init", "-q", "-b", "main"]);
+            s.users(&["config", "core.autocrlf", "false"]);
+            for branch in ["main", "release"] {
+                if branch == "release" {
+                    s.users(&["switch", "-qc", branch]);
+                }
+                for i in 0..files {
+                    s.write(i, &format!("{i} of {branch}\n"));
+                }
+                s.users(&["add", "-A"]);
+                s.users(&["commit", "-qm", branch]);
+            }
+            s.users(&["switch", "-q", "main"]);
+            s
+        }
+
+        /// Git as the user runs it.
+        fn users(&self, args: &[&str]) -> String {
             let who = ["-c", "user.name=Jan", "-c", "user.email=jan@example.invalid"];
-            let o = crate::sys::command(Path::new("git")).current_dir(&top).args(who).args(args).output().unwrap();
+            let mut c = crate::sys::command(Path::new("git"));
+            let o = c.current_dir(&self.top).args(who).args(args).output().unwrap();
             assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
             String::from_utf8(o.stdout).unwrap()
-        };
-        users(&["init", "-q", "-b", "main"]);
-        users(&["config", "core.autocrlf", "false"]);
-        fs::write(top.join("a.txt"), "of main\n").unwrap();
-        users(&["add", "-A"]);
-        users(&["commit", "-qm", "base"]);
-        users(&["switch", "-qc", "release"]);
-        fs::write(top.join("a.txt"), "of release\n").unwrap();
-        users(&["commit", "-qam", "release"]);
-        users(&["switch", "-q", "main"]);
+        }
 
-        let git = Git::new(dir.path().join("data")).unwrap();
+        fn write(&self, i: usize, text: &str) {
+            fs::write(self.top.join(format!("{i}.txt")), text).unwrap();
+        }
+
+        fn read(&self, i: usize) -> String {
+            fs::read_to_string(self.top.join(format!("{i}.txt"))).unwrap()
+        }
+    }
+
+    #[test]
+    fn a_branch_that_another_folder_opens_after_the_look() {
+        let s = Shop::new(1);
         let project = Project {
             id: "p".into(),
             name: "P".into(),
-            folder: top.to_string_lossy().into_owned(),
+            folder: s.top.to_string_lossy().into_owned(),
             base: Some("main".into()),
             tasks: 0,
             used: String::new(),
             works: None,
         };
-        let hold = git.hold("project", &project.id).unwrap();
+        let hold = s.git.hold("project", &project.id).unwrap();
         let branch = BranchRef { name: "release".into(), remote: None };
-        let top = plain_path(&top).unwrap();
-        let seen = git.see(&project, &top, &Open::There(&branch)).unwrap();
+        let seen = s.git.see(&project, &s.top, &Open::There(&branch)).unwrap();
         assert!(seen.branch.as_ref().unwrap().elsewhere.is_none());
-        let other = dir.path().join("other folder");
-        users(&["worktree", "add", "-q", &other.to_string_lossy(), "release"]);
-        let p = git.open_seen(&project, &top, Open::There(&branch), seen, &hold).unwrap_err();
+        let other = s.dir.path().join("other folder");
+        s.users(&["worktree", "add", "-q", &other.to_string_lossy(), "release"]);
+        let p = s.git.open_seen(&project, &s.top, Open::There(&branch), seen, &hold).unwrap_err();
         assert_eq!(p.kind, ProblemKind::FolderBusy, "{p:?}");
         assert!(p.text.contains("open in another folder") && p.text.contains("other folder"), "{p:?}");
-        assert_eq!(fs::read_to_string(top.join("a.txt")).unwrap(), "of main\n");
-        assert_eq!(users(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
-        assert_eq!(users(&["status", "--porcelain"]), "");
+        assert_eq!(s.read(0), "0 of main\n");
+        assert_eq!(s.users(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
+        assert_eq!(s.users(&["status", "--porcelain"]), "");
+    }
+
+    /// Once Git wrote the files, one is what it was, as when another program held it, and the user saved another one. Both
+    /// are seen, whether the look is at a few files or at all of them.
+    #[test]
+    fn files_that_change_while_a_branch_opens() {
+        for files in [3, FEW, FEW + 1] {
+            let s = Shop::new(files);
+            let ask = ["diff-tree", "-r", "-z", "--no-renames", "--raw", "main", "release"];
+            let all = s.git.git.user(&s.top).args(ask).list().unwrap();
+            let all: Vec<Entry> = all.chunks_exact(2).filter_map(|c| Entry::new(&c[0], &c[1])).collect();
+            assert_eq!(all.len(), files);
+            s.users(&["switch", "-q", "release"]);
+            s.write(0, "0 of main\n");
+            s.write(files - 1, "of the user\n");
+            let changed = s.git.changed_of(&s.top, &all).unwrap();
+            assert_eq!(changed, HashSet::from(["0.txt".to_string(), format!("{}.txt", files - 1)]));
+            let hold = s.git.hold("project", &"p".to_string()).unwrap();
+            assert_eq!(s.git.catch_up(&s.top, &all, &hold).unwrap(), Vec::<String>::new());
+            assert_eq!((s.read(0), s.read(files - 1)), ("0 of release\n".into(), "of the user\n".into()));
+        }
     }
 
     #[test]
