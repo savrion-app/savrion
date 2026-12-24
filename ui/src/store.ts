@@ -13,7 +13,7 @@ export class Signal {
   get = () => this.v
   fire() { this.v++; for (const f of [...this.on]) f() }
 }
-export const useSignal = (s: Signal) => useSyncExternalStore(s.sub, s.get)
+export const useSignal = (s: Signal) => useSyncExternalStore(s.sub, s.get, s.get)
 /// The changed files of each task as the engine counted them last, from the start of the task.
 export const pushed = new Map<string, { files: FileChange[]; state: string; n: number }>(), sFiles = new Signal()
 /// How far each clone is, by the id the window gave it. Gone when the clone ends.
