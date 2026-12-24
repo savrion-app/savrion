@@ -83,7 +83,7 @@ try {
 
   // Every copy reads its own list, with the key that it knows.
   const { createHash, createPublicKey, verify } = await import('node:crypto'), point = (h) => createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: Buffer.from(h.slice(0, 64), 'hex').toString('base64url'), y: Buffer.from(h.slice(64), 'hex').toString('base64url') }, format: 'jwk' })
-  for (const [copy, key, end] of [['0.1.1 and 0.1.2', first, '.txt'], [V, fresh, '.2.txt']]) for (const platform of ['windows-x64', 'macos-arm64', 'macos-x64', 'linux-x64', 'linux-x64-appimage', 'linux-x64-deb']) {
+  for (const [copy, key, end] of [['0.1.1 to 0.1.3', first, '.txt'], [V, fresh, '.2.txt']]) for (const platform of ['windows-x64', 'macos-arm64', 'macos-x64', 'linux-x64', 'linux-x64-appimage', 'linux-x64-deb']) {
     const list = Buffer.from(await (await fetch(server.at + platform + end)).arrayBuffer()), rest = list.subarray(129), said = JSON.parse(rest)
     assert.ok(verify('sha256', rest, { key: point(key), dsaEncoding: 'ieee-p1363' }, Buffer.from(list.toString('ascii', 0, 128), 'hex')), `${copy}, ${platform}`)
     const file = Buffer.from(await (await fetch(server.at + said.file)).arrayBuffer()); assert.equal(said.version, V); assert.equal(createHash('sha256').update(file).digest('hex'), said.sha256)

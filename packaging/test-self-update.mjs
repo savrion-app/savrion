@@ -30,7 +30,8 @@ const root = resolve(import.meta.dirname, '..'), mac = process.platform === 'dar
 const run = (program, ...a) => execFileSync(program, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }), numbers = (v) => v.split('.').map(Number)
 const newer = (a, b) => { const [x, y] = [numbers(a), numbers(b)], i = x.findIndex((n, i) => n !== y[i]); return i >= 0 && x[i] > y[i] }
 const tool = (...a) => execFileSync(process.execPath, [join(root, 'packaging/release.mjs'), ...a], { encoding: 'utf8', env: { ...process.env, SAVRION_KEY_PASSWORD: 'only for this test' } })
-/// The key that this checkout trusts and how the names of its lists end. Copies up to 0.1.2 know the first key and read `.txt`.
+/// The key that this checkout trusts and how the names of its lists end. Copies up to 0.1.3 know the first key and read `.txt`.
+const LAST_OLD = '0.1.3'
 const SOURCE = join(root, 'apps/desktop/src/update/source.rs'), trusts = () => /"([0-9a-f]{128})"/.exec(readFileSync(SOURCE, 'utf8'))[1], listHere = () => /const LIST: &str = "([.\w]+)";/.exec(readFileSync(SOURCE, 'utf8'))[1]
 const FIRST_KEY = /const OLD = '([0-9a-f]{128})'/.exec(readFileSync(join(root, 'packaging/release.mjs'), 'utf8'))[1]
 const versionHere = () => /^\[workspace\.package\]\n[^[]*?^version\s*=\s*"(\d+\.\d+\.\d+)"/m.exec(readFileSync(join(root, 'Cargo.toml'), 'utf8').replaceAll('\r', ''))[1]
@@ -101,7 +102,7 @@ async function open() {
   const t = helpers({ main: page, data, top, outside: () => '' }), { version } = await page.run(() => window.__TAURI_INTERNALS__.invoke('updates', { what: { do: 'state' } }))
   if (first) { first = false; await look(`0 ${version} as it starts`) }
   // Only the page of the old version is put right, or nothing of the update could be tried.
-  if (newer(version, '0.1.2')) await t.sized(); else await t.fix()
+  if (newer(version, LAST_OLD)) await t.sized(); else await t.fix()
   return t
 }
 const look = (name) => { const file = (end) => join(OUT, `${kind} ${process.arch} ${name}${end}`); return (async () => { try { await page?.shot(file('.png')); writeFileSync(file('.txt'), String(await page?.run('document.body.innerText'))) } catch { /* no page */ } try { screen(file('.screen.png')) } catch (e) { console.log(`     ${e.message}`) } })() }
@@ -230,7 +231,7 @@ async function byItself() {
   const before = sum(program)
 
   let t = await open(), one
-  const OLD = (await state()).version; assert.ok(newer(VERSION, OLD), `${VERSION} is newer than ${OLD}`); if (keys) assert.ok(newer(OLD, '0.1.2'), 'only a build of this checkout has that key')
+  const OLD = (await state()).version; assert.ok(newer(VERSION, OLD), `${VERSION} is newer than ${OLD}`); if (keys) assert.ok(newer(OLD, LAST_OLD), 'only a build of this checkout has that key')
   await step(`${OLD} makes a chat that changes a file, and a draft`, async () => {
     const s = await state(); assert.equal(s.can, true, str(s)); assert.equal(s.admin, kind === 'deb', str(s))
     await t.folder(shop(join(top, 'shop')), 'shop'); await t.say('fix the total'); await t.wait(() => t.events().some((e) => e.type === 'turn.done'), 'the answer', 60_000)
@@ -241,7 +242,7 @@ async function byItself() {
   await step('a list of someone else, and a changed file, are thrown away', async () => {
     for (const m of ['stranger', 'changed']) { mode = m; const s = await check(); assert.match(s.problem ?? '', /wasn’t signed/, m); assert.equal(s.ready, null); assert.deepEqual(left(), ['state.json'], m) }
     assert.equal(sum(program), before)
-    const read = PLATFORM + (newer(OLD, '0.1.2') ? LIST : '.txt'); assert.deepEqual([...new Set(asked.map((x) => basename(x)).filter((x) => LISTS.test(x)))], [read], 'the list that it reads'); say(`${OLD} reads ${read}`)
+    const read = PLATFORM + (newer(OLD, LAST_OLD) ? LIST : '.txt'); assert.deepEqual([...new Set(asked.map((x) => basename(x)).filter((x) => LISTS.test(x)))], [read], 'the list that it reads'); say(`${OLD} reads ${read}`)
   })
   if (existsSync(join(web, 'bad'))) await step('a new version that isn’t whole changes nothing, and Savrion goes on', async () => {
     mode = 'bad'; const s = await check(); assert.equal(s.ready?.version, VERSION, str(s)); await restart(t)

@@ -10,7 +10,7 @@ const KEYS: &[&str] = &[
     "20a426e4cae15747d32d6e1c4aa6a00cb0c5d7bda60b4605ef152925721c856192d57911afe1bc5e414a97ab1ccbbf2f8b1d604ab9c3807eb558141da73e5399",
 ];
 
-/// How the name of the list ends that this key signs. The copies up to 0.1.2 read `.txt` and know only the first key, so a
+/// How the name of the list ends that this key signs. The copies up to 0.1.3 read `.txt` and know only the first key, so a
 /// release also has those lists, signed with that key, and those copies can always go to the newest version. A copy with the
 /// second key reads `.2.txt` and trusts nothing of the first key. packaging/release.mjs reads both lines.
 const LIST: &str = ".txt";

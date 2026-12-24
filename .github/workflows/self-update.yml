@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       before:
-        description: The released versions that update themselves, by their tags with spaces between. Empty is v0.1.1 v0.1.2
+        description: The released versions that update themselves, by their tags with spaces between. Empty is v0.1.1 v0.1.2 v0.1.3
         required: false
         default: ''
 
@@ -27,7 +27,7 @@ defaults:
 env:
   RUST: 1.97.0
   CARGO_INCREMENTAL: '0'
-  TAGS: ${{ inputs.before || 'v0.1.1 v0.1.2' }}
+  TAGS: ${{ inputs.before || 'v0.1.1 v0.1.2 v0.1.3' }}
 
 jobs:
   free:
@@ -51,7 +51,7 @@ jobs:
       arch: arm64
       triple: aarch64-apple-darwin
       os: ${{ needs.which.outputs.label }}
-      before: ${{ inputs.before || 'v0.1.1 v0.1.2' }}
+      before: ${{ inputs.before || 'v0.1.1 v0.1.2 v0.1.3' }}
   # A real Intel Mac. The downloads for Intel are built on Apple Silicon and were never started before this. GitHub has one kind.
   intel:
     name: Intel
@@ -61,7 +61,7 @@ jobs:
       arch: x64
       triple: x86_64-apple-darwin
       os: ${{ vars.MAC_INTEL_RUNNER || 'macos-15-intel' }}
-      before: ${{ inputs.before || 'v0.1.1 v0.1.2' }}
+      before: ${{ inputs.before || 'v0.1.1 v0.1.2 v0.1.3' }}
 
   linux:
     name: The folder, the AppImage and the .deb

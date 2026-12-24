@@ -24,7 +24,7 @@ defaults:
 env:
   RUST: 1.97.0
   CARGO_INCREMENTAL: '0'
-  TAGS: v0.1.1 v0.1.2
+  TAGS: v0.1.1 v0.1.2 v0.1.3
 
 jobs:
   free:
@@ -47,7 +47,7 @@ jobs:
       arch: arm64
       triple: aarch64-apple-darwin
       os: ${{ needs.which.outputs.label }}
-      before: v0.1.1 v0.1.2
+      before: v0.1.1 v0.1.2 v0.1.3
   intel:
     name: Intel
     uses: ./.github/workflows/self-update-next-mac.yml
@@ -55,7 +55,7 @@ jobs:
       arch: x64
       triple: x86_64-apple-darwin
       os: ${{ vars.MAC_INTEL_RUNNER || 'macos-15-intel' }}
-      before: v0.1.1 v0.1.2
+      before: v0.1.1 v0.1.2 v0.1.3
 
   linux:
     name: The folder, the AppImage and the .deb
