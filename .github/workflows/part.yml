@@ -1,0 +1,534 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: pipe-cold"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / alone 1"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "alone 1"
+        run: |
+          mkdir -p out
+          cat > "$RUNNER_TEMP/m.patch" <<'E2'
+          --- a/crates/engine/src/pipe.rs
+          +++ b/crates/engine/src/pipe.rs
+          @@ -291,11 +291,12 @@ mod tests {
+                   // A program started by a program that we started.
+                   let name = door.name().replace(r"\\.\pipe\", "");
+                   let open = format!(
+          -            "$p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $p.ReadByte()"
+          +            "$a=[DateTime]::UtcNow; $p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $b=[DateTime]::UtcNow; $p.ReadByte(); [Console]::Error.WriteLine('PIPE began '+(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('HH:mm:ss.fff')+' ran '+$a.ToString('HH:mm:ss.fff')+' connected '+$b.ToString('HH:mm:ss.fff')+' done '+[DateTime]::UtcNow.ToString('HH:mm:ss.fff'))"
+                   );
+                   let mut c = crate::hidden::command("cmd");
+                   c.args(["/c", "powershell", "-NoProfile", "-Command", &open])
+                       .stdout(std::process::Stdio::piped());
+          +        let began = std::time::Instant::now();
+                   let child = c.spawn().unwrap();
+                   let accepted = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+                       // Not `spawn_blocking`: a test that fails would wait there for a program that waits for the test.
+          @@ -306,8 +307,10 @@ mod tests {
+                           said = said => String::from_utf8_lossy(&said.unwrap().stdout).trim().to_owned(),
+                       }
+                   });
+          +        let got = accepted.await;
+          +        eprintln!("PIPE took {:?}", began.elapsed());
+                   assert_eq!(
+          -            accepted.await.expect("the program ends in time"),
+          +            got.expect("the program ends in time"),
+                       "-1",
+                       "the connection is closed at once"
+                   );
+          E2
+          git apply --ignore-whitespace "$RUNNER_TEMP/m.patch"
+          cargo build --workspace --examples --locked > out/examples.txt 2>&1
+          exe=$(cargo test -p engine --locked --bins --no-run --message-format=json 2> out/build.txt | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const l of s.split("\n")){try{const j=JSON.parse(l);if(j.reason==="compiler-artifact"&&j.profile.test&&j.executable&&j.target.name==="savrion-engine")console.log(j.executable)}catch{}}})' | tail -1)
+          cd crates/engine
+          one() { "$exe" --exact pipe::tests::programs_we_started_are_not_let_in --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          all() { timeout 900 "$exe" --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          one first; one second; one third
+          grep -a "PIPE\|let_in.*\(ok\|FAILED\|60\)\|^test result" ../../out/first.txt ../../out/second.txt ../../out/third.txt | tee ../../out/rows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / alone 2"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "alone 2"
+        run: |
+          mkdir -p out
+          cat > "$RUNNER_TEMP/m.patch" <<'E2'
+          --- a/crates/engine/src/pipe.rs
+          +++ b/crates/engine/src/pipe.rs
+          @@ -291,11 +291,12 @@ mod tests {
+                   // A program started by a program that we started.
+                   let name = door.name().replace(r"\\.\pipe\", "");
+                   let open = format!(
+          -            "$p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $p.ReadByte()"
+          +            "$a=[DateTime]::UtcNow; $p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $b=[DateTime]::UtcNow; $p.ReadByte(); [Console]::Error.WriteLine('PIPE began '+(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('HH:mm:ss.fff')+' ran '+$a.ToString('HH:mm:ss.fff')+' connected '+$b.ToString('HH:mm:ss.fff')+' done '+[DateTime]::UtcNow.ToString('HH:mm:ss.fff'))"
+                   );
+                   let mut c = crate::hidden::command("cmd");
+                   c.args(["/c", "powershell", "-NoProfile", "-Command", &open])
+                       .stdout(std::process::Stdio::piped());
+          +        let began = std::time::Instant::now();
+                   let child = c.spawn().unwrap();
+                   let accepted = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+                       // Not `spawn_blocking`: a test that fails would wait there for a program that waits for the test.
+          @@ -306,8 +307,10 @@ mod tests {
+                           said = said => String::from_utf8_lossy(&said.unwrap().stdout).trim().to_owned(),
+                       }
+                   });
+          +        let got = accepted.await;
+          +        eprintln!("PIPE took {:?}", began.elapsed());
+                   assert_eq!(
+          -            accepted.await.expect("the program ends in time"),
+          +            got.expect("the program ends in time"),
+                       "-1",
+                       "the connection is closed at once"
+                   );
+          E2
+          git apply --ignore-whitespace "$RUNNER_TEMP/m.patch"
+          cargo build --workspace --examples --locked > out/examples.txt 2>&1
+          exe=$(cargo test -p engine --locked --bins --no-run --message-format=json 2> out/build.txt | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const l of s.split("\n")){try{const j=JSON.parse(l);if(j.reason==="compiler-artifact"&&j.profile.test&&j.executable&&j.target.name==="savrion-engine")console.log(j.executable)}catch{}}})' | tail -1)
+          cd crates/engine
+          one() { "$exe" --exact pipe::tests::programs_we_started_are_not_let_in --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          all() { timeout 900 "$exe" --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          one first; one second; one third
+          grep -a "PIPE\|let_in.*\(ok\|FAILED\|60\)\|^test result" ../../out/first.txt ../../out/second.txt ../../out/third.txt | tee ../../out/rows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / alone 3"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "alone 3"
+        run: |
+          mkdir -p out
+          cat > "$RUNNER_TEMP/m.patch" <<'E2'
+          --- a/crates/engine/src/pipe.rs
+          +++ b/crates/engine/src/pipe.rs
+          @@ -291,11 +291,12 @@ mod tests {
+                   // A program started by a program that we started.
+                   let name = door.name().replace(r"\\.\pipe\", "");
+                   let open = format!(
+          -            "$p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $p.ReadByte()"
+          +            "$a=[DateTime]::UtcNow; $p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $b=[DateTime]::UtcNow; $p.ReadByte(); [Console]::Error.WriteLine('PIPE began '+(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('HH:mm:ss.fff')+' ran '+$a.ToString('HH:mm:ss.fff')+' connected '+$b.ToString('HH:mm:ss.fff')+' done '+[DateTime]::UtcNow.ToString('HH:mm:ss.fff'))"
+                   );
+                   let mut c = crate::hidden::command("cmd");
+                   c.args(["/c", "powershell", "-NoProfile", "-Command", &open])
+                       .stdout(std::process::Stdio::piped());
+          +        let began = std::time::Instant::now();
+                   let child = c.spawn().unwrap();
+                   let accepted = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+                       // Not `spawn_blocking`: a test that fails would wait there for a program that waits for the test.
+          @@ -306,8 +307,10 @@ mod tests {
+                           said = said => String::from_utf8_lossy(&said.unwrap().stdout).trim().to_owned(),
+                       }
+                   });
+          +        let got = accepted.await;
+          +        eprintln!("PIPE took {:?}", began.elapsed());
+                   assert_eq!(
+          -            accepted.await.expect("the program ends in time"),
+          +            got.expect("the program ends in time"),
+                       "-1",
+                       "the connection is closed at once"
+                   );
+          E2
+          git apply --ignore-whitespace "$RUNNER_TEMP/m.patch"
+          cargo build --workspace --examples --locked > out/examples.txt 2>&1
+          exe=$(cargo test -p engine --locked --bins --no-run --message-format=json 2> out/build.txt | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const l of s.split("\n")){try{const j=JSON.parse(l);if(j.reason==="compiler-artifact"&&j.profile.test&&j.executable&&j.target.name==="savrion-engine")console.log(j.executable)}catch{}}})' | tail -1)
+          cd crates/engine
+          one() { "$exe" --exact pipe::tests::programs_we_started_are_not_let_in --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          all() { timeout 900 "$exe" --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          one first; one second; one third
+          grep -a "PIPE\|let_in.*\(ok\|FAILED\|60\)\|^test result" ../../out/first.txt ../../out/second.txt ../../out/third.txt | tee ../../out/rows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "windows / suite 1"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "suite 1"
+        run: |
+          mkdir -p out
+          cat > "$RUNNER_TEMP/m.patch" <<'E2'
+          --- a/crates/engine/src/pipe.rs
+          +++ b/crates/engine/src/pipe.rs
+          @@ -291,11 +291,12 @@ mod tests {
+                   // A program started by a program that we started.
+                   let name = door.name().replace(r"\\.\pipe\", "");
+                   let open = format!(
+          -            "$p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $p.ReadByte()"
+          +            "$a=[DateTime]::UtcNow; $p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $b=[DateTime]::UtcNow; $p.ReadByte(); [Console]::Error.WriteLine('PIPE began '+(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('HH:mm:ss.fff')+' ran '+$a.ToString('HH:mm:ss.fff')+' connected '+$b.ToString('HH:mm:ss.fff')+' done '+[DateTime]::UtcNow.ToString('HH:mm:ss.fff'))"
+                   );
+                   let mut c = crate::hidden::command("cmd");
+                   c.args(["/c", "powershell", "-NoProfile", "-Command", &open])
+                       .stdout(std::process::Stdio::piped());
+          +        let began = std::time::Instant::now();
+                   let child = c.spawn().unwrap();
+                   let accepted = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+                       // Not `spawn_blocking`: a test that fails would wait there for a program that waits for the test.
+          @@ -306,8 +307,10 @@ mod tests {
+                           said = said => String::from_utf8_lossy(&said.unwrap().stdout).trim().to_owned(),
+                       }
+                   });
+          +        let got = accepted.await;
+          +        eprintln!("PIPE took {:?}", began.elapsed());
+                   assert_eq!(
+          -            accepted.await.expect("the program ends in time"),
+          +            got.expect("the program ends in time"),
+                       "-1",
+                       "the connection is closed at once"
+                   );
+          E2
+          git apply --ignore-whitespace "$RUNNER_TEMP/m.patch"
+          cargo build --workspace --examples --locked > out/examples.txt 2>&1
+          exe=$(cargo test -p engine --locked --bins --no-run --message-format=json 2> out/build.txt | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const l of s.split("\n")){try{const j=JSON.parse(l);if(j.reason==="compiler-artifact"&&j.profile.test&&j.executable&&j.target.name==="savrion-engine")console.log(j.executable)}catch{}}})' | tail -1)
+          cd crates/engine
+          one() { "$exe" --exact pipe::tests::programs_we_started_are_not_let_in --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          all() { timeout 900 "$exe" --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          all first; all second; one third
+          grep -a "PIPE\|let_in.*\(ok\|FAILED\|60\)\|^test result" ../../out/first.txt ../../out/second.txt ../../out/third.txt | tee ../../out/rows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p4:
+    name: "windows / suite 2"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "suite 2"
+        run: |
+          mkdir -p out
+          cat > "$RUNNER_TEMP/m.patch" <<'E2'
+          --- a/crates/engine/src/pipe.rs
+          +++ b/crates/engine/src/pipe.rs
+          @@ -291,11 +291,12 @@ mod tests {
+                   // A program started by a program that we started.
+                   let name = door.name().replace(r"\\.\pipe\", "");
+                   let open = format!(
+          -            "$p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $p.ReadByte()"
+          +            "$a=[DateTime]::UtcNow; $p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $b=[DateTime]::UtcNow; $p.ReadByte(); [Console]::Error.WriteLine('PIPE began '+(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('HH:mm:ss.fff')+' ran '+$a.ToString('HH:mm:ss.fff')+' connected '+$b.ToString('HH:mm:ss.fff')+' done '+[DateTime]::UtcNow.ToString('HH:mm:ss.fff'))"
+                   );
+                   let mut c = crate::hidden::command("cmd");
+                   c.args(["/c", "powershell", "-NoProfile", "-Command", &open])
+                       .stdout(std::process::Stdio::piped());
+          +        let began = std::time::Instant::now();
+                   let child = c.spawn().unwrap();
+                   let accepted = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+                       // Not `spawn_blocking`: a test that fails would wait there for a program that waits for the test.
+          @@ -306,8 +307,10 @@ mod tests {
+                           said = said => String::from_utf8_lossy(&said.unwrap().stdout).trim().to_owned(),
+                       }
+                   });
+          +        let got = accepted.await;
+          +        eprintln!("PIPE took {:?}", began.elapsed());
+                   assert_eq!(
+          -            accepted.await.expect("the program ends in time"),
+          +            got.expect("the program ends in time"),
+                       "-1",
+                       "the connection is closed at once"
+                   );
+          E2
+          git apply --ignore-whitespace "$RUNNER_TEMP/m.patch"
+          cargo build --workspace --examples --locked > out/examples.txt 2>&1
+          exe=$(cargo test -p engine --locked --bins --no-run --message-format=json 2> out/build.txt | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const l of s.split("\n")){try{const j=JSON.parse(l);if(j.reason==="compiler-artifact"&&j.profile.test&&j.executable&&j.target.name==="savrion-engine")console.log(j.executable)}catch{}}})' | tail -1)
+          cd crates/engine
+          one() { "$exe" --exact pipe::tests::programs_we_started_are_not_let_in --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          all() { timeout 900 "$exe" --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          all first; all second; one third
+          grep -a "PIPE\|let_in.*\(ok\|FAILED\|60\)\|^test result" ../../out/first.txt ../../out/second.txt ../../out/third.txt | tee ../../out/rows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-4-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p5:
+    name: "windows / suite 3"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "suite 3"
+        run: |
+          mkdir -p out
+          cat > "$RUNNER_TEMP/m.patch" <<'E2'
+          --- a/crates/engine/src/pipe.rs
+          +++ b/crates/engine/src/pipe.rs
+          @@ -291,11 +291,12 @@ mod tests {
+                   // A program started by a program that we started.
+                   let name = door.name().replace(r"\\.\pipe\", "");
+                   let open = format!(
+          -            "$p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $p.ReadByte()"
+          +            "$a=[DateTime]::UtcNow; $p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $b=[DateTime]::UtcNow; $p.ReadByte(); [Console]::Error.WriteLine('PIPE began '+(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('HH:mm:ss.fff')+' ran '+$a.ToString('HH:mm:ss.fff')+' connected '+$b.ToString('HH:mm:ss.fff')+' done '+[DateTime]::UtcNow.ToString('HH:mm:ss.fff'))"
+                   );
+                   let mut c = crate::hidden::command("cmd");
+                   c.args(["/c", "powershell", "-NoProfile", "-Command", &open])
+                       .stdout(std::process::Stdio::piped());
+          +        let began = std::time::Instant::now();
+                   let child = c.spawn().unwrap();
+                   let accepted = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+                       // Not `spawn_blocking`: a test that fails would wait there for a program that waits for the test.
+          @@ -306,8 +307,10 @@ mod tests {
+                           said = said => String::from_utf8_lossy(&said.unwrap().stdout).trim().to_owned(),
+                       }
+                   });
+          +        let got = accepted.await;
+          +        eprintln!("PIPE took {:?}", began.elapsed());
+                   assert_eq!(
+          -            accepted.await.expect("the program ends in time"),
+          +            got.expect("the program ends in time"),
+                       "-1",
+                       "the connection is closed at once"
+                   );
+          E2
+          git apply --ignore-whitespace "$RUNNER_TEMP/m.patch"
+          cargo build --workspace --examples --locked > out/examples.txt 2>&1
+          exe=$(cargo test -p engine --locked --bins --no-run --message-format=json 2> out/build.txt | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const l of s.split("\n")){try{const j=JSON.parse(l);if(j.reason==="compiler-artifact"&&j.profile.test&&j.executable&&j.target.name==="savrion-engine")console.log(j.executable)}catch{}}})' | tail -1)
+          cd crates/engine
+          one() { "$exe" --exact pipe::tests::programs_we_started_are_not_let_in --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          all() { timeout 900 "$exe" --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          all first; all second; one third
+          grep -a "PIPE\|let_in.*\(ok\|FAILED\|60\)\|^test result" ../../out/first.txt ../../out/second.txt ../../out/third.txt | tee ../../out/rows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-5-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p6:
+    name: "windows / suite 4"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "suite 4"
+        run: |
+          mkdir -p out
+          cat > "$RUNNER_TEMP/m.patch" <<'E2'
+          --- a/crates/engine/src/pipe.rs
+          +++ b/crates/engine/src/pipe.rs
+          @@ -291,11 +291,12 @@ mod tests {
+                   // A program started by a program that we started.
+                   let name = door.name().replace(r"\\.\pipe\", "");
+                   let open = format!(
+          -            "$p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $p.ReadByte()"
+          +            "$a=[DateTime]::UtcNow; $p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $b=[DateTime]::UtcNow; $p.ReadByte(); [Console]::Error.WriteLine('PIPE began '+(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('HH:mm:ss.fff')+' ran '+$a.ToString('HH:mm:ss.fff')+' connected '+$b.ToString('HH:mm:ss.fff')+' done '+[DateTime]::UtcNow.ToString('HH:mm:ss.fff'))"
+                   );
+                   let mut c = crate::hidden::command("cmd");
+                   c.args(["/c", "powershell", "-NoProfile", "-Command", &open])
+                       .stdout(std::process::Stdio::piped());
+          +        let began = std::time::Instant::now();
+                   let child = c.spawn().unwrap();
+                   let accepted = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+                       // Not `spawn_blocking`: a test that fails would wait there for a program that waits for the test.
+          @@ -306,8 +307,10 @@ mod tests {
+                           said = said => String::from_utf8_lossy(&said.unwrap().stdout).trim().to_owned(),
+                       }
+                   });
+          +        let got = accepted.await;
+          +        eprintln!("PIPE took {:?}", began.elapsed());
+                   assert_eq!(
+          -            accepted.await.expect("the program ends in time"),
+          +            got.expect("the program ends in time"),
+                       "-1",
+                       "the connection is closed at once"
+                   );
+          E2
+          git apply --ignore-whitespace "$RUNNER_TEMP/m.patch"
+          cargo build --workspace --examples --locked > out/examples.txt 2>&1
+          exe=$(cargo test -p engine --locked --bins --no-run --message-format=json 2> out/build.txt | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const l of s.split("\n")){try{const j=JSON.parse(l);if(j.reason==="compiler-artifact"&&j.profile.test&&j.executable&&j.target.name==="savrion-engine")console.log(j.executable)}catch{}}})' | tail -1)
+          cd crates/engine
+          one() { "$exe" --exact pipe::tests::programs_we_started_are_not_let_in --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          all() { timeout 900 "$exe" --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          all first; all second; one third
+          grep -a "PIPE\|let_in.*\(ok\|FAILED\|60\)\|^test result" ../../out/first.txt ../../out/second.txt ../../out/third.txt | tee ../../out/rows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-6-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p7:
+    name: "windows / suite 5"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "suite 5"
+        run: |
+          mkdir -p out
+          cat > "$RUNNER_TEMP/m.patch" <<'E2'
+          --- a/crates/engine/src/pipe.rs
+          +++ b/crates/engine/src/pipe.rs
+          @@ -291,11 +291,12 @@ mod tests {
+                   // A program started by a program that we started.
+                   let name = door.name().replace(r"\\.\pipe\", "");
+                   let open = format!(
+          -            "$p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $p.ReadByte()"
+          +            "$a=[DateTime]::UtcNow; $p=New-Object IO.Pipes.NamedPipeClientStream('.','{name}','InOut'); $p.Connect(9000); $b=[DateTime]::UtcNow; $p.ReadByte(); [Console]::Error.WriteLine('PIPE began '+(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('HH:mm:ss.fff')+' ran '+$a.ToString('HH:mm:ss.fff')+' connected '+$b.ToString('HH:mm:ss.fff')+' done '+[DateTime]::UtcNow.ToString('HH:mm:ss.fff'))"
+                   );
+                   let mut c = crate::hidden::command("cmd");
+                   c.args(["/c", "powershell", "-NoProfile", "-Command", &open])
+                       .stdout(std::process::Stdio::piped());
+          +        let began = std::time::Instant::now();
+                   let child = c.spawn().unwrap();
+                   let accepted = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+                       // Not `spawn_blocking`: a test that fails would wait there for a program that waits for the test.
+          @@ -306,8 +307,10 @@ mod tests {
+                           said = said => String::from_utf8_lossy(&said.unwrap().stdout).trim().to_owned(),
+                       }
+                   });
+          +        let got = accepted.await;
+          +        eprintln!("PIPE took {:?}", began.elapsed());
+                   assert_eq!(
+          -            accepted.await.expect("the program ends in time"),
+          +            got.expect("the program ends in time"),
+                       "-1",
+                       "the connection is closed at once"
+                   );
+          E2
+          git apply --ignore-whitespace "$RUNNER_TEMP/m.patch"
+          cargo build --workspace --examples --locked > out/examples.txt 2>&1
+          exe=$(cargo test -p engine --locked --bins --no-run --message-format=json 2> out/build.txt | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const l of s.split("\n")){try{const j=JSON.parse(l);if(j.reason==="compiler-artifact"&&j.profile.test&&j.executable&&j.target.name==="savrion-engine")console.log(j.executable)}catch{}}})' | tail -1)
+          cd crates/engine
+          one() { "$exe" --exact pipe::tests::programs_we_started_are_not_let_in --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          all() { timeout 900 "$exe" --nocapture > ../../out/$1.txt 2>&1 || echo "$1 RED"; }
+          all first; all second; one third
+          grep -a "PIPE\|let_in.*\(ok\|FAILED\|60\)\|^test result" ../../out/first.txt ../../out/second.txt ../../out/third.txt | tee ../../out/rows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-7-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
