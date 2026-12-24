@@ -553,6 +553,19 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
         let (_, q) = t.leaves_plan("c", json!({}), in_file(&one));
         assert_eq!(plan_of(&q), whole(&both(&one, said)));
     }
+    // It says the plan of its file again, with a few words before it. That is no other plan, so it stands there once.
+    let again = format!("Here is the plan:\n\n{two}");
+    let mut t = asked_once();
+    t.writes_plan("w", &two);
+    t.says(words(&again));
+    let (_, q) = t.leaves_plan("b", json!({}), in_file(&two));
+    assert_eq!(plan_of(&q), whole(&again));
+    let again = format!("The plan is the same:\n\n{one}");
+    let mut t = asked_once();
+    t.sent_back_unseen("b", &one);
+    t.says(words(&again));
+    let (_, q) = t.leaves_plan("c", json!({}), in_file(&one));
+    assert_eq!(plan_of(&q), whole(&again));
     // It writes its file and sums it up. The summary never takes the place of the plan.
     let mut t = asked_once();
     t.writes_plan("w", &two);
@@ -630,13 +643,16 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
     );
     t.permission("c", "ExitPlanMode", in_file(&one));
     let shown = t.told().into_iter().find_map(|o| match o {
-        Out::Ask { question, .. } => Some(question),
+        Out::Ask { ask, question, .. } => Some((ask, question)),
         _ => None,
     });
-    let q = shown.unwrap();
+    let (ask, q) = shown.unwrap();
     let from_file = (QuestionKind::Plan, Some(one.as_str()), vec!["start", AGAIN]);
     assert_eq!(plan_of(&q), from_file);
     assert!(q.parts[0].title.contains("plan file"));
+    // There was a plan, so Claude doesn't hear that none came.
+    let no = t.says_of_plan(ask, Some(AGAIN), None);
+    assert!(text(&no["message"]).contains("the whole plan again"));
     // It says why the plan is the same. Start writes what shows over the file, so the plan stays in there.
     for (said, streams) in [
         ("The plan is the same.", false),

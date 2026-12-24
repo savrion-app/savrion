@@ -1799,6 +1799,8 @@ impl Chat {
         let doubt = unknown.then_some(FROM_FILE);
         let now = match old {
             Some(old) if said.is_empty() || old == said || (written && lines < 3) => (old, doubt),
+            // It said that plan again with a few words around it. All of it stands in there, so nothing is lost.
+            Some(old) if said.contains(&old) => (said, doubt),
             // A few words after it can be about it, or replace it.
             Some(old) if lines < 3 => (both(&old, &said), doubt),
             Some(_) if file.is_some() && !self.plan_sent_back => {
@@ -1821,7 +1823,8 @@ impl Chat {
                 let again = given.iter().any(|g| g.answers.iter().any(|a| a == AGAIN));
                 let said: Vec<String> = given.into_iter().filter_map(|g| g.text).collect();
                 let why = match said.join("\n") {
-                    _ if again => NO_PLAN.into(),
+                    _ if again && text(&input["plan"]).trim().is_empty() => NO_PLAN.into(),
+                    _ if again => WHOLE_PLAN.into(),
                     s if s.trim().is_empty() => {
                         "The user doesn't want to start with this plan.".into()
                     }
@@ -2097,6 +2100,8 @@ const GAVE_NONE: &str = "Claude is ready to start, but no plan came with its que
 const IS_SHORT: &str = "This is short for a plan. Start with it?";
 const NO_PLAN: &str = "The user saw no plan, because none came with this. Write the whole plan as your answer, and right after \
 it call ExitPlanMode again, without input.";
+const WHOLE_PLAN: &str = "The user wants to see the whole plan again. Write it to your plan file. Then call ExitPlanMode again, \
+without input.";
 const FROM_FILE: &str = "This plan comes from Claude's plan file. Start with it?";
 const UNKNOWN_PLAN: &str = "The user was not asked yet. If your plan changed, write the whole new plan to your plan file. Then \
 call ExitPlanMode again, without input.";
