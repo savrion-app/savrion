@@ -121,10 +121,11 @@ function Open({ task, file }: { task: Task; file?: string }) {
     const off = () => { const p = place.current; if (!p) return; places.set(me, p); keep.set('review-places', { ...Object.fromEntries(Object.entries(kept()).filter(([id]) => world.tasks.has(id))), [task.id]: p }) }
     addEventListener('pagehide', off); return () => { removeEventListener('pagehide', off); off() }
   }, [])
-  // The words of a comment that is still open. Only those: what was sent or read in the meantime stays as it's kept.
+  // What is kept, with the words of a comment that is still open. Only those: what was sent or read in the meantime stays as it's kept.
   const typed = useRef(mine); typed.current = mine
+  const keptNow = (): Mine => { const now = keep.get<Mine>(key, { read: [], comments: [] }), open = typed.current.comments.filter((c) => c.open); return { ...now, comments: now.comments.map((c) => ({ ...c, text: open.find((o) => o.id === c.id)?.text ?? c.text })) } }
   useEffect(() => {
-    const off = () => { const now = keep.get<Mine | null>(key, null), open = typed.current.comments.filter((c) => c.open); if (now && open.length) keep.set(key, { ...now, comments: now.comments.map((c) => ({ ...c, text: open.find((o) => o.id === c.id)?.text ?? c.text })) }) }
+    const off = () => { const now = keptNow(); if (now.comments.some((c) => c.open)) keep.set(key, now) }
     addEventListener('pagehide', off); return () => { removeEventListener('pagehide', off); off() }
   }, [])
   useEffect(() => {
@@ -162,12 +163,14 @@ function Open({ task, file }: { task: Task; file?: string }) {
   const send = async () => {
     // A second press while the first is on its way would send everything twice.
     if (!unsent.length || onWay.current) return
+    // The words as they go: a comment that is still open can change while they are on their way.
+    const went = unsent.map((c) => ({ id: c.id, text: c.text }))
     onWay.current = true; setSending(true)
     const r = await tell({ cmd: 'task.send', args: { task: task.id, text: unsent.map(asMessage).join('\n\n'), files: [], when: 'after_step' } })
     onWay.current = false; setSending(false)
     if (!r) return
     // What you wrote in the meantime wasn't sent, so that stays.
-    const now = keep.get<Mine>(key, { read: [], comments: [] }), more = now.comments.filter((c) => !unsent.some((u) => u.id === c.id && u.text === c.text))
+    const now = keptNow(), more = now.comments.filter((c) => !went.some((u) => u.id === c.id && u.text === c.text))
     save({ ...now, comments: more })
     say(`${unsent.length === 1 ? 'Your comment went' : `${unsent.length} comments went`} to ${who}${busy(task) ? ', for after this step' : ''}`)
     const v = view(); if (!more.length && 'task' in v && v.task === task.id) go({ at: 'chat', task: task.id })
@@ -198,7 +201,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
   useEffect(() => {
     if (!newer) return
     readAgain()
-    const now = keep.get<Mine>(key, { read: [], comments: [] }); save({ ...now, read: now.read.filter((x) => !fresh.some((f) => x.startsWith(f + ' '))) })
+    const now = keptNow(); save({ ...now, read: now.read.filter((x) => !fresh.some((f) => x.startsWith(f + ' '))) })
   }, [newer])
   const showNew = () => { const f = files?.find((f) => fresh.includes(f.path)); if (f) { if (other.includes(f)) setRest(true); show(f.path); setCur(null); void diffOf(f).then((d) => { const i = d ? d.sign.findIndex((s) => s === '+' || s === '-') : -1; if (d && i >= 0) toLine(f.path, i, d) }) } }
 
