@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { tell, unanswered, useOnce } from './ask'
+import { number } from './once'
 import { giveBack } from './composer'
 import { changed, editing, type Editing } from './editkept'
 import { Chips } from './files'
@@ -36,10 +37,10 @@ function Edit({ task, it, openAt }: { task: Task; it: Editing; openAt: Opens }) 
   /// If the new words can't go, they are in the box and nothing is lost. Without an answer, because Savrion restarted, they may have
   /// arrived. Then they stand in the chat as a message that isn't confirmed, whose Retry looks first, so they can't go twice.
   const says = async (t: Task, when: When, done: string) => {
-    const chat = chatOf(t), text = it.text.trim(), at = new Date().toISOString(), seq = chat.state === 'ready' ? chat.events.at(-1)?.seq ?? -1 : undefined, queued = t.queue.map((q) => q.id)
+    const chat = chatOf(t), text = it.text.trim(), at = new Date().toISOString(), seq = chat.state === 'ready' ? chat.events.at(-1)?.seq ?? -1 : undefined, queued = t.queue.map((q) => q.id), send = number()
     let lost: Problem | null = null
-    if (await tell({ cmd: 'task.send', args: { task: t.id, text, files: it.files, when } }, undefined, (p) => { if (unanswered(p)) lost = p; else say(p.text, { bad: true }) })) speak(done)
-    else if (lost) { chat.unsent({ key: 'edit ' + at, text, files: it.files, at, waits: false, when, seq, queued, failed: { why: (lost as Problem).text, tries: 1, last: new Date().toISOString(), unsure: true } }); speak('Not confirmed as sent. Savrion restarted') }
+    if (await tell({ cmd: 'task.send', args: { task: t.id, text, files: it.files, when, ...(send && { send }) } }, undefined, (p) => { if (unanswered(p)) lost = p; else say(p.text, { bad: true }) })) speak(done)
+    else if (lost) { chat.unsent({ key: 'edit ' + at, ...(send && { send }), text, files: it.files, at, waits: false, when, seq, queued, failed: { why: (lost as Problem).text, tries: 1, last: new Date().toISOString(), unsure: true } }); speak('Not confirmed as sent. Savrion restarted') }
     else giveBack(t.id, it.text, it.files)
   }
   const send = () => { if (look && some) once(async () => {

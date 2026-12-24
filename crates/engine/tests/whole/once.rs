@@ -1,5 +1,5 @@
-//! One press of Send starts one task, however often the window asks: twice at the same moment, after a crash, after a full
-//! disk. And two presses start two, also with the same words.
+//! One press of Send starts one task or sends one message, however often the window asks: twice at the same moment, after a
+//! crash, after a full disk. And two presses are two, also with the same words.
 
 use crate::window::*;
 use protocol::*;
@@ -295,6 +295,275 @@ async fn a_branch_does_not_take_the_number_along() {
     assert_eq!(started(w.ask(call).await).id, task.id);
 }
 
+/// A pretend Savrion that ends at exactly this place in the engine: see `once::end_at`.
+fn ends(p: &Place, place: &str) -> Engine {
+    let mut c = p.command("20", &["--fake"]);
+    Engine(c.env("SAVRION_FAKE_END", place).spawn().unwrap())
+}
+
+/// Asks, and the engine ends before it answers.
+async fn asks_and_it_ends(p: &Place, place: &str, call: Call) {
+    let mut engine = ends(p, place);
+    let mut w = p.window().await;
+    assert!(w.try_ask(call).await.is_none(), "{place}: it answered");
+    let end = engine.0.wait().unwrap();
+    assert_eq!(end.code(), Some(9), "{place}: it ended somewhere else");
+}
+
+#[tokio::test]
+async fn a_start_that_was_cut_off_just_before_or_after_its_save_is_one_task() {
+    for (place, saved) in [
+        ("before a start is saved", 0),
+        ("after a start is saved", 1),
+    ] {
+        let p = Place::new();
+        let engine = p.start("20");
+        let project = p.window().await.add_project(&p.project()).await;
+        drop(engine);
+        let call = press(&project, "fix it", "one");
+        asks_and_it_ends(&p, place, call.clone()).await;
+
+        let _engine = p.start("20");
+        let mut w = p.window().await;
+        assert_eq!(w.tasks.len(), saved, "{place}");
+        let task = started(w.ask(call).await);
+        assert_eq!(all(&p).await.len(), 1, "{place}");
+        if saved == 0 {
+            w.allow_all(&task.id, TaskState::Ready).await;
+            assert_eq!(got(&p, &task.id).await, 1, "{place}");
+        }
+    }
+}
+
+// ---------- messages in a chat
+
+fn say(task: &Id, text: &str, number: Option<&str>) -> Call {
+    let mut call = send_call(task, text, When::AfterStep);
+    if let Call::TaskSend { send, .. } = &mut call {
+        *send = number.map(Into::into);
+    }
+    call
+}
+
+/// How often these words were read, came back to the box, or wait.
+async fn times(p: &Place, task: &Id, text: &str) -> (usize, usize, usize) {
+    let mut w = p.window().await;
+    let chat = w.chat(task).await;
+    let read = chat
+        .iter()
+        .filter(|e| matches!(&e.body, Body::User { text: t, .. } if t == text));
+    let back = chat
+        .iter()
+        .filter(|e| matches!(&e.body, Body::Unsent { text: t, .. } if t == text));
+    let waits = w.task(task).queue.iter().filter(|q| q.text == text);
+    (read.count(), back.count(), waits.count())
+}
+
+/// A task whose first message is done.
+async fn ready(p: &Place, w: &mut Window) -> Id {
+    let project = w.add_project(&p.project()).await;
+    let task = w.start_task(&project, "fix it", Setting::AskMe).await;
+    w.allow_all(&task, TaskState::Ready).await;
+    task
+}
+
+#[tokio::test]
+async fn the_same_message_again_is_sent_once() {
+    let p = Place::new();
+    let engine = p.start("20");
+    let (mut w, mut other) = (p.window().await, p.window().await);
+    let task = ready(&p, &mut w).await;
+    let number = crate::time::new_id();
+    let call = say(&task, "and this", Some(&number));
+    // From two windows at the same moment, and later again.
+    w.send(1000, call.clone()).await;
+    other.send(1000, call.clone()).await;
+    for w in [&mut w, &mut other] {
+        w.until("the reply", |w| w.replies.contains_key(&1000))
+            .await;
+        assert!(w.replies.remove(&1000).unwrap().is_ok());
+    }
+    w.until("the message in the chat", |w| {
+        w.events
+            .iter()
+            .any(|e| matches!(&e.body, Body::User { id, .. } if *id == number))
+    })
+    .await;
+    w.ask(call.clone()).await.unwrap();
+    w.allow_all(&task, TaskState::Ready).await;
+    w.ask(call.clone()).await.unwrap();
+    assert_eq!(times(&p, &task, "and this").await, (1, 0, 0));
+    drop((w, other, engine));
+
+    let _engine = p.start("20");
+    let mut w = p.window().await;
+    w.ask(call).await.unwrap();
+    let no = w.ask(say(&task, "other", Some(&number))).await.unwrap_err();
+    assert!(no.text.contains("other words"), "{no:?}");
+    sleep(Duration::from_millis(500)).await;
+    assert_eq!(times(&p, &task, "and this").await, (1, 0, 0));
+    assert_eq!(times(&p, &task, "other").await, (0, 0, 0));
+}
+
+#[tokio::test]
+async fn a_message_that_was_cut_off_is_never_sent_twice() {
+    for place in [
+        "before a message is saved",
+        "after a message is saved",
+        "after a message is read",
+    ] {
+        let p = Place::new();
+        let engine = p.start("20");
+        let mut w = p.window().await;
+        let task = ready(&p, &mut w).await;
+        drop((w, engine));
+        let call = say(&task, "and this", Some(&crate::time::new_id()));
+        // Read comes well after the answer.
+        if place == "after a message is read" {
+            let mut engine = ends(&p, place);
+            let mut w = p.window().await;
+            w.send(1000, call.clone()).await;
+            while w.hear().await {}
+            assert_eq!(engine.0.wait().unwrap().code(), Some(9));
+        } else {
+            asks_and_it_ends(&p, place, call.clone()).await;
+        }
+
+        let _engine = p.start("20");
+        let mut w = p.window().await;
+        let again = w.ask(call.clone()).await;
+        match place {
+            // It never was there, so now it goes.
+            "before a message is saved" => {
+                again.unwrap();
+                w.allow_all(&task, TaskState::Ready).await;
+                assert_eq!(times(&p, &task, "and this").await, (1, 0, 0), "{place}");
+            }
+            // The agent didn't read it, and it's in the box again.
+            "after a message is saved" => {
+                let no = again.unwrap_err();
+                assert!(no.text.contains("back to the message box"), "{no:?}");
+                assert_eq!(times(&p, &task, "and this").await, (0, 1, 0), "{place}");
+            }
+            _ => {
+                again.unwrap();
+                assert_eq!(times(&p, &task, "and this").await, (1, 0, 0), "{place}");
+            }
+        }
+        let _ = w.ask(call).await;
+        sleep(Duration::from_millis(500)).await;
+        let (read, back, waits) = times(&p, &task, "and this").await;
+        assert_eq!(read + back + waits, 1, "{place}");
+    }
+}
+
+/// The worst fault would be a message that counts as sent and never went.
+#[tokio::test]
+async fn equal_words_of_two_presses_are_two_messages() {
+    let p = Place::new();
+    let _engine = p.start("20");
+    let mut w = p.window().await;
+    let task = ready(&p, &mut w).await;
+    let (one, two) = (crate::time::new_id(), crate::time::new_id());
+    // The last ones are an older window, and numbers that can't count.
+    let numbers = [Some(&*one), Some(&*two), None, None, Some("x"), Some("x")];
+    for (n, number) in numbers.into_iter().enumerate() {
+        w.ask(say(&task, "again", number)).await.unwrap();
+        w.until("it works", |w| w.task(&task).state != TaskState::Ready)
+            .await;
+        w.allow_all(&task, TaskState::Ready).await;
+        assert_eq!(times(&p, &task, "again").await, (n + 1, 0, 0));
+    }
+}
+
+#[tokio::test]
+async fn a_message_you_took_back_does_not_come_again() {
+    let p = Place::new();
+    let engine = p.start("400");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let task = w.start_task(&project, "fix it", Setting::AskMe).await;
+    w.state(&task, TaskState::Question).await;
+    let (number, undone) = (crate::time::new_id(), crate::time::new_id());
+    let mut call = say(&task, "and this", Some(&number));
+    let mut kept = say(&task, "this stays", Some(&undone));
+    for call in [&mut call, &mut kept] {
+        if let Call::TaskSend { when, .. } = call {
+            *when = When::WhenDone;
+        }
+        w.ask(call.clone()).await.unwrap();
+        w.ask(call.clone()).await.unwrap();
+    }
+    assert_eq!(times(&p, &task, "and this").await, (0, 0, 1));
+    for queued in [&number, &undone] {
+        let back = Call::TaskUnqueue {
+            task: task.clone(),
+            queued: queued.clone(),
+        };
+        w.ask(back).await.unwrap();
+    }
+    let undo = Call::QueueBack {
+        task: task.clone(),
+        queued: undone.clone(),
+    };
+    w.ask(undo).await.unwrap();
+    w.ask(kept).await.unwrap();
+    assert_eq!(times(&p, &task, "this stays").await, (0, 0, 1));
+    let no = w.ask(call.clone()).await.unwrap_err();
+    assert!(no.text.contains("took this message back"), "{no:?}");
+    drop((w, engine));
+
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let no = w.ask(call).await.unwrap_err();
+    assert!(no.text.contains("took this message back"), "{no:?}");
+    assert_eq!(times(&p, &task, "and this").await, (0, 0, 0));
+}
+
+/// The chat and the list don't have the value, and the window still has it.
+#[tokio::test]
+async fn a_message_with_a_secret_is_known_again() {
+    let p = Place::new();
+    std::fs::write(p.project().join(".env"), "API_KEY=pretend-456\n").unwrap();
+    let engine = p.start("20");
+    let mut w = p.window().await;
+    let task = ready(&p, &mut w).await;
+    let call = say(&task, "use pretend-456", Some(&crate::time::new_id()));
+    w.ask(call.clone()).await.unwrap();
+    w.until("it works", |w| w.task(&task).state != TaskState::Ready)
+        .await;
+    w.allow_all(&task, TaskState::Ready).await;
+    w.ask(call.clone()).await.unwrap();
+    drop((w, engine));
+    let _engine = p.start("20");
+    let mut w = p.window().await;
+    w.ask(call).await.unwrap();
+    assert_eq!(got(&p, &task).await, 2);
+}
+
+// A mandatory Windows file lock makes the save fail, as on a full disk.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_message_that_could_not_be_saved_counts_as_new() {
+    let p = Place::new();
+    let _engine = p.start("20");
+    let mut w = p.window().await;
+    let task = ready(&p, &mut w).await;
+    let call = say(&task, "and this", Some(&crate::time::new_id()));
+    let list = std::fs::File::open(p.data().join("list.jsonl")).unwrap();
+    list.lock().unwrap();
+    assert!(w.ask(call.clone()).await.is_err());
+    drop(list);
+    w.ask(call.clone()).await.unwrap();
+    w.ask(call).await.unwrap();
+    w.until("it's done", |w| {
+        matches!(w.task(&task).state, TaskState::Ready | TaskState::Question)
+    })
+    .await;
+    w.allow_all(&task, TaskState::Ready).await;
+    assert_eq!(times(&p, &task, "and this").await, (1, 0, 0));
+}
+
 /// `SAVRION_OLDER_ENGINE` is the engine of an older version. An update can come between the press and the answer, and the
 /// older one can open the data again.
 #[tokio::test]
@@ -331,10 +600,17 @@ async fn an_update_in_the_middle_starts_nothing_twice() {
     let second = started(w.ask(press(&project, "and this", "two")).await);
     w.allow_all(&second.id, TaskState::Ready).await;
     assert_eq!(all(&p).await.len(), 2);
+    assert!(w.once, "a window can't see that this engine knows numbers");
+    let more = say(&second.id, "and more", Some(&crate::time::new_id()));
+    w.ask(more.clone()).await.unwrap();
+    w.until("it works", |w| w.task(&second.id).state != TaskState::Ready)
+        .await;
+    w.allow_all(&second.id, TaskState::Ready).await;
     drop((w, engine));
 
     let engine = old(&p);
     let mut w = p.window().await;
+    assert!(!w.once, "an older engine can't know numbers");
     assert_eq!(w.task(&second.id).send.as_deref(), Some("two"));
     assert_eq!(w.tasks.len(), 2);
     // It writes this task down in its own way.
@@ -354,4 +630,7 @@ async fn an_update_in_the_middle_starts_nothing_twice() {
     let again = started(w.ask(press(&project, "and this", "two")).await);
     assert_eq!(again.id, second.id);
     assert_eq!(all(&p).await.len(), 2);
+    w.ask(more).await.unwrap();
+    sleep(Duration::from_millis(500)).await;
+    assert_eq!(times(&p, &second.id, "and more").await, (1, 0, 0));
 }

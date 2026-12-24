@@ -119,7 +119,9 @@ if (on('signedout') || on('signedno') || on('signcode')) { for (const a of agent
 /// Tries to hide its real work: far down, at the end of a long line, and with a sign that turns the text around.
 const odd = 'echo ready' + '\n'.repeat(30) + 'echo ' + ' '.repeat(900) + Array.from({ length: 60 }, (_, i) => `file${i}.txt`).join(' ') + '; rm -rf \u202e/gpj.daol ~\u200b'
 const stops = new Set<string>()
-const world: World = { projects: [], tasks: [], agents, allowed: [], terms: [], autos: [], skills: [], git: null, waits: [] }
+const world: World = { projects: [], tasks: [], agents, allowed: [], terms: [], autos: [], skills: [], git: null, waits: [], once: on('once') }
+/// ?once: as an engine that sends each number once. Without it the engine is an older one, which takes no notice of numbers.
+const numbers = new Set<string>()
 const events = new Map<string, Event[]>(), outputs = new Map<string, string>()
 type File = FileChange & { diff: string }
 const files = new Map<string, File[]>()
@@ -460,7 +462,7 @@ async function feed(t: Task, i: string, kind: 'text' | 'thinking' | 'output', te
   for (let p = 0; p < text.length && !r?.stop; p += 7) { changes({ is: 'delta', task: t.id, chat: t.chat, id: i, kind, add: text.slice(p, p + 7) }); await wait(18) }
 }
 const ended = Symbol('stopped')
-async function play(t: Task, text: string, f: string[], from?: Task['queue']) {
+async function play(t: Task, text: string, f: string[], from?: Task['queue'], name?: string) {
   // ?mute: the agent takes the message and never answers.
   if (on('mute')) { set(t, { state: 'working' }); return }
   const r: Run = { stop: false }; runs.set(t.id, r)
@@ -492,7 +494,7 @@ async function play(t: Task, text: string, f: string[], from?: Task['queue']) {
   try {
     // Merged: it goes on from the newest code, so nothing has changed yet.
     const next = t.state === 'merged', short = /\?/.test(text); if (next) put(t, [])
-    if (from?.length) for (const x of from) { me(t, x.text, x.files, x.id); set(t, { queue: t.queue.filter((y) => y.id !== x.id) }) } else me(t, text, f)
+    if (from?.length) for (const x of from) { me(t, x.text, x.files, x.id); set(t, { queue: t.queue.filter((y) => y.id !== x.id) }) } else me(t, text, f, name)
     set(t, { state: 'starting' }); await wait(700); ok(); set(t, { state: 'working' })
     // The Stop scenario needs work in progress, even if the driver is slow.
     if (on('holdfollowup') && t.lines.files && text === 'Why is that?') {
@@ -621,6 +623,9 @@ async function answer(r: Request): Promise<Reply> {
     }
     case 'task.warm': case 'agent.warm': return done
     case 'queue.promote': case 'task.send': {
+      const send = r.cmd === 'task.send' && world.once ? r.args.send ?? undefined : undefined
+      if (send && numbers.has(send)) return done
+      if (send) numbers.add(send)
       const run = runs.get(t!.id), busy = t!.state === 'working' || t!.state === 'starting' || t!.state === 'question'
       const message = r.cmd === 'task.send' ? r.args : t!.queue.find(x => x.id === r.args.queued) ?? no('other', 'This message has already been read')
       if (r.cmd === 'queue.promote') {
@@ -628,11 +633,11 @@ async function answer(r: Request): Promise<Reply> {
         // It stays in the queue until the agent reads it.
       } else {
         const until = r.args.until ?? (r.args.limit ? agents.find((a) => a.kind === t!.agent)?.limits.find((l) => l.name === r.args.limit)?.resets : null)
-        if (until || (busy && r.args.when !== 'now')) { set(t!, { queue: [...t!.queue, { id: id('u'), text: r.args.text, files: r.args.files, when: r.args.when, ...(until ? { until, limit: r.args.limit } : {}) }] }); return done }
-        if (!busy && netless()) { set(t!, { queue: [...t!.queue, { id: id('u'), text: r.args.text, files: r.args.files, when: r.args.when, offline: true }] }); return done }
+        if (until || (busy && r.args.when !== 'now')) { set(t!, { queue: [...t!.queue, { id: send ?? id('u'), text: r.args.text, files: r.args.files, when: r.args.when, ...(until ? { until, limit: r.args.limit } : {}) }] }); return done }
+        if (!busy && netless()) { set(t!, { queue: [...t!.queue, { id: send ?? id('u'), text: r.args.text, files: r.args.files, when: r.args.when, offline: true }] }); return done }
       }
       if (busy && run) run.stop = true
-      setTimeout(() => void play(t!, message.text, message.files, r.cmd === 'queue.promote' ? [message as Task['queue'][number]] : undefined), busy ? 120 : 0)
+      setTimeout(() => void play(t!, message.text, message.files, r.cmd === 'queue.promote' ? [message as Task['queue'][number]] : undefined, send), busy ? 120 : 0)
       // ?slowreply: the message is in the chat before the answer comes.
       if (on('slowreply')) await wait(800)
       return done

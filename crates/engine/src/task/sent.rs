@@ -1,0 +1,91 @@
+//! A message that comes again with the number that it had before (`send` in `task.send`): it's never sent twice.
+
+use super::*;
+
+/// A clock can be put back a little between two messages.
+const CLOCK: u64 = 10 * 60_000;
+
+impl Worker {
+    /// What came of the message with this number before. None: no number, or it wasn't here yet. The worker takes one call
+    /// after the other, so two of them can't pass here together.
+    pub(super) fn sent_before(
+        &mut self,
+        send: Option<&Id>,
+        text: &str,
+        files: &[String],
+    ) -> Option<Result<Reply, Problem>> {
+        let id = send?;
+        let made = time::made(id)?;
+        let task = self.task.clone();
+        let there = |same: bool| match same {
+            true => Ok(Reply::Task { task: task.clone() }),
+            false => Err(problem(
+                "This message was already sent, with other words. Savrion sent nothing new. Send these words as a new \
+                 message.",
+                None,
+            )),
+        };
+        let waits = self.task.queue.iter().find(|q| q.id == *id);
+        if let Some((said, with)) = waits.map(|q| (q.text.clone(), q.files.clone())) {
+            return Some(there(self.same(&said, &with, text, files)));
+        }
+        if self.extra.gone.contains(id) {
+            return Some(Err(problem(
+                "You took this message back, so Savrion didn't send it again.",
+                None,
+            )));
+        }
+        match self.in_chat(id, made) {
+            Ok(None) => None,
+            Ok(Some(Body::User {
+                text: said,
+                files: with,
+                ..
+            })) => Some(there(self.same(&said, &with, text, files))),
+            Ok(Some(_)) => Some(Err(problem(
+                "The agent never read this message, and its words went back to the message box. Savrion didn't send it again.",
+                None,
+            ))),
+            // It could be there, so it isn't sent.
+            Err(p) => Some(Err(p)),
+        }
+    }
+
+    /// The same words and files. After a restart the list and the chat have them without the values of `.env` files.
+    fn same(&mut self, said: &str, with: &[String], text: &str, files: &[String]) -> bool {
+        if said == text && with == files {
+            return true;
+        }
+        let _ = self.prepare_masks();
+        let hidden = |t: &str| self.e.store.hidden(&self.task.chat, t);
+        let one = |a: &str, b: &str| a == b || hidden(a) == hidden(b);
+        one(said, text)
+            && with.len() == files.len()
+            && with.iter().zip(files).all(|(a, b)| one(a, b))
+    }
+
+    /// The message as it was read or given back, also in what the user went back from. From the newest line on, and never
+    /// further than when its number was made: for a new message that is one short look.
+    fn in_chat(&self, id: &Id, made: u64) -> Result<Option<Body>, Problem> {
+        let kept = self.task.kept.iter().rev().map(|k| &k.id);
+        for chat in std::iter::once(&self.task.chat).chain(kept) {
+            let mut before = None;
+            loop {
+                let (events, more) = self.e.store.read(chat, before, 100).map_err(disk)?;
+                let hit = events.iter().rev().find(|e| {
+                    matches!(&e.body, Body::User { id: i, .. } | Body::Unsent { id: i, .. } if i == id)
+                });
+                if let Some(e) = hit {
+                    return Ok(Some(e.body.clone()));
+                }
+                let Some(first) = events.first() else { break };
+                let older = time::millis(&first.at).is_some_and(|at| at + CLOCK < made);
+                if !more || older {
+                    break;
+                }
+                before = Some(first.seq);
+            }
+        }
+        Ok(None)
+    }
+}

@@ -91,6 +91,9 @@ pub struct Extra {
     /// A few bits of a hash of the words and files that `Task::send` came with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<u16>,
+    /// Messages of the last 30 days that the user took out of the queue. Their numbers never send them again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gone: Vec<Id>,
 }
 
 /// Only the destination. The handover text itself lives in the masked chat line.

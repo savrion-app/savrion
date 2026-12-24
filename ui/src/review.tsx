@@ -1,6 +1,7 @@
 import './review.css'
 import { memo, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { tell, undoMerge } from './ask'
+import { undoMerge } from './ask'
+import { sendOnce } from './once'
 import { MergeLine, offer, useMerge } from './merge'
 import { type Diff, flowOf, Lines } from './diff'
 import { Finding, type Hit, type Look, spots } from './find'
@@ -157,7 +158,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
     // A second press while the first is on its way would send everything twice.
     if (!unsent.length || onWay.current) return
     onWay.current = true; setSending(true)
-    const r = await tell({ cmd: 'task.send', args: { task: task.id, text: unsent.map(asMessage).join('\n\n'), files: [], when: 'after_step' } })
+    const r = await sendOnce({ task: task.id, text: unsent.map(asMessage).join('\n\n'), files: [], when: 'after_step' })
     onWay.current = false; setSending(false)
     if (!r) return
     // What you wrote in the meantime wasn't sent, so that stays.

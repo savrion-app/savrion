@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { tell } from './ask'
+import { sendOnce } from './once'
 import { type Choice, Composer } from './composer'
 import { afterPlan, choseMode, lastChoice } from './first'
 import { taskOf } from './github'
@@ -66,7 +67,7 @@ function Window({ b }: { b: Begin }) {
     <Composer id={id} project={b.project} label="What the agent should do" hint="What should the agent do?" run={false} fixed={!!t} down value={t ? { agent: t.agent, model: t.model, effort: t.effort, setting: t.setting } : c} set={t ? () => {} : set}
       send={async (text, files) => {
         if (!quote) { say(problem?.text ?? 'One moment, the text from GitHub is still on its way', { bad: true }); return false }
-        if (t) { const r = await tell({ cmd: 'task.send', args: { task: t.id, text, files: [quote.path, ...files], when: 'after_step' } }); if (!r) return false; close(); go({ at: 'chat', task: t.id }); return true }
+        if (t) { const r = await sendOnce({ task: t.id, text, files: [quote.path, ...files], when: 'after_step' }); if (!r) return false; close(); go({ at: 'chat', task: t.id }); return true }
         const ok = await startTask(b, c, text, quote.path, files); if (ok) close(); return ok
       }} />
     <Quoted quote={quote} problem={problem} open={open} set={setOpen} who={t ? agentName(t.agent) : agentName(c.agent)} />

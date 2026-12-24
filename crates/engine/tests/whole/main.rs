@@ -1034,6 +1034,7 @@ async fn privacy_messages_waiting_after_restart() {
         when: When::WhenDone,
         until: Some(time::after(3_600_000)),
         limit: None,
+        send: None,
     };
     let Ok(Reply::Task { task: sent }) = w.ask(call).await else {
         panic!()

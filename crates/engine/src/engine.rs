@@ -2085,6 +2085,7 @@ impl Engine {
             kept: vec![],
             going: None,
             said,
+            gone: vec![],
         };
         // It waits from the first moment that it's saved, so nothing of it starts first.
         if scheduled.is_none()
@@ -2137,7 +2138,9 @@ impl Engine {
         if task.works != WorksIn::Alone {
             self.checked_project(&task.project, folder)?;
         }
+        once::end_at(self, "before a start is saved");
         self.store.put_task(task, &extra).map_err(disk)?;
+        once::end_at(self, "after a start is saved");
         // A failed save must leave draft attachments unclaimed so cleanup keeps them for a retry.
         if let Some(first) = task.queue.first() {
             files::belongs_to(&self.data, task, &first.files);

@@ -1303,6 +1303,7 @@ async fn a_message_waits_for_its_moment_and_turns_give_an_estimate() {
         when: When::WhenDone,
         until,
         limit: limit.map(Into::into),
+        send: None,
     };
     // Until the limit of 5 hours starts again: it stays, and the task does nothing.
     let Ok(Reply::Task { task: t }) = w.ask(send("later", None, Some("5 hours"))).await else {
@@ -1679,6 +1680,7 @@ async fn the_pretend_plan_can_be_used_up() {
         when: When::WhenDone,
         until: None,
         limit: Some("5 hours".into()),
+        send: None,
     };
     let Ok(Reply::Task { task: t }) = w.ask(send).await else {
         panic!()
