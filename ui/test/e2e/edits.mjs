@@ -2,7 +2,8 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { assert, shop, str } from './lib.mjs'
+import { assert, helpers, shop, sleep, str, windows } from './lib.mjs'
+import { cdp } from '../window/kit.mjs'
 import { answered, chat, open, sees, words } from './things.mjs'
 
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', windowsHide: true, env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(dir, '..', 'none') } }).trim()
@@ -25,6 +26,31 @@ export default [
     await start(); await t.main.type('Third. '); await sees(t, 'Not saved', '.fp header'); const next = 'Once more by another program\r\n'; writeFileSync(file, next)
     await sees(t, 'changed while you were writing', '.ed-c', 20_000); await t.click('.ed-c .b', 'Take the other'); await holds('Once more by another program'); assert.equal(disk(), next)
   }, { limit: 180 }],
+
+  // Two real windows, so only where the test can reach the second one. The words are never saved, only kept.
+  ...(windows ? [['text of a file that goes on in a window of its own', async (t) => {
+    const was = 'First line\n', dir = await chat(t, { 'notes.txt': was }), file = join(dir, 'notes.txt'), id = await t.task(); assert.ok(id)
+    const port = () => +readFileSync(join(t.data, 'webview/EBWebView/DevToolsActivePort'), 'utf8').split('\n')[0], own = (p) => p.url.includes('?chat=' + id)
+    const there = async () => (await (await fetch(`http://127.0.0.1:${port()}/json`)).json()).some((p) => p.type === 'page' && own(p))
+    const holds = (w, s) => w.until(`${CONTENT}.includes(${str(s)})`, `“${s}” in the editor`, 20_000)
+    // With text that isn't saved the file opens to change it, else there is a button for that.
+    const change = async (w) => {
+      const editor = `!!document.querySelector('.ed .cm-content')`, button = `!!${w.find('.fp .b', 'Change this file')}`
+      if (!(await w.run(editor))) { await open(w, 'notes.txt'); await w.until(`${editor} || ${button}`, 'the file', 20_000); if (!(await w.run(editor))) await w.click('.fp .b', 'Change this file') }
+      await w.until(editor, 'the editor', 20_000)
+    }
+    const write = async (w, text) => { await w.click('.ed .cm-line'); await w.key('End'); await w.main.type(text); await holds(w, text); await sees(w, 'Not saved', '.fp header'); await sleep(1000) }
+    const box = (w) => w.run(`document.querySelector('.box textarea').focus()`)
+    await change(t); await write(t, ' One.'); await box(t); await t.key('n', { ctrl: true, shift: true })
+    let page; for (let i = 0; ; i++) { page = await cdp(port, own); if (await Promise.race([page.run('1').catch(() => 0), sleep(1500).then(() => 0)])) break; page.close(); if (i === 5) throw new Error('its own window gives no answer') }
+    await page.send('Emulation.setFocusEmulationEnabled', { enabled: true }); await page.send('Emulation.setDeviceMetricsOverride', { width: 1360, height: 860, deviceScaleFactor: 0, mobile: false }); await page.until(`!!document.querySelector('.box textarea')`, 'the box in its own window', 40_000)
+    const second = helpers({ main: page, data: t.data, top: t.top }); await change(second); await holds(second, 'First line One.'); await write(second, ' Two.')
+    // Back with its key. The window can close before it answers to that.
+    await box(second); await Promise.race([second.key('n', { ctrl: true, shift: true }).catch(() => {}), sleep(1500)]); await t.wait(async () => !(await there()), 'the window is gone'); assert.deepEqual(await page.wrong(), []); page.close()
+    await t.until(`document.querySelector('.box textarea')?.checkVisibility()`, 'the chat is back'); await change(t); await holds(t, 'First line One. Two.')
+    // What is typed now comes after it, and is what the file gets.
+    await write(t, ' Three.'); assert.equal(readFileSync(file, 'utf8'), was); await t.key('s', { ctrl: true }); await t.wait(() => readFileSync(file, 'utf8') === 'First line One. Two. Three.\n', 'every word is on the disk')
+  }, { limit: 180 }]] : []),
 
   ['switch branches', async (t) => {
     const dir = shop(join(t.top, 'shop')); git(dir, 'checkout', '-q', '-b', 'other'); writeFileSync(join(dir, 'only-here.txt'), 'On the other branch\n'); writeFileSync(join(dir, 'src/cart.js'), '// Of the other branch\n'); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'A file'); git(dir, 'checkout', '-q', 'main')

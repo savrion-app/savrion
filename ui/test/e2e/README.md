@@ -50,6 +50,7 @@ These run with `--only`. On Mac and Linux they refuse to run anywhere else, beca
 | `visuals.mjs` | charts and visuals in an answer | Bars, a line, a drawing and a visual are drawn. Two broken ones say why and are their code. |
 | `frames.mjs` | which frames can give a command | Says for each frame what it has of Tauri's start scripts (on the page of the run too). Fails when a frame has the way to send a command, when a page with scripts can read the key, or when it gets any command through. |
 | `edits.mjs` | change a file and save it, with a clash | Another program changes the file meanwhile: nothing is written over before you choose, and both choices do what they say. |
+| `edits.mjs` | text of a file that goes on in a window of its own | Windows only. Text that isn't saved goes to the chat's own window and comes back with what was typed there, and saving writes all of it. |
 | | switch branches | Another branch, a new one, and one that Git refuses, in a temporary repository. |
 | `paid.mjs` | a question on the side | It knows the chat, changes nothing, and the chat doesn't hear of it. |
 | | another agent looks at the changes | Its list, and **Fix this**. |
