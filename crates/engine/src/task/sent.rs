@@ -90,13 +90,13 @@ impl Worker {
     }
 
     /// The message as it was read or given back, also in what the user went back from. From the newest line on, and never
-    /// further than when its number was made: for a new message that is one short look.
+    /// further than when its number was made. So first one line: when that is older already, nothing more is read.
     fn in_chat(&self, id: &Id, made: u64) -> Result<Option<Body>, Problem> {
         let kept = self.task.kept.iter().rev().map(|k| &k.id);
         for chat in std::iter::once(&self.task.chat).chain(kept) {
-            let mut before = None;
+            let (mut before, mut lines) = (None, 1);
             loop {
-                let (events, more) = self.e.store.read(chat, before, 100).map_err(disk)?;
+                let (events, more) = self.e.store.read(chat, before, lines).map_err(disk)?;
                 let hit = events.iter().rev().find(|e| {
                     matches!(&e.body, Body::User { id: i, .. } | Body::Unsent { id: i, .. } if i == id)
                 });
@@ -108,7 +108,7 @@ impl Worker {
                 if !more || older {
                     break;
                 }
-                before = Some(first.seq);
+                (before, lines) = (Some(first.seq), 100);
             }
         }
         Ok(None)

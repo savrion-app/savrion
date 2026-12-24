@@ -1,6 +1,6 @@
 import './checks.css'
 import { useEffect, useRef, useState } from 'react'
-import { tell } from './ask'
+import { tell, useOnce } from './ask'
 import { sendOnce } from './once'
 import { openChecks } from './checks-open'
 import { B, count, cx, Dialog, Icon, Mark, took } from './kit/kit'
@@ -95,11 +95,11 @@ export function Checks({ task }: { task: Task }) {
     : current.length === 1 ? `${checkName[current[0].kind]} passed` : current.length ? `${earlier ? '' : 'All '}${current.length} checks passed` : 'Checks'
   const old = !run && earlier > 0, why = notNow(task)
   const failed = current.filter((c) => !c.ok), fixable = failed.length > 0 && !run && !busy(task) && task.state !== 'merging' && task.state !== 'merged' && !task.deleted
-  const fix = async () => {
+  const [fixing, fixOnce] = useOnce(), fix = () => fixOnce(async () => {
     const text = `${failed.length === 1 ? 'This check fails' : 'These checks fail'} on the newest changes:\n${failed.map((c) => `- ${checkName[c.kind]}: \`${c.command.replace(/`/g, "'")}\`${c.code !== null ? `, exit code ${c.code}` : ''}`).join('\n')}\n\nFind out why and fix it, then run ${failed.length === 1 ? 'it' : 'them'} again.`
     const r = await sendOnce({ task: task.id, text, files: [], when: 'after_step' })
     if (r) { say(`Sent to ${agentName(task.agent)}`); go({ at: 'chat', task: task.id }) }
-  }
+  })
   return <div className={cx('checks', run && 'running')}>
     <button type="button" className="nav quiet" aria-expanded={open} onClick={() => setOpen(!open)}><Icon n="chevron-right" className="tw" /><span title={head}>{head}</span>
       {old && <small title="These checks ran before the last change">{earlier} earlier</small>}{run ? <Mark s="work" /> : list.length > 0 && <Mark s={bad ? 'fail' : old ? 'idle' : 'ready'} />}</button>
@@ -114,7 +114,7 @@ export function Checks({ task }: { task: Task }) {
       {agent.length > 0 && <ul aria-label={`Checks ${agentName(task.agent)} ran`} className="agent-run">{agent.map((c) => <Result key={c.kind + c.step} task={task} c={c} kind={c.kind} command={c.command} s={steps} by={agentName(task.agent)} />)}</ul>}
     </>}
     {/* What failed goes back to the agent as one message, with each command and its exit code. You see it in the chat. */}
-    {fixable && <div className="own-acts own-fix"><B icon="undo-2" onClick={() => void fix()}>Ask {agentName(task.agent)} to fix {bad === 1 ? 'it' : 'them'}</B></div>}
+    {fixable && <div className="own-acts own-fix"><B icon="undo-2" off={fixing} onClick={fix}>Ask {agentName(task.agent)} to fix {bad === 1 ? 'it' : 'them'}</B></div>}
     {/* The first time, the offer stands outside the fold: your own checks don't exist until you set them up. */}
     {!run && l && !l.saved && (() => { const why = list.length ? 'Add your own commands, such as your tests, to run on this task’s code when you click.' : 'Choose commands, such as your tests, to run on this task’s code when you click.'; return <div className="own-first"><p>{why}</p><B icon="list-checks" title={why} onClick={() => openChecks(task.project)}>Set up checks</B></div> })()}
   </div>
