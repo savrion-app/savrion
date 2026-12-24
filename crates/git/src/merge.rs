@@ -1151,17 +1151,20 @@ pub(crate) fn not_seen(tree: &Tree, seen: &str, now: &str) -> Problem {
 }
 
 /// Such as a new file in a folder that the other side divided over two others.
-pub(crate) fn moved(who: &str) -> Problem {
-    let text = format!(
-        "{who} moved folders and added files in them, and Git can't tell where those files belong now. Move the new files \
-         to the right folder first, then try again."
-    );
+/// `way`: what the user can do about it.
+pub(crate) fn moved(who: &str, way: &str) -> Problem {
+    let text =
+        format!("{who} moved folders and put files in them, and Git can't tell where those files belong now. {way}");
     problem(ProblemKind::MergeConflict, &text, None)
+}
+
+pub(crate) fn moved_by_task() -> Problem {
+    moved("This task and the newest code", "Move those files to the right folder first, then try again.")
 }
 
 fn conflict(names: Vec<String>) -> Problem {
     if names.is_empty() {
-        return moved("The task and your project");
+        return moved_by_task();
     }
     named(ProblemKind::MergeConflict, "The task and your project changed the same lines or files", names)
 }

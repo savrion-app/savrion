@@ -6,7 +6,7 @@
 //! and while one file still has both versions in it, nothing of the task can be merged or pushed.
 
 use crate::marks::unsolved;
-use crate::merge::{blobs, lower, moved, named};
+use crate::merge::{blobs, lower, moved_by_task, named};
 use crate::oldmerge::{self, Three};
 use crate::push::{Net, Sent};
 use crate::run::{self, Hold, Run};
@@ -285,7 +285,7 @@ impl Git {
         let fit = self.clash(project, &t, &state(&base), &state(&work), &tip, &hold)?;
         if fit.files.is_empty() {
             if !fit.clean {
-                return Err(moved("The task and your project"));
+                return Err(moved_by_task());
             }
             return Ok(none);
         }

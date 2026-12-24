@@ -528,5 +528,6 @@ fn a_new_file_for_a_folder_that_was_divided_stops_what_comes_from_github() {
     let before = all(&user);
     let said = git.bring(p, &h.net).unwrap_err();
     assert!(said.kind == ProblemKind::MergeConflict && said.text.contains("moved folders"), "{said:?}");
+    assert!(said.text.contains("with Git itself"), "{said:?}");
     assert_same_bytes(&before, &all(&user));
 }

@@ -82,7 +82,8 @@ impl Git {
                     if !clean {
                         let both = format!("Your commits on {branch} and {from}");
                         if names.is_empty() {
-                            return Err(moved(&both));
+                            // The file of the other side isn't in their folder, so they can't move it.
+                            return Err(moved(&both, "Bring both together with Git itself, or ask an agent to."));
                         }
                         let real = |n: String| {
                             let cut = |c: &str| n.strip_suffix(c)?.strip_suffix('~').map(String::from);
