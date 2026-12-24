@@ -1,0 +1,80 @@
+# Only on this test branch: what a Mac makes of quotes and dashes that are typed. First with the programs of run
+# 51628847006, which don't have the repair (the flow has to be red there), then with the ones that are built here.
+name: "Part: mac-window"
+on:
+  push:
+    branches: [test/part-mac-window]
+permissions:
+  contents: read
+  # To take the programs of the other run.
+  actions: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  RUST: 1.97.0
+  CARGO_INCREMENTAL: '0'
+jobs:
+  typed:
+    name: Mac / typed
+    runs-on: macos-15
+    timeout-minutes: 75
+    env:
+      E2E_KEEP: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: real-window-this-mac
+          path: without
+          run-id: '51628847006'
+          github-token: ${{ github.token }}
+      - name: Build the interface
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component clippy
+          rustup default "$RUST"
+          git log -1 --format=%H
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run build
+      - name: Build the window and the engine
+        run: |
+          cargo build --release --locked -j 4 -p engine -p savrion --bins
+          mkdir programs
+          cp target/release/savrion target/release/savrion-engine programs/
+      - name: Prepare the Mac
+        run: |
+          chmod +x programs/* without/*
+          shasum -a 256 programs/* without/*
+          sw_vers
+          # Short, because a socket has a name of at most 104 letters there.
+          echo "TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX)" >> "$GITHUB_ENV"
+          clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit \
+            -o "$RUNNER_TEMP/drive.dylib" ui/test/window/mac-drive.m
+          echo "SAVRION_DRIVE_LIBRARY=$RUNNER_TEMP/drive.dylib" >> "$GITHUB_ENV"
+      - name: Without the repair, where it has to be red
+        timeout-minutes: 12
+        run: |
+          if E2E_OUT="$GITHUB_WORKSPACE/out/without" node ui/test/e2e/run.mjs without --only mac-typed; then echo 'It is green without the repair, so the test proves nothing'; exit 1; fi
+      - name: With the repair
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: E2E_OUT="$GITHUB_WORKSPACE/out/with" node ui/test/e2e/run.mjs programs --only mac-typed
+      - name: Clippy on the window
+        if: ${{ !cancelled() }}
+        run: cargo clippy --locked -j 4 -p savrion --all-targets -- -D warnings
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: typed-${{ github.run_attempt }}
+          path: out
+          if-no-files-found: ignore
+          retention-days: 7
