@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { piece } from './part'
 import { tell, undoMerge, useLeft, useOnce } from './ask'
 import { B, count, cx, Icon, Mark, Pm, Ring } from './kit/kit'
+import { late } from './nav'
 import { useFiles } from './panel'
 import { agentName, ask, chatOf, useSignal } from './store'
 import { clashing, intoOf, mergeNow } from './tasks'
@@ -20,7 +21,6 @@ export function MergeLine({ task, chat }: { task: Task; chat?: boolean }) {
   useEffect(() => { if (!done) speak(m ? `Merging into ${m.into} in 10 seconds. Press ${chat ? shortcutLabel('Ctrl Z') : 'Z'} to undo` : 'Merging') }, [])
   const steps = [['Checks', 1], [`Merge into ${into}`, 2]] as const
   // Undo and Merge now come where Merge was. The second click of a double click on Merge is not meant for them.
-  const late = (f: () => void) => (e: React.MouseEvent) => { if (e.detail < 2) f() }
   return <div className={cx('merging', done && 'done')}>
     {done ? <Mark s="merged" z={22} /> : counting ? <span className="mring" role="timer"><Ring p={(left / 10000) * 100} z={30} w={2.4}>{s}</Ring></span> : <Mark s="work" z={22} />}
     <span><b>{done ? `Merged into ${into}` : counting ? `Merging in ${s} ${s === 1 ? 'second' : 'seconds'}` : mergeNow(task)}</b><small>{done ? (task.lines.files ? `${count(task.lines.files, 'changed file')} ${task.lines.files === 1 ? 'is' : 'are'} in ${into} now` : null) : counting ? 'Nothing is merged yet' : 'This can’t be undone here anymore'}</small></span>

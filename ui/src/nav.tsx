@@ -24,6 +24,10 @@ const GUARD = 600
 const guard = { at: 0 }
 export const hold = (on = true) => { guard.at = on ? performance.now() : -GUARD }
 export const when = (f: () => void) => () => { if (performance.now() - guard.at >= GUARD) f() }
+/// For what comes where you just pressed: the second click of a pair, and a key that is held down, were meant for what stood there before.
+let held = false
+addEventListener('keydown', (e) => { held = e.repeat }, true); addEventListener('keyup', () => { held = false }, true)
+export const late = (f: () => void) => (e: { detail: number }) => { if (e.detail ? e.detail < 2 : !held) when(f)() }
 
 /// Search and Overview, for the top of the sidebar.
 /// Which project the overview shows, also from the sidebar. Null: all of them.
