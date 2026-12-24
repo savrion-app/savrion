@@ -58,7 +58,8 @@ impl Git {
         };
         let real = |f: &str| std::fs::canonicalize(f).ok();
         let here = line(&here.out)?;
-        if here == to || real(here).is_some_and(|h| real(&to) == Some(h)) {
+        let same = || real(here).is_some_and(|h| real(&to) == Some(h));
+        if here == to || same() || crate::sys::same_folder(Path::new(here), Path::new(&to)) {
             return Ok(None);
         }
         Ok(Some(Points { to, set: format!("core.worktree\n{set}") }))
