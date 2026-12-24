@@ -1,0 +1,110 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: motion-ord"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / ordinary drawings"
+    runs-on: windows-2025
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "ordinary drawings"
+        run: |
+          mk() { (cd ui && npx vite build --mode demo $2 --outDir node_modules/.demo --emptyOutDir --logLevel error) && rm -rf "$1" && mv ui/node_modules/.demo "$1"; }
+          mk now-demo
+          git fetch -q --depth 1 origin tag v0.1.2 && git rm -rq --cached ui/src && rm -rf ui/src && git checkout -q v0.1.2 -- ui/src && mk old-demo; git rm -rfq ui/src; git checkout -q HEAD -- ui/src
+          cat > ui/test/ord.mjs <<'EOF'
+          import { until, wait, withEdge } from './edge.mjs'
+          const fill = (n, one) => { let s = '<svg viewBox="0 0 600 300">\n', i = 0; while (s.length < n) s += one(i++) + '\n'; return s + '</svg>' }
+          // A chart with points, lines and words, and a map with few long outlines, as agents and programs write them.
+          const chart = (n) => fill(n, (i) => i % 9 ? `<circle cx="${(i * 37 % 6000) / 10}" cy="${(i * 53 % 3000) / 10}" r="2.5" fill="#6A4FE8" opacity="0.7"/>` : `<text x="${i % 600}" y="${i % 300}" font-size="9" fill="#444">Week ${i % 52}</text>`)
+          const map = (n) => fill(n, (k) => `<path fill="#9ab" stroke="#fff" stroke-width="0.5" d="M${Array.from({ length: 250 }, (_, j) => `${((k * 91 + j * 7) % 6000) / 10},${((k * 57 + j * 13) % 3000) / 10}`).join('L')}z"/>`)
+          const v = (h) => `Look\n\n\`\`\`visual 200\n${h}\n\`\`\`\n\nThat is it.`
+          const all = {}; for (const n of [50_000, 100_000, 200_000]) { all[`chart ${n}`] = v(chart(n)); all[`map ${n}`] = v(map(n)) }
+          all['thirty thousand comments'] = v('<!--a-->'.repeat(30_000) + '<p>x</p>'); all['a quarter million spaces'] = v(`<p color=${' '.repeat(250_000)}1>x</p>`)
+          const which = process.argv[2], T = which === 'now' ? 'Charts in answers' : 'Where do we'
+          await withEdge(async (p) => {
+            await p.size(1200, 900)
+            const go = (t) => p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t)
+            const watch = () => p.run(() => { const w = window.w_ = { most: 0, sum: 0 }; let a = performance.now(); const t = () => { const n = performance.now(), g = n - a; a = n; if (g > 60) w.sum += g; w.most = Math.max(w.most, g); setTimeout(t, 5) }; t() })
+            const start = async () => { await p.open('?full&still&visuals'); await until(p, `document.querySelector('.nav.task')`, 'the app'); await wait(900) }
+            for (const [name, text] of Object.entries(all)) for (const how of ['at once', 'in pieces', 'old chat, opened', 'old chat, opened again']) {
+              if (how === 'old chat, opened again') { await go('Upgrade'); await wait(900) } else await start()
+              if (how === 'old chat, opened') { await p.run((a, t) => savrionDemo.said(a, t), T, text); await wait(400) } else if (!how.startsWith('old')) { await go(T); await until(p, `document.querySelector('[data-chat] .say')`, 'the chat'); await wait(1000) }
+              await watch()
+              if (how.startsWith('old')) await go(T); else await p.run((a, t, s, ms) => savrionDemo.stream(a, t, s, ms), T, text, how === 'at once' ? 1e6 : 400, how === 'at once' ? 1 : 16)
+              await wait(2500); const w = await p.run(() => window.w_)
+              const drawn = await p.run(() => { const l = [...document.querySelectorAll('[data-chat] .say')].at(-1); return l?.querySelector('.drawn iframe') ? 'drawn' : l?.querySelector('.vz-no') ? 'refused' : l?.querySelector('.codebox') ? 'as code' : 'not there' })
+              console.log(`ORD ${which} | ${name} | ${how} | stood still ${Math.round(w.most)} ms at most | ${Math.round(w.sum)} ms together in stops over 60 ms | ${drawn}`)
+            }
+          }, { limit: 240_000 })
+          EOF
+          for r in 1 2; do SAVRION_DEMO="$PWD/now-demo" node ui/test/ord.mjs now; done
+          SAVRION_DEMO="$PWD/old-demo" node ui/test/ord.mjs v0.1.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / ordinary drawings 2"
+    runs-on: windows-2025
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "ordinary drawings 2"
+        run: |
+          mk() { (cd ui && npx vite build --mode demo $2 --outDir node_modules/.demo --emptyOutDir --logLevel error) && rm -rf "$1" && mv ui/node_modules/.demo "$1"; }
+          mk now-demo
+          git fetch -q --depth 1 origin tag v0.1.2 && git rm -rq --cached ui/src && rm -rf ui/src && git checkout -q v0.1.2 -- ui/src && mk old-demo; git rm -rfq ui/src; git checkout -q HEAD -- ui/src
+          cat > ui/test/ord.mjs <<'EOF'
+          import { until, wait, withEdge } from './edge.mjs'
+          const fill = (n, one) => { let s = '<svg viewBox="0 0 600 300">\n', i = 0; while (s.length < n) s += one(i++) + '\n'; return s + '</svg>' }
+          // A chart with points, lines and words, and a map with few long outlines, as agents and programs write them.
+          const chart = (n) => fill(n, (i) => i % 9 ? `<circle cx="${(i * 37 % 6000) / 10}" cy="${(i * 53 % 3000) / 10}" r="2.5" fill="#6A4FE8" opacity="0.7"/>` : `<text x="${i % 600}" y="${i % 300}" font-size="9" fill="#444">Week ${i % 52}</text>`)
+          const map = (n) => fill(n, (k) => `<path fill="#9ab" stroke="#fff" stroke-width="0.5" d="M${Array.from({ length: 250 }, (_, j) => `${((k * 91 + j * 7) % 6000) / 10},${((k * 57 + j * 13) % 3000) / 10}`).join('L')}z"/>`)
+          const v = (h) => `Look\n\n\`\`\`visual 200\n${h}\n\`\`\`\n\nThat is it.`
+          const all = {}; for (const n of [50_000, 100_000, 200_000]) { all[`chart ${n}`] = v(chart(n)); all[`map ${n}`] = v(map(n)) }
+          all['thirty thousand comments'] = v('<!--a-->'.repeat(30_000) + '<p>x</p>'); all['a quarter million spaces'] = v(`<p color=${' '.repeat(250_000)}1>x</p>`)
+          const which = process.argv[2], T = which === 'now' ? 'Charts in answers' : 'Where do we'
+          await withEdge(async (p) => {
+            await p.size(1200, 900)
+            const go = (t) => p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t)
+            const watch = () => p.run(() => { const w = window.w_ = { most: 0, sum: 0 }; let a = performance.now(); const t = () => { const n = performance.now(), g = n - a; a = n; if (g > 60) w.sum += g; w.most = Math.max(w.most, g); setTimeout(t, 5) }; t() })
+            const start = async () => { await p.open('?full&still&visuals'); await until(p, `document.querySelector('.nav.task')`, 'the app'); await wait(900) }
+            for (const [name, text] of Object.entries(all)) for (const how of ['at once', 'in pieces', 'old chat, opened', 'old chat, opened again']) {
+              if (how === 'old chat, opened again') { await go('Upgrade'); await wait(900) } else await start()
+              if (how === 'old chat, opened') { await p.run((a, t) => savrionDemo.said(a, t), T, text); await wait(400) } else if (!how.startsWith('old')) { await go(T); await until(p, `document.querySelector('[data-chat] .say')`, 'the chat'); await wait(1000) }
+              await watch()
+              if (how.startsWith('old')) await go(T); else await p.run((a, t, s, ms) => savrionDemo.stream(a, t, s, ms), T, text, how === 'at once' ? 1e6 : 400, how === 'at once' ? 1 : 16)
+              await wait(2500); const w = await p.run(() => window.w_)
+              const drawn = await p.run(() => { const l = [...document.querySelectorAll('[data-chat] .say')].at(-1); return l?.querySelector('.drawn iframe') ? 'drawn' : l?.querySelector('.vz-no') ? 'refused' : l?.querySelector('.codebox') ? 'as code' : 'not there' })
+              console.log(`ORD ${which} | ${name} | ${how} | stood still ${Math.round(w.most)} ms at most | ${Math.round(w.sum)} ms together in stops over 60 ms | ${drawn}`)
+            }
+          }, { limit: 240_000 })
+          EOF
+          for r in 1 2; do SAVRION_DEMO="$PWD/now-demo" node ui/test/ord.mjs now; done
+          SAVRION_DEMO="$PWD/old-demo" node ui/test/ord.mjs v0.1.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
