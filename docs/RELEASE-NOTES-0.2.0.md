@@ -30,7 +30,7 @@ It’s on by default. Turn it off in **Settings → Agents and models**.
 ## What works differently
 
 - **Codex can search the web** with **Full access** and **Automatic**. With **Ask me** and **Plan first** it can’t.
-- **The Mac app needs macOS 13.3 or newer.** An older macOS can’t show the page of Savrion.
+- **The Mac app needs macOS 13.3 or newer.** An older macOS most likely can’t show the page of Savrion.
 
 ## Repaired
 
@@ -50,7 +50,7 @@ It’s on by default. Turn it off in **Settings → Agents and models**.
 - **A new agent:** when you come back to Savrion after installing one, it looks again within ten seconds, also after a quick install.
 - **An old Git:** Savrion says which Git it found and what to do on your system. Apple’s own Git on a Mac can be too old, such as 2.39.5. Savrion then gives the command to install a newer one with Homebrew.
 - **Mac and Linux:** Savrion takes a file name that begins with a colon as a plain name.
-- **Mac:** on a macOS older than 13.3, Savrion says at the start what it needs. <!-- only if it’s in: older Macs -->
+- **Mac:** Savrion still needs macOS 13.3 or newer. On an older Mac it now says so before it changes anything. <!-- only if it’s in: older Macs -->
 - **Sidebar:** a new chat that waits for its agent no longer shows twice for a moment.
 
 ## Download

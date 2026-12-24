@@ -64,7 +64,7 @@ The search in Settings and **Ctrl K** also find most of them by the old name.
 - When you come back to Savrion after installing an agent, it looks again within ten seconds, also after a quick install.
 - If your Git is too old, Savrion says which one it found and what to do on your system. Apple’s own Git on a Mac can be too old, such as 2.39.5. Savrion then gives the command to install a newer one with Homebrew.
 - On Mac and Linux, Savrion takes a file name that begins with a colon as a plain name.
-- On a macOS older than 13.3, Savrion says at the start what it needs. <!-- only if it’s in: older Macs -->
+- Savrion still needs macOS 13.3 or newer. On an older Mac it now says so before it changes anything. <!-- only if it’s in: older Macs -->
 - A new chat that waits for its agent no longer shows twice in the sidebar for a moment.
 
 ## New in 0.1.3
