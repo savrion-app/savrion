@@ -12,7 +12,7 @@ Savrion uses the agent installed on your computer. Each provider sets its own ac
 | OpenCode, Goose, Qwen Code, Kimi Code, Mistral Vibe, Cline, Aider | Supported on Windows and Linux |
 | All others on this page | Experimental |
 
-**Supported** means that we ran the agent for real through Savrion on GitHub’s Windows and Linux machines, in December 2026. It wrote a file, was refused a step, was stopped halfway and went on. All but Aider, which only edits files, also ran commands with permission. The model was a small local one. We haven’t tried each maker’s own models or paid plans, and the tests on a Mac didn’t finish. We used OpenCode 1.19.6, Goose 1.64.0, Qwen Code 0.30.9, Kimi Code 2.10.1, Mistral Vibe 3.2.7, Cline 3.0.77 and Aider 0.86.2.
+**Supported** means that we ran the agent for real through Savrion on GitHub’s Windows and Linux machines, in December 2026. It wrote a file, was refused a step, was stopped halfway and went on. All but Aider also ran commands with permission. With Aider we only tried editing files. The model was a small local one. We haven’t tried each maker’s own models or paid plans, and the tests on a Mac didn’t finish. We used OpenCode 1.19.6, Goose 1.64.0, Qwen Code 0.30.9, Kimi Code 2.10.1, Mistral Vibe 3.2.7, Cline 3.0.77 and Aider 0.86.2.
 
 The app shows the label **Experimental** beside an agent that hasn’t passed our tests on your system.
 
@@ -28,7 +28,7 @@ These steps are for Windows. On Mac and Linux, follow the provider’s own instr
 
 ### Staying up to date
 
-Savrion keeps Claude Code and Codex CLI up to date. Once a day it asks npm for the newest version, and runs the agent’s own update command when nothing on your computer works with that agent. This happens while Savrion is open and for about a minute after you close its window. If the new version doesn’t start, the old one comes back. Turn it off in **Settings → Agents**.
+Savrion keeps Claude Code and Codex CLI up to date. Once a day it asks npm for the newest version, and runs the agent’s own update command when nothing on your computer works with that agent. This happens while Savrion is open and for about a minute after its last window closes, not after you quit it. If the new version doesn’t start, the old one comes back. Turn it off in **Settings → Agents and models**.
 
 It does this for the agent’s own installer and for npm. If you installed it another way, such as with WinGet or Homebrew, Savrion only says that a newer version is out.
 
@@ -58,7 +58,7 @@ OpenCode connects to the model running on your computer. Pick **one** of these s
 
 ## Agents found on this computer
 
-Savrion knows the agents below by name. Open **Settings → Agents and models → More agents**. Each one whose program is installed appears there with its logo and **Turn on**. To find them, Savrion only looks for the program name in the folders where your system keeps programs. It starts nothing until you choose **Turn on**. Then it starts the agent under your own account to check the connection, and the agent may create an empty chat. Install and sign in with the agent's own instructions first. **Check again** looks once more.
+Savrion knows the agents below by name. Open **Settings → Agents and models → More agents**. Each one whose program is installed appears there with a switch. Some may be under **more found on this computer**. To find them, Savrion only looks for the program name in the folders where your system keeps programs. It starts nothing until you turn the switch on. Then it starts the agent under your own account to check the connection, and the agent may create an empty chat. Install and sign in with the agent's own instructions first. **Check again** looks once more.
 
 | Agent | Command Savrion uses | Asks before each step |
 | --- | --- | --- |
@@ -102,7 +102,7 @@ Commands as the makers documented them in December 2026. We ran the supported ag
 
 Not in the list:
 
-- **OpenHands CLI** runs only in WSL on Windows, and its makers no longer maintain it. Savrion doesn't run agents in WSL.
+- **OpenHands CLI** runs only in WSL on Windows, and its makers no longer maintain it. Savrion doesn't run it there.
 - **Roo Code** was shut down in May 2026.
 - **Crush, Continue (`cn`), Letta Code, Every Code and Forge** have no ACP mode of their own. Letta has a separate adapter, `letta-acp`. You can try it with **Add an agent**, but Savrion hasn't checked its program name on Windows.
 - **Smaller agents** that the ACP registry only starts through `npx` or `uvx` (fast-agent, pi-acp, DeepAgents, DimCode, Dirac, GLM Agent, Nova, Minion Code): Windows support isn't confirmed, and `npx` downloads code each time it starts. If one is installed as a program, add its command with **Add an agent**. siGit isn't listed because its installed command isn't documented.
@@ -118,6 +118,7 @@ Aider has no ACP mode, so Savrion runs `aider --message-file` in the task's fold
 What to expect:
 
 - **Permissions.** Aider is marked **Acts without asking**. It changes files that are already in its chat without asking, even with **Ask me**. When it wants to edit a file that isn't in its chat yet, or create a file, Savrion shows the usual approval card. Savrion answers yes when Aider wants to add a project file to its chat or fix its own lint errors. It answers no to every other question, such as signing in through the browser, installing packages or opening a page, and the chat says so.
+- **Settings of a project.** Aider doesn’t start in a project with settings that Savrion doesn’t accept from a project. The message names the file and, where it can, the line. Take that line out, or use another agent.
 - **Settings Savrion passes.** Aider doesn't commit (`--no-auto-commits`, `--no-dirty-commits`), doesn't suggest commands, doesn't fetch the links in your message, and doesn't add its files to `.gitignore`. It also doesn't check for updates and doesn't send analytics.
 - **Files Aider leaves behind.** Its repository map cache, `.aider.tags.cache.v4`, can appear in the project. Aider keeps the chat history in `savrion-aider` in the Windows temporary folder, so a task can go on later.
 - **Not available.** There is no list of models, no plan step and no MCP servers. Steps show the file, not the diff. Use **Changes** to see the diff.

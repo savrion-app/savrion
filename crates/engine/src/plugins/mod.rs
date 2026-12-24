@@ -1077,7 +1077,9 @@ fn pretend(names: &[String]) -> Vec<(String, PlugState)> {
 /// Why something of the project isn't used yet.
 fn waits(state: BroughtState) -> Option<&'static str> {
     match state {
-        BroughtState::Asks => Some("This project brings it along. It’s only used after your yes."),
+        BroughtState::Asks => Some(
+            "This project brings it along. Claude Code and Codex start without it until you say yes.",
+        ),
         BroughtState::Changed => {
             Some("It changed after your yes, so it isn’t used until you look at it again.")
         }

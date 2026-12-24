@@ -18,7 +18,11 @@ We measured a test build of 0.1.1 on 21 December 2026 on the same kind of setup.
 | --- | ---: | ---: |
 | Private memory at idle, six launches | 208 MB | 206–210 MB |
 
-The Windows installer is about **10 MB**. We don’t give a start time: the PC was too busy with other work to measure it fairly.
+The Windows installer of 0.1.1 is about **10 MB**. We don’t give a start time: the PC was too busy with other work to measure it fairly.
+
+## Version 0.2.0
+
+We haven’t measured this version. The Windows installer is larger than before, because it brings the program that turns speech into text.
 
 ## What the numbers mean
 

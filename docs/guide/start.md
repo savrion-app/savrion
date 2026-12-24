@@ -6,11 +6,11 @@ Use a spare project without passwords, customer data or private keys. Open Savri
 
 You need Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2. On Mac or Linux, follow the [install steps](../../README.md#install) instead.
 
-[Download Savrion 0.1.2 beta for Windows x64](https://github.com/savrion-app/savrion/releases/download/v0.1.2/Savrion-0.1.2-setup.exe). [Check the download](faq.md#why-does-windows-say-the-publisher-is-unknown) before opening `Savrion-0.1.2-setup.exe`. Keep the suggested installation folder or choose an empty private folder. If WebView2 is missing, use the Microsoft page the installer offers. After installation, open Savrion from **Start**.
+[Download Savrion 0.2.0 beta for Windows x64](https://github.com/savrion-app/savrion/releases/download/v0.2.0/Savrion-0.2.0-setup.exe). [Check the download](faq.md#why-does-windows-say-the-publisher-is-unknown) before opening `Savrion-0.2.0-setup.exe`. Keep the suggested installation folder or choose an empty private folder. If WebView2 is missing, use the Microsoft page the installer offers. After installation, open Savrion from **Start**.
 
-**Coming from 0.1.0?** [Read this before upgrading](what-changed.md).
+**Coming from 0.1.0?** [Read this before upgrading](what-changed.md#before-you-upgrade-from-010).
 
-Building from source? [Back up first](what-changed.md), then [launch with separate chats](../../README.md#build-on-windows).
+Building from source? [Back up first](what-changed.md#before-you-upgrade-from-010), then [launch with separate chats](../../README.md#build-on-windows).
 
 If Savrion finds older chats, choose **Start empty** to skip importing.
 
@@ -25,7 +25,7 @@ You can already send your first message. It waits in its own chat and goes when 
 
 **Other agents** lists the rest. **What each needs** in there compares installation, sign-in, models and payment. If an agent stays missing, see [Set up a coding agent](agents.md).
 
-A first chat needs no folder or Git. Projects and Undo need Git 2.45 or newer. If Savrion offers **Get Git**, install it from there.
+A first chat needs no folder or Git. Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed. If Savrion offers **Get Git**, install it from there.
 
 ## 2. Pick the folder and permissions
 
@@ -49,6 +49,10 @@ Open the button with the model. Pick Claude Code or Codex, then **Ask me**. Type
 Without a folder, try one of the examples under the box. Selecting one puts its words in the box.
 
 While the agent works, you can send more. Those messages wait at the end of the chat, where you can edit or cancel them.
+
+Type **/** in the box to see commands and skills you can use. A command such as `/review` that you send together with an issue, a file’s text or a page note can reach the agent as ordinary words. Send the command alone to run it.
+
+An automation with such a command gives the agent ordinary words when it starts at news on GitHub, at changed files or after another task, or when a command of yours looks first. Started at a time or by hand, with nothing added, it still runs the command. This goes for every agent.
 
 Pictures an agent makes show in the chat. Documents, sheets, sound and video get **Open** and **Save as** under the answer.
 

@@ -17,7 +17,7 @@ body:
         In Savrion, open **Settings → General → Help and support** (in 0.1.1: **Settings → Support**) and select **Copy** next to **This copy**, then paste it here. It lists versions only, no names or folders.
         If your version has no Copy button, find the Savrion version under **Windows Settings → Apps → Installed apps** and add your Windows version, for example Windows 11 24H2.
       placeholder: |
-        Savrion 0.1.1
+        Savrion 0.2.0
         Windows 11, 24H2 or newer
       render: text
     validations:
