@@ -1,4 +1,5 @@
 import { type ReactNode, Suspense, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { destinationKey, loadSchedule, readSchedule, scheduledVersion, setAsideSchedule, writeSchedule } from './schedule-loader'
 import { copiesSaved, keepConflict, keepDamaged, keepFollowUp, separate, settled } from './start-recovery'
 import { type Helper, validHelper } from './helper-model'
@@ -440,6 +441,7 @@ export function Composer(p: Props) {
       when = 'now'
     } else if (word === 'alone') { put({ text: '' }); say('Nothing is running'); return }
     sending.current = true
+    const late = (newTask && !follow) || adding.current.size + reads.current.size > 0
     if (newTask && !follow) {
       try { follow = await import('./follow-start') }
       catch { sending.current = false; say('Couldn’t open the message editor. Try again', { bad: true }); return }
@@ -466,12 +468,19 @@ export function Composer(p: Props) {
     if (newTask && readSchedule()?.hold?.until !== waits?.until) { sending.current = false; say('The time changed in another window. Check your draft', { bad: true }); return }
     if (!save()) { sending.current = false; say('Savrion couldn’t save this draft. Copy it somewhere safe before closing', { bad: true }); return }
     // The box is empty at once. If the engine says no, your words come back.
-    put({ text: '', files: [], texts: {}, damaged: undefined }); sent(p.id); setFull(false); setOpen(null); setMenu(null); if (waits) putHold(null)
-    // Overview and New task share this draft, even while the first send is pending.
-    const request: Pending = { first: was, next: d.current, scheduled: saved.version ?? undefined,
-      starting: newTask && saved.version === null, origin: newTask ? where.current : undefined, at: new Date().toISOString(), send: newTask ? crypto.randomUUID() : undefined }
-    pending.set(p.id, request)
-    const got = await p.send(was.text.trim(), was.files, waits ? 'when_done' : when, word === 'first' || (early && !answer) || !!waits, waits, helper?.id, request.send).catch(() => false)
+    let request!: Pending, answered!: ReturnType<typeof p.send>
+    const go = () => {
+      put({ text: '', files: [], texts: {}, damaged: undefined }); sent(p.id); setFull(false); setOpen(null); setMenu(null); if (waits) putHold(null)
+      // Overview and New task share this draft, even while the first send is pending.
+      request = { first: was, next: d.current, scheduled: saved.version ?? undefined,
+        starting: newTask && saved.version === null, origin: newTask ? where.current : undefined, at: new Date().toISOString(), send: newTask ? crypto.randomUUID() : undefined }
+      pending.set(p.id, request)
+      answered = p.send(was.text.trim(), was.files, waits ? 'when_done' : when, word === 'first' || (early && !answer) || !!waits, waits, helper?.id, request.send)
+    }
+    // After a wait the empty box and the screen that follows are drawn at once, as at a press: a letter typed in between would stay behind as
+    // another draft, and the words after it would get lost.
+    if (late) flushSync(go); else go()
+    const got = await answered.catch(() => false)
     const ok = got === true, heard = got !== 'unsure'
     sending.current = false
     // A reply from before a window handoff can't clear its edits or settle a newer send.
