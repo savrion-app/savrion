@@ -428,6 +428,11 @@ impl Talk {
     }
 
     fn send(&mut self, id: Id, words: String, files: Vec<PathBuf>, when: When) {
+        // Each file is a part, but many agents make one text of all parts.
+        let words = match files.is_empty() {
+            true => words,
+            false => crate::with_more(words),
+        };
         let mut content = vec![json!({ "type": "text", "text": words })];
         for part in files.iter().flat_map(|f| crate::chat::attached(f)) {
             let source = &part["source"];
@@ -1578,6 +1583,34 @@ mod tests {
     use super::*;
     use tokio::sync::mpsc::unbounded_channel;
 
+    #[test]
+    fn a_command_with_a_file_is_only_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str, bytes: &[u8]| {
+            let file = dir.path().join(name);
+            std::fs::write(&file, bytes).unwrap();
+            file
+        };
+        let mut p = Probe::new(None, json!({}));
+        for words in ["/review", "!echo hello", " \n/review", "\u{feff}/review"] {
+            for file in [
+                file("terminal.txt", b"Hello"),
+                file("page-note-1.txt", b"Hello"),
+                file("a.png", b"\x89PNG"),
+                file("odd.bin", &[0, 1]),
+            ] {
+                let read = p.read(words, vec![file]);
+                assert!(
+                    read.starts_with(&format!("The user asks: {words}The user added the ")),
+                    "{read}"
+                );
+            }
+            assert_eq!(p.read(words, vec![]), words);
+        }
+        let plain = p.read("Look", vec![file("a.txt", b"Hello")]);
+        assert!(plain.starts_with("LookThe user added"), "{plain}");
+    }
+
     // In-memory ACP traffic only. No process, project files or provider configuration.
     struct Probe {
         talk: Talk,
@@ -1624,6 +1657,15 @@ mod tests {
         fn send(&mut self, id: &str) {
             self.talk
                 .send(id.into(), "sample".into(), vec![], When::AfterStep);
+        }
+
+        /// The message as an agent reads it that makes one text of all parts.
+        fn read(&mut self, words: &str, files: Vec<PathBuf>) -> String {
+            self.talk.queue.clear();
+            self.talk
+                .send("m".into(), words.into(), files, When::AfterStep);
+            let (_, content) = self.talk.queue.pop_front().expect("nothing waits");
+            content.iter().filter_map(|c| c["text"].as_str()).collect()
         }
 
         fn reply(&mut self, method: &str, mut reply: Value) {

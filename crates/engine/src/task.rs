@@ -1176,20 +1176,25 @@ impl Worker {
                 None => files.push(PathBuf::from(f)),
             }
         }
-        if !q.text.starts_with(['/', '$']) {
+        // The chat keeps what the user typed, and alone it goes as it is. The part that speaks with the agent does this for files.
+        let typed = match quoted.is_empty() {
+            true => q.text,
+            false => agents::with_more(q.text),
+        };
+        if !typed.starts_with(['/', '$']) {
             self.tell_programs();
         }
         // The notes aren't attached: the handover names their file, so they never pass for something the user added.
         let text = match self.extra.handover.take() {
             Some((handover, _)) => {
                 let _ = self.publish();
-                format!("{handover}\nThe user's new message:\n{}", q.text)
+                agents::with_more(format!("{handover}\nThe user's new message:\n{typed}"))
             }
             // A command of the agent only works at the beginning. Then the next message says it.
-            None if q.text.starts_with(['/', '$']) => q.text,
+            None if typed.starts_with(['/', '$']) => typed,
             None => match self.renewed.take() {
-                Some(words) => format!("{words}\n\nThe user's new message:\n{}", q.text),
-                None => q.text,
+                Some(words) => format!("{words}\n\nThe user's new message:\n{typed}"),
+                None => typed,
             },
         };
         let text = self.e.house.tell(&self.task, text + &quoted);
@@ -1213,7 +1218,7 @@ impl Worker {
         let text = match self.extra.handover.take() {
             Some((handover, _)) => {
                 let _ = self.publish();
-                format!("{handover}\n{text}")
+                agents::with_more(format!("{handover}\n{text}"))
             }
             None => text,
         };
@@ -4654,6 +4659,9 @@ fn last_message(e: &Engine, chat: &Id) -> Option<String> {
 #[cfg(test)]
 #[path = "task_asks.rs"]
 mod asks;
+#[cfg(test)]
+#[path = "task_more.rs"]
+mod more;
 
 #[cfg(test)]
 mod tests {

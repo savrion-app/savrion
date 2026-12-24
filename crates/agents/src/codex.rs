@@ -1077,7 +1077,7 @@ impl Chat {
                 if !files.is_empty() {
                     let files: String =
                         files.iter().map(|f| format!("\n{}", f.display())).collect();
-                    text += &format!("\n\nThe user added these files:{files}");
+                    text = with_more(text) + &format!("\n\nThe user added these files:{files}");
                 }
                 self.send(Waiting {
                     id: Some(id),
@@ -4038,6 +4038,54 @@ mod tests {
             !inputs[0].contains("KEPT") && !inputs[1].contains("LOST"),
             "{inputs:?}"
         );
+    }
+
+    /// The names of files come in the same text as the message.
+    #[test]
+    fn a_command_with_a_file_is_only_read() {
+        for (typed, files, begins) in [
+            (
+                "/review",
+                vec!["a.txt"],
+                "The user asks: /review\n\nThe user added these files:\na.txt",
+            ),
+            (
+                " !echo hello",
+                vec!["a.txt"],
+                "The user asks:  !echo hello\n\nThe user added",
+            ),
+            ("Look", vec!["a.txt"], "Look\n\nThe user added"),
+            ("/review", vec![], "/review"),
+        ] {
+            let (_dir, root) = project();
+            let (out, _heard) = unbounded_channel();
+            let fresh = Fresh::new(&root, Setting::AskMe).unwrap();
+            let how = Start {
+                cwd: root,
+                setting: Setting::AskMe,
+                model: None,
+                effort: None,
+                real: false,
+                resume: None,
+                fork: false,
+                aside: false,
+                at: None,
+                plugs: Default::default(),
+                money: false,
+                said: vec![],
+                env: vec![],
+            };
+            let mut chat = Chat::new(out, how, fresh);
+            chat.command(In::Send {
+                id: "m".into(),
+                text: typed.into(),
+                files: files.iter().map(PathBuf::from).collect(),
+                when: When::WhenDone,
+            });
+            let text = &chat.queue.back().unwrap().text;
+            assert!(text.starts_with(begins), "{text}");
+            assert!(!files.is_empty() || text == typed);
+        }
     }
 
     /// A question on the side goes on in a copy that Codex doesn't keep, and nothing of the chat itself changes.

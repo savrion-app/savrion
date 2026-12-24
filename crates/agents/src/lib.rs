@@ -363,6 +363,22 @@ pub const DECLINED: &str = "The user declined this step.";
 /// The answer "Don't answer" to a question of a tool's own server. Only such a question has it.
 pub const TO_NOBODY: &str = "decline";
 
+/// What the user typed, for when more comes after it in the same text: our words come first then. What goes along in a part
+/// of its own doesn't need this.
+pub fn with_more(typed: String) -> String {
+    let unseen = |c: char| {
+        c.is_whitespace()
+            || c.is_control()
+            || matches!(c as u32, 0xAD | 0x34F | 0x61C | 0x115F..=0x1160 | 0x17B4..=0x17B5 | 0x180B..=0x180F | 0x200B..=0x200F
+                | 0x202A..=0x202E | 0x2060..=0x206F | 0x2800 | 0x3164 | 0xFE00..=0xFE0F | 0xFEFF | 0xFFA0 | 0xFFF9..=0xFFFB
+                | 0xE0000..=0xE0FFF)
+    };
+    match typed.trim_start_matches(unseen).starts_with(['/', '!']) {
+        true => format!("The user asks: {typed}"),
+        false => typed,
+    }
+}
+
 /// A short piece an agent wrote, such as a title or a step, on one line of its own: it can't start a line of ours.
 pub fn one_line(text: &str) -> String {
     let flat: String = text
@@ -540,6 +556,23 @@ mod tests {
             (AgentKind::Fake, "0.0.1", None),
         ] {
             assert_eq!(old(kind, version).as_deref(), update, "{version}");
+        }
+    }
+
+    #[test]
+    fn a_message_with_more_never_begins_as_a_command() {
+        for typed in [
+            "/a",
+            "!a",
+            " \t\r\n/a",
+            "\u{feff}!a",
+            "\u{200b}\u{a0}\u{e0020}/a",
+            "\0/",
+        ] {
+            assert_eq!(with_more(typed.into()), format!("The user asks: {typed}"));
+        }
+        for typed in ["", " ", "a /b", "#1", "@a", "$a", "> /a", "\u{feff}"] {
+            assert_eq!(with_more(typed.into()), typed);
         }
     }
 

@@ -621,7 +621,10 @@ impl Worker {
             }
         }
         if !words.is_empty() {
-            self.tell_next(words.join(" "));
+            self.tell_next(format!(
+                "About the programs of this chat: {}",
+                words.join(" ")
+            ));
         }
     }
 }
@@ -642,6 +645,31 @@ async fn end(live: Arc<Kept>, claude: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn what_an_agent_hears_of_a_program_begins_with_our_words() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = crate::task::tests::worker(tmp.path());
+        w.task.programs.push(Program {
+            id: "a".into(),
+            name: "/hello".into(),
+            address: None,
+            state: ProgramState::Running,
+            command: None,
+            since: time::now(),
+            why: None,
+        });
+        w.programs
+            .mine
+            .push(Mine::new("a".into(), vec![], Some(Run::default()), None));
+        w.programs.told = vec![("/hello".into(), true)];
+        w.tell_programs();
+        let words = w.renewed.unwrap();
+        assert_eq!(
+            words,
+            "About the programs of this chat: /hello doesn't run anymore."
+        );
+    }
 
     #[test]
     fn the_link_of_the_answer_is_opened() {

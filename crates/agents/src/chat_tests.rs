@@ -1027,6 +1027,45 @@ fn messages_carry_picked_files_and_our_notes_last() {
     assert!(parts[0].contains("Plan first is on") && parts.len() == 4);
 }
 
+/// Files are parts of their own here, so a command stays exactly what the user typed.
+#[test]
+fn a_command_with_a_picture_or_a_file_stays_a_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = [("a.png", "\u{fffd}"), ("b.txt", "/hello")].map(|(name, text)| {
+        let file = dir.path().join(name);
+        std::fs::write(&file, text).unwrap();
+        file
+    });
+    std::fs::write(&files[0], b"\x89PNG").unwrap();
+    for picked in [
+        vec![files[0].clone()],
+        vec![files[1].clone()],
+        files.to_vec(),
+    ] {
+        let mut t = Test::new(Setting::AskMe);
+        t.chat.command(In::Send {
+            id: "m".into(),
+            text: "/design a page".into(),
+            files: picked.clone(),
+            when: When::WhenDone,
+        });
+        t.result("completed");
+        let heard = t.heard();
+        let message = heard.iter().find(|v| v["type"] == "user").unwrap();
+        let parts = message["message"]["content"].as_array().unwrap();
+        assert_eq!(parts.last().unwrap()["text"], "/design a page");
+        let names = |f: &PathBuf| {
+            parts
+                .iter()
+                .any(|p| text(&p["text"]).contains(&f.display().to_string()))
+        };
+        assert!(
+            picked.iter().all(names) && parts.len() > picked.len(),
+            "{parts:?}"
+        );
+    }
+}
+
 /// The line on a file in the message box says this (`reaches` in crates/engine/src/look.rs). ACP agents get the same parts.
 #[test]
 fn of_sound_and_archives_only_the_name_goes_along() {

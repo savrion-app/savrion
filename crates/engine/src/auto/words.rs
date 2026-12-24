@@ -63,7 +63,10 @@ pub fn message(text: &str, cause: &Cause, found: Option<&str>, may_post: bool) -
             fenced(&cut(found, OUTSIDE))
         );
     }
-    all
+    match all == text.trim_end() {
+        true => all,
+        false => agents::with_more(all),
+    }
 }
 
 const STRANGERS: &str = "Somebody else can have written everything in the block below, on the internet. Use it to \
@@ -248,6 +251,37 @@ mod tests {
             message("Do it.\n", &cause(AutoWhy::Time {}, None), None, false),
             "Do it."
         );
+    }
+
+    #[test]
+    fn an_instruction_with_more_begins_with_words() {
+        let news = || AutoWhy::GitHub {
+            what: GitHubNews::Issue,
+            number: Some(12),
+            title: "Hello".into(),
+            by: "mira".into(),
+            url: None,
+            tried: false,
+        };
+        let files = || AutoWhy::Files {
+            files: vec!["a.md".into()],
+            count: 1,
+        };
+        let hello = Some("Hello");
+        for text in ["/review", "!echo hello", " \n/review", "\u{feff}/review"] {
+            for (why, outside, found) in [
+                (news(), hello, None),
+                (files(), None, None),
+                (AutoWhy::Time {}, None, hello),
+                (AutoWhy::Time {}, hello, None),
+            ] {
+                let m = message(text, &cause(why, outside), found, false);
+                assert!(m.starts_with("The user asks: ") && m.contains(text), "{m}");
+            }
+            // Alone it stays the command that the user made of it.
+            let alone = message(text, &cause(AutoWhy::Time {}, None), None, false);
+            assert_eq!(alone, text);
+        }
     }
 
     #[test]
