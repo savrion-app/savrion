@@ -26,21 +26,21 @@ defaults:
 jobs:
   free:
     name: Ask for a Mac
-    if: ((github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next') && !vars.MAC_RUNNER
+    if: false
     uses: ./.github/workflows/mac-free.yml
   which:
     name: Which Mac
-    if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next'
+    if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next' || startsWith(github.ref, 'refs/heads/test/ready-macdesk')
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/mac-runner.yml
     with:
-      fixed: ${{ vars.MAC_RUNNER || '' }}
+      fixed: macos-26
 
   mac:
     needs: which
-    if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next'
+    if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next' || startsWith(github.ref, 'refs/heads/test/ready-macdesk')
     runs-on: ${{ needs.which.outputs.label }}
     timeout-minutes: 90
     env:
@@ -252,6 +252,7 @@ jobs:
           cargo build --release --locked -j 4 -p engine -p savrion
           node packaging/speech.mjs build
       - name: Compile the hidden WebKit check and run offline fixtures
+        id: probe
         timeout-minutes: 20
         env:
           PROBE_HOST: ${{ runner.environment }}
@@ -313,6 +314,13 @@ jobs:
               })
               .unwrap();
               receive(rx)
+          }
+
+          /// Fixed words and the time only, never a value from a profile.
+          fn at(step: &str) {
+              static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+              let start = START.get_or_init(std::time::Instant::now);
+              eprintln!("probe-step {} ms {step}", start.elapsed().as_millis());
           }
 
           fn receive<T>(rx: Receiver<T>) -> T {
@@ -389,7 +397,12 @@ jobs:
           }
 
           fn main() {
-              std::panic::set_hook(Box::new(|_| std::process::exit(2)));
+              std::panic::set_hook(Box::new(|info| {
+                  let line = info.location().map_or(0, |l| l.line());
+                  eprintln!("probe-stop line {line}");
+                  std::process::exit(2)
+              }));
+              at("started");
               let env = |k| std::env::var(k).unwrap();
               assert!(env("SAVRION_WEBKIT_PROBE") == "disposable" && env("SAVRION_POS") == "-6000,60");
               assert!(std::env::args().skip(1).eq(["--tray", "--fake"]));
@@ -456,7 +469,9 @@ jobs:
                       std::thread::spawn(move || {
                           let mut pair = Vec::new();
                           for (view, ready) in views {
+                              at("wait until a page has loaded");
                               receive(ready);
+                              at("ask which storage the window has");
                               assert!(!view.is_visible().unwrap());
                               assert!(
                                   view.url()
@@ -468,12 +483,19 @@ jobs:
                               pair.push(view);
                           }
                           // Refuse to touch storage until both native identifiers match.
+                          at("write the pictures");
                           prepare_pictures(&data);
+                          at("pictures in the main window");
                           check_pictures(&pair[0]);
+                          at("pictures in the chat window");
                           check_pictures(&pair[1]);
+                          at("storage in the main window");
                           let a = check(&pair[0], &key, json!(format!("{tag}m")), &expect);
+                          at("storage in the chat window");
                           let b = check(&pair[1], &key, json!(format!("{tag}d")), &expect);
+                          at("storage in the main window again");
                           let c = check(&pair[0], &key, Value::Null, &expect);
+                          at("all three read");
                           println!("{}", json!([a, b, c]));
                           handle.exit(0);
                       });
@@ -594,6 +616,7 @@ jobs:
           import json
           import os
           import platform
+          import re
           import secrets
           import subprocess
           import sys
@@ -608,16 +631,51 @@ jobs:
                       env.get("SAVRION_WEBKIT_PROBE") != "disposable"):
                   raise ValueError("A fresh hosted Mac runner with explicit opt-in is required.")
 
+          READS = ("main window first", "chat window", "main window again")
+          FIELDS = ("identity", "origin", "localStorage", "indexedDB")
+
+          def kind(value, name):
+              # Says what sort of marker it is. The markers are made by this check itself.
+              if value is None:
+                  return "nothing"
+              for i, phase in enumerate(PHASES):
+                  for end, window in (("m", "main"), ("d", "chat")):
+                      if value == phase + str(i) + end:
+                          whose = "its own" if phase == name else "ANOTHER PROFILE'S"
+                          return f"{whose} word of start {i+1}, {window} window"
+              return "something else"
+
+          def differs(row, want, name):
+              if not isinstance(row, list) or len(row) != len(want):
+                  return "not three reads"
+              out = []
+              for read, got, good in zip(READS, row, want):
+                  if not isinstance(got, list) or len(got) != len(good):
+                      out.append(f"{read}: not four fields")
+                      continue
+                  for field, a, b in zip(FIELDS, got, good):
+                      if a != b:
+                          out.append(f"{read}, {field}: " + (f"{kind(a, name)} instead of {kind(b, name)}"
+                                                            if field in FIELDS[2:] else "differs"))
+              return "; ".join(out)
+
+          def told(text):
+              return [l for l in text.decode("utf-8", "replace").splitlines()
+                      if re.fullmatch(r"probe-(step \d+ ms [a-z ]+|stop line \d+)", l)]
+
           def verify(rows, ids):
               if len(rows) != len(PHASES) or len(set(ids.values())) != 3:
                   raise ValueError("Incomplete run or repeated profile.")
-              previous = {}
+              previous, wrong = {}, []
               for i, (name, row) in enumerate(zip(PHASES, rows)):
                   tag = name + str(i)
                   values = (previous.get(name), tag+"m", tag+"d")
-                  if row != [[ids[name], "tauri://localhost", v, v] for v in values]:
-                      raise ValueError(f"WebKit marker or identity mismatch in phase {i+1}.")
+                  want = [[ids[name], "tauri://localhost", v, v] for v in values]
+                  if row != want:
+                      wrong.append(f"start {i+1} ({name}): " + differs(row, want, name))
                   previous[name] = tag+"d"
+              if wrong:
+                  raise ValueError("Storage differs. " + " | ".join(wrong))
 
           def birth_ns(folder):
               # Python reports a Mac birth time only as a float. getattrlist gives the exact
@@ -670,9 +728,12 @@ jobs:
                                  PROBE_KEY=key, PROBE_TAG=name+str(i))
                       result = subprocess.run([binary, "--tray", "--fake"], cwd=temp, env=env,
                                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                              stderr=subprocess.DEVNULL, timeout=30, check=False)
+                                              stderr=subprocess.PIPE, timeout=30, check=False)
+                      steps = told(result.stderr)
+                      print(f"start {i+1} ({name}): exit {result.returncode}, last: {steps[-2:]}", flush=True)
                       if result.returncode:
-                          raise ValueError(f"Probe failed in phase {i+1}.")
+                          print("\n".join(steps), flush=True)
+                          raise ValueError(f"Probe failed in start {i+1}.")
                       rows.append(json.loads(result.stdout))
                   verify(rows, ids)
               print("Five WebKit isolation phases passed.")
@@ -680,8 +741,13 @@ jobs:
           if __name__ == "__main__":
               try:
                   main()
-              except (ValueError, KeyError, IndexError, OSError, subprocess.SubprocessError):
-                  sys.exit("Mac WebKit check failed. No profile contents were logged.")
+              except subprocess.TimeoutExpired as e:
+                  print("\n".join(told(e.stderr or b"")))
+                  sys.exit("Mac WebKit check failed: a start took 30 seconds.")
+              except ValueError as e:
+                  sys.exit(f"Mac WebKit check failed: {e}")
+              except (KeyError, IndexError, OSError, subprocess.SubprocessError) as e:
+                  sys.exit(f"Mac WebKit check failed: {type(e).__name__}")
           END_PROBE
           cat > "$probe/test_probe.py" <<'END_PROBE'
           """Offline verdict tests. No native program, UI, account or profile is opened."""
@@ -761,7 +827,7 @@ jobs:
         env:
           PROBE_HOST: ${{ runner.environment }}
           SAVRION_WEBKIT_PROBE: disposable
-        timeout-minutes: 4
+        timeout-minutes: 12
         run: |
           set -euo pipefail
           test "$GITHUB_ACTIONS" = true
@@ -771,12 +837,20 @@ jobs:
           test "$(sw_vers -productVersion | cut -d. -f1)" -ge 14
           for py in python3.14 python3.13 python3.12 python3; do
             if command -v "$py" >/dev/null && "$py" -I -B -c 'import os, sys; sys.exit(sys.version_info < (3,12))'; then
-              exec "$py" -I -B "$PROBE_DIR/probe.py" "$PROBE_DIR/mac_webkit_probe"
+              red=0; done=0; until=$((SECONDS + 420))
+              for round in $(seq 1 20); do
+                [ $SECONDS -lt $until ] || break
+                echo "== round $round"; done=$((done + 1))
+                "$py" -I -B "$PROBE_DIR/probe.py" "$PROBE_DIR/mac_webkit_probe" 2>&1 || red=$((red + 1))
+              done
+              echo "ROUNDS $done RED $red"
+              test $red = 0; exit
             fi
           done
           echo "Python 3.12+ is required on this runner." >&2
           exit 1
       - name: Check the native terminal with a pretend child
+        if: ${{ !cancelled() && steps.probe.outcome == 'success' }}
         timeout-minutes: 25
         run: |
           set -euo pipefail
@@ -784,6 +858,8 @@ jobs:
             --format pretty --color never --test-threads=1 pty::unix:: | tee "$RUNNER_TEMP/pty-tests.log"
           grep -F 'test pty::unix::tests::controlling_terminal_round_trips_bytes_and_resizes ... ok' "$RUNNER_TEMP/pty-tests.log"
       - name: Assemble and verify unsigned app on the runner
+        id: app
+        if: ${{ !cancelled() && steps.probe.outcome == 'success' }}
         run: |
           set -eu
           out=$(mktemp -d "$RUNNER_TEMP/savrion.XXXXXXXX")
@@ -799,7 +875,7 @@ jobs:
           done
           echo "MAC_APP=$app" >> "$GITHUB_ENV"
       - name: Start the bundled desktop with a hidden window and pretend agent
-        if: (inputs.run_hidden || github.event_name == 'push') && runner.environment == 'github-hosted' && runner.os == 'macOS'
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && (inputs.run_hidden || github.event_name == 'push') && runner.environment == 'github-hosted' && runner.os == 'macOS' }}
         env:
           PROBE_HOST: ${{ runner.environment }}
           SAVRION_WEBKIT_PROBE: disposable
