@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { picturesIn } from './answerpic'
 import { MadeList } from './folder'
-import { isPicture, pic } from './files'
+import { isPicture, pic } from './files-show'
 import { draw, readable } from './ink'
 import { B, count } from './kit/kit'
 import { useFiles } from './panel'

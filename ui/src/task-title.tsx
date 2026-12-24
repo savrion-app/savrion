@@ -11,10 +11,10 @@ import { keyOf, useSettings } from './theme'
 import type { FileChange, Problem, Task } from './types'
 import { baseOf } from './works'
 import { act, medium, nextTask, openTab, panels, say, togglePanel, useCol, useLayer, useUi, view, waitingTasks } from './ui'
-import { Place } from './where'
+import { Place } from './where-place'
 import { branchLine } from './stands'
 import { editAt } from './goto'
-import { inFolders } from './startup-label'
+import { inFolders } from './system-words'
 
 export function TaskTitle({ id }: { id: string }) {
   useWorld()

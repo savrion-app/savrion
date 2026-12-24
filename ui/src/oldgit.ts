@@ -1,4 +1,4 @@
-import { systemName } from './startup-label'
+import { systemName } from './system-words'
 import type { Problem } from './types'
 
 /// A Git that is there, but that projects can't use: too old, or without a security update (crates/git/src/run.rs). Then "get Git"

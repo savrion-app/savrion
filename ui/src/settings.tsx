@@ -1,5 +1,5 @@
 import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { startupLabel } from './startup-label'
+import { startupLabel } from './system-words'
 import { appShortcut, shortcutLabel } from './command'
 import { openFeedback, repo } from './feedback-open'
 import { tell } from './ask'

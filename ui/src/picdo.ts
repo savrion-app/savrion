@@ -1,4 +1,4 @@
-import { pasted } from './files'
+import { pasted } from './files-show'
 import { draw, readable } from './ink'
 import { shownName } from './shown'
 import { shell } from './store'

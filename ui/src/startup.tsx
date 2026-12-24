@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { startupLabel } from './startup-label'
+import { startupLabel } from './system-words'
 import { B, Dialog } from './kit/kit'
 import { keep, Signal, useSignal, withShell } from './store'
 import type { Starts } from './types'

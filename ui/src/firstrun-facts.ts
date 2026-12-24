@@ -1,5 +1,6 @@
 import type { Picture } from './colour'
-import { guidePart, onWindows } from './startup-label'
+import { onWindows } from './startup-label'
+import { guidePart } from './system-words'
 import type { AgentInfo, AgentKind } from './types'
 
 /// What the first start says about each agent: where it stands, what it needs, and an example to begin with.

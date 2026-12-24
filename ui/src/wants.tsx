@@ -3,7 +3,8 @@ import { type Inside, langOf, line, paint } from './hl'
 import { B, count, cx, Icon, Menu } from './kit/kit'
 import { base, Pm } from './kit/more'
 import { wished } from './plain'
-import { runs, shown, shownName } from './shown'
+import { shown, shownName } from './shown'
+import { runs } from './shown-more'
 import type { Answer, Step } from './types'
 
 // What an agent asks permission for, in full. The chat and the overview use the same block, so that neither of them can hide something.

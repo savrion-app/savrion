@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import './answerpic.css'
 import { B, cx, Dialog, Icon } from './kit/kit'
-import type { Pic } from './files'
+import type { Pic } from './files-show'
 import { useInk } from './ink'
 import { copyPicture, savePicture } from './picdo'
 import { shownName } from './shown'

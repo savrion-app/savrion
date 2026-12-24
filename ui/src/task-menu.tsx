@@ -12,7 +12,7 @@ import { remove, rename } from './tasks'
 import { deleteWord } from './tasks-more'
 import { giveAny } from './works'
 import { cols, fits, go, markUnread, openTask, readTo, say, unread, view } from './ui'
-import { folderApp, inFolders } from './startup-label'
+import { folderApp, inFolders } from './system-words'
 
 /// The menu of a task, the same from the title, the sidebar, the overview and a right click. In a file of its own, because only
 /// a click needs it: the sidebar reads it after the first screen.

@@ -1,6 +1,6 @@
 import { memo, type ReactNode, useLayoutEffect, useReducer, useRef } from 'react'
 import { flushSync } from 'react-dom'
-import { noTurns } from './shown'
+import { noTurns } from './shown-more'
 import { type Inside, langOf, line, paint } from './hl'
 import { scale } from './ui'
 

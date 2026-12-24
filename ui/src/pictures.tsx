@@ -1,4 +1,4 @@
-import { fail, isPicture, loadViewer, openIn, pic, type Pic, shows, useGone } from './files'
+import { fail, isPicture, loadViewer, openIn, pic, type Pic, shows, useGone } from './files-show'
 import { Icon } from './kit/kit'
 import { learn } from './pics'
 import type { Item, Row } from './rows'

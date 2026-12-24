@@ -4,7 +4,7 @@ import { onBack } from './comeback'
 import { B } from './kit/kit'
 import { ask, shell, world } from './store'
 import type { AgentKind } from './types'
-import { systemName } from './startup-label'
+import { systemName } from './system-words'
 
 const on = () => (systemName() ? ` on ${systemName()}` : '')
 const away = new Set<AgentKind>()

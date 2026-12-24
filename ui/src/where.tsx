@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { B, cx, Icon, Pick } from './kit/kit'
+import { B, Icon, Pick } from './kit/kit'
 import { piece } from './part'
 import { shownName } from './shown'
 import { canGo, inCloud, lastPart, readSpots, spotName, spots, type To } from './spots'
-import { agentName, sAny, useSignal, world } from './store'
-import type { AgentKind, Project, Task, WorksIn } from './types'
+import { agentName, sAny, useSignal } from './store'
+import type { AgentKind, Project, WorksIn } from './types'
 import { act } from './ui'
-import { asked, direct, worksIn } from './works'
+import { asked, worksIn } from './works'
 import './where.css'
 
 /// Where a new task works, and what stands under an answer that changed files in your own folder.
@@ -15,7 +15,7 @@ const Folders = piece(() => import('./where-menu').then(m => m.Folders))
 /// Which branch. Nothing for a folder without branches.
 export const BranchPick = piece(() => import('./branches').then(m => m.BranchPick))
 const Spots = piece(() => import('./spot-menu').then(m => m.Spots)), FoldersThere = piece(() => import('./spot-menu').then(m => m.FoldersThere))
-const BrowseThere = piece(() => import('./spot-menu').then(m => m.BrowseThere)), SpotAbout = piece(() => import('./spot-menu').then(m => m.SpotAbout))
+const BrowseThere = piece(() => import('./spot-menu').then(m => m.BrowseThere))
 
 /// In the box of a new task. Without a folder is the normal state, so it's the first in the list. On another computer it's a folder there.
 export function FolderPick({ p, set }: { p?: Project; set: (id: string) => void }) {
@@ -49,25 +49,12 @@ export function WorksPick({ works, set, p, agent, once }: { works: WorksIn; set:
     {!to && p && copy && <small>You look at the changes, then merge them.</small>}
     {other && <span className="where-o" role="status"><small title={other.title}><b dir="auto">{other.title}</b> works here too</small><B k="gho" h={26} onClick={() => { once!(); act.focus?.() }}>Use its own copy</B></span>}</div>
 }
-/// Above a chat that runs somewhere else.
-function SpotPlace({ task }: { task: Task }) {
-  const [on, setOn] = useState(false), x = task.spot!, cloud = x.kind === 'cloud', name = spotName(x), folder = x.folder && shownName(cloud ? x.folder.split(/[\\/]/).filter(Boolean).at(-1) ?? '' : lastPart(x.folder))
-  useSignal(spots.s); useEffect(readSpots, [])
-  return <span className="drop down place"><button type="button" className={cx('place-b', on && 'on')} title={x.folder ? shownName(x.folder) : undefined} aria-label={`Runs ${cloud ? 'in the cloud' : `on ${name}`}${folder ? `, folder ${folder}` : ''}`} aria-haspopup="menu" aria-expanded={on} data-opens={on ? 'on' : undefined} onClick={() => setOn(!on)}><Icon n={cloud ? 'globe' : 'monitor'} z={13} /><span className="place-n">{name}{folder && ` · ${folder}`}</span><Icon n="chevron-down" z={11} /></button>
-    {on && <SpotAbout task={task} shut={() => setOn(false)} />}</span>
-}
 const Asked = piece(() => import('./folder').then(m => m.Asked))
 export function FolderHost() { useSignal(asked.s); return asked.it && <Asked key={JSON.stringify(asked.it)} /> }
 
 export const DoneLine = piece(() => import('./inplace').then(m => m.DoneLine))
-const PlaceLater = piece(() => import('./inplace').then(m => m.Place))
-const BesideLater = piece(() => import('./inplace').then(m => m.Beside))
+export const PlaceLater = piece(() => import('./inplace').then(m => m.Place))
+export const BesideLater = piece(() => import('./inplace').then(m => m.Beside))
 /// Read with the other screens, right after the start. The folder menus too: React holds back a piece that
 /// still has to be read for a moment, so the first click on Folder took half a second to open its menu.
 export const inPlace = [DoneLine, PlaceLater, BesideLater, Folders, Spots, BranchPick]
-export const Beside = ({ task }: { task: Task }) => (task.beside?.length ? <BesideLater task={task} /> : null)
-export function Place({ task }: { task: Task }) {
-  const p = world.projects.get(task.project)
-  if (task.spot) return <SpotPlace task={task} />
-  return direct(task) ? <PlaceLater task={task} /> : <small title={shownName(p?.folder ?? '')}>{shownName(p?.name ?? '')}</small>
-}

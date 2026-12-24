@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, useEffect, useReducer, useRef, useS
 import { tell } from './ask'
 import { putText } from './composer'
 import { facts, priceOf, ServiceLogo } from './connect-facts'
-import { fail, openInChat, pic, shows, useGone } from './files'
+import { fail, openInChat, pic, shows, useGone } from './files-show'
 import { B, Icon } from './kit/kit'
 import { base } from './kit/more'
 import { Timer } from './row-tools'

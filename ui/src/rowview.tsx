@@ -24,7 +24,8 @@ import { brought, direct, undoWork } from './works'
 import { DoneLine } from './where'
 import { Said } from './quotes'
 import { allPictures, WithPictures } from './answerpic'
-import { Chips, isShot } from './files'
+import { Chips } from './files'
+import { isShot } from './files-show'
 // What you can do with a message that couldn't be sent comes when there is one.
 const NotSent = lazy(() => import('./unsent').then((m) => ({ default: m.NotSent })))
 // A line of its height stands there until it's read, the first time.

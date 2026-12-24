@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { allOf, partOf, tell, toTool, useGiven } from './ask'
 import { going } from './going'
-import { hold } from './nav'
+import { hold } from './nav-more'
 import type { Given, Question, Task } from './types'
 import { speak } from './ui'
 

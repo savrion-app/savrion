@@ -1,4 +1,4 @@
-import { systemName } from './startup-label'
+import { systemName } from './system-words'
 import { world } from './store'
 
 declare const __VERSION__: string

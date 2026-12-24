@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from 'react'
 import { base, dir } from './kit/more'
 import type { Naming } from './fileacts'
-import { fold } from './nav'
+import { fold } from './nav-more'
 import { ask, hears, Signal, world } from './store'
 import type { Change, FileAt, FileChange, Id, Problem, TreeEntry } from './types'
 

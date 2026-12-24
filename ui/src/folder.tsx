@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { canLook, stopLook } from './ai-review'
 import { tell, useOnce } from './ask'
-import { pic, showPictures, shows, Thumb, useGone } from './files'
+import { pic, showPictures, shows, Thumb, useGone } from './files-show'
 import { agentName, ask, busy, chatOf, shell, useSignal, world } from './store'
 import { B, clock, count, cx, Dialog, Icon, Menu, type MenuItem } from './kit/kit'
 import { base, fileIcon, Pm } from './kit/more'
@@ -15,7 +15,7 @@ import type { CommitDraft, FileChange, LeftAlone, Problem, Project, Task, Undo, 
 import { act, go, openTab, openTask, say, showFile, told, unsay } from './ui'
 import { treeOf } from './tree'
 import { asked, brought, direct, openCommit, undoWork } from './works'
-import { inFolders } from './startup-label'
+import { inFolders } from './system-words'
 import './folder.css'
 
 /// What you can do with work that is already in your own folder, or in a chat without one. Read when you first need it.

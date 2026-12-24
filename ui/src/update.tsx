@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useState, type CSSProperties, type ReactNod
 import './update.css'
 import { Savrion, B, Dialog, Icon, cx } from './kit/kit'
 import { Ring } from './kit/more'
-import { hold, late } from './nav'
+import { hold, late } from './nav-more'
 import type { Task } from './protocol'
 import { busy, shell, useSignal, useWorld } from './store'
 import { asked, installNow, looking, lookNow, notesOf, openNew, phaseOf, seenProblem, untilWords, update, type Updates, useUpdates, whyOf, type Why } from './updates'

@@ -4,7 +4,7 @@ import { openFeedback, repo } from './feedback-open'
 import { B, Icon } from './kit/kit'
 import { shell, useWorld } from './store'
 import { say } from './ui'
-import { systemName } from './startup-label'
+import { systemName } from './system-words'
 import './set-support.css'
 
 /// Settings, the page with help: where to get help, what this copy is, and a star for who wants to help.
