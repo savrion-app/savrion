@@ -8,7 +8,9 @@ const middle = (t, s) => t.run((s) => { const r = [...document.querySelectorAll(
 /// Every visible word, title and label that names a key or a program of another system.
 const strange = (t) => t.run((mac) => {
   const wrong = mac ? /\b(Ctrl(?! (`|Tab))|Alt|Explorer|Windows|file manager)\b/ : /\b(Cmd|Explorer|Finder|Windows|macOS)\b/, all = []
-  for (const e of document.querySelectorAll('button, kbd, .kbd, .menu *, [title], [aria-label], .set-page *')) if (e.checkVisibility()) for (const x of [e.children.length ? '' : e.textContent, e.title, e.ariaLabel, e.placeholder]) if (x && wrong.test(x)) all.push(x.trim().slice(0, 120))
+  // Settings gives each key its own cap. Ctrl ` and Ctrl Tab stay Ctrl on a Mac too, as in the pattern above.
+  const its = (e) => mac && e.tagName === 'KBD' && e.textContent === 'Ctrl' && ['`', 'Tab'].includes(e.nextElementSibling?.textContent)
+  for (const e of document.querySelectorAll('button, kbd, .kbd, .menu *, [title], [aria-label], .set-page *')) if (e.checkVisibility() && !its(e)) for (const x of [e.children.length ? '' : e.textContent, e.title, e.ariaLabel, e.placeholder]) if (x && wrong.test(x)) all.push(x.trim().slice(0, 120))
   return [...new Set(all)]
 }, mac)
 const answered = async (t) => { await t.say('hello there'); await t.wait(() => t.events().some((e) => e.type === 'turn.done'), 'the answer', 40_000); await t.until(`!!document.querySelector('.title h1') && !!document.querySelector('.md')`, 'the chat is open'); await still(t) }

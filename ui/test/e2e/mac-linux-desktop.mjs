@@ -72,10 +72,12 @@ const drags = ['a Mac window is dragged by its bar', async (t) => {
 }, at1100]
 
 const twices = ['a double click on the bar of a Mac makes the window large', async (t) => {
-  await sleep(500); await hears(t); const [, , w] = place(t)
+  await sleep(500); await hears(t); const [, , w, h] = place(t)
+  // On a small screen the window is as wide as the screen already, and then only its height grows.
+  const larger = () => { const [, , a, b] = place(t); return a >= w && b >= h && (a > w + 20 || b > h + 20) }
   const twice = () => { const p = place(t), at = [p[0] + 700, p[1] + 20]; hand([[5, ...at, 1], [1, ...at, 1], [2, ...at, 1], [1, ...at, 2], [2, ...at, 2]]) }
-  twice(); await told(t, () => t.wait(() => place(t)[2] > w + 100, 'a double click makes it large', 8000)); await sleep(700); await free(t, 'large'); screen('large')
-  twice(); await t.wait(() => place(t)[2] === w, 'and a second one as it was', 8000)
+  twice(); await told(t, () => t.wait(larger, 'a double click makes it large', 8000)); await sleep(700); await free(t, 'large'); screen('large')
+  twice(); await t.wait(() => str(place(t).slice(2)) === str([w, h]), 'and a second one as it was', 8000)
 }, at1100]
 
 const wholes = ['full screen on a Mac has no free corner, and the buttons are right after it', async (t) => {
@@ -88,7 +90,16 @@ const wholes = ['full screen on a Mac has no free corner, and the buttons are ri
 
 const pages = () => run('ps', '-axo', 'pid=,ppid=,comm=').split('\n').map((l) => l.trim().split(/\s+/)).filter(([, , ...n]) => (mac ? /WebKit\.WebContent/ : /^WebKitWebPro/).test(n.join(' '))).map(([pid]) => +pid)
 let before = []
-const crash = async (t) => { const mine = await t.wait(() => { const p = pages().filter((p) => !before.includes(p)); return p.length ? p : null }, 'the program that draws the page'); for (const p of mine) process.kill(p, 'SIGKILL') }
+/// The Mac can start such a program for itself in the meantime. That one can't be ended from here, so it isn't ours.
+const crash = async (t) => {
+  for (let ended = 0; !ended;) {
+    const mine = await t.wait(() => { const p = pages().filter((p) => !before.includes(p)); return p.length ? p : null }, 'the program that draws the page')
+    for (const p of mine) try { process.kill(p, 'SIGKILL'); ended++ } catch (e) {
+      if (e.code !== 'EPERM') throw e
+      before.push(p); fact(`left alone, not ours: ${(spawnSync('ps', ['-o', 'user=,pid=,ppid=,comm=', '-p', String(p)], { encoding: 'utf8' }).stdout ?? '').trim()}`)
+    }
+  }
+}
 const gone = (t) => lines(t, 'the page is gone')
 
 const crashes = ['a page that crashes comes back with its draft', async (t) => {
