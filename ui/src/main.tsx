@@ -11,6 +11,7 @@ import { ChecksHost } from './checks-open'
 import { SetupHost } from './setup-open'
 import { Chips } from './files'
 import { part, piece } from './part'
+import { moreIcons } from './kit/icons'
 import { Menu } from './kit/kit'
 // Of the code in a message (md.tsx). In the first styles, or a chat would wait for them before its own file is even asked for.
 import './codebox.css'
@@ -29,7 +30,7 @@ import { FeedbackHost } from './feedback-open'
 import { GoHost } from './going'
 import { FolderHost, inPlace } from './where'
 import { Safe } from './safe'
-import { ProjectFilter, projectMenu, Sidebar } from './side'
+import { ProjectFilter, projectMenu, Sidebar, Usage } from './side'
 import { chatOf, keep, mine, recall, Signal, sTrouble, sWorld, trouble, use, useSignal, world } from './store'
 import type { BackingUp } from './backing-up'
 import { begin, toldHours, useSettings } from './theme'
@@ -59,7 +60,7 @@ const preload = async () => {
   // A slow history file should not hold up the composer or unrelated screens.
   const history = History.read().then(() => true, () => false)
   const chat = await Promise.allSettled(pieces.map(p => p.wait()))
-  const rest = [...(mine ? [] : [Settings, Overview, OverviewBar, ProjectFilter, Automations, Plugins, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }, { read: () => import('./agents-new').then((m) => m.begin()) }, { read: projectMenu }]), Menu, Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, DiffBox, colours, ...inPlace, { read: readLists }]
+  const rest = [...(mine ? [] : [Settings, Overview, OverviewBar, ProjectFilter, Usage, Automations, Plugins, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }, { read: () => import('./agents-new').then((m) => m.begin()) }, { read: projectMenu }]), Menu, Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, DiffBox, colours, ...inPlace, { read: readLists }]
   // The rest waits for a quiet moment: read at once, all of it stands between a first click and its chat on a slow computer.
   await new Promise((r) => requestIdleCallback(r, { timeout: 2000 }))
   const screens = await Promise.allSettled(rest.map(p => p.read()))
@@ -140,5 +141,6 @@ async function draw() {
 const first = view().at === 'chat' ? Promise.all([screens.wait?.(view()), History.read().catch(() => {})]) : screens.wait?.(view())
 // md.tsx needs its reader the moment it is there, so that an answer isn't shown as plain paragraphs first.
 void import('./reader').catch(() => {})
+void moreIcons()
 if (first) void Promise.race([first, new Promise((r) => setTimeout(r, 500))]).then(draw, draw); else draw()
 void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); followClock(l); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone', { bad: true }) }) })

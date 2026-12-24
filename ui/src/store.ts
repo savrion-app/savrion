@@ -368,7 +368,7 @@ export const soon = (s: Signal) => void touched.add(s)
 function plan() {
   if (planned) return
   planned = true
-  const flush = () => { planned = false; const s = [...touched]; touched.clear(); for (const x of s) x.fire() }
+  const flush = () => { if (down) { rest = flush; return } planned = false; const s = [...touched]; touched.clear(); for (const x of s) x.fire() }
   if (document.hidden) setTimeout(flush, 300); else requestAnimationFrame(flush)
 }
 
@@ -432,6 +432,15 @@ function fill(w: World) {
   world.projects = new Map(w.projects.map((p) => [p.id, p])); world.tasks = new Map(w.tasks.map((t) => [t.id, t.put ? t : { ...t, put: { pinned: false } }]))
   agentsAre(w.agents); world.looking = !!w.looking; world.git = w.git ?? null; world.waits = w.waits ?? []; world.clashes = w.clashes ?? []; world.once = !!w.once
 }
+/// Nothing moves under a press: while a mouse button is down, what the engine says waits until the click is done, in the same order.
+/// At most a second, so that selecting text or dragging doesn't hold up the news.
+let down = 0, rest: (() => void) | undefined
+const unheard: Push[] = [], on = globalThis.addEventListener
+const up = () => { clearTimeout(down); down = 0; for (const p of unheard.splice(0)) receive(p); rest?.(); rest = undefined }
+on?.('pointerdown', () => { clearTimeout(down); down = setTimeout(up, 1000) as unknown as number }, true)
+// The click itself comes right after this.
+for (const k of ['pointerup', 'pointercancel']) on?.(k, () => { if (down) setTimeout(up) }, true)
+const hear = (p: Push) => { if (down) unheard.push(p); else receive(p) }
 export function receive(p: Push) {
   if (p.t === 'reply') {
     const w = waiting.get(p.id); waiting.delete(p.id)
@@ -465,4 +474,4 @@ function remember() {
 }
 export function recall() { const w = keep.get<World | null>('world', null); if (w) fill(w) }
 
-export function use(l: Link) { link = l; l.attach(receive); l.onDrop((f, o, folder, at) => { if (at) drop.at?.(...at); drop.f?.(folder && drop.folder?.(folder) ? null : f, o) }); for (const f of sooner.splice(0)) f() }
+export function use(l: Link) { link = l; l.attach(hear); l.onDrop((f, o, folder, at) => { if (at) drop.at?.(...at); drop.f?.(folder && drop.folder?.(folder) ? null : f, o) }); for (const f of sooner.splice(0)) f() }
