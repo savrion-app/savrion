@@ -386,7 +386,7 @@ function Window({ close }: { close: () => void }) {
           const from = groups.slice(0, n).reduce((s, x) => s + x.hits.length, 0)
           return <div key={g.title} role="group" aria-label={g.title || 'Start'}>{g.title && <h3 aria-hidden>{g.title}</h3>}{g.hits.map((h, m) => {
             const on = from + m === i
-            return <div key={h.key} id={`find-${from + m}`} role="option" aria-selected={on} className={cx('hit', on && 'on', h.two && 'two', h.said && 'said')} onPointerMove={() => { if (!on) setAt(from + m) }} onClick={(e) => { if (!(e.target as Element).closest('.hit-q')) take(h) }}>
+            return <div key={h.key} id={`find-${from + m}`} role="option" aria-selected={on} className={cx('hit', on && 'on', h.two && 'two', h.said && 'said')} onPointerMove={() => { if (!on) setAt(from + m) }} onClick={(e) => { /* Only what can be pressed in the question answers it. */ if (!(e.target as Element).closest('button, a, input, textarea')) take(h) }}>
               {h.lead}{h.two ? <span><b>{h.name}</b><small>{h.two}</small></span> : <span className="hit-t" title={h.name}><Bold name={h.name} q={q} /></span>}
               {!h.two && (h.sub ? <small className="hit-s" title={h.sub}>{h.sub}</small> : <i />)}{h.end ? <small>{h.end}</small> : !h.two && <i />}
               {on && ask && <Asked key={ask.q.id} {...ask} alt={alt} close={close} />}
