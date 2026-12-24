@@ -139,8 +139,10 @@ async function become(w: Wait, t: Task) {
   coming.delete(w.id); going.delete(w.id); now.set(w.id, real.id); early.was.add(w.id).add(real.id)
   list = list.filter((x) => x !== w); save(); keep.set(draftKey(w), null)
   world.tasks.delete(w.id); world.tasks.set(real.id, w.name ? { ...real, title: w.name } : real)
-  if (left.text || left.files.length) giveBack(real.id, left.text, left.files)
-  if (left.more || left.files.length) say('Your message had started already. What you changed is in the box')
+  // A deleted task has no screen, so there its words would be out of sight.
+  if (left.text || left.files.length) giveBack(real.deleted && !w.deleted ? 'new' : real.id, left.text, left.files)
+  if ((left.more || left.files.length) && !real.deleted) say('Your message had started already. What you changed is in the box')
+  if (real.deleted && !w.deleted) say('You deleted the task of this message, so it isn’t started again')
   became(w.id, real.id); s.fire(); sWorld.fire(); sAny.fire(); sTask(real.id).fire()
   if (w.name) void tell({ cmd: 'task.set', args: { task: real.id, title: w.name, setting: null, model: null, effort: null } })
   if (w.pinned) void tell({ cmd: 'task.pin', args: { task: real.id, pinned: true } })
