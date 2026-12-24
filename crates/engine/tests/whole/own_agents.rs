@@ -252,7 +252,7 @@ async fn a_folder_decision_survives_restart_and_reaches_the_agents_git() {
         let top = p.project();
         p.git(&["config", "core.hooksPath", ".git/checks"]);
         std::fs::create_dir(top.join(".git/checks")).unwrap();
-        let hook = top.join(".git/checks/pre-commit");
+        let hook = top.join(".git/checks/post-checkout");
         std::fs::write(&hook, "#!/bin/sh\necho ran > hook.txt\n").unwrap();
         #[cfg(unix)]
         {
@@ -275,13 +275,13 @@ async fn a_folder_decision_survives_restart_and_reaches_the_agents_git() {
         assert_eq!(w.add_project(&top).await.id, project.id);
         assert!(!top.join("hook.txt").exists());
         let agent = add(&mut w).await;
-        // Ask Git to run the test hook without making a commit.
+        // This runs the hook and changes nothing. `git hook run` came only in 2.36.
         let text = if cfg!(windows) {
             "run git config --get core.hooksPath | Set-Content -Encoding ascii guard.txt\n\
-             run git hook run --ignore-missing pre-commit; $LASTEXITCODE | Set-Content -Encoding ascii exit.txt"
+             run git checkout -q; $LASTEXITCODE | Set-Content -Encoding ascii exit.txt"
         } else {
             "run git config --get core.hooksPath > guard.txt\n\
-             run git hook run --ignore-missing pre-commit; echo $? > exit.txt"
+             run git checkout -q; echo $? > exit.txt"
         };
         let task = start(
             &mut w,

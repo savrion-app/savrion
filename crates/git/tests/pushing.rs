@@ -384,7 +384,7 @@ fn a_pull_request_that_clashes_becomes_one_commit_with_both() {
     assert_eq!(h.on_hub(&["diff", "--name-only", "main", "fix"]), "src/a.ts\nsrc/b.ts");
     assert_eq!(h.on_hub(&["show", "fix:src/a.ts"]) + "\n", lines(&[(3, "three, drei")]));
     // GitHub can merge it now, and the user's own main is where it was.
-    h.on_hub(&["merge-tree", "--write-tree", "main", "fix"]);
+    h.on_hub(&["merge-base", "--is-ancestor", "main", "fix"]);
     assert_eq!(sh(&h.w.user, &["log", "--format=%s"]), "base");
 
     // And from there as always.
