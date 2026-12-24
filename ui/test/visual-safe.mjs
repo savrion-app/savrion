@@ -52,9 +52,12 @@ const seen = async (p, title) => {
   await p.run(() => document.querySelector('#raw')?.remove()); await wait(60); asked.length = 0; calls = 0
   return out
 }
-const raw = async (p, html, less) => {
+/// `works`: what has to happen, without protection. A slow computer can still be drawing it at the first click, so then it's clicked again.
+const raw = async (p, html, less, works) => {
   const title = await p.run('document.title')
   await p.run((h, l) => window.rawVisual(h, l), html, less); await wait(350); await click(p, 250, 150); await wait(350)
+  const did = async () => (works === 'asked' ? asked.length > 0 : works === 'window' ? (await pages(p)).length > 1 : works === 'gone' ? !(await p.run('window.here === 1')) : (await p.run('document.title')) === 'out')
+  for (let i = 0; works && i < 20 && !(await did()); i++) { await click(p, 250, 150); await wait(350) }
   return seen(p, title)
 }
 
@@ -62,7 +65,7 @@ await withEdge(async (p) => {
   await start(p)
   for (const [name, [html, works]] of Object.entries(attacks)) {
     if (only && !name.includes(only)) continue
-    assert.ok((await raw(p, html, 'all')).has(works), `${name}: the attack itself works without protection, or this test proves nothing`)
+    assert.ok((await raw(p, html, 'all', works)).has(works), `${name}: the attack itself works without protection, or this test proves nothing`)
     // Only the sandbox: things can be fetched, but nothing runs, opens or gets hold of the window.
     const box = await raw(p, html, 'policy'); for (const x of ['out', 'gone', 'window']) assert.ok(!box.has(x), `${name}: the sandbox alone, ${x}`)
   }

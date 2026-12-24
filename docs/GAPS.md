@@ -617,7 +617,6 @@ If setup falls back to an older version, that version still uses its own startup
 - Edit and send again was only tried on the recording, not with a real agent.
 - What you changed in a message is kept until you send or cancel it. When you go back to a message before that one, it leaves the chat with your changes and comes back with **Bring the newer part back**. Until then nothing shows it, and a quiet update doesn't wait for it. If the page crashes in the moment between Send and the answer, the changed words can still be lost: the engine can't say yet whether such a message still comes, so offering it again could send it twice. That needs an ID for every send, as a new task has. Moving to a window of its own was tested with a pretend desktop window.
 - On a French keyboard Ctrl 6 makes everything smaller, so the sixth chat has no key there until you change one of the two.
-- A chat was once seen twice in the sidebar for a moment, on a busy computer. It never happened in 9 runs on GitHub, also not with the page six times slower. The cause isn't known.
 
 ## Chats in their own window, and side by side
 - Layout presets are unavailable. Use “Back to the main window” or “Put beside the main chat” to return a chat.
