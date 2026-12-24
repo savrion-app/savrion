@@ -132,6 +132,17 @@ await withEdge(async (p) => {
     await put(T, 'A', 'B', 'C', 'D', 'E', 'F'); assert.deepEqual(await drop(2, 0, false), ['FAB', 'FAE'], 'above the first it is the first'); assert.equal(await all(), 'FABCDE')
     await put(T, 'A', 'B', 'C', 'D', 'E', 'F'); await drop(2, 2, true); assert.equal(await all(), 'ABCDEF', 'in its own place nothing changes')
   })
+  await test('one that you drag above the first is the first, also while the others still slide', async () => {
+    await open(T, '?full&still'); await put(T, 'A', 'B', 'C', 'D', 'E', 'F'); await p.settled(); const mouse = (type, x, y, buttons = 1) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: buttons ? 'left' : 'none', buttons, clickCount: 1 })
+    const order = async () => (await waits()).join(''), [hx, hy, top] = await p.run(() => { const [a, b] = [...document.querySelectorAll('.waits .bubble')].map((x) => x.getBoundingClientRect()); return [b.x + b.width / 2, b.y + 8, a.y] })
+    await mouse('mouseMoved', hx, hy, 0); await wait(250); const [x, y] = await p.run(() => { const r = document.querySelectorAll('.waits')[1].querySelector('.grab').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
+    await mouse('mousePressed', x, y); await mouse('mouseMoved', x, top - 5); assert.equal(await order(), 'BAF')
+    // The first one makes room now. Stopped at the start of its way it stands above the mouse, and you move on.
+    const stopped = await p.run(() => { const l = document.querySelector('.rows').getAnimations({ subtree: true }).filter((a) => a.effect.target.matches('.row')); for (const a of l) { a.pause(); a.currentTime = 0 } return l.length }), mid = await p.run(() => { const r = document.querySelectorAll('.waits')[1].getBoundingClientRect(); return r.y + r.height / 2 })
+    assert.ok(stopped > 0 && mid < top - 6, `it slides from above the mouse: ${str([stopped, mid, top])}`); await mouse('mouseMoved', x, top - 6); assert.equal(await order(), 'BAF', 'still the first')
+    await p.run(() => { for (const a of document.querySelector('.rows').getAnimations({ subtree: true })) if (a.playState === 'paused') a.play() }); await mouse('mouseReleased', x, top - 6, 0); await wait(350)
+    await p.run(() => { if (document.querySelector('.q-more')?.getAttribute('aria-expanded') === 'false') document.querySelector('.q-more').click() }); await until(p, () => document.querySelectorAll('.waits').length === 6, 'all of them'); assert.equal(await order(), 'BACDEF')
+  })
   await test('a message you cancel is never the answer to the question that is open', async () => {
     const Q = 'Try the migration'; await open(Q, '?full&still'); await put(Q, 'Then update the docs'); assert.equal(await p.run(() => document.querySelector('.waits .q-when').innerText.trim()), 'After the question')
     await cancel(0); await left(0); assert.equal(await box(), 'Then update the docs'); assert.match(await p.run(() => document.querySelector('.box-n')?.innerText ?? ''), /Enter sends it after/)
