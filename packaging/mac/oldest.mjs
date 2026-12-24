@@ -26,7 +26,7 @@ sys/types.h sys/acl.h sys/attr.h sys/clonefile.h sys/event.h sys/file.h sys/ioct
 sys/socket.h sys/stat.h sys/statvfs.h sys/sysctl.h sys/time.h sys/times.h sys/uio.h sys/un.h sys/utsname.h sys/wait.h sys/xattr.h libkern/OSAtomic.h libkern/OSCacheControl.h`.split(/\s+/)
 
 /// No header has these, because a compiler writes them itself. Each is as old as macOS 10.15 or older.
-export const BEFORE = new Set(`dyld_stub_binder __tlv_bootstrap ___CFConstantStringClassReference ___stack_chk_fail ___stack_chk_guard ____chkstk_darwin ___bzero _bzero
+export const BEFORE = new Set(`dyld_stub_binder __tlv_bootstrap ___CFConstantStringClassReference ___stack_chk_fail ___stack_chk_guard ___chkstk_darwin ____chkstk_darwin ___bzero _bzero
 ___memcpy_chk ___memmove_chk ___memset_chk ___strcpy_chk ___strncpy_chk ___strcat_chk ___strncat_chk ___strlcpy_chk ___strlcat_chk ___snprintf_chk ___vsnprintf_chk ___sprintf_chk ___vsprintf_chk
 ___sincos_stret ___sincosf_stret ___sincospi_stret ___sincospif_stret ___exp10 ___exp10f __NSConcreteGlobalBlock __NSConcreteStackBlock __NSConcreteMallocBlock __Block_object_assign __Block_object_dispose
 ___cxa_atexit ___cxa_thread_atexit ___cxa_throw ___cxa_begin_catch ___cxa_end_catch ___cxa_allocate_exception ___cxa_free_exception ___cxa_guard_acquire ___cxa_guard_release ___cxa_guard_abort ___cxa_pure_virtual ___cxa_rethrow ___gxx_personality_v0 ___objc_personality_v0
