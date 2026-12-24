@@ -11,6 +11,8 @@ if [ "$RUNNER_OS" = Linux ]; then
     webkit2gtk-driver xvfb xauth openbox xdotool imagemagick dbus gdb libegl1 libgl1 libgles2 libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core python3-psutil
 fi
 [ -f ui/dist/index.html ] || npm --prefix ui run build
+# The demo as the page of the real window.
+if [ -n "${DEMO:-}" ]; then (cd ui && npx vite build --mode demo --outDir dist --emptyOutDir --logLevel warn); fi
 
 git diff --stat
 cargo build --release --locked -j 4 -p engine -p savrion --bins
