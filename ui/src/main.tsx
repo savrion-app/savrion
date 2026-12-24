@@ -80,6 +80,9 @@ const NewVersion = part(() => import('./update').then((m) => m.NewVersion)), New
 
 /// Each of these by itself: when one can't be drawn it stays away until the next screen, and nothing else notices.
 const Extras = ({ at, folder }: { at: string; folder?: boolean }) => <>{([['toast', Toast], ...(mine ? [] : [['computer', Computer] as const, ['new', NewHost] as const]), ['speak', Speak], ['shortcuts', Shortcuts], ['find', Find], ['later', Shelf], ['menus', RightClick], ['checks', ChecksHost], ['go', GoHost], ['feedback', FeedbackHost], ['setup', SetupHost], ...(folder ? [['folder', FolderHost] as const] : [])] as const).map(([name, X]) => <Safe key={name} at={at} part="extra" name={name}><X /></Safe>)}</>
+/// Also on the screens before the first list. Without this, a file of the shortcuts that couldn't be read took the whole window.
+/// Not so for Toast: without it there is no Undo and no question before deleting, so then the window has to say that it broke.
+const Keys = () => <Safe part="extra" name="shortcuts"><Shortcuts /></Safe>
 /// While the engine backs up the chats before this version changes how they are saved. Until then nothing can open, so
 /// this screen comes even before a list that was kept: a window that shows chats but opens none looks as if it hangs.
 let backingUp: BackingUp | null = null
@@ -92,11 +95,11 @@ function App() {
   useKeys(); useSignal(sWorld); useSignal(sBackup)
   const u = useUi(), v = useView(), right = useSettings().sidebar === 'right'
   // After every hook: a return before one of them crashed the page when the backup began (fewer hooks than before).
-  if (!world.ready && backingUp?.on) return <main className="app first-app"><TitleBar bare /><Backup b={backingUp} /><Toast /><Shortcuts /></main>
+  if (!world.ready && backingUp?.on) return <main className="app first-app"><TitleBar bare /><Backup b={backingUp} /><Toast /><Keys /></main>
   const at = v.at === 'settings' ? v.at : JSON.stringify(v)
   if (v.at === 'settings') return <div className="app"><Safe key="settings" part="page" name="settings"><Suspense fallback={null}><Settings page={v.page} project={v.project} open={(page, project) => go({ at: 'settings', page, ...(project && { project }) })} leave={leave} /></Suspense></Safe><Extras at={at} /></div>
   // Before the engine answers, the last known list is there. Without one this stays empty instead of guessing.
-  if (!world.ready && !world.projects.size && !world.tasks.size) return <main className="app first-app"><TitleBar bare /><Toast /><Shortcuts /></main>
+  if (!world.ready && !world.projects.size && !world.tasks.size) return <main className="app first-app"><TitleBar bare /><Toast /><Keys /></main>
   // On the right the sidebar comes after the work in the page too, so that Tab and a screen reader go the way you see.
   const side = !mine && (narrow() ? u.over === 'side' : u.side) && <Safe key="side" at={at} part="side" name="side"><Sidebar /></Safe>
   return (

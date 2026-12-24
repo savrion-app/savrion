@@ -1,9 +1,12 @@
 // What must go on working: shortcuts on every keyboard, the rest of the window when one part breaks, undo in the box.
 // Run one part with: node test/safe.mjs keys
 import assert from 'node:assert/strict'
-import { until, wait, withEdge } from './edge.mjs'
+import { till, until, wait, withEdge } from './edge.mjs'
 
 const only = process.argv[2], failed = [], str = JSON.stringify
+/// Files that can't be read, as when a disk or a scanner refuses them for a moment.
+let refused = null
+const more = (q, a, { pathname }) => { if (!refused?.test(pathname)) return false; q.socket.destroy(); return true }
 await withEdge(async (p) => {
   const there = (s, ms) => until(p, `document.querySelector(${str(s)})`, s, ms), not = (s) => until(p, `!document.querySelector(${str(s)})`, `no ${s}`)
   const has = (t) => p.run((t) => document.body.innerText.includes(t), t), sees = (t) => until(p, `document.body.innerText.includes(${str(t)})`, t)
@@ -101,6 +104,29 @@ await withEdge(async (p) => {
     await p.open('?full&still', true); await there('.box textarea'); await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }); await p.run(() => sessionStorage.clear())
   })
 
+  // Before the engine tells its first list, the list of shortcuts and the small messages are already asked for. With `backup` the
+  // demo holds that list back, so that what fails does so on these first screens, and not in the app after them.
+  const early = async (file, backup) => {
+    refused = file; await p.open('?full&still&backup'); await until(p, `window.fromBackup && document.querySelector('.first-app')`, 'the first screen')
+    if (backup) { await p.run(() => window.fromBackup({ on: true, done: null })); await until(p, `document.querySelector('[data-backup]') || document.querySelector('[role=alert]')`, 'the backup') }
+    await till(() => p.errors.some((e) => file.test(e)), 'the file was asked for, and refused'); await wait(500)
+  }
+  const broke = () => p.run(() => document.querySelector('[role=alert]')?.innerText ?? '')
+  for (const [when, backup] of [['a first start', false], ['the backup of an upgrade', true]]) {
+    await test(`broken: the list of shortcuts can’t be read at ${when}`, async () => {
+      try {
+        await early(/assets\/shortcuts-/, backup); assert.equal(await broke(), '', 'nothing says that the window broke'); if (backup) await there('[data-backup]')
+        await p.run(() => window.fromBackup({ on: false, done: null })); await there('.nav.task'); await there('.box textarea'); await wait(500); assert.equal(await broke(), '', 'also not after it')
+        await focus('.box textarea'); await p.type('still here'); assert.equal(await text(), 'still here')
+      } finally { refused = null }
+    })
+    // Without these there is no Undo and no question before deleting. So the window says that it broke, with a button that repairs it.
+    await test(`broken: the small messages can’t be read at ${when}`, async () => {
+      try { await early(/assets\/toasts-/, backup); assert.match(await broke(), /The window can’t be shown[\s\S]*Load the window again/) } finally { refused = null }
+      await p.run(() => document.querySelector('.empty .b').click()); await until(p, `window.fromBackup && document.querySelector('.first-app') && !document.querySelector('[role=alert]')`, 'the window again')
+      await p.run(() => window.fromBackup({ on: false, done: null })); await there('.nav.task'); await there('.box textarea'); await wait(500); assert.equal(await broke(), '')
+    })
+  }
   await test('box: Ctrl Z still works after a look at another chat', async () => {
     await open('?full&still', 'Upgrade to Vite 8'); await focus('.box textarea'); await p.type('first words'); await wait(1300); await p.type(' and more'); await wait(100)
     await p.run(() => { const e = document.querySelector('.box textarea'); e.select() }); await p.type('gone'); assert.equal(await text(), 'gone'); await wait(100)
@@ -178,5 +204,5 @@ await withEdge(async (p) => {
     await open('?full&still'); await p.key(',', { ctrl: true }); await there('.set-find'); await p.run(() => [...document.querySelectorAll('.side-l .nav')].find((b) => b.innerText.trim() === 'General').click()); await sees('Open files in'); await photo('editor')
     await p.run(() => document.querySelector('[aria-label^="Open files in"]').click()); await there('[role=menu], [role=listbox]'); await pick('WebStorm'); assert.equal(await p.run(() => JSON.parse(localStorage.getItem('editor'))), 'webstorm')
   })
-})
+}, { more })
 if (failed.length) { console.log(`\n${failed.length} failed`); process.exit(1) }
