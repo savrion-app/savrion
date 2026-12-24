@@ -1,5 +1,5 @@
 import { savingDraft } from './composer'
-import { editing, inView } from './editkept'
+import { editing, inView, lastWords } from './editkept'
 import type { Calm } from './protocol'
 import { recentInput } from './link'
 import { mine, Signal, useSignal, withShell } from './store'
@@ -35,8 +35,11 @@ export function begin() {
   withShell((l) => l.onUpdates?.((u, probe) => {
     if (u) return hear(u)
     // Flush debounced changes before checking storage. Files can still be arriving without a keystroke.
-    const saving = savingDraft() || !editing.saved()
-    void l.updates?.({ do: 'typed', probe, any: unsentText(), now: recentInput(), saving: saving || undefined })
+    const saving = savingDraft() || !editing.saved(), files = lastWords.write?.()
+    const answer = (late = false) => void l.updates?.({ do: 'typed', probe, any: unsentText(), now: recentInput(), saving: saving || late || undefined })
+    // The text of a file goes into a database, and that takes a moment. The desktop window waits three seconds for this answer.
+    if (files) void Promise.race([files.then(() => false), new Promise<boolean>((y) => setTimeout(y, 2000, true))]).then(answer)
+    else answer()
   }))
   if (!mine) void update({ do: 'state' })
 }
