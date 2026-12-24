@@ -50,6 +50,8 @@ Without a folder, try one of the examples under the box. Selecting one puts its 
 
 While the agent works, you can send more. Those messages wait at the end of the chat, where you can edit or cancel them.
 
+Type **/** in the box to see commands and skills you can use. A command such as `/review` that you send together with an issue, a file’s text or a page note can reach the agent as ordinary words. Send the command alone to run it.
+
 Pictures an agent makes show in the chat. Documents, sheets, sound and video get **Open** and **Save as** under the answer.
 
 Code in an answer has **Copy** and **Open in your editor**. Select words in an answer and choose **Ask about this** to quote them in your next message.

@@ -48,6 +48,7 @@ The search in Settings and **Ctrl K** also find most of them by the old name.
 
 - Codex can search the web with **Full access** and **Automatic**. With **Ask me** and **Plan first** it can’t. We haven’t tried a real search with an account yet.
 - Aider doesn’t start in a project with settings that Savrion doesn’t accept from a project. The message names the file and, where it can, the line. [What to do](agents.md#aider).
+- A command such as `/review` that you send together with an issue, a file’s text or a page note can reach the agent as ordinary words. Send the command alone to run it.
 - Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, once its updates are installed.
 - The Linux downloads work from Ubuntu 22.04 and Debian 12 on.
 
