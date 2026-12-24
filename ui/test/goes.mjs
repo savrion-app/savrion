@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { until, wait, withEdge } from './edge.mjs'
+import { late, until, wait, withEdge } from './edge.mjs'
 
 const str = JSON.stringify, shots = process.env.SHOTS, only = process.argv[2]
 if (shots) mkdirSync(shots, { recursive: true })
@@ -31,7 +31,7 @@ await withEdge(async (p) => {
     console.log(`ok  ${name}: ${r.first}, ${r.seen.length} frames, ${r.ms} ms`); return r
   }
   const there = (q) => until(p, `document.querySelector(${str(q)})`, q), esc = `() => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`
-  const open = async (q = '?full&still&motion') => { await p.size(1366, 820); await p.media({ 'prefers-reduced-motion': 'no-preference' }); await p.open(q); await there('.nav.task'); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the parts'); await wait(1600) }
+  const open = async (q = '?full&still&motion') => { const t = Date.now(); await p.size(1366, 820); await p.media({ 'prefers-reduced-motion': 'no-preference' }); await p.open(q); await there('.nav.task'); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the parts'); late(t, `the load of ${q}`); await wait(1600) }
   const task = async (t) => { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t); await there('.dock .box textarea'); await wait(500) }
   const right = (t) => p.run((t) => { const b = [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)), r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 40, clientY: r.y + 8 })) }, t)
   const shot = async (n) => { if (shots) writeFileSync(join(shots, `goes-${n}.png`), await p.shot()) }
@@ -69,7 +69,7 @@ await withEdge(async (p) => {
     await open(); await task('Where do we round'); await p.run(() => document.querySelector('.dock .box textarea').focus()); await p.type('See https://docs.example.com/guide'); await p.key('Enter'); await there('.bubble a[href]'); await wait(400)
     await p.run(() => { const a = document.querySelector('.bubble a[href]'), r = a.getBoundingClientRect(); a.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 9, clientY: r.y + 9 })) }); await there('[data-nested-dialog] .menu'); await wait(250); await goes('the menu on a link', esc)
     await p.run(() => { const e = document.querySelector('.md p'); getSelection().selectAllChildren(e); e.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); e.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })) })
-    if (await until(p, `document.querySelector('.quote')`, 'the bar', 3000).then(() => true, () => false)) { await wait(300); await goes('the bar on chosen words', `() => { getSelection().removeAllRanges(); document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })) }`) } else console.log('     the bar on chosen words did not open here')
+    await until(p, `document.querySelector('.quote')`, 'the bar on chosen words'); await wait(300); await goes('the bar on chosen words', `() => { getSelection().removeAllRanges(); document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })) }`)
   })
   await part('card', async () => {
     await open(); await task('Try the migration'); await there('.dock .card'); await wait(900); await p.run(() => document.querySelector('.dock .box textarea').blur())

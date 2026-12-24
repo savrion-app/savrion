@@ -314,6 +314,8 @@ async function byItself() {
   await end(); say(`The whole update from ${OLD} to ${VERSION} went well`)
 }
 
+/// The reader of the screen drops a space now and then, and takes l, I and 1, or O and 0, for each other. So those count as the same.
+const plain = (text) => text.toLowerCase().replace(/\s+/g, '').replace(/[il|!]/g, '1').replace(/o/g, '0').replace(/,/g, '.')
 /// The message of the system, read from the screen as a person does: another program than Savrion shows it, and nothing else tells
 /// about it. Gives its words and where its buttons are, as parts of the screen. Null: there is none.
 function message() {
@@ -326,8 +328,8 @@ function run(argv) {
   return JSON.stringify(all)
 }` })
   if (r.status !== 0) throw new Error(`The screen can’t be read: ${r.stderr.trim()}`)
-  const all = JSON.parse(r.stdout), of = (text) => all.find((w) => w[0].trim() === text)?.slice(1), words = all.map((w) => w[0]).join(' ')
-  return /needs macOS/.test(words) && of('Quit') && of('Open anyway') ? { words, 'Quit': of('Quit'), 'Open anyway': of('Open anyway') } : null
+  const all = JSON.parse(r.stdout), of = (text) => all.find((w) => plain(w[0]) === plain(text))?.slice(1), words = all.map((w) => w[0]).join(' ')
+  return plain(words).includes(plain('needs macOS')) && of('Quit') && of('Open anyway') ? { words, 'Quit': of('Quit'), 'Open anyway': of('Open anyway') } : null
 }
 /// With the mouse of this computer.
 const press = (at) => run('osascript', '-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics'); const s = $.CGDisplayBounds($.CGMainDisplayID()).size; for (const what of [5, 1, 2]) { const e = $.CGEventCreateMouseEvent($(), what, { x: ${at[0]} * s.width, y: ${at[1]} * s.height }, 0); $.CGEventSetIntegerValueField(e, 1, 1); $.CGEventPost(0, e); delay(0.2) }`)
@@ -338,7 +340,7 @@ function kept() {
   return all
 }
 /// What is always read from the picture. A short second line can be missed, and the test in older_mac.rs has the whole text.
-const MESSAGE = [/Savrion needs macOS 13\.3/, /This Mac has 12\.7\. It may not/]
+const MESSAGE = ['Savrion needs macOS 13.3', 'This Mac has 12.7', 'It may not']
 
 /// From a released version to this one, on a Mac that says that it has macOS 12.7. Quit leaves everything as it was, also for the
 /// released version when somebody puts that back. Open anyway opens Savrion, and isn't asked again for this version.
@@ -360,7 +362,7 @@ async function olderMac() {
     const engines = ids('savrion-engine'); for (const id of engines) assert.match(run('ps', '-o', 'args=', '-p', String(id)), / --fake/, 'an engine of the new version')
     if (engines.length) { assert.equal(JSON.parse(readFileSync(join(data, 'format.json'), 'utf8')).by, OLD); say(`An engine of ${OLD} still works, started by its window while that closed`); engines.forEach(kill); await until(() => !ids('savrion-engine').length, 'that engine is gone', 10_000) }
     const had = kept()
-    for (const text of MESSAGE) assert.match(said.words, text)
+    for (const text of MESSAGE) assert.ok(plain(said.words).includes(plain(text)), `“${text}” isn’t in: ${said.words}`)
     await sleep(6000); assert.deepEqual(ids('savrion-engine'), [], 'no engine starts'); assert.deepEqual(kept(), had, 'nothing in the data changed'); assert.ok(!existsSync(join(data, 'older-mac.txt')))
     return { pid, had, said }
   }
