@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { tell, useOnce } from './ask'
 import { ConnectHost, connect } from './ghconnect'
 import { GhIcon, visit, Who } from './ghkit'
@@ -7,6 +7,7 @@ import { B, clock, count, cx, Icon, Mark, Menu, Over, Pick, Pm, took } from './k
 import { useFiles } from './panel'
 import { checkName } from './row-tools'
 import { Linked } from './linked'
+import { hold, late } from './nav'
 import { shownName, shownText } from './shown'
 import { agentName, ask, busy, keep, useTask } from './store'
 import type { Id, Problem, PullDraft, Sourced, Task, Theirs } from './types'
@@ -62,8 +63,11 @@ function Page({ task }: { task: Task }) {
     } catch (p) { setFailed(p as Problem); setTheirs(null); box.current?.scrollTo(0, 0); if ((p as Problem).kind === 'github_signed_out' || (p as Problem).kind === 'github_missing') connect() }
   })
   const pushOnly = !!on?.branch && number === null && !!on.state && on.state === state, label = number !== null ? `Push to #${number}` : pushOnly ? 'Open pull request' : 'Push and open pull request'
+  // The button that sends comes where Pull request was. Nothing goes out before you had a moment to see what goes.
+  const shows = !!d && !!files && !!state
+  useLayoutEffect(() => { if (shows) hold() }, [shows])
   useEffect(() => { act.focus = () => {}; return () => { act.focus = undefined } }, [])
-  useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === 'Enter' && e.ctrlKey && !e.defaultPrevented && !sent && !theirs) { e.preventDefault(); if (why) say(why, { bad: true }); else send() } }; addEventListener('keydown', key); return () => removeEventListener('keydown', key) })
+  useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === 'Enter' && e.ctrlKey && !e.defaultPrevented && !sent && !theirs) { e.preventDefault(); if (why) say(why, { bad: true }); else late(() => void send())(e) } }; addEventListener('keydown', key); return () => removeEventListener('keydown', key) })
 
   const stop = problem && !d
   if (stop) return <div className="review"><div className="gh-none"><span className="gh-none-i"><GhIcon n="pull" z={26} /></span><h2>{problem.kind === 'github_none' ? 'This project isn’t on GitHub' : 'It can’t go to GitHub now'}</h2><p>{problem.text}</p><div>{problem.kind === 'github_missing' || problem.kind === 'github_signed_out' ? <B k="pri" h={34} onClick={connect}>Connect GitHub</B> : <B h={34} onClick={() => void load()}>Try again</B>}<B k="gho" h={34} onClick={() => go({ at: 'review', task: task.id })}>Back to the changes</B></div></div><ConnectHost /></div>
@@ -117,7 +121,7 @@ function Page({ task }: { task: Task }) {
         {small && side}
       </div></Over></div></div></div>
     <footer className="bar"><B k="gho" icon="message-square" onClick={() => go({ at: 'chat', task: task.id })}>{medium() ? 'Chat' : 'Back to the chat'}</B><span className="gap" />{!small && <small>{sent ? `Everything is in #${number}` : why || 'Everything here is saved if you leave'}</small>}
-      {sent ? <B k="pri" icon="eye" onClick={() => go({ at: 'pull', project: task.project, number: number! })}>Open #{number}</B> : <B k="pri" off={why !== null || working || !!theirs} title={why || `Goes to ${d?.branch_repo}, branch ${branch}`} keys={medium() ? undefined : 'Ctrl Enter'} onClick={() => send()}><GhIcon n={number === null ? 'pull' : 'push'} z={14} />{working ? (number === null ? 'Opening' : 'Pushing') : label}</B>}</footer>
+      {sent ? <B k="pri" icon="eye" onClick={() => go({ at: 'pull', project: task.project, number: number! })}>Open #{number}</B> : <B k="pri" off={why !== null || working || !!theirs} title={why || `Goes to ${d?.branch_repo}, branch ${branch}`} keys={medium() ? undefined : 'Ctrl Enter'} onClick={late(() => void send())}><GhIcon n={number === null ? 'pull' : 'push'} z={14} />{working ? (number === null ? 'Opening' : 'Pushing') : label}</B>}</footer>
     <ConnectHost />
   </div>
 }

@@ -454,13 +454,13 @@ await withEdge(async (p) => {
     await press('New issue', '.title'); assert.equal(await p.run(`document.querySelector('.gh-w input').value`), 'The menu is slow'); await press('Post it on GitHub'); await not('.gh-w'); assert.equal((await posts())[0].args.post.title, 'The menu is slow'); await sees('The menu is slow')
   })
 
-  const fix = async (q) => { await open(q, false); await p.run(`[...document.querySelectorAll('.nav.task')].find((x) => x.title.startsWith('Fix double')).click()`); await there('.review .bar'); await press('Pull request', '.bar'); await there('.gh-steps'); await until(p, `document.querySelectorAll('.gh-text > div').length > 2`, 'the text') }
+  const fix = async (q) => { await open(q, false); await p.run(`[...document.querySelectorAll('.nav.task')].find((x) => x.title.startsWith('Fix double')).click()`); await there('.review .bar'); await press('Pull request', '.bar'); await there('.gh-steps'); await until(p, `document.querySelectorAll('.gh-text > div').length > 2`, 'the text'); /* The button that sends rests at first, see second-press.mjs. */ await wait(650) }
   await part('send', async () => {
     await fix('?full&still&ghform'); await sees('.env.local'); await sees('your first message'); await click('.gh-file.check', 1); await sees('Left out')
     await press('See what is posted'); assert.match(await text('.gh-posted'), /What changed.*charged twice.*On a phone/); await press('Change it')
     await click('.gh-grow.big'); await p.key('a', { ctrl: true }); await p.type('Charge once'); await press('Add', '.gh-ppl'); await click('.gh-ppl .mi')
     // It's all there when you come back.
-    await press('Back to the chat'); await there('[data-chat]'); await p.run(`[...document.querySelectorAll('.b')].find((b) => /^Read the changes/.test(b.innerText))?.click()`); await there('.review .bar'); await press('Pull request', '.bar'); await there('.gh-steps'); await until(p, `document.querySelector('.gh-grow.big')?.value === 'Charge once'`, 'the title'); assert.deepEqual(await posts(), [])
+    await press('Back to the chat'); await there('[data-chat]'); await p.run(`[...document.querySelectorAll('.b')].find((b) => /^Read the changes/.test(b.innerText))?.click()`); await there('.review .bar'); await press('Pull request', '.bar'); await there('.gh-steps'); await until(p, `document.querySelector('.gh-grow.big')?.value === 'Charge once'`, 'the title'); assert.deepEqual(await posts(), []); await wait(650)
     await p.run(`(() => { const b = [...document.querySelectorAll('.gh-send > .bar .b')].at(-1); b.click(); b.click() })()`); await there('.gh-p'); const [one, ...more] = await posts()
     assert.equal(more.length, 0); assert.deepEqual([one.args.title, one.args.reviewers, one.args.leave.length, one.args.into, one.args.repo], ['Charge once', ['mira'], 1, 'main', 'tide/tidepool']); assert.ok(one.args.text.includes('## Checked'))
     assert.match(await text('.title h1'), /Charge once/)
