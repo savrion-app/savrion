@@ -38,8 +38,14 @@ export async function withEdge(use, how = {}) {
 }
 async function drive(use, how) {
   const slow = { files: null, held: [] }
+  /// What became of each request for a part of the page, by its address: for when the browser says that one failed.
+  const served = new Map()
   // Only this computer can reach it, and only while the test runs.
   const serve = (q, a) => {
+    if (q.url.startsWith('/assets/')) {
+      const at = `http://${q.headers.host}${q.url}`, began = Date.now(), say = (what) => served.set(at, `${what} after ${Date.now() - began} ms`)
+      served.set(at, 'has it, without an answer yet'); a.on('finish', () => say(`answered ${a.statusCode}`)); a.on('close', () => { if (!a.writableFinished) say(`lost the connection before its answer was out (${a.headersSent ? a.statusCode : 'nothing sent'})`) })
+    }
     if (how.more?.(q, a, new URL(q.url, 'http://x'))) return
     const p = join(root, normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replace(/^[\\/]$/, 'index.html'))
     if (!p.startsWith(root) || !existsSync(p)) return a.writeHead(404).end()
@@ -91,6 +97,8 @@ async function drive(use, how) {
         // page says between the order to leave and its end is dropped. The new page starts after this event.
         else if (m.method === 'Runtime.executionContextsCleared') { if (left >= 0) { errors.push(...errors.splice(left).filter((e) => !/^TypeError: Failed to fetch dynamically imported module/.test(e))); left = -1 } }
         else if (hooks.has(m.method)) hooks.get(m.method)(m.params)
+        // A part of the page that didn't come: the browser's own reason, with its status or its net:: error, and what the server knows of it.
+        else if (m.method === 'Log.entryAdded') { const { source, level, text, url } = m.params.entry; if (source === 'network' && level === 'error' && url?.includes('/assets/')) console.log(`     DIDN'T LOAD: ${url}\n       the browser: ${text}\n       the server: ${served.get(url) ?? 'never got the request'}`) }
         else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
         else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((x) => x.value ?? x.description).join(' ').slice(0, 600))
       }
@@ -114,7 +122,7 @@ async function drive(use, how) {
     let page
     while (!(page = (await cdp('Target.getTargets')).targetInfos.find((t) => t.type === 'page'))) await wait(50)
     session = (await ask('Target.attachToTarget', { targetId: page.targetId, flatten: true })).sessionId; clearTimeout(late)
-    await ask('Page.enable'); await ask('Runtime.enable')
+    await ask('Page.enable'); await ask('Runtime.enable'); await ask('Log.enable')
     const run = async (f, ...args) => {
       const r = await ask('Runtime.evaluate', { expression: typeof f === 'string' ? f : `(${f})(${args.map((a) => JSON.stringify(a)).join(',')})`, awaitPromise: true, returnByValue: true })
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)

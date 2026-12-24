@@ -1,6 +1,6 @@
 // What people do all day in a chat and what may never go wrong there. Every block is a mistake somebody found once.
 import assert from 'node:assert/strict'
-import { late, until, wait, withEdge } from './edge.mjs'
+import { late, till, until, wait, withEdge } from './edge.mjs'
 
 const only = process.argv[2], failed = []
 await withEdge(async (p) => {
@@ -184,7 +184,7 @@ await withEdge(async (p) => {
     await p.open('?empty&copies&speed=3'); await until(p, has('What do you want to work on?'), 'the start'); await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('[aria-label="Folder: tidepool"]')`, 'the box')
     await wait(150); await p.type('Fix the double charge'); await p.key('Enter'); await until(p, has('1m 0s').replace('1m 0s', 'Claude'), 'the chat'); await wait(400)
     await p.type('Also use port 8080'); assert.ok(!(await text()).includes('1 of 2'), 'typed too late for this test')
-    await until(p, has('1 of 2'), 'the question'); await wait(700); assert.match(await text(), /Enter sends it after/)
+    await until(p, has('1 of 2'), 'the question'); await wait(700); await until(p, has('Enter sends it after'), 'the line that says what Enter does')
     await p.key('Enter'); await wait(250)
     assert.match(await text(), /1 of 2/, 'the question is still open'); assert.match(await text(), /After the question\s+Also use port 8080/); assert.equal(await box(), '')
     await p.type('Only the new ones'); await p.key('Enter'); await until(p, has('2 of 2'), 'words from after the question are the answer')
@@ -211,10 +211,11 @@ await withEdge(async (p) => {
   await test('pictures show small, open large, and are never broken', async () => {
     await open('?full&still&pictures', 'A picture for')
     const pics = () => p.run(() => ({ head: [...document.querySelectorAll('.pic header > span, .pic header .pic-n')].filter((e) => !e.closest('.leaving')).map((e) => e.innerText.trim()).join(' ') || undefined, notes: [...document.querySelectorAll('.pic-no, .chip')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()), broken: [...document.images].filter((i) => i.complete && !i.naturalWidth).length, srcs: [...document.images].map((i) => i.src) }))
-    await until(p, `[...document.querySelectorAll('.pic-t img')].filter((i) => i.complete && i.naturalWidth > 0).length === 4 && document.body.innerText.includes('can’t be loaded')`, 'the small pictures')
-    let a = await pics()
+    await until(p, `[...document.querySelectorAll('.pic-t img')].filter((i) => i.complete && i.naturalWidth > 0).length === 4`, 'the small pictures')
     // Gone, outside the copy and out of it with ..: a name and a quiet note. Never a broken picture, never an address of something else.
-    for (const n of ['moved-away.png can’t be loaded', 'private.png not shown here', 'reference.png not shown here', 'logo.svg can’t be loaded']) assert.ok(a.notes.includes(n), n)
+    // Each note comes when its own picture is given up.
+    for (const n of ['moved-away.png can’t be loaded', 'private.png not shown here', 'reference.png not shown here', 'logo.svg can’t be loaded']) await till(async () => (await pics()).notes.includes(n), n)
+    let a = await pics()
     assert.ok(a.notes.includes('old-guide.png'), 'a picture from elsewhere on the computer is a plain file'); assert.equal(a.broken, 0)
     assert.ok(a.srcs.filter((s) => !s.startsWith('data:')).every((s) => !/sam|\.\.|%2e/i.test(s)), a.srcs.join(' ').slice(0, 300))
     await press('.pic-t'); await until(p, `document.querySelector('.pic img')?.naturalWidth > 0`, 'the large picture'); assert.equal((await pics()).head, 'start-night.png 2 of 5')
@@ -318,11 +319,12 @@ await withEdge(async (p) => {
     const menu = async () => { await press('[aria-label^=Model]'); await until(p, `document.querySelector('.model')`, 'the model menu') }
     await open('?full&still'); await menu(); await press('.model[role=option]', -1); await p.key('Escape')
     assert.match(await p.run(() => localStorage.getItem('choice')), /"agent":"codex"/)
-    const model = async () => { await until(p, `document.querySelector('[aria-label^=Model]')`, 'the model button'); return p.run(() => document.querySelector('[aria-label^=Model]').getAttribute('aria-label')) }
-    await p.open('?full&still&fake&keep', true); assert.match(await model(), /Echo/)
-    await p.open('?full&still&keep', true); assert.match(await model(), /GPT/, 'without it, your choice is back')
-    await p.open('?full&still&fake'); assert.match(await model(), /Echo/); await menu(); await p.run(() => [...document.querySelectorAll('.model')].find((x) => x.innerText.includes('Opus')).click()); await p.key('Escape'); await until(p, `/Opus/.test(document.querySelector('[aria-label^=Model]')?.getAttribute('aria-label'))`, 'the pick')
-    assert.match(await model(), /Opus/, 'a pick made here counts, also with the test agent')
+    // The page starts with the agents it remembers, so the last choice can stand there until the engine has told its list.
+    const model = (name, what) => until(p, `document.querySelector('[aria-label^=Model]')?.getAttribute('aria-label').includes('${name}')`, what)
+    await p.open('?full&still&fake&keep', true); await model('Echo', 'the test agent')
+    await p.open('?full&still&keep', true); await model('GPT', 'without it, your choice is back')
+    await p.open('?full&still&fake'); await model('Echo', 'the test agent'); await menu(); await p.run(() => [...document.querySelectorAll('.model')].find((x) => x.innerText.includes('Opus')).click()); await p.key('Escape'); await until(p, `/Opus/.test(document.querySelector('[aria-label^=Model]')?.getAttribute('aria-label'))`, 'the pick')
+    await wait(700); await model('Opus', 'a pick made here counts, also with the test agent')
   })
   await test('the model menu only lists what each agent has', async () => {
     /// Each header with what is under it, until the next header.
