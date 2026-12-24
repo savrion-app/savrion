@@ -17,6 +17,7 @@ mod frame;
 #[path = "../../../crates/engine/src/hidden.rs"]
 mod hidden;
 mod icon;
+mod last_words;
 mod link;
 #[cfg(target_os = "linux")]
 mod linux_desktop;
@@ -419,6 +420,7 @@ fn main() {
                 shell::begin_notifications(app.handle());
             }
             update::begin(app.handle());
+            last_words::begin(app.handle());
             let told = data.join("closed.once");
             let w = window.clone();
             // Agents go on, and the window comes back from the tray or Dock.
