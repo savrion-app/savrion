@@ -1,0 +1,111 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: gitonce-plain"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "linux / red then all"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "red then all"
+        run: |
+          set +e +o pipefail
+          sed -i 's/match computer::read_plain(file)/match std::fs::read(file)/' crates/engine/src/task.rs; sed -i 's/computer::read_plain_text(&file)/std::fs::read_to_string(\&file)/' crates/agents/src/claude.rs; git diff --stat
+          echo '== without'; cargo test -p agents --lib a_pipe_has_no 2>&1 | grep -E '^error|^test '; cargo test -p engine --bin savrion-engine a_pipe_with_the_values 2>&1 | grep -E '^error|^test '; git checkout -q -- crates; echo '== with'
+          cargo build -p agents --example pretend-terminal; cargo clippy -p engine -p git -p computer -p agents --all-targets -- -D warnings; a=$?; cargo test -p computer -p git -p agents --no-fail-fast; b=$?; cargo test -p engine --no-fail-fast; c=$?; echo RESULT clippy $a computer+git+agents $b engine $c; exit $((a+b+c))
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / measure"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "measure"
+        run: |
+          python3 - <<P
+          import os
+          text=''.join(f'let line_{i} = {i}; // some ordinary text\n' for i in range(45))
+          for d in range(100):
+              os.makedirs(f'/tmp/big/d{d}')
+              for i in range(1000): open(f'/tmp/big/d{d}/f{i}.js','w').write(text + ('error\n' if i%50==0 else ''))
+          P
+          new() { cargo test -p engine --release --bin savrion-engine --no-run --message-format=json 2>/dev/null | python3 -c "import sys,json; print([j['executable'] for j in map(json.loads,filter(lambda l:l.startswith('{'),sys.stdin)) if j.get('executable')][-1])"; }
+          cp "$(new)" /tmp/new
+          git fetch -q --depth 4 origin test/part-gitonce-plain; git checkout -q HEAD~3 -- crates
+          cp "$(new)" /tmp/old; cmp -s /tmp/new /tmp/old && echo SAME-BINARY
+          for r in $(seq 0 14); do for v in old new; do echo "== $v $r"; SAVRION_SEARCH=/tmp/big /tmp/$v search::tests::how_fast --ignored --nocapture --test-threads=1 | grep -E 'files'; done; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / computer agents and engine"
+    runs-on: windows-2025
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "computer agents and engine"
+        run: |
+          cargo clippy -p engine -p computer -p agents --all-targets -- -D warnings && cargo test -p computer -p agents --no-fail-fast && cargo test -p engine --no-fail-fast --bin savrion-engine
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
