@@ -143,7 +143,7 @@ fn many_files() -> World {
         write(&w.user, &name(i), format!("// file {i}\n"));
     }
     commit_all(&w.user, "many");
-    for (branch, n) in [("few", 3), ("fifty", 50), ("lots", 10_000)] {
+    for (branch, n) in [("few", 3), ("ten", 10), ("fifty", 50), ("lots", 10_000)] {
         sh(&w.user, &["switch", "-qc", branch, "main"]);
         for i in 0..n {
             write(&w.user, &name(i), format!("// file {i} of {branch}\n"));
@@ -234,7 +234,7 @@ fn versions_of_opening_a_branch() {
     let ways = std::env::var("SAVRION_WAYS").unwrap();
     let ways: Vec<(&str, &str)> = ways.lines().filter_map(|l| l.split_once('\t')).collect();
     for cache in if cfg!(windows) { vec!["true", "false"] } else { vec!["false"] } {
-        for (branch, rounds, times) in [("few", 12, 2), ("fifty", 8, 2), ("lots", 3, 1)] {
+        for (branch, rounds, times) in [("few", 12, 2), ("ten", 12, 2), ("fifty", 8, 2), ("lots", 3, 1)] {
             // Without it every look is slow, and that says enough with the first one.
             if cfg!(windows) && cache == "false" && branch != "few" {
                 continue;
@@ -300,7 +300,9 @@ fn steps(log: &str, began: f64) -> Vec<Step> {
             }
             let short = |a: &&str| match *a {
                 a if a.len() == 40 && a.bytes().all(|b| b.is_ascii_hexdigit()) => "<id>".to_string(),
-                a => ["few", "fifty", "lots", "main"].iter().fold(a.to_string(), |a, b| a.replace(b, "<branch>")),
+                a => {
+                    ["few", "ten", "fifty", "lots", "main"].iter().fold(a.to_string(), |a, b| a.replace(b, "<branch>"))
+                }
             };
             let words: Vec<String> = rest.iter().map(short).collect();
             let mut what: String = words.join(" ").chars().take(58).collect();
