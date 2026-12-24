@@ -51,6 +51,16 @@ await withEdge(async (p) => {
     await sees('2 comments went to Claude')
   })
 
+  await part('a comment while the agent writes', async () => {
+    // It counts before Enter too, as soon as the agent writes its next words.
+    await open('?full&still'); await task('Fix double charge'); await there('.review .num')
+    await p.run(() => { void savrionDemo.stream('Fix double charge', 'Words that go on. '.repeat(400), 6, 30) }); await wait(500)
+    await press(await nth('.review .num', 3)); await there('.review textarea'); assert.equal(await p.run(() => !!document.querySelector('.tray')), false, 'an empty comment is none')
+    await p.type('Why'); await until(p, `/Why/.test(document.querySelector('.tray')?.innerText)`, 'the comment beside the code, before Enter', 5000)
+    await p.type(' twice?'); await until(p, `/Why twice\\?/.test(document.querySelector('.tray')?.innerText)`, 'all of its words', 5000)
+    assert.equal(await p.run(() => document.activeElement?.value), 'Why twice?', 'you go on typing'); assert.match(await text('.review .bar'), /1 comment/)
+  })
+
   await part('comments beside', async () => {
     // Many comments: the list scrolls inside its own place, and the files and checks above keep theirs.
     await open('?full&still&site&seen', 1366, 820); await task('Fix double charge'); await there('.review .num')

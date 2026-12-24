@@ -54,6 +54,16 @@ export function shape(text: string, infoString: string): Shape {
   kept.set(key, s)
   return s
 }
+/// The same block with more written behind it, as while an answer arrives. The lines that were whole stay the same objects, so what
+/// was coloured and drawn for them stays too. Null: `shape` has to read all of it.
+export function longer(was: Shape, old: string, text: string, infoString: string): Shape | null {
+  const at = old.lastIndexOf('\n'), i = info(infoString)
+  // Before the second line begins, the first can still become a name.
+  if (was.diff || at < 0 || !text.startsWith(old) || (!i.lang && looksLikeDiff(text.slice(at && old.lastIndexOf('\n', at - 1) + 1)))) return null
+  const lines = was.lines.slice(0, -1), start = was.lines[0].n!
+  for (const t of text.slice(at + 1).split('\n')) lines.push({ text: t, n: start + lines.length, k: '' })
+  return { ...was, lines, numbered: was.name ? was.line !== null : !BARE.has(i.lang) && lines.length >= 3, copy: was.name && !i.name ? text.slice(text.indexOf('\n') + 1) : text }
+}
 function read(text: string, infoString: string): Shape {
   const i = info(infoString), raw = text.split('\n')
   if (i.diff || (!i.lang && looksLikeDiff(text))) return change(raw, i, text)

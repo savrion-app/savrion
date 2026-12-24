@@ -1,5 +1,5 @@
 import './review.css'
-import { memo, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { undoMerge } from './ask'
 import { arrived, number, sendOnce } from './once'
 import { MergeLine, offer, useMerge } from './merge'
@@ -102,7 +102,8 @@ function Open({ task, file }: { task: Task; file?: string }) {
   const again = useRef(put); again.current = put
   // Before the window draws, so you never see anything jump.
   useLayoutEffect(() => {
-    const b = box.current!, ro = new ResizeObserver(() => again.current()); ro.observe(b); for (const c of b.children) ro.observe(c)
+    // A file that is read gets another height, and then another header can stand at the bottom edge.
+    const b = box.current!, ro = new ResizeObserver(() => { again.current(); peek() }); ro.observe(b); for (const c of b.children) ro.observe(c)
     return () => ro.disconnect()
   }, [])
   useLayoutEffect(() => { again.current(); peek() })
@@ -157,6 +158,9 @@ function Open({ task, file }: { task: Task; file?: string }) {
     else save({ ...mine, comments: [...mine.comments, { id: Date.now(), file, ...from, to, code: d.text.slice(a, b + 1).join('\n'), text: '', fix: true, open: true }] })
   }
   const change = (c: Comment | null, old: Comment) => save({ ...mine, comments: c ? mine.comments.map((x) => (x.id === old.id ? c : x)) : mine.comments.filter((x) => x.id !== old.id) })
+  // One set for all files, that stays the same, so that a file is only drawn again when something in it changed.
+  const acts = useRef<Acts>(null!), to = useRef<Acts>({ show: (path) => acts.current.show(path), mark: (path) => acts.current.mark(path), pick: (path, a, b, done) => acts.current.pick(path, a, b, done), change: (c, old) => acts.current.change(c, old) }).current
+  acts.current = { show, change, mark: (path) => { const f = files?.find((x) => x.path === path); if (f) read(f) }, pick: (path, a, b, done) => { if (done) comment(path, a, b); else setCur({ file: path, a, b }) } }
   const onWay = useRef(false)
   const keptNow = () => keep.get<Mine>(key, { read: [], comments: [] })
   /// Sends these as one message. Its number stays with them until the engine answers, also when the window closes.
@@ -292,7 +296,9 @@ function Open({ task, file }: { task: Task; file?: string }) {
 
   // ---------- which changes you see, and how
   const cols = useCols(box, wraps), chat = chatOf(task)
-  useSignal(chat.signal); useEffect(() => { void chat.load() }, [chat])
+  // Only what happens in the chat counts here, not the words of an answer that is still being written. What you type in a comment shows
+  // beside the code too: it is in the comment already, and is seen when the next words come.
+  useSyncExternalStore(chat.signal.sub, () => `${chat.state} ${chat.more} ${chat.events.length} ${chat.events.at(-1)?.seq} ${mine.comments.map((c) => c.text).join('\n')}`); useEffect(() => { void chat.load() }, [chat])
   // Before every message of yours the engine keeps how the files were. Since the first message is the same as everything.
   // After a merge it counts from the first message that came then: what is merged isn't a change anymore.
   const rows = chat.rows.list, mark = rows.findLastIndex((r) => r.k === 'me' && r.commit), cut = rows.findLastIndex((r, i) => i < mark && r.k === 'line' && r.icon === 'merge')
@@ -339,9 +345,9 @@ function Open({ task, file }: { task: Task; file?: string }) {
   const right = useSettings().sidebar === 'right', cards = !small && !(files?.length === 0 && !since) && <div className="review-l" data-part="panel"><header><h2>{heading}</h2>{more}</header>
           {sinceText}
           <div className="scroll" tabIndex={-1}>
-            {main.map((f) => <FileCard key={f.path} f={f} on={at === f.path || (!at && f === shown[0])} read={isRead(f)} n={mine.comments.filter((c) => c.file === f.path).length} show={() => show(f.path)} mark={() => read(f)} />)}
+            {main.map((f) => <FileCard key={f.path} f={f} on={at === f.path || (!at && f === shown[0])} read={isRead(f)} n={mine.comments.filter((c) => c.file === f.path).length} to={to} />)}
             {other.length > 0 && main.length > 0 && <button type="button" className="nav quiet" aria-expanded={rest} onClick={() => setRest(!rest)}><Icon n="chevron-right" className="tw" /><span>{count(other.length, 'other file')}</span></button>}
-            {rest && main.length > 0 && other.map((f) => <FileCard key={f.path} f={f} on={at === f.path} read={isRead(f)} n={0} show={() => show(f.path)} mark={() => read(f)} />)}
+            {rest && main.length > 0 && other.map((f) => <FileCard key={f.path} f={f} on={at === f.path} read={isRead(f)} n={0} to={to} />)}
             {(files?.length !== 0 || !!task.checks?.length) && <Checks task={task} />}
             {ai}
             {/* One website is the Run it line below. Several programs, or one without an address, stand here. */}
@@ -366,8 +372,8 @@ function Open({ task, file }: { task: Task; file?: string }) {
               : <div className="rv-none"><span className="rv-none-i"><Icon n="file-diff" z={22} /></span><h3>{waits ? `${who} hasn’t changed any files yet` : `${who} didn’t change any files`}</h3>
                 <p>{waits ? 'What it changes shows up here as it works.' : 'Nothing to read or merge here. Ask for a change in the chat, and it shows up here.'}</p>
                 {!waits && <B k="pri" icon="message-square" onClick={toChat}>Go on in the chat</B>}</div>)}
-            {shown.map((f) => <Section key={f.path + since} as={waits ? null : state} task={task} f={f} from={since} box={box} parts={parts} read={isRead(f)} mark={() => read(f)} eKey={f === eFile} cur={cur?.file === f.path ? cur : null} cols={cols}
-              comments={mine.comments.filter((c) => c.file === f.path)} pick={(a, b, done) => { if (done) comment(f.path, a, b); else setCur({ file: f.path, a, b }) }} change={change} first={f === shown[0]} />)}</Over>
+            {shown.map((f) => <Section key={f.path + since} as={waits ? null : state} task={task} f={f} from={since} box={box} parts={parts} read={isRead(f)} eKey={f === eFile ? keyOf('read') : null} k={scale()} who={who} to={to} cur={cur?.file === f.path ? cur : null} cols={cols}
+              comments={mine.comments.filter((c) => c.file === f.path)} first={f === shown[0]} />)}</Over>
           </div>
           {small && unsent.length > 0 && <div className="review-dock small">{tray}</div>}
           <Finding box={() => box.current} look={reviewFinds(shown, diffOf, toLine)} stamp={`${since} ${task.lines.added} ${task.lines.removed} ${shown.length}`} />
@@ -467,27 +473,32 @@ function useCols(box: RefObject<HTMLDivElement | null>, on: boolean) {
 }
 /// Without the agent's own reason for a file, its card says how much changed. That tells you how long it takes to read.
 const sizeOf = (f: FileChange) => f.binary ? 'Not text' : f.state === 'added' ? `New, ${count(f.added, 'line')}` : f.state === 'removed' ? `Deleted, ${count(f.removed, 'line')}` : f.state === 'renamed' && !f.added && !f.removed ? 'Only renamed' : count(f.added + f.removed, 'changed line')
-const FileCard = ({ f, on, read, n, show, mark }: { f: FileChange; on: boolean; read: boolean; n: number; show: () => void; mark: () => void }) => {
+type Acts = { show: (path: string) => void; mark: (path: string) => void; pick: (path: string, a: number, b: number, done: boolean) => void; change: (c: Comment | null, old: Comment) => void }
+/// The list of files comes anew after each change, also for the files that stayed as they were.
+const sameFile = (a: FileChange, b: FileChange) => a === b || (Object.keys({ ...a, ...b }) as (keyof FileChange)[]).every((k) => a[k] === b[k])
+const FileCard = memo(({ f, on, read, n, to }: { f: FileChange; on: boolean; read: boolean; n: number; to: Acts }) => {
   const what = f.why ? shown(f.why) : `${sizeOf(f)}, in ${shownName(dir(f.path).slice(0, -1)) || 'the top folder'}`
   return <div className={cx('fcard', on && 'on', read && 'read')}>
-    <button type="button" className={cx('check', read && 'in')} role="checkbox" aria-checked={read} aria-label={`${shownName(base(f.path))} is read`} title={read ? 'Read. Click to mark it as not read' : 'Mark as read'} onClick={mark}><i>{read && <Icon n="check" z={11} />}</i></button>
-    <button type="button" className="fcard-b" data-path={f.path} title={`${shownName(f.path)}\n${what}`} aria-current={on || undefined} onClick={show}><b>{shownName(base(f.path))}</b>{n > 0 && <em aria-label={count(n, 'comment')}><Icon n="message-square" z={12} />{n}</em>}<Pm a={f.added} d={f.removed} /></button>
+    <button type="button" className={cx('check', read && 'in')} role="checkbox" aria-checked={read} aria-label={`${shownName(base(f.path))} is read`} title={read ? 'Read. Click to mark it as not read' : 'Mark as read'} onClick={() => to.mark(f.path)}><i>{read && <Icon n="check" z={11} />}</i></button>
+    <button type="button" className="fcard-b" data-path={f.path} title={`${shownName(f.path)}\n${what}`} aria-current={on || undefined} onClick={() => to.show(f.path)}><b>{shownName(base(f.path))}</b>{n > 0 && <em aria-label={count(n, 'comment')}><Icon n="message-square" z={12} />{n}</em>}<Pm a={f.added} d={f.removed} /></button>
   </div>
-}
+}, (a, b) => a.on === b.on && a.read === b.read && a.n === b.n && a.to === b.to && sameFile(a.f, b.f))
 type Sel = { file: string; a: number; b: number; /** The end that moves, and the one that stays. */ head?: number; tail?: number }
 /// `y`: where a line stands in this file. `at`: which line stands there, and how far above it starts.
 type Part = { el: HTMLElement; d: Diff | null; y: (line: number) => number; at: (y: number) => [number, number] | null }
 
 const DirectActs = part(() => import('./folder').then((m) => m.DirectActs))
-type SProps = { /** The state the list is of. Another one, and the lines are read again too: what you see is what gets merged. */ as: string | null; task: Task; f: FileChange; from: string | null; box: RefObject<HTMLDivElement | null>; parts: Map<string, Part>; read: boolean; mark: () => void; /** The file that E marks: only it shows the key. */ eKey: boolean; cur: Sel | null; cols: number; comments: Comment[]; pick: (a: number, b: number, done: boolean) => void; change: (c: Comment | null, old: Comment) => void; first: boolean }
-function Section({ as, task, f, from: since, box, parts, read, mark, eKey, cur, cols, comments, pick, change, first }: SProps) {
-  const [near, setNear] = useState(first), { d, problem } = useDiff(task, f, near, since, as), el = useRef<HTMLElement>(null), k = scale(), h = 22 * k, gap = 28 * k
+type SProps = { /** The state the list is of. Another one, and the lines are read again too: what you see is what gets merged. */ as: string | null; task: Task; f: FileChange; from: string | null; box: RefObject<HTMLDivElement | null>; parts: Map<string, Part>; read: boolean; /** The key that marks it: only for the file that it marks now. */ eKey: string | null; /** How large text is. */ k: number; who: string; to: Acts; cur: Sel | null; cols: number; comments: Comment[]; first: boolean }
+/// Of the task only its id and its agent (`who`) are drawn here, so its other news doesn't count.
+const sameSection = (a: SProps, b: SProps) => (Object.keys(a) as (keyof SProps)[]).every((k) => k === 'task' ? a.task.id === b.task.id : k === 'f' ? sameFile(a.f, b.f) : k === 'comments' ? a.comments.length === b.comments.length && a.comments.every((c, i) => c === b.comments[i]) : a[k] === b[k])
+const Section = memo(({ as, task, f, from: since, box, parts, read, eKey, k, who, to: acts, cur, cols, comments, first }: SProps) => {
+  const [near, setNear] = useState(first), { d, problem } = useDiff(task, f, near, since, as), el = useRef<HTMLElement>(null), h = 22 * k, gap = 28 * k
   // A diff is read shortly before you get there.
   useEffect(() => {
     const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { setNear(true); io.disconnect() } }, { root: box.current, rootMargin: '1500px 0px' })
     io.observe(el.current!); return () => io.disconnect()
   }, [])
-  const now = useRef({ pick, cur }); now.current = { pick, cur }
+  const pick = (a: number, b: number, done: boolean) => acts.pick(f.path, a, b, done), now = useRef({ pick, cur }); now.current = { pick, cur }
   /// Press a number for one line, drag for more, or press Shift for everything from the marked line to here.
   const tap = useRef((i: number, e: PointerEvent | null) => {
     const was = now.current.cur, from = e?.shiftKey && was ? (i < was.a ? was.b : was.a) : i
@@ -537,7 +548,7 @@ function Section({ as, task, f, from: since, box, parts, read, mark, eKey, cur, 
     const seg = (to: number) => <Seg key={'s' + from} d={d} from={from} to={to} h={h} gap={gap} cols={cols} mark={marked} tap={tap} />
     for (const { c, i, end } of at) {
       if (end >= from) { body.push(seg(end + 1)); from = end + 1 }
-      body.push(<CommentBox key={c.id} c={c} change={change} lost={i < 0} who={agentName(task.agent)} />)
+      body.push(<CommentBox key={c.id} c={c} change={acts.change} lost={i < 0} who={who} />)
     }
     if (from < d.length) body.push(seg(d.length))
   }
@@ -547,18 +558,18 @@ function Section({ as, task, f, from: since, box, parts, read, mark, eKey, cur, 
         {/* One right edge for every file: the place of Open stays when a file can't be opened, and Read is as wide as Mark as read. The
             shortcut is in the tooltip, for the file you are at. */}
         <span className="sect-a">{f.state !== 'removed' && !f.binary && !/^([a-z]:)?\//i.test(f.path) ? <B k="gho" h={26} icon="external-link" lab={`Open ${shownName(base(f.path))} in your editor`} onClick={() => edit(task, f.path, d ? firstOf(d) : null)} /> : <i className="sect-sp" aria-hidden />}
-          <B k="gho" className={cx('rd-b', read && 'in')} title={read ? 'Read. Click to mark it as not read' : eKey ? `Mark as read, ${keyOf('read')}` : 'Mark as read'} aria-pressed={read} onClick={mark}><i className={cx('mcheck', read && 'in')} aria-hidden>{read && <Icon n="check" z={11} />}</i><span className="rd-t" data-w="Mark as read">{read ? 'Read' : 'Mark as read'}</span></B></span></header>
+          <B k="gho" className={cx('rd-b', read && 'in')} title={read ? 'Read. Click to mark it as not read' : eKey ? `Mark as read, ${eKey}` : 'Mark as read'} aria-pressed={read} onClick={() => acts.mark(f.path)}><i className={cx('mcheck', read && 'in')} aria-hidden>{read && <Icon n="check" z={11} />}</i><span className="rd-t" data-w="Mark as read">{read ? 'Read' : 'Mark as read'}</span></B></span></header>
       {f.why && <p className="sect-why" dir="auto">{shown(f.why)}</p>}
       {none || problem ? <p className="file-n">{none ?? problem!.text}</p> : d ? <div className="code">{body}</div> : <div style={{ height: (f.added + f.removed + 8) * h }}>{near && <Ghost n={6} />}</div>}
     </section>
   )
-}
+}, sameSection)
 type SegProps = { d: Diff; from: number; to: number; h: number; gap: number; cols: number; mark: { a: number; b: number } | null; tap: (i: number, e: PointerEvent | null) => void }
 const Seg = memo(({ d, from, to, h, gap, cols, mark, tap }: SegProps) => <div data-from={from} data-to={to}><Lines d={d} from={from} to={to} h={h} gap={gap} cols={cols} mark={mark} onLine={tap} /></div>,
   (a, b) => a.d === b.d && a.from === b.from && a.to === b.to && a.h === b.h && a.gap === b.gap && a.cols === b.cols && ((a.mark?.a === b.mark?.a && a.mark?.b === b.mark?.b) || !(inside(a) || inside(b))))
 const inside = ({ mark: m, from, to }: SegProps) => !!m && m.b >= from && m.a < to
 
-function CommentBox({ c, change, lost, who }: { c: Comment; change: SProps['change']; lost: boolean; who: string }) {
+function CommentBox({ c, change, lost, who }: { c: Comment; change: Acts['change']; lost: boolean; who: string }) {
   const el = useRef<HTMLTextAreaElement>(null), [text, setText] = useState(c.text)
   useEffect(() => { if (c.open) el.current?.focus() }, [c.open])
   const done = () => change(text.trim() ? { ...c, text, open: false } : null, c)
