@@ -1,0 +1,133 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: hang3"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / prove"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "prove"
+        run: |
+          mkdir -p out
+          cat > "$RUNNER_TEMP/hunt.ps1" <<'E1'
+          param([string]$Exe, [string]$Mode, [int]$Rounds, [int]$Copies, [int]$Limit)
+          $ErrorActionPreference = 'Continue'
+          $out = "$PWD\out"; New-Item -ItemType Directory -Force $out | Out-Null
+          $cdb = @('C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe', 'C:\Program Files\Windows Kits\10\Debuggers\x64\cdb.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
+          "cdb: $cdb" | Out-File -Append -Encoding utf8 "$out\rows.txt"
+          function Below($id, $all) { foreach ($p in $all | Where-Object { $_.ParentProcessId -eq $id }) { $p; Below $p.ProcessId $all } }
+          function Show-Hang($id, $file) {
+            $all = Get-CimInstance Win32_Process
+            $mine = @($all | Where-Object { $_.ProcessId -eq $id }) + @(Below $id $all)
+            "== $(Get-Date -Format o) the test and what it started" | Out-File -Append $file
+            $mine | Format-List ProcessId, ParentProcessId, Name, CreationDate, HandleCount, CommandLine | Out-File -Append -Width 400 $file
+            "== programs whose parent is gone" | Out-File -Append $file
+            $all | Where-Object { $q = $_.ParentProcessId; $_.Name -match 'powershell|cmd|conhost|git|ping|engine|savrion' -and -not ($all | Where-Object { $_.ProcessId -eq $q }) } | Format-Table ProcessId, ParentProcessId, Name, CommandLine | Out-File -Append -Width 400 $file
+            "== threads" | Out-File -Append $file
+            foreach ($m in $mine) { try { $x = Get-Process -Id $m.ProcessId; "$($x.Name) $($x.Id) cpu $($x.CPU)" | Out-File -Append $file; $x.Threads | Format-Table Id, ThreadState, WaitReason, StartTime, TotalProcessorTime | Out-File -Append $file } catch { "$_" | Out-File -Append $file } }
+            "== pipes" | Out-File -Append $file
+            [IO.Directory]::GetFiles('\\.\pipe\') | Where-Object { $_ -match 'savrion|PSHost' } | Out-File -Append $file
+            if ($cdb) { foreach ($m in $mine) { "== stacks of $($m.Name) $($m.ProcessId)" | Out-File -Append $file; & $cdb -pv -p $m.ProcessId -y (Split-Path $Exe) -c '~*k 60;qd' 2>&1 | Out-File -Append -Width 300 $file } }
+          }
+          $name = 'pipe::tests::programs_we_started_are_not_let_in'
+          $bad = 0; $times = @()
+          for ($n = 1; $n -le $Rounds; $n++) {
+            $began = Get-Date; $all = @()
+            for ($c = 1; $c -le $Copies; $c++) {
+              $a = if ($Mode -eq 'all') { @('--nocapture') } else { @('--exact', $name, '--nocapture') }
+              $p = Start-Process -FilePath $Exe -ArgumentList $a -PassThru -NoNewWindow -WorkingDirectory "$PWD\crates\engine" -RedirectStandardOutput "$out\$Mode-$n-$c.txt" -RedirectStandardError "$out\$Mode-$n-$c.err.txt"
+              $null = $p.Handle
+              $all += [pscustomobject]@{ P = $p; C = $c; Over = $false }
+            }
+            while (@($all | Where-Object { -not $_.Over }).Count) {
+              foreach ($x in $all | Where-Object { -not $_.Over }) {
+                $ms = ((Get-Date) - $began).TotalSeconds
+                if ($x.P.HasExited) {
+                  $x.Over = $true; $s = ($x.P.ExitTime - $x.P.StartTime).TotalSeconds; $times += $s
+                  if ($x.P.ExitCode -ne 0) { $bad++; ("$Mode $n.$($x.C): RED, code $($x.P.ExitCode), {0:n1} s: " -f $s) + ((Select-String -Path "$out\$Mode-$n-$($x.C).txt" -Pattern '\.\.\. FAILED' | ForEach-Object Line) -join '; ') | Out-File -Append -Encoding utf8 "$out\rows.txt" }
+                } elseif ($ms -gt $Limit) {
+                  $x.Over = $true; $bad++; "$Mode $n.$($x.C): HANGS after $Limit s" | Out-File -Append -Encoding utf8 "$out\rows.txt"
+                  Show-Hang $x.P.Id "$out\hang-$Mode-$n-$($x.C).txt"
+                  & taskkill /T /F /PID $x.P.Id | Out-Null
+                }
+              }
+              Start-Sleep -Milliseconds 100
+            }
+          }
+          $t = $times | Sort-Object
+          "$Mode, $Copies at once: $($Rounds * $Copies) times, $bad red or hanging. Seconds: shortest {0:n1}, middle {1:n1}, longest {2:n1}" -f $t[0], $t[[int][math]::Floor($t.Count / 2)], $t[-1] | Out-File -Append -Encoding utf8 "$out\rows.txt"
+          exit 0
+          
+          E1
+          cat > "$RUNNER_TEMP/fix.patch" <<'E2'
+          diff --git a/crates/engine/src/pipe.rs b/crates/engine/src/pipe.rs
+          index 4434c9c5..831c60d9 100644
+          --- a/crates/engine/src/pipe.rs
+          +++ b/crates/engine/src/pipe.rs
+          @@ -297,15 +297,17 @@ mod tests {
+                   c.args(["/c", "powershell", "-NoProfile", "-Command", &open])
+                       .stdout(std::process::Stdio::piped());
+                   let child = c.spawn().unwrap();
+          -        let accepted = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+          -            let said = tokio::task::spawn_blocking(move || child.wait_with_output().unwrap());
+          +        let accepted = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+          +            // Not `spawn_blocking`: a test that fails would wait there for a program that waits for the test.
+          +            let (tell, said) = tokio::sync::oneshot::channel();
+          +            std::thread::spawn(move || tell.send(child.wait_with_output().unwrap()));
+                       tokio::select! {
+          -                _ = door.accept() => panic!("it was let in"),
+          +                came = door.accept() => panic!("it was let in, or the door broke: {came:?}"),
+                           said = said => String::from_utf8_lossy(&said.unwrap().stdout).trim().to_owned(),
+                       }
+                   });
+                   assert_eq!(
+          -            accepted.await.unwrap(),
+          +            accepted.await.expect("the program ends in time"),
+                       "-1",
+                       "the connection is closed at once"
+                   );
+          E2
+          cargo build --workspace --examples --locked > out/examples.txt 2>&1
+          build() { exe=$(cargo test -p engine --locked --bins --no-run --message-format=json 2> out/build-$1.txt | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const l of s.split("\n")){try{const j=JSON.parse(l);if(j.reason==="compiler-artifact"&&j.profile.test&&j.executable&&j.target.name==="savrion-engine")console.log(j.executable)}catch{}}})' | tail -1); echo "== $1: $exe" | tee -a out/rows.txt; }
+          go() { powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$RUNNER_TEMP/hunt.ps1")" -Exe "$exe" -Mode "$1" -Rounds "$2" -Copies "$3" -Limit "$4"; }
+          P=crates/engine/src/pipe.rs
+          old() { git checkout -q $P; git apply -R --ignore-whitespace "$RUNNER_TEMP/fix.patch"; }
+          new() { git checkout -q $P; }
+          keep() { for f in out/one-* out/hang-*; do if [ -e "$f" ]; then cp "$f" "out/$1-$(basename "$f")"; fi; done; }
+          late() { sed -i "s/\"\$p=New-Object/\"Start-Sleep $1; \$p=New-Object/" $P; echo "late $1: $(grep -c "Start-Sleep $1" $P)" | tee -a out/rows.txt; }
+          letin() { sed -i 's/if known \&\& !started_by(who, std::process::id()) \&\& !agents::is_ours(who)/if known/' $P; echo "let in: $(grep -c 'if known {' $P)" | tee -a out/rows.txt; }
+          old; letin; build old-letin; go one 2 1 90; keep old-letin
+          new; letin; build new-letin; go one 2 1 90; keep new-letin
+          new; build new; go one 30 1 120; keep new
+          cargo clippy -p engine --locked --all-targets -- -D warnings > out/clippy.txt 2>&1 && echo "ok clippy" >> out/rows.txt || echo "NOT RIGHT clippy" >> out/rows.txt
+          cargo fmt --all --check && echo "ok format" >> out/rows.txt || echo "NOT RIGHT format" >> out/rows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
