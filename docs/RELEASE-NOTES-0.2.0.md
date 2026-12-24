@@ -6,7 +6,7 @@ You can now do more without leaving Savrion: read a PDF, Word file or web page b
 
 Everyone else gets 0.2.0 through Savrion’s own update. It doesn’t restart by itself while an agent works. A `.deb` copy asks for your computer’s password first. Still on 0.1.0? [Read this before you upgrade](https://github.com/savrion-app/savrion/blob/main/docs/guide/what-changed.md#before-you-upgrade-from-010).
 
-## What’s new since 0.1.3
+## What’s new since 0.1.2
 
 - **Files beside the chat.** Open PDF, Word, Excel, PowerPoint, pictures, web pages, film and sound next to your chat. Word and PowerPoint show the text, not the layout. Web pages open with scripts and internet off.
 - **Change a text file yourself.** Open it in **Files**, choose the pencil, then **Save**. If an agent changed the same file meanwhile, Savrion asks which text to keep.
@@ -36,6 +36,7 @@ It’s on by default. Turn it off in **Settings → Agents and models**.
 
 ## Repaired
 
+- **Frozen window:** the window no longer freezes when you scroll up while a message waits.
 - **All systems:** an agent that keeps crashing at the start is no longer started again and again. After three times Savrion stops and offers **Try again**.
 - **Windows:** when setup refuses an update, Savrion opens again in most cases and says why.
 - **Mac and Linux:** after an update, the new window could go on with the old version’s engine. Now the new engine takes over once your agents are done.
@@ -51,7 +52,6 @@ It’s on by default. Turn it off in **Settings → Agents and models**.
 - **Windows:** Savrion finds an old Codex from npm and says that it’s too old. It used to say “Not installed”.
 - **Linux:** Settings says how your copy gets a new version. A `.deb` waits for the Restart button. An `.rpm` you install yourself.
 - **Linux:** opening many chats no longer fills the memory.
-- **Frozen window:** the window no longer freezes when you scroll up while a message waits. This repair is also in 0.1.3.
 - **A new agent:** when you come back to Savrion after installing one, it looks again within ten seconds, also after a quick install.
 - **An old Git:** Savrion says which Git it found and what to do on your system. Apple’s own Git on a Mac can be too old, such as 2.39.5. Savrion then gives the command to install a newer one with Homebrew.
 - **Mac and Linux:** Savrion takes a file name that begins with a colon as a plain name.

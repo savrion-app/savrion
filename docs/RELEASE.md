@@ -103,7 +103,7 @@ The last command downloads every file from Latest as a visitor. If it says NOT R
 ```bash
 # only if it is wrong
 gh release edit v$V --repo $R --prerelease --latest=false
-gh release edit v0.1.3 --repo $R --latest
+gh release edit v0.1.2 --repo $R --latest
 ```
 
 **11. Coordinator: see it work.** Let a separate copy of the version before it, never the owner's own, find the update with **Settings → General → Check now**. Only then change the version in the links of `README.md`, `docs/guide/start.md`, `docs/guide/faq.md`, `docs/guide/download-windows.svg` and the website.
@@ -303,9 +303,9 @@ node packaging/release.mjs sign-all <folder> "E:\savrion-update.pem" news.txt --
 
 The version comes from `Cargo.toml` of the checkout; the Windows installer must say the same version. `node packaging/test-release-all.mjs` checks the tool with a key made in the test.
 
-The lists that end in `.txt` are read by copies up to 0.1.3, which don't look at `LSMinimumSystemVersion`. So as long as `macos-arm64.txt` and `macos-x64.txt` offer the newest version, `MACOSX_DEPLOYMENT_TARGET` in `mac-build.yml` stays 11.0, and `check-release.mjs` looks at that.
+The lists that end in `.txt` are read by copies up to 0.1.2, which don't look at `LSMinimumSystemVersion`. So as long as `macos-arm64.txt` and `macos-x64.txt` offer the newest version, `MACOSX_DEPLOYMENT_TARGET` in `mac-build.yml` stays 11.0, and `check-release.mjs` looks at that.
 
-The other way: after step 8, delete exactly `macos-arm64.txt` and `macos-x64.txt` from `upload` (22 files are left, `.2.txt` stays), and give `check-release.mjs` `--no-old-mac-lists` after the folder for `upload`, `draft` and `published`. No Mac with 0.1.3 or older then hears of the new version.
+The other way: after step 8, delete exactly `macos-arm64.txt` and `macos-x64.txt` from `upload` (22 files are left, `.2.txt` stays), and give `check-release.mjs` `--no-old-mac-lists` after the folder for `upload`, `draft` and `published`. No Mac with 0.1.2 or older then hears of the new version.
 
 What each system does with a list:
 
@@ -360,19 +360,19 @@ Withdraw a faulty release and verify what Latest serves. This does not undo inst
 
 ### Change the update key
 
-Copies up to 0.1.3 know only the first key and read `<platform>.txt`. From the version with the new key on a copy knows only the new key and reads `<platform>.2.txt`. Each release has both lists for every file, with the same text and another signature, so nobody is left behind.
+Copies up to 0.1.2 know only the first key and read `<platform>.txt`. From the version with the new key on a copy knows only the new key and reads `<platform>.2.txt`. Each release has both lists for every file, with the same text and another signature, so nobody is left behind.
 
 1. The key holder double-clicks `packaging/NEW-KEY.cmd` in a checkout and passes on the public half: one line of 128 letters and digits.
 2. **Before the build of 0.2.0**, run `node packaging/release.mjs trust <public half>` and commit. It puts the new key and the new list name in `apps/desktop/src/update/source.rs`, and takes the first key out. Compare the key with `savrion-new-update-key-public.txt` of the key holder: with a wrong key here, no copy that has 0.2.0 can ever update itself. `node packaging/release.mjs which` must now say `OLD key, NEW key`.
 3. Sign 0.2.0 and every release after it with both keys, and attach **both** kinds of list to the release. `node packaging/owner.mjs ready <folder>` makes the double-click file for it, see below.
-4. Once hardly anyone has 0.1.3 or older, empty `OLD` in `packaging/release.mjs`. Only the new key signs then.
+4. Once hardly anyone has 0.1.2 or older, empty `OLD` in `packaging/release.mjs`. Only the new key signs then.
 
 | Copy | `<platform>.txt`, old key | `<platform>.2.txt`, new key | Its list is missing |
 | --- | --- | --- | --- |
-| 0.1.3 and older | Any newer version | Doesn't read it, and refuses it | No update; a check by hand says it couldn't check |
+| 0.1.2 and older | Any newer version | Doesn't read it, and refuses it | No update; a check by hand says it couldn't check |
 | 0.2.0 and newer | Doesn't read it, and refuses it | Any newer version | The same |
 
-- Somebody with the old key can still make updates for copies that never went past 0.1.3, if they can also change what those copies fetch from the GitHub release. They can do nothing to a copy that has 0.2.0.
+- Somebody with the old key can still make updates for copies that never went past 0.1.2, if they can also change what those copies fetch from the GitHub release. They can do nothing to a copy that has 0.2.0.
 - A release without the `.2.txt` lists stops all updates for new copies without a message, until the next good release. Check both names after publishing.
 - The password is all that protects a key file that somebody finds: at least five random words. `release.mjs key` puts 2,000,000 rounds on it (PBKDF2), so each guess costs about half a second on a personal computer. A key made before 23 December 2026 has 2,048 rounds and still opens.
 - Keep the new key in two places. Without it no copy with 0.2.0 or newer can update itself.

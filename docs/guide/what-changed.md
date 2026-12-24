@@ -2,13 +2,13 @@
 
 This page describes **0.2.0**. [Release notes of 0.2.0](../RELEASE-NOTES-0.2.0.md) · [Release notes of 0.1.1](../RELEASE-NOTES-0.1.1.md)
 
-- **Coming from 0.1.1, 0.1.2 or 0.1.3?** Read [New in 0.2.0](#new-in-020). Your data keeps the same format.
+- **Coming from 0.1.1 or 0.1.2?** Read [New in 0.2.0](#new-in-020). Your data keeps the same format.
 - **Still on 0.1.1 on a Mac or Linux?** [Download the newest version](https://github.com/savrion-app/savrion/releases/latest) again yourself. In 0.1.1 the page was drawn far too large, so its update button may be out of reach.
 - **Coming from the Windows 0.1.0 beta?** First read [Before you upgrade from 0.1.0](#before-you-upgrade-from-010).
 
 ## New in 0.2.0
 
-This is what changed since 0.1.3.
+This is what changed since 0.1.2.
 
 ### Files and branches
 
@@ -55,6 +55,7 @@ The search in Settings and **Ctrl K** also find most of them by the old name.
 
 ### Repaired
 
+- The window no longer freezes when you scroll up in a chat while a message waits.
 - What you change in an earlier message is kept until you send or cancel it, also after a restart or in a window of its own.
 - Undo now also brings back most of an agent’s edits when the clock of your computer or of a network drive is wrong. When Savrion can’t tell who changed a file, the file stays as it is and Savrion names it. You can still choose it by name. On a Mac, and on some drives of Linux, Undo can still miss what a command did when the clock of a drive is behind. [Known limitations](../GAPS.md).
 - With **Plan first** you see Claude’s newest plan before Savrion asks if it can start. If no plan came, choose **Ask for the plan again**. In one rare case an older plan can still show, so read the plan before you start it.
@@ -65,16 +66,11 @@ The search in Settings and **Ctrl K** also find most of them by the old name.
 - On Windows, Savrion finds an old Codex from npm and says that it’s too old. It used to say “Not installed”.
 - On Linux, **Settings → General → Look for new versions** says how your copy gets a new version: a .deb waits for the Restart button, and an .rpm you install yourself.
 - On Linux, opening many chats no longer fills the memory.
-- The repair of 0.1.3, below, is in 0.2.0 too.
 - When you come back to Savrion after installing an agent, it looks again within ten seconds, also after a quick install.
 - If your Git is too old, Savrion says which one it found and what to do on your system. Apple’s own Git on a Mac can be too old, such as 2.39.5. Savrion then gives the command to install a newer one with Homebrew.
 - On Mac and Linux, Savrion takes a file name that begins with a colon as a plain name.
 - Savrion still needs macOS 13.3 or newer. On an older Mac it now says so before it changes anything.
 - A new chat that waits for its agent no longer shows twice in the sidebar for a moment.
-
-## New in 0.1.3
-
-One repair: the window no longer freezes when you scroll up in a chat while a message waits. [Release notes of 0.1.3](https://github.com/savrion-app/savrion/releases/tag/v0.1.3).
 
 ## Before you upgrade from 0.1.0
 
