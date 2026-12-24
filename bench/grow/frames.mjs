@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { sleep, windows, withWindow } from '../../ui/test/window/kit.mjs'
+import { withEdge } from '../../ui/test/edge.mjs'
 
 const out = process.argv[3], str = JSON.stringify; mkdirSync(out, { recursive: true })
 const log = (l) => { console.log(l); appendFileSync(join(out, 'frames.txt'), l + '\n') }
@@ -30,6 +31,8 @@ const HOOK = `(() => {
     for (const [a, from] of l) { if (a.playState === 'idle' || a.playState === 'finished') { held.delete(a); continue } const end = a.effect?.getComputedTiming().endTime ?? 0; if (end === Infinity) { a.currentTime = 0; continue } const at = (step - from) * 20; if (at >= end) { held.delete(a); a.finish() } else a.currentTime = at }
     const two = () => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); await two(); hold(); await two(); return held.size
   }
+  // How long an agent works counts on, and would be another picture each time.
+  const at = Date.now(), Was = Date; window.Date = class extends Was { constructor(...a) { if (a.length) super(...a); else super(at) } static now() { return at } }
   const s = document.createElement('style'); s.textContent = '* { caret-color: transparent !important; cursor: none !important }'; document.head.append(s)
   return 1
 })()`
@@ -52,9 +55,11 @@ const scenes = [
   { name: 'settings go', before: [open(A), key(',', 'ctrlKey: true')], needs: '.set-in', act: open(B) },
 ]
 let bad = 0
-await withWindow(() => '<!doctype html>', async (w) => {
+// EDGE=1: in Edge without a window, to try the scenes on a PC.
+const shown = (use) => process.env.EDGE ? withEdge(async (p) => { await p.size(1366, 820); await p.media({ 'prefers-reduced-motion': 'no-preference' }); await p.open('?full&still&motion'); await use({ main: { run: p.run, type: p.type, key: p.key, shot: async (f) => writeFileSync(f, await p.shot()), until: async (f, what, ms = 15_000) => { for (const t = Date.now(); !(await p.run(f)); await sleep(60)) if (Date.now() - t > ms) throw new Error('Waited too long for: ' + what) } } }) }) : withWindow(() => '<!doctype html>', use, {}, undefined, { programs: process.argv[2] })
+await shown(async (w) => {
   const m = w.main, run = (f) => m.run(f)
-  if (windows) { await m.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 820, deviceScaleFactor: 1, mobile: false }); await m.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }) }
+  if (windows && !process.env.EDGE) { await m.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 820, deviceScaleFactor: 1, mobile: false }); await m.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }) }
   const fresh = async () => { await run(`void (setTimeout(() => { location.href = location.pathname + '?full&still&motion' }, 50))`); await sleep(1500); await m.until(`document.querySelectorAll('.nav.task').length > 3 && document.documentElement.dataset.parts !== undefined && !!document.querySelector('.box textarea')`, 'the demo', 40_000); await sleep(1500); await run(HOOK) }
   await fresh(); log(`look: ${str(await run(`({ w: innerWidth, h: innerHeight, reduce: matchMedia('(prefers-reduced-motion: reduce)').matches, agent: navigator.userAgent, ...document.documentElement.dataset })`))}`)
   const ready = async (s) => {
@@ -63,7 +68,7 @@ await withWindow(() => '<!doctype html>', async (w) => {
     if (s.needs) await m.until(`!!document.querySelector(${str(s.needs)})`, `${s.name}: ${s.needs}`)
     await run(`document.activeElement?.blur?.()`); await sleep(900)
   }
-  for (const s of scenes) try {
+  for (const s of scenes) if (!process.env.ONLY || s.name.includes(process.env.ONLY)) try {
     const runs = []; let moved = 0, gone = 0, kept = 0
     // The first one only warms up: what is read once stands ready afterwards.
     for (const way of ['warm', 'old', 'new', 'old', 'new']) {
@@ -95,6 +100,6 @@ await withWindow(() => '<!doctype html>', async (w) => {
     log(`at its own speed, ${way === 'old' ? 'without' : 'with'} the repair: ${l.length} ends, ${here.length} on an element that stays, ${alone.length} with nothing else moving on it, ${jump.length} that look different afterwards; with something else moving too ${here.length - alone.length}`)
     for (const j of jump.slice(0, 12)) log(`  ${j.on}: ${j.s0}  ->  ${j.s1}`)
   }
-}, {}, undefined, { programs: process.argv[2] })
+})
 rmSync(join(out, 'now.png'), { force: true })
 if (bad) { log(`${bad} scenes say nothing`); process.exitCode = 1 }
