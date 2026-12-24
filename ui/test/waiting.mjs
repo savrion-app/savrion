@@ -30,6 +30,8 @@ await withEdge(async (p) => {
   const open = async (t, q, w = 1366, keep = false) => { await p.size(1366, 820); await p.open(q, keep); await until(p, `document.querySelector('.nav.task') && document.documentElement.dataset.parts !== undefined`, 'the tasks'); await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t); await until(p, `document.querySelector('.row[data-i]') || [...document.querySelectorAll('.review .bar .b')].some((b) => /^Chat/.test(b.innerText))`, 'the task'); await wait(100); await p.run(() => [...document.querySelectorAll('.review .bar .b')].find((b) => /^Chat/.test(b.innerText))?.click()); await until(p, `document.querySelector('.row[data-i]')`, 'the chat'); if (w !== 1366) await p.size(w, 820); await wait(500) }
   const send = async (t, mod) => { await p.run(() => document.querySelector('.box textarea').focus()); await p.type(t); await wait(40); await p.key('Enter', mod) }
   const film = async (f, more = 700) => { await p.run(watch, WORDS); await f(); await wait(more); const all = await p.run('window.cut()'); if (process.env.LOG) { let was; for (const x of all) { const k = str([x.all, x.view]); if (k !== was) console.log(`  ${x.t - all[0].t}: ${k}`); was = k } } return all }
+  // On a full computer the engine's answer can be here before the page has drawn it, and longer than any fixed wait. After two frames it is drawn.
+  const drawn = () => p.run(() => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(() => f()))))
   const waits = () => p.run(() => [...document.querySelectorAll('.waits')].map((q) => q.querySelector('.bubble')?.innerText.trim() ?? q.querySelector('textarea').value))
   const box = () => p.run(() => document.querySelector('.box textarea').value)
   // Off for a moment, until the engine has the message.
@@ -52,7 +54,7 @@ await withEdge(async (p) => {
     assert.ok(came.find((x) => x.all.length).all[0].waits, 'it waits from the first frame'); assert.deepEqual(await waits(), [WORDS]); assert.ok(came.at(-1).gap < 2, 'the chat follows it')
     assert.equal(new Set(came.flatMap((x) => x.all.map((y) => y.id))).size, 1, 'the same bubble when it has its place in the queue'); assert.ok(came.every((x) => x.all.length < 2), 'never two')
     const y = came.filter((x) => x.all.length).map((x) => x.all[0].y); assert.ok(Math.max(...y) - Math.min(...y) <= 8, 'it comes in where it stays ' + str([...new Set(y)]))
-    const went = await film(async () => { await wait(150); await reads(apart, end) }, 500)
+    const went = await film(async () => { await wait(150); await reads(apart, end); await drawn() }, 500)
     assert.ok(went[0].all[0].waits && !went.at(-1).all[0].waits, 'sent'); steady(went, 'sent')
     // Up to the first words of the agent it stands still: only its colour changes.
     const turn = went.findIndex((x) => !x.all[0].waits), near = went.filter((x) => x.t <= went[turn].t + 250).map((x) => x.all[0].y)
@@ -62,7 +64,7 @@ await withEdge(async (p) => {
     await open(T, '?full&still'); await none(); await send(WORDS); await send('And after that the docs', { alt: true }); await until(p, () => document.querySelectorAll('.waits').length === 2, 'both')
     assert.deepEqual(await p.run(() => [...document.querySelectorAll('.waits .q-when')].map((x) => x.innerText.trim())), ['After this step', 'When it’s done']); await wait(400)
     const at = () => p.run(() => [...document.querySelectorAll('.r-me .bubble')].at(-1).getBoundingClientRect().bottom), was = await at()
-    const went = await film(() => reads(20), 400); steady(went, 'the first'); assert.deepEqual(await waits(), ['And after that the docs']); assert.ok(Math.abs(await at() - was) < 2, 'the other stays')
+    const went = await film(async () => { await reads(20); await drawn() }, 400); steady(went, 'the first'); assert.deepEqual(await waits(), ['And after that the docs']); assert.ok(Math.abs(await at() - was) < 2, 'the other stays')
     await reads(0); await wait(300); assert.deepEqual(await p.run(() => [...document.querySelectorAll('.r-me .bubble')].map((x) => x.innerText.trim()).slice(-2)), [WORDS, 'And after that the docs']); assert.deepEqual(await waits(), [])
   })
   // Not the boxes but the letters on the screen: the message and the words beside it become small letters, and the middle of what is drawn counts.
@@ -124,7 +126,7 @@ await withEdge(async (p) => {
       await p.run(() => { if (document.querySelector('.q-more[aria-expanded=true]')) document.querySelector('.q-more').click() }); await wait(200)
       const spot = (n) => p.run((n) => { const r = document.querySelectorAll('.waits .bubble')[n].getBoundingClientRect(); return [r.x + r.width / 2, r.y, r.bottom] }, n), [hx, hy] = await spot(n), mouse = (type, x, y, buttons = 1) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: 1 })
       await mouse('mouseMoved', hx, hy + 8, 0); await wait(250); const [x, y] = await p.run((n) => { const r = document.querySelectorAll('.waits')[n].querySelector('.grab').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }, n), [, a, b] = await spot(to)
-      await mouse('mousePressed', x, y); await mouse('mouseMoved', x, y + (to > n ? 6 : -6)); await mouse('mouseMoved', x, below ? b + 6 : a - 6); await wait(80); const during = (await waits()).join(''); await mouse('mouseReleased', x, below ? b + 6 : a - 6, 0); await wait(350); return [during, (await waits()).join('')]
+      await mouse('mousePressed', x, y); await mouse('mouseMoved', x, y + (to > n ? 6 : -6)); await mouse('mouseMoved', x, below ? b + 6 : a - 6); await wait(80); const during = (await waits()).join(''); await mouse('mouseReleased', x, below ? b + 6 : a - 6, 0); await wait(350); await drawn(); return [during, (await waits()).join('')]
     }
     await put(T, 'A', 'B', 'C', 'D', 'E', 'F'); assert.equal((await waits()).join(''), 'ABF')
     assert.deepEqual(await drop(0, 2, true), ['BFA', 'BCA'], 'below the newest it is the last'); assert.equal(await all(), 'BCDEFA')
