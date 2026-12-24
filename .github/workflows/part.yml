@@ -1,0 +1,48 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: last-texts-2"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "win22 / The last words in two real windows"
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "The last words in two real windows"
+        run: |
+          set +e; bad=0; python -m pip install --disable-pip-version-check --quiet psutil Pillow; export E2E_OUT="$RUNNER_TEMP/e2e"
+          put() { mkdir -p "$1"; cp target/release/savrion.exe target/release/savrion-engine.exe "$1/"; }
+          cargo build --release --locked -j 4 -p engine -p savrion --bins; r=$?; echo "STEP build new $r"; [ $r = 0 ] || exit 1; put p-new
+          cp ui/src/windows.tsx keep.tsx; sed -i 's/saveBeforeMove(mine), filesKept()\]/saveBeforeMove(mine), true]/' ui/src/windows.tsx; cmp -s ui/src/windows.tsx keep.tsx && echo "NOT CHANGED"
+          npm --prefix ui run build >/dev/null; touch apps/desktop/build.rs apps/desktop/src/*.rs; cargo build --release --locked -j 4 -p savrion --bins; r=$?; echo "STEP build old $r"; [ $r = 0 ] || exit 1; put p-old; cp keep.tsx ui/src/windows.tsx
+          for i in 1 2 3 4 5; do node ui/test/e2e/run.mjs p-old --only edits 'window of its own'; echo "STEP without the wait $i $?"; done
+          for i in 1 2 3 4 5; do node ui/test/e2e/run.mjs p-new --only edits 'window of its own'; r=$?; echo "STEP two windows $i $r"; [ $r = 0 ] || bad=1; done
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
