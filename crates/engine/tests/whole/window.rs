@@ -512,6 +512,9 @@ impl Window {
     }
 
     pub async fn chat(&mut self, id: &Id) -> Vec<Event> {
+        // An answer can name a task before the news about it is here.
+        self.until("the task of the chat", |w| w.tasks.contains_key(id))
+            .await;
         let chat = self.task(id).chat.clone();
         match self
             .ask(Call::ChatRead {
