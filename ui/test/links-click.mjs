@@ -77,9 +77,11 @@ await withEdge(async (p) => {
     await press(`document.querySelector('.title [aria-label="More for this task"]')`); await press(button('.menu .mi', 'Ask on the side')); await there('.as-b textarea'); await p.run(() => document.querySelector('.as-b textarea').focus()); await p.type('Is https://docs.example.com/side right?'); await p.key('Enter'); await until(p, link('.as-q', 'https://docs.example.com/side'), 'the address in the question')
   })
   await part('comments on a pull request', async () => {
+    // Overview can still stand there after the press, with a row of the same look. Only a pull request says who made it.
+    const pull = '.ov-need.open:has(.gh-by) .ov-n'
     await p.size(1366, 820); await p.open('?full&still'); await until(p, `[...document.querySelectorAll('.nav.task')].length`, 'tasks')
     await p.run(() => { const copy = window.structuredClone; window.structuredClone = (v, o) => { const r = copy(v, o), ok = r?.result?.ok; if (ok?.is === 'pull') for (const c of ok.page?.comments ?? ok.pull?.comments ?? []) c.text += ' See https://docs.example.com/comment.'; return r } })
-    await p.run(() => [...document.querySelectorAll('.side .nav')].find((b) => b.innerText.startsWith('Overview')).click()); await press(button('.title button, .title [role=tab]', 'Pull requests')); await there('.ov-need.open .ov-n'); await p.run(() => document.querySelector('.ov-need.open .ov-n').click()); await there('.gh-p')
+    await p.run(() => [...document.querySelectorAll('.side .nav')].find((b) => b.innerText.startsWith('Overview')).click()); await press(button('.title button, .title [role=tab]', 'Pull requests')); await there(pull); await p.run((s) => document.querySelector(s).click(), pull); await there('.gh-p')
     await until(p, `document.querySelector('.gh-said .md, .gh-p .md')`, 'what someone wrote'); const a = await p.run(`document.querySelectorAll('.gh-p .md a[href]').length`); console.log(`     ${a} addresses in it`)
   })
   for (const [w, big] of [[480, false], [480, true], [1366, false]]) await part(`a very long address, ${w} wide${big ? ', text 200%' : ''}`, async () => {
