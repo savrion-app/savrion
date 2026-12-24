@@ -132,7 +132,8 @@ function Open({ task, file }: { task: Task; file?: string }) {
   const keptNow = (): Mine => { const now = keep.get<Mine>(key, { read: [], comments: [] }), open = typed.current.comments.filter((c) => c.open); return { ...now, comments: now.comments.map((c) => ({ ...c, text: open.find((o) => o.id === c.id)?.text ?? c.text })) } }
   useEffect(() => {
     const off = () => { const now = keptNow(); if (now.comments.some((c) => c.open)) keep.set(key, now) }
-    addEventListener('pagehide', off); return () => { removeEventListener('pagehide', off); off() }
+    // Closed: a message can still be on its way, and what is written after this is newer than what stood here.
+    addEventListener('pagehide', off); return () => { removeEventListener('pagehide', off); off(); typed.current = { read: [], comments: [] } }
   }, [])
   useEffect(() => {
     const b = box.current!
