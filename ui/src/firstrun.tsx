@@ -1,5 +1,5 @@
 import './firstrun.css'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { tell, useOnce } from './ask'
 import type { Picture } from './colour'
@@ -26,12 +26,10 @@ const nameOf = (a: Seen) => fullName(a.kind, agentName(a.kind)) + (a.account ? `
 
 /// The engine keeps a message that is sent without internet.
 export const WAITS = 'What you send now waits, and goes by itself when you’re back.'
-/// Online, and told again when Windows says it changed.
-export function useOnline() {
-  const [on, setOn] = useState(online)
-  useEffect(() => { const f = () => setOn(online()); addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f) } }, [])
-  return on
-}
+/// Online, and told again when Windows says it changed. React looks once more after it began to listen, so news that comes
+/// while a screen opens isn't missed.
+const hear = (f: () => void) => { addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f) } }
+export const useOnline = () => useSyncExternalStore(hear, online)
 
 /// Coming back from an installer or a terminal is enough to look again.
 /// How often it looked, so that a line can say that nothing changed.
