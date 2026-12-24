@@ -286,7 +286,9 @@ function measure({ roomy, low }) {
   if (card) {
     whole(card, 'the question')
     const t = card.querySelector('h2').getBoundingClientRect(), hit = document.elementFromPoint(t.x + 8, t.y + 8); if (!low && hit && !card.contains(hit) && layer(hit) === layer(card)) out.add('something lies over the question')
-    for (const a of card.querySelectorAll('.card > .acts .b')) whole(a, 'an answer')
+    // Before a task starts the answers stand in the card, and its two quiet buttons may come after a scroll.
+    const own = card.closest('.setup-q') ? card.querySelectorAll('.answers .answer') : []
+    for (const a of own.length ? own : card.querySelectorAll('.card > .acts .b')) whole(a, 'an answer')
     // In a small window the middle may scroll. In a normal one everything has to be there at once.
     const m = card.querySelector('.card-b'); if (roomy && m.scrollHeight > m.clientHeight + 1) out.add('the question scrolls, but there is room')
   }
