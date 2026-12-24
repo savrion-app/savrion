@@ -9,7 +9,7 @@
 Run Claude Code, Codex and about 35 other agents side by side in one calm app. Give each task its own copy of your project, then review and merge what you want to keep. Free and open source.</p>
 
 <p align="center">
-  <a href="https://github.com/savrion-app/savrion/releases/download/v0.2.0/Savrion-0.2.0-setup.exe"><img src="docs/guide/download-windows.svg" width="304" height="42" alt="Download Savrion 0.2.0 beta for Windows x64"></a><br>
+  <a href="https://github.com/savrion-app/savrion/releases/download/v0.1.2/Savrion-0.1.2-setup.exe"><img src="docs/guide/download-windows.svg" width="304" height="42" alt="Download Savrion 0.1.2 beta for Windows x64"></a><br>
   <a href="#install">Mac and Linux (preview)</a> · <a href="docs/RELEASE-NOTES-0.2.0.md">Release notes</a> · <a href="docs/guide/start.md">First task guide</a> · <a href="docs/guide/faq.md">FAQ</a>
 </p>
 
@@ -75,7 +75,7 @@ Projects and Undo need Git 2.45.1 or newer. The Git of Ubuntu 24.04 works too, o
 
 ### Windows
 
-Download [Savrion-0.2.0-setup.exe](https://github.com/savrion-app/savrion/releases/download/v0.2.0/Savrion-0.2.0-setup.exe) and run it.
+Download [Savrion-0.1.2-setup.exe](https://github.com/savrion-app/savrion/releases/download/v0.1.2/Savrion-0.1.2-setup.exe) and run it.
 
 The installer has no Windows publisher signature yet, so SmartScreen may say **Windows protected your PC**. Choose **More info**, check the file name, then **Run anyway**. To check your copy first, see [Why does Windows say the publisher is unknown?](docs/guide/faq.md#why-does-windows-say-the-publisher-is-unknown)
 
@@ -108,8 +108,7 @@ If macOS says Savrion **is damaged**, don’t work around it. Delete the copy an
 Get one of these from the [latest release](https://github.com/savrion-app/savrion/releases/latest):
 
 - **AppImage** (`Savrion-linux-x64.AppImage`): one file, no install. Make it executable (`chmod +x`) and run it.
-- **.deb** (`savrion_0.2.0_amd64.deb`) for Ubuntu 22.04+ and Debian 12+: `sudo apt install ./savrion_0.2.0_amd64.deb`
-- **.rpm** (`savrion-0.2.0-1.x86_64.rpm`) for Fedora: `sudo dnf install ./savrion-0.2.0-1.x86_64.rpm`. It doesn’t update itself: Savrion says when there is a new version, and you install it.
+- **.deb** (`savrion_0.1.2_amd64.deb`) for Ubuntu 24.04+ and Debian 13+: `sudo apt install ./savrion_0.1.2_amd64.deb`
 - **.tar.gz** (`Savrion-linux-x64.tar.gz`): unpack anywhere and run `Savrion/savrion`.
 
 The AppImage and .tar.gz use the system’s WebKitGTK 4.1 and GTK 3:
