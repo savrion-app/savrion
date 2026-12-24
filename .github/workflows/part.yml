@@ -1,0 +1,92 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: motion-same"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / how a page is read"
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "how a page is read"
+        run: |
+          (cd ui && npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel error)
+          cat > ui/test/same.mjs <<'EOF'
+          import { withEdge } from './edge.mjs'
+          import { createServer } from 'vite'
+          const vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
+          const { opened: o1 } = await vite.ssrLoadModule('/src/visual.ts'), opened = (t) => { const o = o1(t), n = o.length - t.length; return o.slice(0, n).replace(/<html>(<head>)?$/, '<html><head>') + t }
+          let seed = 7; const r = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n
+          const bits = ['<!doctype html>', '<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 3.2//EN">', '<!--a-->', '<!-->', '<!--->', '<!--a--!>', '<!-- > -->', '<!--', '-->', '<!a>', '<?xml version="1.0"?>', '</ >', '</>', '</p>', '</html>', '</body>', '</head>', '<html lang="nl" onload="x">', '<head>', '<body class="a">', '<title>t</title>', '<style>p{}</style>', '<meta charset="utf-8">', '<p>', '<table>', '<tr><td>', '<svg>', '<title>', '<foreignObject>', '<math>', '<script>', '</script>', '<template>', '<noscript>', '<frameset>', '<select>', 'x', ' ', '\n', '\u00a0', '\0', '&amp;', '<', '<br>', '<img src=x>']
+          const all = []; for (let i = 0; i < 60000; i++) { let t = ''; for (let n = 1 + r(9); n--;) t += bits[r(i % 2 ? 16 : bits.length)]; all.push([t, opened(t)]) }
+          await withEdge(async (p) => {
+            await p.open('?empty'); let bad = 0, seen = 0
+            for (let i = 0; i < all.length; i += 2000) { const o = await p.run((l) => { const see = (s) => { const d = new DOMParser().parseFromString(s, 'text/html'); return [d.compatMode, [...(d.head?.children ?? [])].map((e) => e.outerHTML).join(), d.body?.outerHTML, d.querySelectorAll('*').length].join('|') }; const b = l.filter(([a, b]) => see(a) !== see(b)); return [b.length, b.slice(0, 3).map(([a, b]) => [a, see(a), see(b)])] }, all.slice(i, i + 2000)); bad += o[0]; seen += 2000; if (o[0] && bad < 12) console.log('SAME not:', JSON.stringify(o[1])) }
+            console.log(`SAME ${seen} pages read both ways, ${bad} came out otherwise`)
+            const D = '<!doctype html>', c = (n, w = '<!--a-->') => w.repeat(n), x = '<p>x</p>', N = 15000
+            const cases = { 'before everything, 7500': c(7500) + x, 'before everything, 15000': c(N) + x, 'before everything, 30000': c(30000) + x, 'behind a doctype': D + c(N) + x, 'behind html': '<html>' + c(N) + x, 'behind a doctype and html': D + '<html>' + c(N) + x,
+              'behind html head': '<html><head>' + c(N) + x, 'behind a doctype and html head': D + '<html><head>' + c(N) + x, 'behind html head and a title': '<html><head><title>a</title>' + c(N) + x, 'between head and body': '<html><head></head>' + c(N) + '<body>' + x, 'between head and body, doctype': D + '<html><head></head>' + c(N) + '<body>' + x,
+              'in the body': '<body>' + c(N) + x, 'in the body, behind x': x + c(N), 'after body': '<body>' + x + '</body>' + c(N), 'after html': '<body>' + x + '</body></html>' + c(N), 'other comments, html head': '<html><head>' + c(N, '<!a>') + x, 'only comments': c(N), 'only comments, html head': '<html><head>' + c(N), 'spaces': `<p color=${' '.repeat(250000)}1>x</p>` }
+            for (const [k, t] of Object.entries(cases)) console.log(`SAME ${k}: ` + await p.run((t) => { let b = 1e9; for (let i = 0; i < 3; i++) { const a = performance.now(); new DOMParser().parseFromString(t, 'text/html'); b = Math.min(b, performance.now() - a) } return b.toFixed(1) }, t) + ' ms')
+          }, { limit: 300_000 })
+          await vite.close()
+          EOF
+          cd ui; node test/same.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / how a page is read 2"
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "how a page is read 2"
+        run: |
+          (cd ui && npx vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel error)
+          cat > ui/test/same.mjs <<'EOF'
+          import { withEdge } from './edge.mjs'
+          import { createServer } from 'vite'
+          const vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
+          const { opened: o1 } = await vite.ssrLoadModule('/src/visual.ts'), opened = (t) => { const o = o1(t), n = o.length - t.length; return o.slice(0, n).replace(/<html>(<head>)?$/, '<html><head>') + t }
+          let seed = 7; const r = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n
+          const bits = ['<!doctype html>', '<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 3.2//EN">', '<!--a-->', '<!-->', '<!--->', '<!--a--!>', '<!-- > -->', '<!--', '-->', '<!a>', '<?xml version="1.0"?>', '</ >', '</>', '</p>', '</html>', '</body>', '</head>', '<html lang="nl" onload="x">', '<head>', '<body class="a">', '<title>t</title>', '<style>p{}</style>', '<meta charset="utf-8">', '<p>', '<table>', '<tr><td>', '<svg>', '<title>', '<foreignObject>', '<math>', '<script>', '</script>', '<template>', '<noscript>', '<frameset>', '<select>', 'x', ' ', '\n', '\u00a0', '\0', '&amp;', '<', '<br>', '<img src=x>']
+          const all = []; for (let i = 0; i < 60000; i++) { let t = ''; for (let n = 1 + r(9); n--;) t += bits[r(i % 2 ? 16 : bits.length)]; all.push([t, opened(t)]) }
+          await withEdge(async (p) => {
+            await p.open('?empty'); let bad = 0, seen = 0
+            for (let i = 0; i < all.length; i += 2000) { const o = await p.run((l) => { const see = (s) => { const d = new DOMParser().parseFromString(s, 'text/html'); return [d.compatMode, [...(d.head?.children ?? [])].map((e) => e.outerHTML).join(), d.body?.outerHTML, d.querySelectorAll('*').length].join('|') }; const b = l.filter(([a, b]) => see(a) !== see(b)); return [b.length, b.slice(0, 3).map(([a, b]) => [a, see(a), see(b)])] }, all.slice(i, i + 2000)); bad += o[0]; seen += 2000; if (o[0] && bad < 12) console.log('SAME not:', JSON.stringify(o[1])) }
+            console.log(`SAME ${seen} pages read both ways, ${bad} came out otherwise`)
+            const D = '<!doctype html>', c = (n, w = '<!--a-->') => w.repeat(n), x = '<p>x</p>', N = 15000
+            const cases = { 'before everything, 7500': c(7500) + x, 'before everything, 15000': c(N) + x, 'before everything, 30000': c(30000) + x, 'behind a doctype': D + c(N) + x, 'behind html': '<html>' + c(N) + x, 'behind a doctype and html': D + '<html>' + c(N) + x,
+              'behind html head': '<html><head>' + c(N) + x, 'behind a doctype and html head': D + '<html><head>' + c(N) + x, 'behind html head and a title': '<html><head><title>a</title>' + c(N) + x, 'between head and body': '<html><head></head>' + c(N) + '<body>' + x, 'between head and body, doctype': D + '<html><head></head>' + c(N) + '<body>' + x,
+              'in the body': '<body>' + c(N) + x, 'in the body, behind x': x + c(N), 'after body': '<body>' + x + '</body>' + c(N), 'after html': '<body>' + x + '</body></html>' + c(N), 'other comments, html head': '<html><head>' + c(N, '<!a>') + x, 'only comments': c(N), 'only comments, html head': '<html><head>' + c(N), 'spaces': `<p color=${' '.repeat(250000)}1>x</p>` }
+            for (const [k, t] of Object.entries(cases)) console.log(`SAME ${k}: ` + await p.run((t) => { let b = 1e9; for (let i = 0; i < 3; i++) { const a = performance.now(); new DOMParser().parseFromString(t, 'text/html'); b = Math.min(b, performance.now() - a) } return b.toFixed(1) }, t) + ' ms')
+          }, { limit: 300_000 })
+          await vite.close()
+          EOF
+          cd ui; node test/same.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
