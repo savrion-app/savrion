@@ -57,6 +57,8 @@ pub fn branch(e: &Arc<Engine>, id: &Id, upto: Option<Id>) -> Result<Reply, Probl
     (new.programs, new.kept) = (vec![], vec![]);
     (new.head, new.behind) = (None, None);
     new.goes_on = old.goes_on.as_ref().map(|_| GoesOn::default());
+    // The number of the send belongs to the task that it started.
+    new.send = None;
     // Its pull request stays with the old one.
     new.github = None;
     let mut extra = Extra {
@@ -115,7 +117,7 @@ pub fn branch(e: &Arc<Engine>, id: &Id, upto: Option<Id>) -> Result<Reply, Probl
             .folder
             .as_deref()
             .or_else(|| project.as_ref().map(|p| p.folder.as_str()));
-        e.register_task(&new, extra, folder)
+        e.register_task(&new, extra, folder).map(drop)
     });
     if made.is_err() {
         let _ = e.store.drop_chat(&new.chat);

@@ -647,6 +647,8 @@ pub enum Call {
         /// None: what the project uses.
         #[serde(default)] #[ts(optional = nullable)] account: Option<Id>,
         /// The window's own ID for this send, kept on the task as `Task::send`. The window finds the task by it after a crash.
+        /// The same ID again starts nothing: the reply is the task that it started, also when that is deleted now. With other
+        /// words or files it's refused.
         #[serde(default)] #[ts(optional = nullable)] send: Option<String>,
         /// Only with an own copy: the branch it begins at, and merges into. None: `Project::base`. One that is only on a remote
         /// also becomes a branch on this computer. Nothing is opened in the user's folder.
