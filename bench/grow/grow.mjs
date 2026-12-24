@@ -2,6 +2,7 @@
 // The same work every time: chats of one kind are made, opened again and again, and closed. After each part it waits, measures, collects
 // the garbage and measures again. Windows: the browser's own count of each part. Linux: the maps of the program.
 //   MANY=1: also 60 chats more, twenty at a time.   NOGC=1: never collects the garbage, and tells the browser at the end that memory is short.
+//   SPEED=1: only the speed and the pictures.
 //   PLAIN=1: without the glass and without motion.   ROUNDS=4: how often all chats are opened again.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -43,6 +44,8 @@ await withWindow(() => '<!doctype html>', async (w) => {
   }
   const again = async (l) => { for (const c of l) { const row = `.nav.task[data-key="${c.task}"]`; if (!(await t.run(`!!document.querySelector(${str(row)})`))) continue; await t.click(row); await t.until(`document.querySelector('.nav.task.on')?.dataset.key === ${str(c.task)} && !!document.querySelector('[data-chat]')`, 'the chat'); await sleep(350); await t.run(`(() => { const c = document.querySelector('[data-chat]'); if (c) c.scrollTop = 0 })()`); await sleep(350) } }
   await t.engine('away.set', { waits: true }); await t.folder(dir, 'shop')
+  if (process.env.SPEED) for (const k of ['long 300', 'long 300', 'long 300', 'visual', 'long 300', 'long 300', 'long 300']) await chat(k)
+  else {
   await measure('at the start'); await sleep(30_000); await measure('nothing done, half a minute later')
   if (windows) await objects(p, join(out, 'objects-start.json'))
   await chat('stream 5'); await fresh(); await measure('one small chat')
@@ -57,12 +60,13 @@ await withWindow(() => '<!doctype html>', async (w) => {
   await sleep(120_000); await measure('two minutes of rest')
   if (process.env.MANY) for (const upTo of [20, 40, 60]) { for (let i = 0; i < 20; i++) await chat(['stream 40', 'long 300', 'steps', 'file', 'visual'][i % 5]); await again(made.slice(-20)); await fresh(); await measure(`${upTo} chats more, closed`) }
   if (process.env.MANY && windows) await objects(p, join(out, 'objects-many.json'))
+  }
   // How fast it is with this way of drawing, and what it looks like.
   const smooth = async () => { const l = made.filter((c) => /300/.test(c.words)).slice(-6), clicks = []; let frames = null
-    for (const c of l) { await t.until(`!!document.querySelector('.nav.task[data-key="${c.task}"]')`, 'the row'); clicks.push(await t.run(`new Promise((ok) => { const t0 = performance.now(); document.querySelector('.nav.task[data-key="${c.task}"]').click(); const look = () => (document.querySelector('.nav.task.on')?.dataset.key === '${c.task}' && document.querySelector('[data-chat] .row') ? requestAnimationFrame(() => { const m = new MessageChannel(); m.port1.onmessage = () => ok(Math.round(performance.now() - t0)); m.port2.postMessage(0) }) : requestAnimationFrame(look)); look() })`)); await sleep(500) }
+    for (const c of l) { if (!await t.run(`!!document.querySelector('.nav.task[data-key="${c.task}"]')`)) continue; /* folded away under Older */ clicks.push(await t.run(`new Promise((ok) => { const t0 = performance.now(); document.querySelector('.nav.task[data-key="${c.task}"]').click(); const look = () => (document.querySelector('.nav.task.on')?.dataset.key === '${c.task}' && document.querySelector('[data-chat] .row') ? requestAnimationFrame(() => { const m = new MessageChannel(); m.port1.onmessage = () => ok(Math.round(performance.now() - t0)); m.port2.postMessage(0) }) : requestAnimationFrame(look)); look() })`)); await sleep(500) }
     frames = await t.run(`new Promise((ok) => { const c = document.querySelector('[data-chat]'), all = []; let last = performance.now(), n = 0; const go = (now) => { all.push(now - last); last = now; c.scrollTop -= 40; ++n < 150 ? requestAnimationFrame(go) : ok(all.slice(2).sort((a, b) => a - b)) }; requestAnimationFrame(go) })`)
     return { clicks: clicks.sort((a, b) => a - b), frame_middle: Math.round(frames[frames.length >> 1] * 10) / 10, frame_95: Math.round(frames[Math.floor(frames.length * 0.95)] * 10) / 10 } }
-  log('speed: ' + str(await smooth())); try { await w.shot(join(out, 'chat.png')) } catch { /* only a picture */ } await t.key('k', { ctrl: true }); await sleep(700); try { await w.shot(join(out, 'search.png')) } catch { /* only a picture */ }
+  for (let i = 0; i < (process.env.SPEED ? 5 : 2); i++) log('speed: ' + str(await smooth())); try { await w.shot(join(out, 'chat.png')) } catch { /* only a picture */ } await t.key('k', { ctrl: true }); await sleep(700); try { await w.shot(join(out, 'search.png')) } catch { /* only a picture */ }
 }, {}, ({ data, top }) => {
   writeFileSync(join(data, 'agents.json'), str({ own: [{ id: 'soak', name: 'Soak', command: `"${process.execPath}" "${join(soak, 'agent.mjs')}" "${join(top, 'agent.txt')}" "${join(top, 'agent-chats')}"`, on: true }] })); writeFileSync(join(top, 'agent.txt'), '')
   return { SAVRION_FAKE_SPEED: '4', SAVRION_FAKE_SLEEP: '30000' }
