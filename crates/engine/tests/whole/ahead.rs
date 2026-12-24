@@ -420,7 +420,8 @@ async fn a_new_task_takes_the_agent_that_started_for_exactly_its_choices() {
 #[tokio::test]
 async fn an_agent_for_other_choices_is_never_used() {
     let p = Place::new();
-    let _engine = with_spare(&p, 0, 1000);
+    // Long enough to be counted while it's there, also on a slow computer.
+    let _engine = with_spare(&p, 0, 5000);
     let mut w = p.window().await;
     let project = w.add_project(&p.project()).await;
     // Another choice ends the one before.
