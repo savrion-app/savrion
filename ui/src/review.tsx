@@ -5,7 +5,7 @@ import { MergeLine, offer, useMerge } from './merge'
 import { type Diff, flowOf, Lines } from './diff'
 import { Finding, type Hit, type Look, spots } from './find'
 import { B, base, clock, count, cx, dir, Icon, Mark, Menu, type MenuItem, Over, Pm } from './kit/kit'
-import { fold, hold, late as rested, selected } from './nav'
+import { fold, late as rested, selected } from './nav'
 import { noDiff, readDiff, useDiff } from './changes'
 import { Ghost, useFiles } from './panel'
 import { Path } from './row-tools'
@@ -171,8 +171,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
   // A second press while the first is on its way does nothing: there is one merge, with one Undo. Free again when the engine says no,
   // or when the task is in another state.
   const pressed = useRef(false)
-  // After Undo, Merge comes back where Undo was.
-  useLayoutEffect(() => { pressed.current = false; return () => { if (task.state === 'merging') hold() } }, [task.state])
+  useEffect(() => { pressed.current = false }, [task.state])
   // A Git name asked for afterwards opens its window: Merge is free again, as when the name was missing from the start.
   const git = useMerge(task, (p) => { pressed.current = false; if (p.detail) { setLate(p); speak(p.text) } else say(p.text, { bad: true }) }, undefined, () => { pressed.current = false })
   const newer = late ?? (ready && !git.needsName ? task.problem : null), fresh = newer?.detail?.split('\n').map((x) => x.trim()).filter(Boolean) ?? []

@@ -7,10 +7,20 @@ const str = JSON.stringify, only = process.argv[2], failed = []
 await withEdge(async (p) => {
   const one = (sel, t) => `[...document.querySelectorAll(${str(sel)})].filter((b) => b.checkVisibility() && !b.closest('.leaving')).find((b) => (b.innerText.trim() || b.ariaLabel || '').startsWith(${str(t)}))`
   const there = (sel, t = '') => until(p, `!!(${one(sel, t)})`, `${sel} ${t}`), sees = (t) => until(p, `document.body.innerText.includes(${str(t)})`, t)
-  const spot = async (sel, t) => { await there(sel, t); return p.run(`(() => { const r = ${one(sel, t)}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()`) }
+  /// Where a button stands, once it stands still: a bar that still fills moves what is in it.
+  const spot = async (sel, t) => {
+    await there(sel, t); const at = () => p.run(`(() => { const r = ${one(sel, t)}?.getBoundingClientRect(); return r ? [r.left + r.width / 2, r.top + r.height / 2] : null })()`)
+    for (let was = null, n = 0; n < 60; n++) { const now = await at(); if (now && str(now) === str(was)) return now; was = now; await wait(120) }
+    throw new Error(`${sel} ${t} doesn't stand still`)
+  }
   const press = async ([x, y], n = 1) => { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : n }) }
   /// Two presses of one hand: the second as soon as `then`, the new button in the same place, is there.
   const twice = async (at, then) => { await press(at); await until(p, `!!(${then})`, 'what comes after the first press'); await press(at, 2) }
+  /// Presses what comes the moment it is there, in the page itself: a busy computer can't make that a press of its own.
+  const atOnce = async (find, first, act = 'b.click()') => {
+    await p.run(`(() => { window.pressed = new Promise((ok) => { const look = () => { const b = ${find}; if (!b) return requestAnimationFrame(look); ${act}; ok(true) }; requestAnimationFrame(look) }) })()`)
+    await first(); assert.equal(await p.run('window.pressed'), true); await wait(100)
+  }
   const focus = async (sel, t) => { await there(sel, t); await p.run(`${one(sel, t)}.focus()`) }
   const key = (type, o = {}) => p.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r' }), ...o })
   /// Enter held down for a second, as Windows repeats it.
@@ -31,7 +41,7 @@ await withEdge(async (p) => {
   })
   await test('Pull request, with keys: Enter twice, and Ctrl Enter at once or held down', async () => {
     const begin = async () => { await open('?full'); await task('Fix double'); await focus('.review .bar .b', 'Pull request') }
-    await begin(); await p.key('Enter'); await until(p, ready, 'the page'); await p.key('Enter'); await p.key('Enter', { ctrl: true }); await wait(700); assert.equal(await said('task.pull'), 0, 'pressed twice')
+    await begin(); await atOnce(ready, () => p.key('Enter'), `b.click(); dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, cancelable: true }))`); await wait(700); assert.equal(await said('task.pull'), 0, 'pressed twice')
     await begin(); await holdEnter(); await until(p, ready, 'the page'); assert.equal(await said('task.pull'), 0, 'held down'); await wait(400)
     // Also on the button itself, and also after the moment is over.
     await focus('.gh-send > .bar .b', 'Push and open'); await key('keyDown', { autoRepeat: true }); await key('keyDown', { autoRepeat: true, modifiers: 2 }); await key('keyUp'); await wait(100); assert.equal(await said('task.pull'), 0, 'still held')
@@ -46,6 +56,16 @@ await withEdge(async (p) => {
     await press(await spot('.review .bar .b', 'Merge into')); await sees('Nothing is merged yet'); assert.equal(await said('task.merge'), 2, 'one press later merges at once')
   })
 
+  for (const w of [1100, 560]) await test(`Undo of a merge in the chat, a double click, ${w} wide: it stays undone, and so does the screen`, async () => {
+    await open('?full'); await task('Fix double'); await press(await spot('.review .bar .b', 'Chat')); await there('.b.to-main'); await p.size(w, 760); await wait(400)
+    const go = async () => { await press(await spot('.b.to-main', 'Merge')); await there('.macts .b', 'Undo'); await wait(700) }, back = one('.b.to-main', 'Merge')
+    await go(); await twice(await spot('.macts .b', 'Undo'), back); await wait(700)
+    assert.equal(await said('task.merge'), 1, 'it doesn’t merge again'); assert.equal(await said('task.merge.undo'), 1); assert.equal(await p.run(`!!document.querySelector('.review:not(.leaving)')`), false, 'the chat stays')
+    // Also right on the button that comes back.
+    await go(); const undo = await spot('.macts .b', 'Undo'); await atOnce(back, () => press(undo)); await wait(300); assert.equal(await said('task.merge'), 2, 'only the two that were meant')
+    await wait(400); await press(await spot('.b.to-main', 'Merge')); await there('.macts .b', 'Undo'); assert.equal(await said('task.merge'), 3, 'one press later merges at once')
+  })
+
   const line = async (q) => { await open(q); await there('.nav.upd'); await press(await spot('.nav.upd', 'Restart to update')); await there('.upd-d .b', 'Restart'); await wait(700) }
   const fine = one('.upd-d .b', 'Fine')
   await test('Restart when agents finish, a double click: it still waits', async () => {
@@ -53,14 +73,14 @@ await withEdge(async (p) => {
     await press(await spot('.upd-d .b', 'Don’t restart')); await wait(100); assert.deepEqual(await updates(), ['install', 'cancel'], 'one press later takes it back at once')
   })
   await test('Restart with keys: Enter twice or held down leaves the window that says it waits', async () => {
-    await line('?full&newversion&busywork'); await focus('.upd-d .b', 'Restart when'); await p.key('Enter'); await until(p, fine, 'it waits'); await p.key('Enter'); await wait(200); assert.ok(await p.run(`!!(${fine})`), 'twice')
+    await line('?full&newversion&busywork'); await focus('.upd-d .b', 'Restart when'); await atOnce(fine, () => p.key('Enter')); await wait(200); assert.ok(await p.run(`!!(${fine})`), 'twice')
     await line('?full&newversion&busywork'); await focus('.upd-d .b', 'Restart when'); await holdEnter(); await wait(200); assert.ok(await p.run(`!!(${fine})`), 'held down'); assert.deepEqual(await updates(), ['install'])
     await focus('.upd-d .b', 'Fine'); await p.key('Enter'); await until(p, `!document.querySelector('.upd-d')`, 'Enter closes it')
   })
   await test('Restart anyway comes in the same place, and Enter on the line doesn’t restart unseen', async () => {
     await line('?full&newversion&serves'); await twice(await spot('.upd-d .b', 'Restart'), one('.upd-d .b', 'Restart anyway')); await wait(700); assert.deepEqual(await updates(), ['install'], 'the programs still run')
     await press(await spot('.upd-d .b', 'Restart anyway')); await wait(100); assert.deepEqual(await updates(), ['install', 'install anyway'])
-    await open('?full&newversion'); await focus('.nav.upd', 'Restart to update'); await p.key('Enter'); await there('.upd-d .b', 'Restart'); await p.key('Enter'); await wait(200); assert.deepEqual(await updates(), [], 'the window was not seen yet')
+    await open('?full&newversion'); await focus('.nav.upd', 'Restart to update'); await atOnce(one('.upd-d .b', 'Restart'), () => p.key('Enter')); await wait(200); assert.deepEqual(await updates(), [], 'the window was not seen yet')
   })
 })
 if (failed.length) { console.log(`${failed.length} failed`); process.exit(1) }
