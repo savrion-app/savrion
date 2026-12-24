@@ -13,6 +13,7 @@ import { helpers, hosted, shop, sleep, str, windows } from '../../ui/test/e2e/li
 import { withWindow } from '../../ui/test/window/kit.mjs'
 import { makePdf } from '../../ui/test/see-files.mjs'
 import { answer, asked, tag } from './words.mjs'
+import { line as lineTo, parts } from '../grow/tools.mjs'
 
 const here = import.meta.dirname, out = process.argv[3], env = (k, d) => +(process.env[k] ?? d), MINUTES = env('MINUTES', 270), CHATS = env('CHATS', 240), SLEEP = env('SLEEP', 300_000), RESTS = env('RESTS', 5), AT_ONCE = 5
 const short = MINUTES < 60, every = { hide: short ? 4 : 11, offline: short ? 5 : 13, panel: short ? 1.5 : 3, search: short ? 1.5 : 3, wake: short ? 2 : 3, auto: short ? 3 : 5, commit: 10, overview: short ? 1.5 : 2.5, settings: short ? 2 : 3.5 }
@@ -105,7 +106,7 @@ await withWindow(web, async (w) => {
   let ending = false, line = null, resting = 0
   /// Windows: a line of our own to the page, open from the start. Only with that can a script that holds the page be stopped and say where it is.
   const listen = async () => {
-    if (!windows) return; try { line?.close() } catch { /* gone */ }
+    if (!windows || process.env.NOLISTEN) return; try { line?.close() } catch { /* gone */ }
     const port = readFileSync(join(w.data, 'webview/EBWebView/DevToolsActivePort'), 'utf8').split('\n')[0], at = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page' && !x.url.includes('?chat=')), ws = new WebSocket(at.webSocketDebuggerUrl)
     await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no }); ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.method === 'Debugger.paused') line.paused?.(m.params.callFrames) }
     line = { close: () => ws.close(), send: (method) => ws.send(str({ id: 1, method, params: {} })) }; line.send('Debugger.enable')
@@ -287,8 +288,18 @@ await withWindow(web, async (w) => {
     await sleep(8000); await mark(`${name} awake`)
     let clean = null; if (windows) { await t.main.send('HeapProfiler.collectGarbage'); clean = await page() }
     await sleep(SLEEP + 15_000); await mark(`${name} asleep`); const awake = agentLog(), gone = new Set(awake.filter((l) => l[2] === 'end').map((l) => l[1]))
-    put('rests.jsonl', { name, chats: tasks.size, messages: sent.size, ...r, clean, agents_started: awake.filter((l) => l[2] === 'start').length, agents_ended_well: gone.size }); copyLogs()
+    put('rests.jsonl', { name, chats: tasks.size, messages: sent.size, ...r, clean, agents_started: awake.filter((l) => l[2] === 'start').length, agents_ended_well: gone.size }); copyLogs(); if (name !== '0') await count(`at rest ${name}`)
   }
+
+  // PARTS=1: what the memory of the page is made of, as the browser itself divides it.
+  const count = async (name) => {
+    if (!process.env.PARTS || !windows) return
+    const port = readFileSync(join(w.data, 'webview/EBWebView/DevToolsActivePort'), 'utf8').split('\n')[0], b = await lineTo((await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl)
+    await t.main.send('HeapProfiler.collectGarbage'); await sleep(3000); const own = JSON.parse(execFileSync('python', ['-I', join(here, 'watch.py'), w.top, '-'], { encoding: 'utf8', maxBuffer: 1e8 })).filter((x) => /^web/.test(x[1])).map((x) => [x[1], Math.round(x[3] / 104857.6) / 10])
+    const p = await parts(b); b.close(); const r = p.programs.filter((x) => x.is === 'Renderer').sort((a, c) => c.whole - a.whole)[0], x = await page()
+    put('parts.jsonl', { name, own, page: x, answers: [...sent.values()].filter((m) => m.end).length, chats: tasks.size, whole: r?.whole, totals: r?.totals, list: r?.list, gpu: p.programs.find((x) => /GPU/i.test(x.is))?.list }); log(`parts, ${name}: ${str({ own: own.find((o) => o[0] === 'web-renderer')?.[1], whole: r?.whole, ...Object.fromEntries(Object.entries(r?.list ?? {}).filter(([k]) => !k.includes('/'))) })}`)
+  }
+  const next50 = { at: 50 }
 
   // ---------- the day
 
@@ -296,6 +307,21 @@ await withWindow(web, async (w) => {
   await rest('0')
   const auto = { name: 'Look at the shop', project, text: 'say: The automation looked at the shop. | It found nothing.', agent: 'fake', model: null, effort: null, setting: 'on_its_own', starts: { on: 'time', every: { is: 'minutes', minutes: every.auto, weekdays: false } }, first: windows ? 'echo go' : 'echo go', catch_up: false, limit: { minutes: null, percent: null }, pause_after: null }
   await t.engine('auto.set', { id: null, plan: auto, on: true }); await sleep(1500); if (!existsSync(join(w.data, 'auto/list.json')) || !/Look at the shop/.test(readFileSync(join(w.data, 'auto/list.json'), 'utf8'))) fault('the automation', 'it was not kept')
+  if (process.env.EACH) {
+    // One kind of thing at a time, many times, and after each the parts.
+    await t.engine('auto.on', { id: JSON.parse(readFileSync(join(w.data, 'auto/list.json'), 'utf8')).autos?.[0]?.id, on: false }).catch(() => {})
+    const whole = async (plan, also) => { plans.unshift(plan); made = 0; const n = slots.length; await begin(); plans.shift(); const s = slots[n]; if (!s) return; if (also) await also(s); for (const s0 = Date.now(); !s.over && Date.now() - s0 < 120_000; await sleep(200)) { ev.look(); s.late = 0; s.next = Math.min(s.next, 1); await goes(s) } slots.splice(slots.indexOf(s), 1); old.push(s) }
+    const calm = async () => { await open(probes[0].task); await sleep(6000) }, still = { plan: [], i: 0, own: true, m: probes[0], task: probes[0].task, over: false }
+    await calm(); await count('at the start'); const hold = async (f) => { slots.push(still); try { return await f() } finally { slots.splice(slots.indexOf(still), 1) } }
+    const kinds = [
+      ['nothing, a minute', 1, () => sleep(60_000)], ['short answers', 15, () => whole(['stream 30'])], ['long answers at once', 10, () => whole(['long 400'])], ['a chart or drawing', 12, () => whole(['visual'])], ['a changed file', 12, () => whole(['file'])], ['steps', 12, () => whole(['steps'])], ['subagents', 6, () => whole(['subagents'])], ['a question', 6, () => whole(['question'])],
+      ['stopped answers', 10, () => whole(['stop'])], ['a waiting message, up and down', 10, () => whole(['stream 90'], async (s) => { s.queued = await say('stream', 6); s.queued.measured = false; await wander(s) })],
+      ['the panel, a PDF and the changes', 20, () => hold(looks.panel)], ['the overview', 30, looks.overview], ['the settings', 20, looks.settings], ['search', 30, looks.search], ['clicks and keys', 15, shown], ['hidden and back', 4, looks.hide], ['two chats in turn', 60, async () => { await open(probes[1].task); await sleep(200); await open(probes[0].task); await sleep(200) }],
+    ]
+    for (const [name, n, f] of kinds) { for (let i = 0; i < n; i++) await f(); await calm(); await count(`${n} x ${name}`) }
+    copyLogs(); ending = true; meter.kill(); line?.close(); return
+  }
+  await count('at the start')
   const from = Date.now(), end = from + MINUTES * 60_000, gap = (MINUTES * 60_000) / CHATS; const due = Object.fromEntries(Object.entries(every).map(([k, v]) => [k, from + v * 60_000 * (0.4 + rand() * 0.6)])); let nextMinute = Date.now() + 60_000, nextRest = 1, nextChat = Date.now()
   while (Date.now() < end) {
     try { ev.look() } catch (e) { fault('reading the chats', e.message) }
@@ -307,6 +333,7 @@ await withWindow(web, async (w) => {
       put('minutes.jsonl', { times: all, page: r.page, chats: tasks.size, messages: sent.size, busy: [...tasks.values()].filter((x) => x.busy).length, asks: [...tasks.values()].filter((x) => x.q).length, ui: ui.done })
       if (Math.round(min()) % 5 === 0) { log(`${tasks.size} chats, ${sent.size} messages, ${faults.length} faults, click ${all.click.ms} ms, key ${all.key.ms} ms, message ${all.bubble.ms} ms, first word ${all.first.ms} ms`); copyLogs() }
     }
+    if (process.env.PARTS && [...sent.values()].filter((m) => m.end).length >= next50.at) { await count(`${next50.at} answers`); next50.at += 50 }
     let did = false
     if (slots.length < AT_ONCE && made < CHATS && Date.now() >= Math.min(nextChat, slots.length < 3 ? 0 : Infinity)) { nextChat = Math.max(nextChat + gap, Date.now() - 3 * gap); await begin(); did = true }
     for (const s of [...slots]) if (!s.over && await goes(s)) did = true
