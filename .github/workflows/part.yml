@@ -1,0 +1,57 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: stop-waits"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "linux / stop for waiting work, old and new"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "stop for waiting work, old and new"
+        run: |
+          set +e; F=crates/engine/tests/whole/missing.rs; T=missing::work_that_waits_for_another_git_is_shown_and_stops
+          cp $F /tmp/new.rs; git fetch -q --depth=1 origin 23208ca73f0be0b62806530b7417249c89113cec; git show FETCH_HEAD:$F > /tmp/old.rs
+          cat > /tmp/second.py <<'END_PY'
+          import sys
+          s = open(sys.argv[1]).read(); a = "    // Not the list of files: the engine still knows that one.\n"
+          assert s.count(a) == 1
+          # Something else that waits for the same folder, before the diff that the test looks at.
+          s = s.replace(a, '    w.send(9000, Call::TaskDiff { task: task.clone(), file: "index.html".into(), from: None }).await;\n    tokio::time::sleep(Duration::from_millis(100)).await;\n' + a)
+          open(sys.argv[2], 'w').write(s)
+          END_PY
+          python3 /tmp/second.py /tmp/old.rs /tmp/old2.rs; python3 /tmp/second.py /tmp/new.rs /tmp/new2.rs
+          go() { cp $2 $F; cargo test --locked -p engine --test whole --no-run > build.txt 2>&1 || { tail -30 build.txt; return; }; red=0; for i in $(seq 1 $3); do cargo test --locked -p engine --test whole -- --exact $T > log.txt 2>&1 || { red=$((red+1)); grep -E "panicked|took too long|never came" -A1 log.txt | head -3; }; grep -q "1 passed\|1 failed" log.txt || echo "did not run"; done; echo "COUNT $1: $red of $3 red"; }
+          go "old, with a second waiter" /tmp/old2.rs 6
+          go "new, with a second waiter" /tmp/new2.rs 20
+          go "new, as committed" /tmp/new.rs 30
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
