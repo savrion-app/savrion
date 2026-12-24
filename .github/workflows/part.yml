@@ -1,0 +1,308 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: one-message"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / one message, 2 at a time (0)"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "one message, 2 at a time (0)"
+        run: |
+          LINES_=2
+          set -u
+          mkdir -p out; cat > prep.mjs <<'J'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          let s = readFileSync('test/edge.mjs', 'utf8')
+          const r = (a, b) => { if (s.split(a).length !== 2) throw new Error('not once: ' + a); s = s.replace(a, () => b) }
+          // Motion as a person has it, a slower processor when asked, and the page writes down when a turn began and ended.
+          r("await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })\n    await use(", `await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })
+              await ask('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+              if (process.env.SLOWER) await ask('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOWER })
+              await ask('Page.addScriptToEvaluateOnNewDocument', { source: "window.turns = []; { let was = false; new MutationObserver(() => { const now = !!document.querySelector('.send.run'); if (now !== was) { was = now; window.turns.push([now ? 'began' : 'ended', Math.round(performance.now())]) } }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); addEventListener('keydown', (e) => { if (e.key === 'Enter') window.turns.push(['Enter', Math.round(performance.now()), e.target.tagName, e.target.value, e.target.isConnected, document.querySelector('.title h1')?.innerText]) }, true); const T = () => Math.round(performance.now()); let n = 0; const ids = new WeakMap(), id = (e) => { if (!ids.has(e)) ids.set(e, ++n); return ids.get(e) }; for (const k of ['focusin', 'focusout', 'beforeinput', 'input']) addEventListener(k, (e) => { if (e.target.tagName === 'TEXTAREA') window.turns.push([k, T(), id(e.target), e.target.value]) }, true); addEventListener('click', (e) => window.turns.push(['click', T(), e.target.innerText?.slice(0, 30)]), true); let boxes = ''; new MutationObserver(() => { const b = [...document.querySelectorAll('.box textarea')].map((x) => id(x) + ':' + x.value).join('|'); if (b !== boxes) { boxes = b; window.turns.push(['boxes', T(), b]) } const m = [...document.querySelectorAll('.r-me')].at(-1)?.innerText.slice(0, 20); if (m !== window.lastMe) { window.lastMe = m; window.turns.push(['last message', T(), m]) } }).observe(document, { childList: true, subtree: true }) }" })
+              await use(`)
+          r("    if (Date.now() - t > ms) {\n", "    if (Date.now() - t > ms) {\n      console.log('TURNS ' + await p.run(`JSON.stringify({ now: Math.round(performance.now()), turns: window.turns, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, local: { ...localStorage, world: undefined, usage: undefined }, state: window.savrionDemo?.state('Fix double'), mine: [...document.querySelectorAll('.r-me')].slice(-3).map((x) => x.innerText.slice(0, 40)), waits: [...document.querySelectorAll('.waits')].map((x) => x.innerText.slice(0, 40)), active: document.activeElement?.tagName, rows: document.querySelectorAll('.row[data-i]').length })`))\n")
+          writeFileSync('test/edge.mjs', s)
+          
+          // What the box does with Enter, and what the pretend engine gets. Only written down.
+          const note = (file, a, b) => { const t = readFileSync(file, 'utf8'); if (t.split(a).length !== 2) throw new Error('not once in ' + file); writeFileSync(file, t.replace(a, () => b)) }
+          note('src/composer.tsx', "    if (sending.current || pending.has(p.id) || !hasInput()) return", "    ;(window as any).turns?.push(['send', Math.round(performance.now()), p.id, d.current.text, sending.current, pending.has(p.id), !!gone.current])\n    if (sending.current || pending.has(p.id) || !hasInput()) return")
+          note('src/demo.ts', "case 'queue.promote': case 'task.send': {", "case 'queue.promote': case 'task.send': { ;(window as any).turns?.push(['engine', Math.round(performance.now()), r.cmd, t?.title, (r.args as any).text])")
+          J
+          git config core.autocrlf false; git fetch -q --depth=1 origin 23208ca73f0be0b62806530b7417249c89113cec
+          make() { ( cd ui; sed -i 's/\r$//' test/edge.mjs src/composer.tsx src/demo.ts; cp ../prep.mjs prep.mjs; node prep.mjs; npx vite build --mode demo --outDir ../page-$1 --emptyOutDir --logLevel warn; rm -rf ../ui-$1; mkdir ../ui-$1; cp -r test ../ui-$1/test ) }
+          make head
+          git checkout -q -f 23208ca73f0be0b62806530b7417249c89113cec -- ui; make old
+          TOP=$(pwd -W)
+          rounds() { # one line of rounds, each with a new browser, the versions in turn
+            local i=0; while [ $SECONDS -lt $STOP ]; do i=$((i+1)); for v in head old; do
+              local l=out/l-$1.txt r=good; ( cd ui-$v; SAVRION_DEMO=$TOP/page-$v timeout 170 node test/follow.mjs "a message and its" ) > $l 2>&1 || r=RED
+              grep -aq "TURNS" $l && r=TURN; echo "$r $v $1 $i" >> out/table.txt; [ $r = good ] || cp $l out/$r-$v-$1-$i.txt; done; done; }
+          STOP=$((SECONDS+1500)); for k in $(seq 1 $LINES_); do rounds $k & done; wait || true; rm -f out/l-*.txt
+          awk '{k=$2; n[k]++; c[k" "$1]++} END {for(k in n) print k, n[k] " rounds, waited for the turn " (c[k" TURN"]+0) ", red for something else " (c[k" RED"]+0)}' out/table.txt | tee out/sum.txt
+          for f in out/TURN-*.txt; do [ -f "$f" ] && echo "$f" && grep -a -m1 TURNS "$f" | cut -c1-5000; done || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / one message, 2 at a time (1)"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "one message, 2 at a time (1)"
+        run: |
+          LINES_=2
+          set -u
+          mkdir -p out; cat > prep.mjs <<'J'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          let s = readFileSync('test/edge.mjs', 'utf8')
+          const r = (a, b) => { if (s.split(a).length !== 2) throw new Error('not once: ' + a); s = s.replace(a, () => b) }
+          // Motion as a person has it, a slower processor when asked, and the page writes down when a turn began and ended.
+          r("await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })\n    await use(", `await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })
+              await ask('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+              if (process.env.SLOWER) await ask('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOWER })
+              await ask('Page.addScriptToEvaluateOnNewDocument', { source: "window.turns = []; { let was = false; new MutationObserver(() => { const now = !!document.querySelector('.send.run'); if (now !== was) { was = now; window.turns.push([now ? 'began' : 'ended', Math.round(performance.now())]) } }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); addEventListener('keydown', (e) => { if (e.key === 'Enter') window.turns.push(['Enter', Math.round(performance.now()), e.target.tagName, e.target.value, e.target.isConnected, document.querySelector('.title h1')?.innerText]) }, true); const T = () => Math.round(performance.now()); let n = 0; const ids = new WeakMap(), id = (e) => { if (!ids.has(e)) ids.set(e, ++n); return ids.get(e) }; for (const k of ['focusin', 'focusout', 'beforeinput', 'input']) addEventListener(k, (e) => { if (e.target.tagName === 'TEXTAREA') window.turns.push([k, T(), id(e.target), e.target.value]) }, true); addEventListener('click', (e) => window.turns.push(['click', T(), e.target.innerText?.slice(0, 30)]), true); let boxes = ''; new MutationObserver(() => { const b = [...document.querySelectorAll('.box textarea')].map((x) => id(x) + ':' + x.value).join('|'); if (b !== boxes) { boxes = b; window.turns.push(['boxes', T(), b]) } const m = [...document.querySelectorAll('.r-me')].at(-1)?.innerText.slice(0, 20); if (m !== window.lastMe) { window.lastMe = m; window.turns.push(['last message', T(), m]) } }).observe(document, { childList: true, subtree: true }) }" })
+              await use(`)
+          r("    if (Date.now() - t > ms) {\n", "    if (Date.now() - t > ms) {\n      console.log('TURNS ' + await p.run(`JSON.stringify({ now: Math.round(performance.now()), turns: window.turns, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, local: { ...localStorage, world: undefined, usage: undefined }, state: window.savrionDemo?.state('Fix double'), mine: [...document.querySelectorAll('.r-me')].slice(-3).map((x) => x.innerText.slice(0, 40)), waits: [...document.querySelectorAll('.waits')].map((x) => x.innerText.slice(0, 40)), active: document.activeElement?.tagName, rows: document.querySelectorAll('.row[data-i]').length })`))\n")
+          writeFileSync('test/edge.mjs', s)
+          
+          // What the box does with Enter, and what the pretend engine gets. Only written down.
+          const note = (file, a, b) => { const t = readFileSync(file, 'utf8'); if (t.split(a).length !== 2) throw new Error('not once in ' + file); writeFileSync(file, t.replace(a, () => b)) }
+          note('src/composer.tsx', "    if (sending.current || pending.has(p.id) || !hasInput()) return", "    ;(window as any).turns?.push(['send', Math.round(performance.now()), p.id, d.current.text, sending.current, pending.has(p.id), !!gone.current])\n    if (sending.current || pending.has(p.id) || !hasInput()) return")
+          note('src/demo.ts', "case 'queue.promote': case 'task.send': {", "case 'queue.promote': case 'task.send': { ;(window as any).turns?.push(['engine', Math.round(performance.now()), r.cmd, t?.title, (r.args as any).text])")
+          J
+          git config core.autocrlf false; git fetch -q --depth=1 origin 23208ca73f0be0b62806530b7417249c89113cec
+          make() { ( cd ui; sed -i 's/\r$//' test/edge.mjs src/composer.tsx src/demo.ts; cp ../prep.mjs prep.mjs; node prep.mjs; npx vite build --mode demo --outDir ../page-$1 --emptyOutDir --logLevel warn; rm -rf ../ui-$1; mkdir ../ui-$1; cp -r test ../ui-$1/test ) }
+          make head
+          git checkout -q -f 23208ca73f0be0b62806530b7417249c89113cec -- ui; make old
+          TOP=$(pwd -W)
+          rounds() { # one line of rounds, each with a new browser, the versions in turn
+            local i=0; while [ $SECONDS -lt $STOP ]; do i=$((i+1)); for v in head old; do
+              local l=out/l-$1.txt r=good; ( cd ui-$v; SAVRION_DEMO=$TOP/page-$v timeout 170 node test/follow.mjs "a message and its" ) > $l 2>&1 || r=RED
+              grep -aq "TURNS" $l && r=TURN; echo "$r $v $1 $i" >> out/table.txt; [ $r = good ] || cp $l out/$r-$v-$1-$i.txt; done; done; }
+          STOP=$((SECONDS+1500)); for k in $(seq 1 $LINES_); do rounds $k & done; wait || true; rm -f out/l-*.txt
+          awk '{k=$2; n[k]++; c[k" "$1]++} END {for(k in n) print k, n[k] " rounds, waited for the turn " (c[k" TURN"]+0) ", red for something else " (c[k" RED"]+0)}' out/table.txt | tee out/sum.txt
+          for f in out/TURN-*.txt; do [ -f "$f" ] && echo "$f" && grep -a -m1 TURNS "$f" | cut -c1-5000; done || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / one message, 4 at a time (2)"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "one message, 4 at a time (2)"
+        run: |
+          LINES_=4
+          set -u
+          mkdir -p out; cat > prep.mjs <<'J'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          let s = readFileSync('test/edge.mjs', 'utf8')
+          const r = (a, b) => { if (s.split(a).length !== 2) throw new Error('not once: ' + a); s = s.replace(a, () => b) }
+          // Motion as a person has it, a slower processor when asked, and the page writes down when a turn began and ended.
+          r("await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })\n    await use(", `await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })
+              await ask('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+              if (process.env.SLOWER) await ask('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOWER })
+              await ask('Page.addScriptToEvaluateOnNewDocument', { source: "window.turns = []; { let was = false; new MutationObserver(() => { const now = !!document.querySelector('.send.run'); if (now !== was) { was = now; window.turns.push([now ? 'began' : 'ended', Math.round(performance.now())]) } }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); addEventListener('keydown', (e) => { if (e.key === 'Enter') window.turns.push(['Enter', Math.round(performance.now()), e.target.tagName, e.target.value, e.target.isConnected, document.querySelector('.title h1')?.innerText]) }, true); const T = () => Math.round(performance.now()); let n = 0; const ids = new WeakMap(), id = (e) => { if (!ids.has(e)) ids.set(e, ++n); return ids.get(e) }; for (const k of ['focusin', 'focusout', 'beforeinput', 'input']) addEventListener(k, (e) => { if (e.target.tagName === 'TEXTAREA') window.turns.push([k, T(), id(e.target), e.target.value]) }, true); addEventListener('click', (e) => window.turns.push(['click', T(), e.target.innerText?.slice(0, 30)]), true); let boxes = ''; new MutationObserver(() => { const b = [...document.querySelectorAll('.box textarea')].map((x) => id(x) + ':' + x.value).join('|'); if (b !== boxes) { boxes = b; window.turns.push(['boxes', T(), b]) } const m = [...document.querySelectorAll('.r-me')].at(-1)?.innerText.slice(0, 20); if (m !== window.lastMe) { window.lastMe = m; window.turns.push(['last message', T(), m]) } }).observe(document, { childList: true, subtree: true }) }" })
+              await use(`)
+          r("    if (Date.now() - t > ms) {\n", "    if (Date.now() - t > ms) {\n      console.log('TURNS ' + await p.run(`JSON.stringify({ now: Math.round(performance.now()), turns: window.turns, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, local: { ...localStorage, world: undefined, usage: undefined }, state: window.savrionDemo?.state('Fix double'), mine: [...document.querySelectorAll('.r-me')].slice(-3).map((x) => x.innerText.slice(0, 40)), waits: [...document.querySelectorAll('.waits')].map((x) => x.innerText.slice(0, 40)), active: document.activeElement?.tagName, rows: document.querySelectorAll('.row[data-i]').length })`))\n")
+          writeFileSync('test/edge.mjs', s)
+          
+          // What the box does with Enter, and what the pretend engine gets. Only written down.
+          const note = (file, a, b) => { const t = readFileSync(file, 'utf8'); if (t.split(a).length !== 2) throw new Error('not once in ' + file); writeFileSync(file, t.replace(a, () => b)) }
+          note('src/composer.tsx', "    if (sending.current || pending.has(p.id) || !hasInput()) return", "    ;(window as any).turns?.push(['send', Math.round(performance.now()), p.id, d.current.text, sending.current, pending.has(p.id), !!gone.current])\n    if (sending.current || pending.has(p.id) || !hasInput()) return")
+          note('src/demo.ts', "case 'queue.promote': case 'task.send': {", "case 'queue.promote': case 'task.send': { ;(window as any).turns?.push(['engine', Math.round(performance.now()), r.cmd, t?.title, (r.args as any).text])")
+          J
+          git config core.autocrlf false; git fetch -q --depth=1 origin 23208ca73f0be0b62806530b7417249c89113cec
+          make() { ( cd ui; sed -i 's/\r$//' test/edge.mjs src/composer.tsx src/demo.ts; cp ../prep.mjs prep.mjs; node prep.mjs; npx vite build --mode demo --outDir ../page-$1 --emptyOutDir --logLevel warn; rm -rf ../ui-$1; mkdir ../ui-$1; cp -r test ../ui-$1/test ) }
+          make head
+          git checkout -q -f 23208ca73f0be0b62806530b7417249c89113cec -- ui; make old
+          TOP=$(pwd -W)
+          rounds() { # one line of rounds, each with a new browser, the versions in turn
+            local i=0; while [ $SECONDS -lt $STOP ]; do i=$((i+1)); for v in head old; do
+              local l=out/l-$1.txt r=good; ( cd ui-$v; SAVRION_DEMO=$TOP/page-$v timeout 170 node test/follow.mjs "a message and its" ) > $l 2>&1 || r=RED
+              grep -aq "TURNS" $l && r=TURN; echo "$r $v $1 $i" >> out/table.txt; [ $r = good ] || cp $l out/$r-$v-$1-$i.txt; done; done; }
+          STOP=$((SECONDS+1500)); for k in $(seq 1 $LINES_); do rounds $k & done; wait || true; rm -f out/l-*.txt
+          awk '{k=$2; n[k]++; c[k" "$1]++} END {for(k in n) print k, n[k] " rounds, waited for the turn " (c[k" TURN"]+0) ", red for something else " (c[k" RED"]+0)}' out/table.txt | tee out/sum.txt
+          for f in out/TURN-*.txt; do [ -f "$f" ] && echo "$f" && grep -a -m1 TURNS "$f" | cut -c1-5000; done || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "windows / one message, 4 at a time (3)"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "one message, 4 at a time (3)"
+        run: |
+          LINES_=4
+          set -u
+          mkdir -p out; cat > prep.mjs <<'J'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          let s = readFileSync('test/edge.mjs', 'utf8')
+          const r = (a, b) => { if (s.split(a).length !== 2) throw new Error('not once: ' + a); s = s.replace(a, () => b) }
+          // Motion as a person has it, a slower processor when asked, and the page writes down when a turn began and ended.
+          r("await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })\n    await use(", `await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })
+              await ask('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+              if (process.env.SLOWER) await ask('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOWER })
+              await ask('Page.addScriptToEvaluateOnNewDocument', { source: "window.turns = []; { let was = false; new MutationObserver(() => { const now = !!document.querySelector('.send.run'); if (now !== was) { was = now; window.turns.push([now ? 'began' : 'ended', Math.round(performance.now())]) } }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); addEventListener('keydown', (e) => { if (e.key === 'Enter') window.turns.push(['Enter', Math.round(performance.now()), e.target.tagName, e.target.value, e.target.isConnected, document.querySelector('.title h1')?.innerText]) }, true); const T = () => Math.round(performance.now()); let n = 0; const ids = new WeakMap(), id = (e) => { if (!ids.has(e)) ids.set(e, ++n); return ids.get(e) }; for (const k of ['focusin', 'focusout', 'beforeinput', 'input']) addEventListener(k, (e) => { if (e.target.tagName === 'TEXTAREA') window.turns.push([k, T(), id(e.target), e.target.value]) }, true); addEventListener('click', (e) => window.turns.push(['click', T(), e.target.innerText?.slice(0, 30)]), true); let boxes = ''; new MutationObserver(() => { const b = [...document.querySelectorAll('.box textarea')].map((x) => id(x) + ':' + x.value).join('|'); if (b !== boxes) { boxes = b; window.turns.push(['boxes', T(), b]) } const m = [...document.querySelectorAll('.r-me')].at(-1)?.innerText.slice(0, 20); if (m !== window.lastMe) { window.lastMe = m; window.turns.push(['last message', T(), m]) } }).observe(document, { childList: true, subtree: true }) }" })
+              await use(`)
+          r("    if (Date.now() - t > ms) {\n", "    if (Date.now() - t > ms) {\n      console.log('TURNS ' + await p.run(`JSON.stringify({ now: Math.round(performance.now()), turns: window.turns, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, local: { ...localStorage, world: undefined, usage: undefined }, state: window.savrionDemo?.state('Fix double'), mine: [...document.querySelectorAll('.r-me')].slice(-3).map((x) => x.innerText.slice(0, 40)), waits: [...document.querySelectorAll('.waits')].map((x) => x.innerText.slice(0, 40)), active: document.activeElement?.tagName, rows: document.querySelectorAll('.row[data-i]').length })`))\n")
+          writeFileSync('test/edge.mjs', s)
+          
+          // What the box does with Enter, and what the pretend engine gets. Only written down.
+          const note = (file, a, b) => { const t = readFileSync(file, 'utf8'); if (t.split(a).length !== 2) throw new Error('not once in ' + file); writeFileSync(file, t.replace(a, () => b)) }
+          note('src/composer.tsx', "    if (sending.current || pending.has(p.id) || !hasInput()) return", "    ;(window as any).turns?.push(['send', Math.round(performance.now()), p.id, d.current.text, sending.current, pending.has(p.id), !!gone.current])\n    if (sending.current || pending.has(p.id) || !hasInput()) return")
+          note('src/demo.ts', "case 'queue.promote': case 'task.send': {", "case 'queue.promote': case 'task.send': { ;(window as any).turns?.push(['engine', Math.round(performance.now()), r.cmd, t?.title, (r.args as any).text])")
+          J
+          git config core.autocrlf false; git fetch -q --depth=1 origin 23208ca73f0be0b62806530b7417249c89113cec
+          make() { ( cd ui; sed -i 's/\r$//' test/edge.mjs src/composer.tsx src/demo.ts; cp ../prep.mjs prep.mjs; node prep.mjs; npx vite build --mode demo --outDir ../page-$1 --emptyOutDir --logLevel warn; rm -rf ../ui-$1; mkdir ../ui-$1; cp -r test ../ui-$1/test ) }
+          make head
+          git checkout -q -f 23208ca73f0be0b62806530b7417249c89113cec -- ui; make old
+          TOP=$(pwd -W)
+          rounds() { # one line of rounds, each with a new browser, the versions in turn
+            local i=0; while [ $SECONDS -lt $STOP ]; do i=$((i+1)); for v in head old; do
+              local l=out/l-$1.txt r=good; ( cd ui-$v; SAVRION_DEMO=$TOP/page-$v timeout 170 node test/follow.mjs "a message and its" ) > $l 2>&1 || r=RED
+              grep -aq "TURNS" $l && r=TURN; echo "$r $v $1 $i" >> out/table.txt; [ $r = good ] || cp $l out/$r-$v-$1-$i.txt; done; done; }
+          STOP=$((SECONDS+1500)); for k in $(seq 1 $LINES_); do rounds $k & done; wait || true; rm -f out/l-*.txt
+          awk '{k=$2; n[k]++; c[k" "$1]++} END {for(k in n) print k, n[k] " rounds, waited for the turn " (c[k" TURN"]+0) ", red for something else " (c[k" RED"]+0)}' out/table.txt | tee out/sum.txt
+          for f in out/TURN-*.txt; do [ -f "$f" ] && echo "$f" && grep -a -m1 TURNS "$f" | cut -c1-5000; done || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p4:
+    name: "windows / one message, 8 at a time (4)"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "one message, 8 at a time (4)"
+        run: |
+          LINES_=8
+          set -u
+          mkdir -p out; cat > prep.mjs <<'J'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          let s = readFileSync('test/edge.mjs', 'utf8')
+          const r = (a, b) => { if (s.split(a).length !== 2) throw new Error('not once: ' + a); s = s.replace(a, () => b) }
+          // Motion as a person has it, a slower processor when asked, and the page writes down when a turn began and ended.
+          r("await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })\n    await use(", `await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })
+              await ask('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+              if (process.env.SLOWER) await ask('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOWER })
+              await ask('Page.addScriptToEvaluateOnNewDocument', { source: "window.turns = []; { let was = false; new MutationObserver(() => { const now = !!document.querySelector('.send.run'); if (now !== was) { was = now; window.turns.push([now ? 'began' : 'ended', Math.round(performance.now())]) } }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); addEventListener('keydown', (e) => { if (e.key === 'Enter') window.turns.push(['Enter', Math.round(performance.now()), e.target.tagName, e.target.value, e.target.isConnected, document.querySelector('.title h1')?.innerText]) }, true); const T = () => Math.round(performance.now()); let n = 0; const ids = new WeakMap(), id = (e) => { if (!ids.has(e)) ids.set(e, ++n); return ids.get(e) }; for (const k of ['focusin', 'focusout', 'beforeinput', 'input']) addEventListener(k, (e) => { if (e.target.tagName === 'TEXTAREA') window.turns.push([k, T(), id(e.target), e.target.value]) }, true); addEventListener('click', (e) => window.turns.push(['click', T(), e.target.innerText?.slice(0, 30)]), true); let boxes = ''; new MutationObserver(() => { const b = [...document.querySelectorAll('.box textarea')].map((x) => id(x) + ':' + x.value).join('|'); if (b !== boxes) { boxes = b; window.turns.push(['boxes', T(), b]) } const m = [...document.querySelectorAll('.r-me')].at(-1)?.innerText.slice(0, 20); if (m !== window.lastMe) { window.lastMe = m; window.turns.push(['last message', T(), m]) } }).observe(document, { childList: true, subtree: true }) }" })
+              await use(`)
+          r("    if (Date.now() - t > ms) {\n", "    if (Date.now() - t > ms) {\n      console.log('TURNS ' + await p.run(`JSON.stringify({ now: Math.round(performance.now()), turns: window.turns, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, local: { ...localStorage, world: undefined, usage: undefined }, state: window.savrionDemo?.state('Fix double'), mine: [...document.querySelectorAll('.r-me')].slice(-3).map((x) => x.innerText.slice(0, 40)), waits: [...document.querySelectorAll('.waits')].map((x) => x.innerText.slice(0, 40)), active: document.activeElement?.tagName, rows: document.querySelectorAll('.row[data-i]').length })`))\n")
+          writeFileSync('test/edge.mjs', s)
+          
+          // What the box does with Enter, and what the pretend engine gets. Only written down.
+          const note = (file, a, b) => { const t = readFileSync(file, 'utf8'); if (t.split(a).length !== 2) throw new Error('not once in ' + file); writeFileSync(file, t.replace(a, () => b)) }
+          note('src/composer.tsx', "    if (sending.current || pending.has(p.id) || !hasInput()) return", "    ;(window as any).turns?.push(['send', Math.round(performance.now()), p.id, d.current.text, sending.current, pending.has(p.id), !!gone.current])\n    if (sending.current || pending.has(p.id) || !hasInput()) return")
+          note('src/demo.ts', "case 'queue.promote': case 'task.send': {", "case 'queue.promote': case 'task.send': { ;(window as any).turns?.push(['engine', Math.round(performance.now()), r.cmd, t?.title, (r.args as any).text])")
+          J
+          git config core.autocrlf false; git fetch -q --depth=1 origin 23208ca73f0be0b62806530b7417249c89113cec
+          make() { ( cd ui; sed -i 's/\r$//' test/edge.mjs src/composer.tsx src/demo.ts; cp ../prep.mjs prep.mjs; node prep.mjs; npx vite build --mode demo --outDir ../page-$1 --emptyOutDir --logLevel warn; rm -rf ../ui-$1; mkdir ../ui-$1; cp -r test ../ui-$1/test ) }
+          make head
+          git checkout -q -f 23208ca73f0be0b62806530b7417249c89113cec -- ui; make old
+          TOP=$(pwd -W)
+          rounds() { # one line of rounds, each with a new browser, the versions in turn
+            local i=0; while [ $SECONDS -lt $STOP ]; do i=$((i+1)); for v in head old; do
+              local l=out/l-$1.txt r=good; ( cd ui-$v; SAVRION_DEMO=$TOP/page-$v timeout 170 node test/follow.mjs "a message and its" ) > $l 2>&1 || r=RED
+              grep -aq "TURNS" $l && r=TURN; echo "$r $v $1 $i" >> out/table.txt; [ $r = good ] || cp $l out/$r-$v-$1-$i.txt; done; done; }
+          STOP=$((SECONDS+1500)); for k in $(seq 1 $LINES_); do rounds $k & done; wait || true; rm -f out/l-*.txt
+          awk '{k=$2; n[k]++; c[k" "$1]++} END {for(k in n) print k, n[k] " rounds, waited for the turn " (c[k" TURN"]+0) ", red for something else " (c[k" RED"]+0)}' out/table.txt | tee out/sum.txt
+          for f in out/TURN-*.txt; do [ -f "$f" ] && echo "$f" && grep -a -m1 TURNS "$f" | cut -c1-5000; done || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-4-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p5:
+    name: "windows / one message, 8 at a time (5)"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "one message, 8 at a time (5)"
+        run: |
+          LINES_=8
+          set -u
+          mkdir -p out; cat > prep.mjs <<'J'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          let s = readFileSync('test/edge.mjs', 'utf8')
+          const r = (a, b) => { if (s.split(a).length !== 2) throw new Error('not once: ' + a); s = s.replace(a, () => b) }
+          // Motion as a person has it, a slower processor when asked, and the page writes down when a turn began and ended.
+          r("await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })\n    await use(", `await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })
+              await ask('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+              if (process.env.SLOWER) await ask('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOWER })
+              await ask('Page.addScriptToEvaluateOnNewDocument', { source: "window.turns = []; { let was = false; new MutationObserver(() => { const now = !!document.querySelector('.send.run'); if (now !== was) { was = now; window.turns.push([now ? 'began' : 'ended', Math.round(performance.now())]) } }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); addEventListener('keydown', (e) => { if (e.key === 'Enter') window.turns.push(['Enter', Math.round(performance.now()), e.target.tagName, e.target.value, e.target.isConnected, document.querySelector('.title h1')?.innerText]) }, true); const T = () => Math.round(performance.now()); let n = 0; const ids = new WeakMap(), id = (e) => { if (!ids.has(e)) ids.set(e, ++n); return ids.get(e) }; for (const k of ['focusin', 'focusout', 'beforeinput', 'input']) addEventListener(k, (e) => { if (e.target.tagName === 'TEXTAREA') window.turns.push([k, T(), id(e.target), e.target.value]) }, true); addEventListener('click', (e) => window.turns.push(['click', T(), e.target.innerText?.slice(0, 30)]), true); let boxes = ''; new MutationObserver(() => { const b = [...document.querySelectorAll('.box textarea')].map((x) => id(x) + ':' + x.value).join('|'); if (b !== boxes) { boxes = b; window.turns.push(['boxes', T(), b]) } const m = [...document.querySelectorAll('.r-me')].at(-1)?.innerText.slice(0, 20); if (m !== window.lastMe) { window.lastMe = m; window.turns.push(['last message', T(), m]) } }).observe(document, { childList: true, subtree: true }) }" })
+              await use(`)
+          r("    if (Date.now() - t > ms) {\n", "    if (Date.now() - t > ms) {\n      console.log('TURNS ' + await p.run(`JSON.stringify({ now: Math.round(performance.now()), turns: window.turns, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, local: { ...localStorage, world: undefined, usage: undefined }, state: window.savrionDemo?.state('Fix double'), mine: [...document.querySelectorAll('.r-me')].slice(-3).map((x) => x.innerText.slice(0, 40)), waits: [...document.querySelectorAll('.waits')].map((x) => x.innerText.slice(0, 40)), active: document.activeElement?.tagName, rows: document.querySelectorAll('.row[data-i]').length })`))\n")
+          writeFileSync('test/edge.mjs', s)
+          
+          // What the box does with Enter, and what the pretend engine gets. Only written down.
+          const note = (file, a, b) => { const t = readFileSync(file, 'utf8'); if (t.split(a).length !== 2) throw new Error('not once in ' + file); writeFileSync(file, t.replace(a, () => b)) }
+          note('src/composer.tsx', "    if (sending.current || pending.has(p.id) || !hasInput()) return", "    ;(window as any).turns?.push(['send', Math.round(performance.now()), p.id, d.current.text, sending.current, pending.has(p.id), !!gone.current])\n    if (sending.current || pending.has(p.id) || !hasInput()) return")
+          note('src/demo.ts', "case 'queue.promote': case 'task.send': {", "case 'queue.promote': case 'task.send': { ;(window as any).turns?.push(['engine', Math.round(performance.now()), r.cmd, t?.title, (r.args as any).text])")
+          J
+          git config core.autocrlf false; git fetch -q --depth=1 origin 23208ca73f0be0b62806530b7417249c89113cec
+          make() { ( cd ui; sed -i 's/\r$//' test/edge.mjs src/composer.tsx src/demo.ts; cp ../prep.mjs prep.mjs; node prep.mjs; npx vite build --mode demo --outDir ../page-$1 --emptyOutDir --logLevel warn; rm -rf ../ui-$1; mkdir ../ui-$1; cp -r test ../ui-$1/test ) }
+          make head
+          git checkout -q -f 23208ca73f0be0b62806530b7417249c89113cec -- ui; make old
+          TOP=$(pwd -W)
+          rounds() { # one line of rounds, each with a new browser, the versions in turn
+            local i=0; while [ $SECONDS -lt $STOP ]; do i=$((i+1)); for v in head old; do
+              local l=out/l-$1.txt r=good; ( cd ui-$v; SAVRION_DEMO=$TOP/page-$v timeout 170 node test/follow.mjs "a message and its" ) > $l 2>&1 || r=RED
+              grep -aq "TURNS" $l && r=TURN; echo "$r $v $1 $i" >> out/table.txt; [ $r = good ] || cp $l out/$r-$v-$1-$i.txt; done; done; }
+          STOP=$((SECONDS+1500)); for k in $(seq 1 $LINES_); do rounds $k & done; wait || true; rm -f out/l-*.txt
+          awk '{k=$2; n[k]++; c[k" "$1]++} END {for(k in n) print k, n[k] " rounds, waited for the turn " (c[k" TURN"]+0) ", red for something else " (c[k" RED"]+0)}' out/table.txt | tee out/sum.txt
+          for f in out/TURN-*.txt; do [ -f "$f" ] && echo "$f" && grep -a -m1 TURNS "$f" | cut -c1-5000; done || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-5-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
