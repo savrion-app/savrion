@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::process::{Command, Stdio};
 
 /// What is said instead of the settings of the repository, and the filters that don't work because of it.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Planted {
     pub instead: Vec<(String, String)>,
     pub filters: BTreeSet<String>,

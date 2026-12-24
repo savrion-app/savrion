@@ -26,7 +26,8 @@ const ALWAYS: [&str; 23] = [
     "diff.autoRefreshIndex=false",
     // Empty: a fetch only gets what we ask for, from where we ask for it.
     "fetch.bundleURI=",
-    "core.fsmonitor=false",
+    // Empty and not `false`: before 2.36 that was the name of a program.
+    "core.fsmonitor=",
     "core.longpaths=true",
     "core.pager=cat",
     "core.fsyncMethod=batch",
@@ -86,13 +87,14 @@ struct Found {
     user: PathBuf,
     /// Git itself. On Windows the one on the PATH only starts this one.
     own: PathBuf,
+    version: Version,
     /// Of both files, when we looked.
     stamps: [Option<Stamp>; 2],
 }
 
 impl Found {
-    fn new(user: PathBuf, own: PathBuf) -> Found {
-        Found { stamps: [stamp(&user), stamp(&own)], user, own }
+    fn new(user: PathBuf, own: PathBuf, version: Version) -> Found {
+        Found { stamps: [stamp(&user), stamp(&own)], user, own, version }
     }
 
     /// False: it went, or another version came in its place.
@@ -102,6 +104,8 @@ impl Found {
     }
 }
 
+type Version = (u32, u32, u32);
+
 /// The size of a file, and when it changed.
 type Stamp = (u64, SystemTime);
 
@@ -110,34 +114,23 @@ fn stamp(file: &Path) -> Option<Stamp> {
     Some((m.len(), m.modified().ok()?))
 }
 
-/// If a Git listens to `GIT_NO_LAZY_FETCH`.
-#[derive(Debug, PartialEq)]
-enum Offline {
-    Sure,
-    /// Its number doesn't say it.
-    Ask,
-}
-
 fn found_as(user: &Path, says: &str) -> Option<String> {
     Some(format!("{}\n{}", says.trim(), user.display()))
 }
 
-fn check_version(user: &Path, says: &str) -> Result<Offline, Problem> {
-    // Conflict resolution uses merge-tree -X (2.43). In a partial clone GIT_NO_LAZY_FETCH
-    // keeps a local operation from contacting the remote for missing objects (whole since 2.45.1).
+fn check_version(user: &Path, says: &str) -> Result<Version, Problem> {
+    // The first that merges with "ort" when nobody asks for another way, as every later Git does.
     let version = says.strip_prefix("git version ").and_then(|v| v.split_whitespace().next());
     let numbers = version.and_then(|v| {
         // A third part that isn't a number, as in a build of one's own (`2.45.GIT`), counts as the lowest.
         let mut parts = v.split('.').map(|p| p.parse::<u32>().ok());
         Some((parts.next()??, parts.next()??, parts.next().flatten().unwrap_or(0)))
     });
-    match numbers {
-        Some(v) if v >= (2, 45, 1) => return Ok(Offline::Sure),
-        Some(v) if v >= (2, 43, 0) => return Ok(Offline::Ask),
-        _ => {}
+    if let Some(v) = numbers.filter(|v| *v >= (2, 34, 0)) {
+        return Ok(v);
     }
     let text = format!(
-        "Savrion needs Git 2.43 or newer. It found {}. Update that copy or put the newer Git first in PATH and restart Savrion.",
+        "Savrion needs Git 2.34 or newer. It found {}. Update that copy or put the newer Git first in PATH and restart Savrion.",
         user.display()
     );
     Err(problem(ProblemKind::GitMissing, &text, found_as(user, says)))
@@ -152,8 +145,8 @@ fn not_updated(user: &Path, says: &str) -> Problem {
 }
 
 /// `GIT_NO_LAZY_FETCH` came in 2.45.0, but there some commands still go around it. The security updates of May 2024
-/// (CVE-2024-32465) put it in the one place where every such fetch begins: 2.45.1, 2.44.1, 2.43.4, and the Git of Ubuntu
-/// 24.04, which kept the number 2.43.0. So Git itself is asked, with a partial clone of ours that misses an object, and
+/// (CVE-2024-32465) put it in the one place where every such fetch begins: 2.45.1, 2.44.1, 2.43.4 and
+/// so on down to 2.39.4, and the Git of Ubuntu 24.04 and 22.04, which kept the numbers 2.43.0 and 2.34.1. So Git itself is asked, with a partial clone of ours that misses an object, and
 /// through a command that goes around the first form. The sentence we look for is only said in that one place. A Git that
 /// doesn't listen goes looking for the remote, and it isn't allowed to reach that either.
 ///
@@ -217,6 +210,17 @@ impl Programs {
         Ok(found.insert(new).clone())
     }
 
+    /// If what came in this version is there. Without Git too: then the call itself will say so.
+    pub fn at_least(&self, major: u32, minor: u32) -> bool {
+        self.get().map_or(true, |f| f.version >= (major, minor, 0))
+    }
+
+    /// What this one writes must still be there after a crash of the whole computer. `what`: the parts, for `core.fsync`. An
+    /// older Git doesn't know that setting and says nothing about it. A newer one warns about the old name.
+    pub fn lasting<'a>(&self, run: Run<'a>, what: &str) -> Run<'a> {
+        if self.at_least(2, 36) { run.set("core.fsync", what) } else { run.set("core.fsyncObjectFiles", "true") }
+    }
+
     /// `ask`: if it stays offline. That writes on the disk, and somebody without a good Git gets here every few seconds.
     fn updated(
         &self,
@@ -251,7 +255,8 @@ impl Programs {
         };
         let home = self.empty.parent().unwrap_or(&self.empty);
         let says = Run::new(Ok(&user), home, &self.empty).args(["version"]).text()?;
-        if check_version(&user, &says)? == Offline::Ask {
+        let mut version = check_version(&user, &says)?;
+        if version < (2, 45, 1) {
             // The answer doesn't depend on settings, but one that is too new for this Git would stop it.
             let git = Run::new(Ok(&user), home, &self.empty).env("GIT_CONFIG_GLOBAL", &self.empty);
             let git = git.env("GIT_CONFIG_NOSYSTEM", "1");
@@ -260,7 +265,14 @@ impl Programs {
         let path = Run::new(Ok(&user), home, &self.empty).args(["--exec-path"]).text()?;
         let own = PathBuf::from(path.trim()).join(if cfg!(windows) { "git.exe" } else { "git" });
         let own = if own.is_file() && computer::allowed(&own) { own } else { user.clone() };
-        Ok(Found::new(user, own))
+        // For tests: a new Git that is used like an older one.
+        if let Some(as_old) = std::env::var("SAVRION_GIT_AS").ok().and_then(|v| {
+            let (a, b) = v.split_once('.')?;
+            Some((a.parse().ok()?, b.parse().ok()?, 0))
+        }) {
+            version = version.min(as_old);
+        }
+        Ok(Found::new(user, own, version))
     }
 
     /// In the user's own repository, with the user's own settings. Programs for files that only the repository itself
@@ -913,16 +925,20 @@ mod tests {
     fn git_version_for_projects_reports_the_first_git_on_path() {
         let exe = Path::new(r"C:\Older Git\cmd\git.exe");
         let check = |version: &str| check_version(exe, &format!("git version {version}"));
-        for version in ["2.45.1.windows.1", "2.46.0", "2.50.2.windows.2", "3.0.0"] {
-            assert_eq!(check(version).unwrap(), Offline::Sure);
+        for (version, is) in [
+            ("2.34.1", (2, 34, 1)),
+            ("2.39.5 (Apple Git-154)", (2, 39, 5)),
+            ("2.45.0.windows.1", (2, 45, 0)),
+            ("2.45.GIT", (2, 45, 0)),
+            ("2.45.1.windows.1", (2, 45, 1)),
+            ("3.0.0", (3, 0, 0)),
+        ] {
+            assert_eq!(check(version).unwrap(), is);
         }
-        for version in ["2.43.0", "2.43.7", "2.44.1.windows.1", "2.45.0", "2.45.0.windows.1", "2.45.GIT"] {
-            assert_eq!(check(version).unwrap(), Offline::Ask);
-        }
-        for version in ["2.42.4", "2.39.5", "1.99.0", "unknown", "broken.56.0"] {
+        for version in ["2.33.8", "2.4.11", "1.99.0", "unknown", "broken.56.0"] {
             let p = check(version).unwrap_err();
             names_the_git(&p, &format!("git version {version}"), exe);
-            assert!(p.text.contains("2.43") && p.text.contains("PATH"));
+            assert!(p.text.contains("2.34") && p.text.contains("PATH"));
         }
     }
 
@@ -1001,7 +1017,7 @@ mod tests {
         for file in [&user, &own] {
             std::fs::write(file, "one").unwrap();
         }
-        let found = Found::new(user, own.clone());
+        let found = Found::new(user, own.clone(), (2, 50, 0));
         assert!(found.still_there());
         std::fs::write(&own, "another").unwrap();
         assert!(!found.still_there());

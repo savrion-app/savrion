@@ -40,7 +40,11 @@ fn a_list_of_bundles_isnt_read() {
     assert_eq!(bundles(), "");
     // Git as the user types it does read it.
     sh_out(&w.user, &["fetch", "-q", &from, "refs/heads/main"]);
-    assert!(!bundles().is_empty(), "the setting does nothing in this Git");
+    // The setting came in 2.40.
+    let says = sh(&w.user, &["version"]);
+    let mut numbers = says.split([' ', '.']).filter_map(|n| n.parse::<u32>().ok());
+    let version = (numbers.next().unwrap(), numbers.next().unwrap());
+    assert_eq!(bundles().is_empty(), version < (2, 40), "{says}");
 }
 
 #[test]

@@ -18,8 +18,8 @@ impl Git {
             let t = self.task(task)?;
             let all = self.git.own(&t.copy).hold(&t.hold).args(["rev-list", "-n", FAR, "HEAD"]).text()?;
             let mirror = self.mirror(project);
-            let ask = self.git.own(&mirror).env("GIT_DIR", &mirror).args(["cat-file", "--batch-check", "-z"]);
-            let there = ask.names(all.lines()).run()?;
+            let ask = self.git.own(&mirror).env("GIT_DIR", &mirror).args(["cat-file", "--batch-check"]);
+            let there = ask.input(all.clone() + "\n").run()?;
             let there = String::from_utf8_lossy(&there.out).into_owned();
             let known = there.lines().find_map(|l| l.split_once(" commit ").map(|(id, _)| id.to_string()));
             (t.info.start.clone(), known.ok_or_else(|| other("Savrion can't find where this copy began.", all))?)

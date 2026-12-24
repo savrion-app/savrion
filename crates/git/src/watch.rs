@@ -9,7 +9,7 @@ impl Git {
     pub fn listed(&self, project: &Project) -> Result<Vec<String>, Problem> {
         let top = plain_path(Path::new(&project.folder))?;
         let ask = ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"];
-        let out = self.git.user(&top).set("core.fsmonitor", "false").args(ask).run()?;
+        let out = self.git.user(&top).args(ask).run()?;
         if out.code == 0 {
             return Ok(run::split(&out.out));
         }

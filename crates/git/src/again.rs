@@ -1,6 +1,7 @@
 //! A task goes on after its work was merged: its copy becomes the newest code of the project, and what changes is counted
 //! from there. Nothing of it is lost: what was in the copy is saved as a snapshot first.
 
+use crate::oldmerge::{self, Rules, Three};
 use crate::run::Hold;
 use crate::{Copy, Git, Now, State, Task, Tip, delete, other, plain_path, text_file};
 use protocol::{Id, Problem, Project};
@@ -72,11 +73,19 @@ impl Git {
         if there.code != 0 {
             // Maybe the user only moved or rewrote that commit, as `git pull --rebase` does. Then putting it on top once more
             // changes nothing. If they took it back, the copy is the only place that still has the work.
-            let before = format!("--merge-base={commit}^");
-            let again = ["merge-tree", "--write-tree", "--no-messages", &before, &tip.commit, commit];
-            let again = tree.run().args(again).run().ok()?;
-            let tree = String::from_utf8_lossy(&again.out).lines().next().unwrap_or_default().to_string();
-            if again.code != 0 || tree != tip.tree {
+            let (clean, tree) = if oldmerge::wanted(&tree) {
+                let three = Three { base: Some(&format!("{commit}^")), ours: &tip.commit, theirs: commit };
+                let rules = Rules { outside: tree.dir.clone(), ours: false };
+                let m = oldmerge::merge(&tree, &three, &rules, false, None).ok()?;
+                (m.clean, m.tree)
+            } else {
+                let before = format!("--merge-base={commit}^");
+                let again = ["merge-tree", "--write-tree", "--no-messages", &before, &tip.commit, commit];
+                let again = tree.run().args(again).run().ok()?;
+                let tree = String::from_utf8_lossy(&again.out).lines().next().unwrap_or_default().to_string();
+                (again.code == 0, tree)
+            };
+            if !clean || tree != tip.tree {
                 return None;
             }
         }

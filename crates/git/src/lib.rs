@@ -46,6 +46,7 @@ mod names;
 pub use names::Names;
 mod folder_programs;
 mod locks;
+mod oldmerge;
 mod others;
 mod planted;
 mod points;
@@ -706,7 +707,8 @@ impl Git {
         if files.is_empty() {
             return Ok(found);
         }
-        let ask = self.tree(t).look().args(["cat-file", "--batch", "-z"]).names(files.iter().map(|e| &e.new));
+        let ids: String = files.iter().map(|e| format!("{}\n", e.new)).collect();
+        let ask = self.tree(t).look().args(["cat-file", "--batch"]).input(ids);
         let (code, err) = ask.stream(|out| {
             let mut out = std::io::BufReader::with_capacity(1 << 16, out);
             let mut head = Vec::new();

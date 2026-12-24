@@ -68,6 +68,24 @@ fn a_folder_that_sends_git_elsewhere_isnt_added() {
     }
     // Git itself can't change its settings while they name a folder that isn't there.
     let file = game.join(".git/config");
+    // As a path from the repository, and with a file beside it that says something else, which Git doesn't look at.
+    let set = |to: &str| format!("[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = {to}\n");
+    for more in [None, Some(slashes(game)), Some(private.clone())] {
+        let mut text = set("../../nothing/here");
+        if let Some(more) = more {
+            fs::write(game.join(".git/more"), set(&more)).unwrap();
+            text += "[include]\n\tpath = more\n";
+        }
+        fs::write(&file, text).unwrap();
+        let p = h.w.git.look(game).err().unwrap();
+        assert!(p.text.starts_with("This folder's Git settings point to another folder: "), "{p:?}");
+        let named = p.text.replace('\\', "/");
+        assert!(
+            named.contains("/home/nothing/here") && !named.contains("../") && !named.contains("/home/private"),
+            "{p:?}"
+        );
+        assert!(p.detail.unwrap().contains(".git/config"));
+    }
     let rest: String =
         fs::read_to_string(&file).unwrap().split_inclusive('\n').filter(|l| !l.contains("worktree =")).collect();
     fs::write(&file, rest).unwrap();

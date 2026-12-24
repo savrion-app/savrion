@@ -24,6 +24,24 @@ pub enum Open<'a> {
     New(&'a str),
 }
 
+/// What is known before the branches are compared.
+struct Seen {
+    /// None: a commit is open, and no branch.
+    open: Option<String>,
+    all: Vec<BranchInfo>,
+    /// The one that is meant, and its newest commit.
+    branch: Option<BranchInfo>,
+    to: Option<String>,
+    /// The commit that is open.
+    at: Option<String>,
+    /// Files with work that isn't committed.
+    changed: HashSet<String>,
+    planted: Planted,
+}
+
+/// Up to so many files it's quicker to ask Git about these than about all: each name costs a look through the whole list.
+const FEW: usize = 10;
+
 const HEADS: &str = "refs/heads/";
 const REMOTES: &str = "refs/remotes/";
 
@@ -49,6 +67,11 @@ impl Git {
     }
 
     fn all_branches(&self, project: &Project, top: &Path) -> Result<Vec<BranchInfo>, Problem> {
+        Ok(self.open_and_all(project, top)?.1)
+    }
+
+    /// The branch that is open, and all of them.
+    fn open_and_all(&self, project: &Project, top: &Path) -> Result<(Option<String>, Vec<BranchInfo>), Problem> {
         let open = self.open_ref(top)?;
         let format = "--format=%(refname)%00%(upstream)%00%(symref)%00%(worktreepath)%00";
         let ask = ["for-each-ref", "--sort=-committerdate", format, HEADS, REMOTES];
@@ -89,7 +112,7 @@ impl Git {
             there.iter().enumerate().filter_map(|(i, (name, before))| Some(((*before, i), only(name)?))).collect();
         all.extend(here.iter().enumerate().map(|(i, (b, _, before))| ((i, *before), b.clone())));
         all.sort_by_key(|((here, there), _)| here + there);
-        Ok(all.into_iter().map(|(_, b)| b).collect())
+        Ok((open, all.into_iter().map(|(_, b)| b).collect()))
     }
 
     /// The branch that is open, by its whole name. Not with `--short`: when a tag has the same name, Git makes that longer.
@@ -110,7 +133,8 @@ impl Git {
         }
         let hold = self.hold("project", &project.id)?;
         let top = plain_path(Path::new(&project.folder))?;
-        self.here(project, &top, branch, &hold)?;
+        let all = self.all_branches(project, &top)?;
+        self.here(&all, &top, self.find(&all, &top, branch)?, &hold)?;
         Ok(branch.name.clone())
     }
 
@@ -131,9 +155,7 @@ impl Git {
     }
 
     /// Makes sure that this branch is on this computer. Another folder can have it open.
-    fn here(&self, project: &Project, top: &Path, branch: &BranchRef, hold: &Hold) -> Result<BranchInfo, Problem> {
-        let all = self.all_branches(project, top)?;
-        let found = self.find(&all, top, branch)?;
+    fn here(&self, all: &[BranchInfo], top: &Path, found: BranchInfo, hold: &Hold) -> Result<BranchInfo, Problem> {
         let Some(remote) = &found.remote else { return Ok(found) };
         if branch_name(&found.name).is_err() {
             let text = format!(
@@ -142,7 +164,7 @@ impl Git {
             );
             return Err(problem(ProblemKind::Git, &text, None));
         }
-        self.free_name(&all, &found.name)?;
+        self.free_name(all, &found.name)?;
         let from = format!("{REMOTES}{remote}/{}", found.name);
         let make = self.git.user(top).args(["branch", "-q", "--track", "--", &found.name, &from]).hold(hold).run()?;
         if make.code != 0 {
@@ -194,31 +216,39 @@ impl Git {
         free()?;
         self.repair_held(project, &hold)?;
         let top = plain_path(Path::new(&project.folder))?;
-        self.not_halfway(&top)?;
-        let open = self.open_ref(&top)?;
-        let at = self.commit_of(&top, "HEAD")?;
-        let changed = self.changed(&top)?;
+        let seen = self.see(project, &top, &what)?;
+        self.open_seen(project, &top, what, seen, &hold)
+    }
+
+    /// The rest of [`Git::open_branch`], once this is known.
+    fn open_seen(
+        &self,
+        project: &Project,
+        top: &Path,
+        what: Open,
+        seen: Seen,
+        hold: &Hold,
+    ) -> Result<BranchOpened, Problem> {
+        let Seen { open, all, branch, to, at, changed, planted } = seen;
         let done = |branch: &str, stuck: Vec<String>| BranchOpened {
             branch: branch.into(),
             along: changed.len() as u32,
             stuck,
         };
-        let branch = match what {
-            Open::New(name) => {
-                branch_name(name)?;
-                self.free_name(&self.all_branches(project, &top)?, name)?;
-                let make = self.git.user(&top).args(["switch", "-q", "--no-track", "-c", name]);
+        let branch = match (what, branch) {
+            (Open::New(name), _) => {
+                self.free_name(&all, name)?;
+                let make = self.git.user(top).args(["switch", "-q", "--no-track", "-c", name]);
                 // Without a commit yet there is nothing to begin at.
-                let out = make.args(&at).hold(&hold).run()?;
-                if self.open_ref(&top)?.as_deref() != Some(name) {
+                let out = make.args(&at).hold(hold).run()?;
+                if self.open_ref(top)?.as_deref() != Some(name) {
                     return Err(as_it_was("make", &out));
                 }
                 return Ok(done(name, vec![]));
             }
-            Open::There(branch) => branch,
+            (Open::There(branch), None) => return Err(gone(&branch.name)),
+            (_, Some(branch)) => branch,
         };
-        let branch = self.find(&self.all_branches(project, &top)?, &top, branch)?;
-        let branch = &BranchRef { name: branch.name, remote: branch.remote };
         if branch.remote.is_none() && open.as_deref() == Some(&*branch.name) {
             return Ok(done(&branch.name, vec![]));
         }
@@ -235,45 +265,30 @@ impl Git {
             return Err(problem(ProblemKind::Git, text, None));
         };
         if open.is_none() {
-            self.nothing_loose(&top, &at)?;
+            self.nothing_loose(top, &at)?;
         }
 
-        let from = match &branch.remote {
-            Some(remote) => format!("{REMOTES}{remote}/{}", branch.name),
-            None => format!("{HEADS}{}", branch.name),
-        };
-        let to = self.commit_of(&top, &from)?.ok_or_else(|| gone(&branch.name))?;
+        let to = to.ok_or_else(|| gone(&branch.name))?;
         let ask = ["diff-tree", "-r", "-z", "--no-renames", "--raw", &at, &to];
-        let files = self.git.user(&top).args(ask).list()?;
+        // This one only compares two commits, and opens no file of the folder.
+        let files = self.git.user(top).knowing(planted).args(ask).list()?;
         let files: Vec<Entry> = files.chunks_exact(2).filter_map(|c| Entry::new(&c[0], &c[1])).collect();
         run::both(
-            || self.nothing_lost(&top, &branch.name, &files, &changed),
-            || self.all_here(&top, &branch.name, &files),
+            || self.nothing_lost(top, &branch.name, &files, &changed),
+            || self.all_here(top, &branch.name, &files),
         )?;
         // A file that isn't there has nobody that holds it: with a sparse checkout Git leaves many out.
-        let there: Vec<Entry> = files.iter().filter(|e| is_there(&top, &e.path)).cloned().collect();
-        not_open(&top, &there)?;
-        let found = self.no_planted(&top, &files, Some(&to), &hold)?;
+        let there: Vec<Entry> = files.iter().filter(|e| is_there(top, &e.path)).cloned().collect();
+        not_open(top, &there)?;
+        let found = self.no_planted(top, &files, Some(&to), hold)?;
 
         // Only now, so a refusal leaves nothing behind.
-        let info = self.here(project, &top, branch, &hold)?;
-        if let Some(folder) = info.elsewhere {
-            let text = match Path::new(&folder).is_dir() {
-                true => format!(
-                    "{} is open in another folder: {folder}. Work on it there, or open another branch there first.",
-                    info.name
-                ),
-                false => format!(
-                    "Git still has {} open in a folder that is gone: {folder}. Run \"git worktree prune\" here, then try again.",
-                    info.name
-                ),
-            };
-            return Err(problem(ProblemKind::FolderBusy, &text, None));
-        }
-        let out = self.switch(&top, &info.name, found, &hold)?;
-        if self.open_ref(&top)?.as_deref() == Some(&*info.name) {
+        open_elsewhere(&branch)?;
+        let info = self.here(&all, top, branch, hold)?;
+        let out = self.switch(top, &info.name, found, hold)?;
+        if self.open_ref(top)?.as_deref() == Some(&*info.name) {
             // Git also goes on when another program holds a file.
-            let stuck = self.catch_up(&top, &files, &hold)?;
+            let stuck = self.catch_up(top, &files, hold)?;
             return Ok(done(&info.name, stuck));
         }
         // Git looks at the files too, and someone can have saved one just now.
@@ -282,8 +297,11 @@ impl Git {
             let names = out.err.lines().filter_map(|l| l.strip_prefix('\t')).map(|l| l.trim().to_string()).collect();
             return Err(would_lose(&info.name, names, vec![]).unwrap_or_else(|| as_it_was("open", &out)));
         }
-        let stuck = self.put_back(&top, &files, &hold)?;
+        let stuck = self.put_back(top, &files, hold)?;
         if stuck.is_empty() {
+            // Another folder can have opened it since the look, and then Git says no by itself.
+            let now = self.all_branches(project, top).unwrap_or_default();
+            now.iter().filter(|b| b.name == info.name && b.remote.is_none()).try_for_each(open_elsewhere)?;
             return Err(as_it_was("open", &out));
         }
         let text = format!(
@@ -302,6 +320,38 @@ impl Git {
     }
 
     // ---------- what has to be right first
+
+    /// All that has to be known before the two branches are compared. These only read, so they go beside each other: the look
+    /// at all files takes longer than the rest together. It begins after the look for programs that only this repository
+    /// names, as each `status` of ours does. That one makes no lock (`GIT_OPTIONAL_LOCKS`), or `not_halfway` could take it for
+    /// a Git of somebody else.
+    fn see(&self, project: &Project, top: &Path, what: &Open) -> Result<Seen, Problem> {
+        if let Open::New(name) = what {
+            branch_name(name)?;
+        }
+        let files = || {
+            let planted = self.git.planted(top)?;
+            Ok((self.changed_with(top, Some(planted.clone()), &[])?, planted))
+        };
+        let names = || {
+            let (open, all) = self.open_and_all(project, top)?;
+            let Open::There(branch) = what else { return Ok((open, all, None, None)) };
+            let found = self.find(&all, top, branch)?;
+            let from = match &found.remote {
+                Some(remote) => format!("{REMOTES}{remote}/{}", found.name),
+                None => format!("{HEADS}{}", found.name),
+            };
+            let to = self.commit_of(top, &from)?;
+            Ok((open, all, Some(found), to))
+        };
+        let here = || {
+            self.not_halfway(top)?;
+            self.commit_of(top, "HEAD")
+        };
+        // When more than one of them says no, the first one here is told.
+        let (at, ((changed, planted), (open, all, branch, to))) = run::both(here, || run::both(files, names))?;
+        Ok(Seen { open, all, branch, to, at, changed, planted })
+    }
 
     fn not_halfway(&self, top: &Path) -> Result<(), Problem> {
         let dot = self.git.user(top).args(["rev-parse", "--path-format=absolute", "--git-dir"]).text()?;
@@ -343,8 +393,30 @@ impl Git {
 
     /// Files with changes that aren't committed, staged or not. Without new files that Git doesn't know.
     fn changed(&self, top: &Path) -> Result<HashSet<String>, Problem> {
+        self.changed_with(top, None, &[])
+    }
+
+    /// Which of these files, that are in both branches, have changes. With a few, Git looks at no other one.
+    fn changed_of(&self, top: &Path, files: &[Entry]) -> Result<HashSet<String>, Problem> {
+        let only: Vec<&str> = files.iter().filter(|e| !matches!(e.state, 'A' | 'D')).map(|e| e.path.as_str()).collect();
+        // Without a name, Git would look at all of them.
+        if only.is_empty() {
+            return Ok(HashSet::new());
+        }
+        // Windows takes about 32,000 letters in one command.
+        let few = only.len() <= FEW && only.iter().map(|n| n.len()).sum::<usize>() < 20_000;
+        self.changed_with(top, None, if few { &only } else { &[] })
+    }
+
+    /// `only`: these files. Empty: all of them.
+    fn changed_with(&self, top: &Path, planted: Option<Planted>, only: &[&str]) -> Result<HashSet<String>, Problem> {
         let ask = ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=no", "--ignore-submodules=all"];
-        Ok(self.git.user(top).args(ask).list()?.iter().filter_map(|l| l.get(3..)).map(lower).collect())
+        let ask = self.git.user(top).env("GIT_LITERAL_PATHSPECS", "1").args(ask).arg(Path::new("--")).args(only);
+        let ask = match planted {
+            Some(p) => ask.knowing(p),
+            None => ask,
+        };
+        Ok(ask.list()?.iter().filter_map(|l| l.get(3..)).map(lower).collect())
     }
 
     fn nothing_lost(&self, top: &Path, to: &str, files: &[Entry], changed: &HashSet<String>) -> Result<(), Problem> {
@@ -353,7 +425,8 @@ impl Git {
     }
 
     /// A clone can leave files out until they are needed (`--filter=blob:none`), and Savrion doesn't download anything here.
-    /// Git would then open the branch, take the old files away and leave these out. Stops at the first one: with many it takes
+    /// Git would then open the branch, take the old files away and leave these out. It does the same in a damaged repository,
+    /// and in one that borrows files from a folder that lost them, so this looks everywhere. Stops at the first one: with many it takes
     /// long to look for all, and the chats in this folder wait.
     fn all_here(&self, top: &Path, branch: &str, files: &[Entry]) -> Result<(), Problem> {
         let git = || self.git.user(top);
@@ -363,9 +436,7 @@ impl Git {
         let set: Vec<(&str, &str)> =
             set.split_terminator('\0').map(|l| l.split_once('\n').unwrap_or((l, "true"))).collect();
         let off = |v: &str| matches!(v.to_ascii_lowercase().as_str(), "" | "false" | "no" | "off" | "0");
-        if !set.iter().any(|(k, v)| *k != "core.sparsecheckout" && !off(v)) {
-            return Ok(());
-        }
+        let partial = set.iter().any(|(k, v)| *k != "core.sparsecheckout" && !off(v));
         let mut comes: Vec<&Entry> = files.iter().filter(|e| e.state != 'D' && e.new_mode != "160000").collect();
         // Of a sparse checkout most files are never written. Those that are here now surely are.
         if set.iter().rfind(|(k, _)| *k == "core.sparsecheckout").is_some_and(|(_, v)| !off(v)) {
@@ -394,7 +465,7 @@ impl Git {
             }
         }
         let Some(e) = away else { return Ok(()) };
-        Err(problem(ProblemKind::Git, &not_downloaded(branch), Some(e.path.clone())))
+        Err(problem(ProblemKind::Git, &not_here(branch, partial), Some(e.path.clone())))
     }
 
     fn commit_of(&self, top: &Path, name: &str) -> Result<Option<String>, Problem> {
@@ -424,7 +495,7 @@ impl Git {
     /// The branch is open, and some files can still be those of the one before. Gives those that stay so.
     fn catch_up(&self, top: &Path, files: &[Entry], hold: &Hold) -> Result<Vec<String>, Problem> {
         let behind = |files: &[Entry]| -> Result<Vec<Entry>, Problem> {
-            let changed = self.changed(top)?;
+            let changed = self.changed_of(top, files)?;
             let loose = self.left_over(top, files, 'D')?;
             let maybe = |e: &&Entry| match e.state {
                 'A' => false,
@@ -540,8 +611,28 @@ impl Git {
     }
 }
 
+fn open_elsewhere(branch: &BranchInfo) -> Result<(), Problem> {
+    let Some(folder) = &branch.elsewhere else { return Ok(()) };
+    let text = match Path::new(folder).is_dir() {
+        true => format!(
+            "{} is open in another folder: {folder}. Work on it there, or open another branch there first.",
+            branch.name
+        ),
+        false => format!(
+            "Git still has {} open in a folder that is gone: {folder}. Run \"git worktree prune\" here, then try again.",
+            branch.name
+        ),
+    };
+    Err(problem(ProblemKind::FolderBusy, &text, None))
+}
+
 /// People copy the command, so it's only there for a name that means nothing else in a terminal.
-fn not_downloaded(branch: &str) -> String {
+fn not_here(branch: &str, partial: bool) -> String {
+    if !partial {
+        return format!(
+            "Files of {branch} are missing from this repository, so it can't open here. \"git fsck\" in a terminal says more. If the repository borrows from another folder, look if that one is still whole."
+        );
+    }
     let plain = |c: char| c.is_ascii_alphanumeric() || "._/-".contains(c);
     let how = match branch.chars().all(plain) && !branch.starts_with('-') {
         true => format!("Open it once in a terminal with internet, with \"git switch {branch}\"."),
@@ -636,6 +727,127 @@ fn as_it_was(what: &str, out: &Out) -> Problem {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Shop {
+        dir: tempfile::TempDir,
+        top: PathBuf,
+        git: Git,
+    }
+
+    impl Shop {
+        /// `main` is open, and `release` has other lines in each of these files.
+        fn new(files: usize) -> Shop {
+            let dir = tempfile::tempdir().unwrap();
+            let top = dir.path().join("shop");
+            fs::create_dir(&top).unwrap();
+            let git = Git::new(dir.path().join("data")).unwrap();
+            let s = Shop { top: plain_path(&top).unwrap(), dir, git };
+            s.users(&["init", "-q", "-b", "main"]);
+            s.users(&["config", "core.autocrlf", "false"]);
+            for branch in ["main", "release"] {
+                if branch == "release" {
+                    s.users(&["switch", "-qc", branch]);
+                }
+                for i in 0..files {
+                    s.write(i, &format!("{i} of {branch}\n"));
+                }
+                s.users(&["add", "-A"]);
+                s.users(&["commit", "-qm", branch]);
+            }
+            s.users(&["switch", "-q", "main"]);
+            s
+        }
+
+        /// Git as the user runs it.
+        fn users(&self, args: &[&str]) -> String {
+            let who = ["-c", "user.name=Jan", "-c", "user.email=jan@example.invalid"];
+            let mut c = crate::sys::command(Path::new("git"));
+            let o = c.current_dir(&self.top).args(who).args(args).output().unwrap();
+            assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+            String::from_utf8(o.stdout).unwrap()
+        }
+
+        fn differ(&self, from: &str, to: &str) -> Vec<Entry> {
+            let ask = ["diff-tree", "-r", "-z", "--no-renames", "--raw", from, to];
+            let all = self.git.git.user(&self.top).args(ask).list().unwrap();
+            all.chunks_exact(2).filter_map(|c| Entry::new(&c[0], &c[1])).collect()
+        }
+
+        fn write(&self, i: usize, text: &str) {
+            fs::write(self.top.join(format!("{i}.txt")), text).unwrap();
+        }
+
+        fn read(&self, i: usize) -> String {
+            fs::read_to_string(self.top.join(format!("{i}.txt"))).unwrap()
+        }
+    }
+
+    #[test]
+    fn a_branch_that_another_folder_opens_after_the_look() {
+        let s = Shop::new(1);
+        let project = Project {
+            id: "p".into(),
+            name: "P".into(),
+            folder: s.top.to_string_lossy().into_owned(),
+            base: Some("main".into()),
+            tasks: 0,
+            used: String::new(),
+            works: None,
+        };
+        let hold = s.git.hold("project", &project.id).unwrap();
+        let branch = BranchRef { name: "release".into(), remote: None };
+        let seen = s.git.see(&project, &s.top, &Open::There(&branch)).unwrap();
+        assert!(seen.branch.as_ref().unwrap().elsewhere.is_none());
+        let other = s.dir.path().join("other folder");
+        s.users(&["worktree", "add", "-q", &other.to_string_lossy(), "release"]);
+        let p = s.git.open_seen(&project, &s.top, Open::There(&branch), seen, &hold).unwrap_err();
+        assert_eq!(p.kind, ProblemKind::FolderBusy, "{p:?}");
+        assert!(p.text.contains("open in another folder") && p.text.contains("other folder"), "{p:?}");
+        assert_eq!(s.read(0), "0 of main\n");
+        assert_eq!(s.users(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
+        assert_eq!(s.users(&["status", "--porcelain"]), "");
+    }
+
+    /// Once Git wrote the files, one is what it was, as when another program held it, and the user saved another one. Both
+    /// are seen, whether the look is at a few files or at all of them.
+    #[test]
+    fn files_that_change_while_a_branch_opens() {
+        for files in [3, FEW, FEW + 1] {
+            let s = Shop::new(files);
+            let all = s.differ("main", "release");
+            assert_eq!(all.len(), files);
+            s.users(&["switch", "-q", "release"]);
+            s.write(0, "0 of main\n");
+            s.write(files - 1, "of the user\n");
+            let changed = s.git.changed_of(&s.top, &all).unwrap();
+            assert_eq!(changed, HashSet::from(["0.txt".to_string(), format!("{}.txt", files - 1)]));
+            let hold = s.git.hold("project", &"p".to_string()).unwrap();
+            assert_eq!(s.git.catch_up(&s.top, &all, &hold).unwrap(), Vec::<String>::new());
+            assert_eq!((s.read(0), s.read(files - 1)), ("0 of release\n".into(), "of the user\n".into()));
+        }
+    }
+
+    /// No file is in both branches then, so there is nothing to ask about changes.
+    #[test]
+    fn a_file_that_stayed_behind_goes_when_the_other_branch_only_has_fewer() {
+        let s = Shop::new(2);
+        s.users(&["switch", "-qc", "fewer"]);
+        s.users(&["rm", "-q", "0.txt"]);
+        s.users(&["commit", "-qm", "fewer"]);
+        s.write(0, "0 of main\n");
+        let all = s.differ("main", "fewer");
+        assert_eq!(all.iter().map(|e| e.state).collect::<Vec<_>>(), ['D']);
+        let hold = s.git.hold("project", &"p".to_string()).unwrap();
+        assert_eq!(s.git.catch_up(&s.top, &all, &hold).unwrap(), Vec::<String>::new());
+        assert!(!s.top.join("0.txt").exists());
+        // One that the user made there since stays.
+        s.write(0, "of the user\n");
+        s.git.catch_up(&s.top, &all, &hold).unwrap();
+        assert_eq!(s.read(0), "of the user\n");
+        // A change in another file isn't looked at.
+        s.write(1, "of the user\n");
+        assert_eq!(s.git.changed_of(&s.top, &all).unwrap(), HashSet::new());
+    }
 
     #[test]
     fn only_empty_folders_make_room() {

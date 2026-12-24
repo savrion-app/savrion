@@ -4,6 +4,7 @@
 //! that changes. Then the files change, and last the branch. The journal goes when that's done. An engine that finds a
 //! journal at its start puts every file back, unless the branch already moved: then everything was done.
 
+use crate::oldmerge::{self, Rules, Three};
 use crate::planted::{self, Planted};
 use crate::run::{Hold, Run, both};
 use crate::scan::Mode;
@@ -18,6 +19,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Seek, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 const MERGE: &str = "refs/savrion/merge";
@@ -267,6 +269,18 @@ impl Git {
     ) -> Result<String, Problem> {
         let base = tree.commit(&from.clean, None, "before")?;
         let theirs = tree.commit(&now.clean, Some(&base), "after")?;
+        // For a file in the place of a folder, Git makes up a name with the number of the commit behind it.
+        let real = |n: String| {
+            [tip, &theirs].iter().find_map(|c| Some(n.strip_suffix(*c)?.strip_suffix('~')?.to_string())).unwrap_or(n)
+        };
+        let clashes = |names: Vec<String>| {
+            Err(conflict(names.into_iter().map(real).collect::<HashSet<_>>().into_iter().collect()))
+        };
+        if oldmerge::wanted(tree) {
+            let three = Three { base: Some(&base), ours: tip, theirs: &theirs };
+            let m = oldmerge::merge(tree, &three, &self.merge_rules(t, tree), false, None)?;
+            return if m.clean { Ok(m.tree) } else { clashes(m.places.into_keys().collect()) };
+        }
         // The rules for merging come from the user's branch, not from the agent.
         let merge = if t.info.plain { tree.run() } else { self.clean(t).env("GIT_ATTR_SOURCE", tip) };
         let merge = merge.args(["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages"]);
@@ -277,16 +291,17 @@ impl Git {
         let mut names = run::split(&out.out).into_iter();
         let merged = names.next().unwrap_or_default();
         if out.code == 1 {
-            // For a file in the place of a folder, Git makes up a name with the number of the commit behind it.
-            let real = |n: String| {
-                [tip, &theirs]
-                    .iter()
-                    .find_map(|c| Some(n.strip_suffix(*c)?.strip_suffix('~')?.to_string()))
-                    .unwrap_or(n)
-            };
-            return Err(conflict(names.map(real).collect::<HashSet<_>>().into_iter().collect()));
+            return clashes(names.collect());
         }
         Ok(merged)
+    }
+
+    /// Which rules count for [`oldmerge::merge`]: those of the user's branch, not those of the agent.
+    pub(crate) fn merge_rules(&self, t: &Task, tree: &Tree) -> Rules {
+        match t.info.plain {
+            true => Rules { outside: tree.dir.clone(), ours: false },
+            false => Rules { outside: t.snaps.join("clean.git"), ours: true },
+        }
     }
 
     /// In a folder without Git there are no commits that say what the user finished. So a file that the user changed since
@@ -328,7 +343,12 @@ impl Git {
         let branch = format!("refs/heads/{base}");
         let head = self.git.user(top).args(["symbolic-ref", "-q", "HEAD"]).run()?;
         if String::from_utf8_lossy(&head.out).trim() != branch {
-            let list = self.git.user(top).args(["worktree", "list", "--porcelain", "-z"]).list()?;
+            let ask = self.git.user(top).args(["worktree", "list", "--porcelain"]);
+            // `-z` came in 2.36.
+            let list = match self.git.at_least(2, 36) {
+                true => ask.args(["-z"]).list()?,
+                false => ask.text()?.lines().map(String::from).collect(),
+            };
             if list.iter().any(|l| l.strip_prefix("branch ") == Some(&branch)) {
                 let text = format!("The branch {base} is open in another folder, so Savrion can't change it here.");
                 return Err(problem(ProblemKind::FolderBusy, &text, None));
@@ -363,14 +383,26 @@ impl Git {
     /// Files that the project keeps in another form, such as with Git LFS. Without their program we would store the wrong
     /// bytes, and that program is never run on files of an agent.
     fn no_filters(&self, t: &Task, plan: &Plan, settings: &Settings) -> Result<(), Problem> {
-        let ask = self.clean(t).env("GIT_ATTR_SOURCE", &plan.tree).args(["check-attr", "-z", "--stdin", "filter"]);
-        let out = ask.names(plan.files.iter().filter(|e| e.state != 'D').map(|e| &e.path)).list()?;
+        let names = plan.files.iter().filter(|e| e.state != 'D').map(|e| &e.path);
+        let out = self.filters_in(|| self.clean(t), &plan.tree, names)?;
         let has = |name: &str| settings.keys().any(|k| k.starts_with(&format!("filter.{name}.")));
         let cant: Vec<String> = out.chunks_exact(3).filter(|c| has(&c[2])).map(|c| c[0].clone()).collect();
         if cant.is_empty() {
             return Ok(());
         }
         Err(named(ProblemKind::Git, "Savrion can't merge files of Git LFS or another filter yet", cant))
+    }
+
+    /// Which filter each of these files has by the rules in a commit or tree, and not by those in the folder.
+    fn filters_in<'a, S: AsRef<str>>(
+        &self,
+        git: impl Fn() -> Run<'a>,
+        of: &str,
+        names: impl IntoIterator<Item = S>,
+    ) -> Result<Vec<String>, Problem> {
+        static ASKED: AtomicU64 = AtomicU64::new(0);
+        let list = format!("rules-{}-{}.index", std::process::id(), ASKED.fetch_add(1, Ordering::Relaxed));
+        oldmerge::rules_of(git, self.git.at_least(2, 41), of, &self.data.join(list), names)
     }
 
     /// Files that a filter of the repository's own settings would have to write in the user's folder. We don't start that
@@ -388,7 +420,7 @@ impl Git {
             return Ok(found);
         }
         let ask = || self.git.user(top).hold(hold).args(["check-attr", "-z", "--stdin", "filter"]).names(&names);
-        let new = commit.map(|c| ask().env("GIT_ATTR_SOURCE", c).list()).transpose()?;
+        let new = commit.map(|c| self.filters_in(|| self.git.user(top).hold(hold), c, &names)).transpose()?;
         for said in [new.unwrap_or_default(), ask().list()?] {
             let hit: Vec<&[String]> = said.chunks_exact(3).filter(|c| found.filters.contains(&c[2])).collect();
             if let Some(first) = hit.first() {
@@ -1118,7 +1150,22 @@ pub(crate) fn not_seen(tree: &Tree, seen: &str, now: &str) -> Problem {
     problem(ProblemKind::Other, &text, Some(names.join("\n")).filter(|n| !n.is_empty()))
 }
 
+/// Such as a new file in a folder that the other side divided over two others.
+/// `way`: what the user can do about it.
+pub(crate) fn moved(who: &str, way: &str) -> Problem {
+    let text =
+        format!("{who} moved folders and put files in them, and Git can't tell where those files belong now. {way}");
+    problem(ProblemKind::MergeConflict, &text, None)
+}
+
+pub(crate) fn moved_by_task() -> Problem {
+    moved("This task and the newest code", "Move those files to the right folder first, then try again.")
+}
+
 fn conflict(names: Vec<String>) -> Problem {
+    if names.is_empty() {
+        return moved_by_task();
+    }
     named(ProblemKind::MergeConflict, "The task and your project changed the same lines or files", names)
 }
 
