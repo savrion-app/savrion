@@ -10,8 +10,11 @@ const only = process.argv[2], str = JSON.stringify, shots = process.env.SHOTS
 await withEdge(async (p) => {
   const has = (t) => `document.body.innerText.includes(${str(t)})`, sees = (t, ms) => until(p, has(t), t, ms), gone = (t, ms) => until(p, `!${has(t)}`, 'not: ' + t, ms), there = (s, ms) => until(p, `document.querySelector(${str(s)})`, s, ms)
   const text = (s, i = 0) => p.run(`[...document.querySelectorAll(${str(s)})].at(${i})?.innerText.replace(/\\s+/g, ' ').trim() ?? null`)
+  if (process.env.SLOW) await p.cdp('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOW })
+  /// Presses it once it stands still: a row that opens takes its button along, and on a busy computer that lasts longer than any wait here.
   const click = async (s, i = 0) => {
-    const [x, y] = await p.run(`(() => { const e = [...document.querySelectorAll(${str(s)})].at(${i}); if (!e) throw new Error('Not there: ' + ${str(s)}); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+    const at = () => p.run(`(() => { const e = [...document.querySelectorAll(${str(s)})].at(${i}); if (!e) throw new Error('Not there: ' + ${str(s)}); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+    let [x, y] = await at(); for (let n = 0; n < 60; n++) { await wait(60); await p.run('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok())))'); const [a, b] = await at(); if (a === x && b === y) break; [x, y] = [a, b] }
     const send = (type, more) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...more })
     await send('mouseMoved', { button: 'none' }); await send('mousePressed'); await send('mouseReleased'); await wait(80)
   }
