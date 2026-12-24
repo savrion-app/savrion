@@ -199,11 +199,14 @@ fn above(name: &str) -> impl Iterator<Item = &str> {
 
 /// Folders that have to make room for a file, and have something in them that no snapshot has.
 pub(crate) fn unsaved(top: &Path, changed: &[Entry]) -> Vec<String> {
-    let gone: HashSet<&str> = changed.iter().filter(|e| e.state == 'D').map(|e| e.path.as_str()).collect();
+    let sub = |mode: &str| Mode::of(mode) == Mode::Submodule;
+    // Without submodules.
+    let gone = changed.iter().filter(|e| e.state == 'D' && !sub(&e.old_mode));
+    let gone: HashSet<&str> = gone.map(|e| e.path.as_str()).collect();
     let lost = |e: &&Entry| {
         let full = top.join(&e.path);
         e.state != 'D'
-            && Mode::of(&e.new_mode) != Mode::Submodule
+            && !sub(&e.new_mode)
             && fs::symlink_metadata(&full).is_ok_and(|m| m.is_dir())
             // A link on the way there goes first, and what it leads to stays.
             && link_before(top, &e.path).is_none()

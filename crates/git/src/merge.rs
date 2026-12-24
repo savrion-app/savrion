@@ -1009,7 +1009,12 @@ fn room_is_free(top: &Path, files: &[Entry]) -> Result<(), Problem> {
 /// Where the user has something of their own in the place of a new file, or a link in the place of a folder.
 pub(crate) fn taken(top: &Path, files: &[Entry]) -> HashSet<String> {
     let gone: HashSet<String> = files.iter().filter(|e| e.state == 'D').map(|e| lower(&e.path)).collect();
-    let goes: HashSet<&str> = files.iter().filter(|e| e.state == 'D').map(|e| e.path.as_str()).collect();
+    let sub = |mode: &str| Mode::of(mode) == Mode::Submodule;
+    // Without submodules.
+    let goes: HashSet<&str> =
+        files.iter().filter(|e| e.state == 'D' && !sub(&e.old_mode)).map(|e| e.path.as_str()).collect();
+    let subs: HashSet<String> =
+        files.iter().filter(|e| e.state == 'D' && sub(&e.old_mode)).map(|e| lower(&e.path)).collect();
     let mut taken = HashSet::new();
     // Each folder once: what is there, if it isn't a folder. True: a link.
     let mut seen: HashMap<&str, Option<bool>> = HashMap::new();
@@ -1022,7 +1027,9 @@ pub(crate) fn taken(top: &Path, files: &[Entry]) -> HashSet<String> {
             });
             behind |= is == Some(true);
             // An old file behind a link is a file of another place. Git for Windows would go through it.
-            if (is == Some(true) || (is.is_some() && e.state != 'D')) && !gone.contains(&lower(folder)) {
+            // A file in the place of a submodule is of the user.
+            let goes = gone.contains(&lower(folder)) && !subs.contains(&lower(folder));
+            if (is == Some(true) || (is.is_some() && e.state != 'D')) && !goes {
                 taken.insert(folder.to_string());
             }
         }
@@ -1034,11 +1041,26 @@ pub(crate) fn taken(top: &Path, files: &[Entry]) -> HashSet<String> {
             let path = lower(&e.path);
             // A folder whose files all go may become a file, when nothing else is in it.
             let room = || {
-                m.is_dir()
-                    && gone.iter().any(|g| within(g, &path))
-                    && !crate::swap::holds_more(&top.join(&e.path), &e.path, &goes)
+                // Git leaves the folder of a submodule as it is.
+                let stays = sub(&e.new_mode);
+                let goes = || {
+                    gone.iter().any(|g| within(g, &path))
+                        && !crate::swap::holds_more(&top.join(&e.path), &e.path, &goes)
+                };
+                m.is_dir() && (stays || goes())
             };
             if !gone.contains(&path) && !room() {
+                taken.insert(e.path.clone());
+            }
+        }
+        // What is in a submodule, or in its place, stays.
+        if e.state != 'D'
+            && !behind
+            && (sub(&e.old_mode) || subs.contains(&lower(&e.path)))
+            && let Ok(m) = fs::symlink_metadata(top.join(&e.path))
+        {
+            let empty = || !crate::swap::holds_more(&top.join(&e.path), &e.path, &goes);
+            if !m.is_dir() || !(sub(&e.new_mode) || empty()) {
                 taken.insert(e.path.clone());
             }
         }
@@ -1057,9 +1079,10 @@ pub(crate) fn not_open(top: &Path, files: &[Entry]) -> Result<(), Problem> {
         let look = || {
             if sys::is_held(&top.join(&e.path)) { Err(io::ErrorKind::ResourceBusy.into()) } else { Ok(()) }
         };
-        // Nobody has a link itself open, only what it leads to.
-        let link = fs::symlink_metadata(top.join(&e.path)).is_ok_and(|m| m.is_symlink());
-        e.state != 'A' && !link && patient(look).is_err()
+        // Nobody has a link itself open, only what it leads to. And the folder of a submodule isn't a file: Windows would
+        // always say that it's in use.
+        let other = fs::symlink_metadata(top.join(&e.path)).is_ok_and(|m| m.is_symlink() || m.is_dir());
+        e.state != 'A' && !other && patient(look).is_err()
     };
     let held: Vec<String> = files.iter().filter(held).map(|e| e.path.clone()).collect();
     if held.is_empty() { Ok(()) } else { Err(open_elsewhere(held, "another program doesn't share it")) }

@@ -544,3 +544,37 @@ fn getting_the_newest_leaves_what_the_user_has() {
     get().unwrap();
     assert_eq!(read_text(&user, "place"), "a file\n");
 }
+
+#[test]
+fn getting_the_newest_leaves_a_submodule_whole() {
+    let h = Hub::new();
+    let user = h.w.user.clone();
+    let lib = user.join("lib");
+    fs::create_dir(&lib).unwrap();
+    sh(&lib, &["init", "-q", "-b", "main"]);
+    write(&lib, "in.txt", "in\n");
+    commit_all(&lib, "inside");
+    commit_all(&user, "with one inside");
+    sh(&user, &["push", "-q", "-u", "origin", "main"]);
+    write(&lib, "loose.txt", "mine\n");
+    let whole = || {
+        assert_eq!((read_text(&lib, "in.txt"), read_text(&lib, "loose.txt")), ("in\n".into(), "mine\n".into()));
+        assert_eq!(sh(&lib, &["log", "--format=%s"]), "inside");
+    };
+    let hers = h.w.dir.path().join("hers");
+    sh(&h.bare, &["clone", "-q", "-b", "main", h.bare.to_str().unwrap(), hers.to_str().unwrap()]);
+    let get = || h.w.git.bring(&h.w.project, &h.net);
+    write(&hers, "src/a.ts", lines(&[(3, "hers")]));
+    commit_all(&hers, "something else");
+    sh(&hers, &["push", "-q", "origin", "main"]);
+    get().unwrap();
+    assert_eq!(read_text(&user, "src/a.ts"), lines(&[(3, "hers")]));
+    whole();
+    fs::remove_dir_all(hers.join("lib")).unwrap();
+    write(&hers, "lib", "a file\n");
+    commit_all(&hers, "a file");
+    sh(&hers, &["push", "-q", "origin", "main"]);
+    let said = get().unwrap_err();
+    assert!(said.kind == ProblemKind::Git && said.text.contains("repositories inside this one"), "{said:?}");
+    whole();
+}
