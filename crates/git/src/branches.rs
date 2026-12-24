@@ -24,6 +24,20 @@ pub enum Open<'a> {
     New(&'a str),
 }
 
+/// What is known before the branches are compared.
+struct Seen {
+    /// None: a commit is open, and no branch.
+    open: Option<String>,
+    all: Vec<BranchInfo>,
+    /// The one that is meant, and its newest commit.
+    branch: Option<BranchInfo>,
+    to: Option<String>,
+    /// The commit that is open.
+    at: Option<String>,
+    /// Files with work that isn't committed.
+    changed: HashSet<String>,
+}
+
 const HEADS: &str = "refs/heads/";
 const REMOTES: &str = "refs/remotes/";
 
@@ -49,6 +63,11 @@ impl Git {
     }
 
     fn all_branches(&self, project: &Project, top: &Path) -> Result<Vec<BranchInfo>, Problem> {
+        Ok(self.open_and_all(project, top)?.1)
+    }
+
+    /// The branch that is open, and all of them.
+    fn open_and_all(&self, project: &Project, top: &Path) -> Result<(Option<String>, Vec<BranchInfo>), Problem> {
         let open = self.open_ref(top)?;
         let format = "--format=%(refname)%00%(upstream)%00%(symref)%00%(worktreepath)%00";
         let ask = ["for-each-ref", "--sort=-committerdate", format, HEADS, REMOTES];
@@ -89,7 +108,7 @@ impl Git {
             there.iter().enumerate().filter_map(|(i, (name, before))| Some(((*before, i), only(name)?))).collect();
         all.extend(here.iter().enumerate().map(|(i, (b, _, before))| ((i, *before), b.clone())));
         all.sort_by_key(|((here, there), _)| here + there);
-        Ok(all.into_iter().map(|(_, b)| b).collect())
+        Ok((open, all.into_iter().map(|(_, b)| b).collect()))
     }
 
     /// The branch that is open, by its whole name. Not with `--short`: when a tag has the same name, Git makes that longer.
@@ -194,19 +213,15 @@ impl Git {
         free()?;
         self.repair_held(project, &hold)?;
         let top = plain_path(Path::new(&project.folder))?;
-        self.not_halfway(&top)?;
-        let open = self.open_ref(&top)?;
-        let at = self.commit_of(&top, "HEAD")?;
-        let changed = self.changed(&top)?;
+        let Seen { open, all, branch, to, at, changed } = self.see(project, &top, &what)?;
         let done = |branch: &str, stuck: Vec<String>| BranchOpened {
             branch: branch.into(),
             along: changed.len() as u32,
             stuck,
         };
-        let branch = match what {
-            Open::New(name) => {
-                branch_name(name)?;
-                self.free_name(&self.all_branches(project, &top)?, name)?;
+        let branch = match (what, branch) {
+            (Open::New(name), _) => {
+                self.free_name(&all, name)?;
                 let make = self.git.user(&top).args(["switch", "-q", "--no-track", "-c", name]);
                 // Without a commit yet there is nothing to begin at.
                 let out = make.args(&at).hold(&hold).run()?;
@@ -215,9 +230,9 @@ impl Git {
                 }
                 return Ok(done(name, vec![]));
             }
-            Open::There(branch) => branch,
+            (Open::There(branch), None) => return Err(gone(&branch.name)),
+            (_, Some(branch)) => branch,
         };
-        let branch = self.find(&self.all_branches(project, &top)?, &top, branch)?;
         let branch = &BranchRef { name: branch.name, remote: branch.remote };
         if branch.remote.is_none() && open.as_deref() == Some(&*branch.name) {
             return Ok(done(&branch.name, vec![]));
@@ -238,11 +253,7 @@ impl Git {
             self.nothing_loose(&top, &at)?;
         }
 
-        let from = match &branch.remote {
-            Some(remote) => format!("{REMOTES}{remote}/{}", branch.name),
-            None => format!("{HEADS}{}", branch.name),
-        };
-        let to = self.commit_of(&top, &from)?.ok_or_else(|| gone(&branch.name))?;
+        let to = to.ok_or_else(|| gone(&branch.name))?;
         let ask = ["diff-tree", "-r", "-z", "--no-renames", "--raw", &at, &to];
         let files = self.git.user(&top).args(ask).list()?;
         let files: Vec<Entry> = files.chunks_exact(2).filter_map(|c| Entry::new(&c[0], &c[1])).collect();
@@ -302,6 +313,33 @@ impl Git {
     }
 
     // ---------- what has to be right first
+
+    /// All that has to be known before the two branches are compared. These only read, so they go beside each other: the look
+    /// at all files takes longer than the rest together. It begins after the look for programs that only this repository
+    /// names, as each `status` of ours does.
+    fn see(&self, project: &Project, top: &Path, what: &Open) -> Result<Seen, Problem> {
+        if let Open::New(name) = what {
+            branch_name(name)?;
+        }
+        let names = || {
+            let (open, all) = self.open_and_all(project, top)?;
+            let Open::There(branch) = what else { return Ok((open, all, None, None)) };
+            let found = self.find(&all, top, branch)?;
+            let from = match &found.remote {
+                Some(remote) => format!("{REMOTES}{remote}/{}", found.name),
+                None => format!("{HEADS}{}", found.name),
+            };
+            let to = self.commit_of(top, &from)?;
+            Ok((open, all, Some(found), to))
+        };
+        let here = || {
+            self.not_halfway(top)?;
+            self.commit_of(top, "HEAD")
+        };
+        // When more than one of them says no, the first one here is told.
+        let (at, (changed, (open, all, branch, to))) = run::both(here, || run::both(|| self.changed(top), names))?;
+        Ok(Seen { open, all, branch, to, at, changed })
+    }
 
     fn not_halfway(&self, top: &Path) -> Result<(), Problem> {
         let dot = self.git.user(top).args(["rev-parse", "--path-format=absolute", "--git-dir"]).text()?;
