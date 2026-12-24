@@ -30,6 +30,29 @@ mod here {
         OpenOptions::new().read(true).write(true).share_mode(SHARE_READ | SHARE_DELETE).open(path)
     }
 
+    /// If these two names lead to one folder, by the disk and its number there. `C:\x` and `\\localhost\C$\x` can be one, and
+    /// Windows never makes the same name of them. False when it can't be said.
+    pub fn same_folder(a: &Path, b: &Path) -> bool {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, GetFileInformationByHandle,
+        };
+        // Only asks what it is: nothing of it is read.
+        let open = |p: &Path| OpenOptions::new().access_mode(0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(p).ok();
+        let number = |f: &File| {
+            let mut is = BY_HANDLE_FILE_INFORMATION::default();
+            // SAFETY: an open file, and a struct that Windows fills in.
+            let told = unsafe { GetFileInformationByHandle(f.as_raw_handle(), &mut is) } != 0;
+            let index = u64::from(is.nFileIndexHigh) << 32 | u64::from(is.nFileIndexLow);
+            // Some shares have no numbers, and some disks can't say them this short: then it is 0, or all ones.
+            let known = told && is.dwVolumeSerialNumber != 0 && index != 0 && index != u64::MAX;
+            known.then_some((is.dwVolumeSerialNumber, index))
+        };
+        // Both stay open meanwhile, so no number goes to another folder in between.
+        let (Some(a), Some(b)) = (open(a), open(b)) else { return false };
+        number(&a).is_some_and(|n| number(&b) == Some(n))
+    }
+
     /// If another program keeps Git from replacing this file. Changes nothing.
     pub fn is_held(path: &Path) -> bool {
         OpenOptions::new().access_mode(DELETE).open(path).is_err()
@@ -132,6 +155,11 @@ mod here {
         OpenOptions::new().read(true).write(true).open(path)
     }
 
+    /// Here one folder has one real name, and that is compared before.
+    pub fn same_folder(_: &Path, _: &Path) -> bool {
+        false
+    }
+
     pub fn is_held(_: &Path) -> bool {
         false
     }
@@ -179,7 +207,9 @@ mod here {
 }
 
 use here::quiet;
-pub use here::{after_others, end_all, end_tree, free, is_held, lock, on_another_computer, open_alone, remove_alone};
+pub use here::{
+    after_others, end_all, end_tree, free, is_held, lock, on_another_computer, open_alone, remove_alone, same_folder,
+};
 
 /// `all`: the list of drives that Linux gives.
 #[cfg(not(windows))]
@@ -193,6 +223,26 @@ fn drive_of_another(all: &str, folder: &Path) -> bool {
     });
     // The deepest one is where the folder is, and of two at one place the last.
     drives.max_by_key(|d| d.0).is_some_and(|d| KINDS.split(' ').any(|k| k == d.1))
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn one_folder_with_two_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (dir.path().join("one"), dir.path().join("two"));
+    std::fs::create_dir(&a).unwrap();
+    std::fs::create_dir(&b).unwrap();
+    assert!(same_folder(&a, &a) && same_folder(&a, &dir.path().join("two/../ONE")));
+    assert!(!same_folder(&a, &b) && !same_folder(&a, dir.path()));
+    let gone = dir.path().join("gone");
+    assert!(!same_folder(&a, &gone) && !same_folder(&gone, &gone));
+    // The same folder through the network, where this computer lets itself in.
+    let text = a.to_string_lossy().into_owned();
+    let far = |p: &Path| std::path::PathBuf::from(format!(r"\\localhost\{}${}", &text[..1], &p.to_string_lossy()[2..]));
+    println!("through the network: {}", far(&a).is_dir());
+    if far(&a).is_dir() {
+        assert!(same_folder(&a, &far(&a)) && !same_folder(&a, &far(&b)));
+    }
 }
 
 #[cfg(all(test, windows))]
