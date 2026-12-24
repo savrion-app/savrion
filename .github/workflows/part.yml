@@ -1,0 +1,104 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: follow12"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / follow with and without, one"
+    runs-on: windows-2025
+    timeout-minutes: 170
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "follow with and without, one"
+        run: |
+          set -u
+          mkdir -p out; cd ui
+          npx vite build --mode demo --outDir ../with --emptyOutDir --logLevel warn
+          cp test/motion-off.mjs ../motion-with.mjs
+          git -C .. fetch -q --depth=1 origin 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0
+          git -C .. diff --stat 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 HEAD -- ui
+          git -C .. checkout -q 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 -- ui/src/follow.ts ui/test/motion-off.mjs
+          npx vite build --mode demo --outDir ../without --emptyOutDir --logLevel warn
+          cp test/motion-off.mjs test/motion-without.mjs; cp ../motion-with.mjs test/motion-with.mjs
+          cat > prep.mjs <<'J'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          let s = readFileSync('test/edge.mjs', 'utf8')
+          const r = (a, b) => { if (s.split(a).length !== 2) throw new Error('not once: ' + a); s = s.replace(a, () => b) }
+          // Motion as a person has it, a slower processor when asked, and the page writes down when a turn began and ended.
+          r("await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })\n    await use(", `await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })
+              await ask('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+              if (process.env.SLOWER) await ask('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOWER })
+              await ask('Page.addScriptToEvaluateOnNewDocument', { source: "window.turns = []; { let was = false; new MutationObserver(() => { const now = !!document.querySelector('.send.run'); if (now !== was) { was = now; window.turns.push([now ? 'began' : 'ended', Math.round(performance.now())]) } }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); addEventListener('keydown', (e) => { if (e.key === 'Enter') window.turns.push(['Enter', Math.round(performance.now())]) }, true) }" })
+              await use(`)
+          r("    if (Date.now() - t > ms) {\n", "    if (Date.now() - t > ms) {\n      console.log('TURNS ' + await p.run(`JSON.stringify({ now: Math.round(performance.now()), turns: window.turns, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, rows: document.querySelectorAll('.row[data-i]').length })`))\n")
+          writeFileSync('test/edge.mjs', s)
+          J
+          sed -i 's/\r$//' test/edge.mjs; node prep.mjs || exit 1
+          one() { # version, slower, number
+            export SAVRION_DEMO="$(cd .. && pwd -W 2>/dev/null || (cd .. && pwd))/$1" SLOWER=$2; [ -n "$2" ] || unset SLOWER
+            for f in follow motion-$1; do t=$SECONDS; if timeout 600 node test/$f.mjs > ../out/log.txt 2>&1; then r=good; else r=RED; mv ../out/log.txt "../out/$f-$1-${2:-1}x-$3.txt"; fi; echo "$r ${2:-1}x $1 ${f%%-*} $3 $((SECONDS-t))s" | tee -a ../out/table.txt; [ $r = good ] || grep -a "^BAD\|TURNS\|instead of\|Error:" "../out/$f-$1-${2:-1}x-$3.txt" | cut -c1-900 || true; done; }
+          for i in 1 2 3 4 5 6; do for s in "" 6; do if [ $((i % 2)) = 1 ]; then one with "$s" $i; one without "$s" $i; else one without "$s" $i; one with "$s" $i; fi; done; done
+          sort ../out/table.txt | awk '{k=$2" "$3" "$4; n[k]++; if($1=="RED") b[k]++} END {for(k in n) print k, (b[k]+0) " red of " n[k]}' | sort | tee ../out/sum.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / follow with and without, two"
+    runs-on: windows-2025
+    timeout-minutes: 170
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "follow with and without, two"
+        run: |
+          set -u
+          mkdir -p out; cd ui
+          npx vite build --mode demo --outDir ../with --emptyOutDir --logLevel warn
+          cp test/motion-off.mjs ../motion-with.mjs
+          git -C .. fetch -q --depth=1 origin 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0
+          git -C .. diff --stat 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 HEAD -- ui
+          git -C .. checkout -q 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 -- ui/src/follow.ts ui/test/motion-off.mjs
+          npx vite build --mode demo --outDir ../without --emptyOutDir --logLevel warn
+          cp test/motion-off.mjs test/motion-without.mjs; cp ../motion-with.mjs test/motion-with.mjs
+          cat > prep.mjs <<'J'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          let s = readFileSync('test/edge.mjs', 'utf8')
+          const r = (a, b) => { if (s.split(a).length !== 2) throw new Error('not once: ' + a); s = s.replace(a, () => b) }
+          // Motion as a person has it, a slower processor when asked, and the page writes down when a turn began and ended.
+          r("await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })\n    await use(", `await ask('Emulation.setLocaleOverride', { locale: 'en-GB' })
+              await ask('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+              if (process.env.SLOWER) await ask('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOWER })
+              await ask('Page.addScriptToEvaluateOnNewDocument', { source: "window.turns = []; { let was = false; new MutationObserver(() => { const now = !!document.querySelector('.send.run'); if (now !== was) { was = now; window.turns.push([now ? 'began' : 'ended', Math.round(performance.now())]) } }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); addEventListener('keydown', (e) => { if (e.key === 'Enter') window.turns.push(['Enter', Math.round(performance.now())]) }, true) }" })
+              await use(`)
+          r("    if (Date.now() - t > ms) {\n", "    if (Date.now() - t > ms) {\n      console.log('TURNS ' + await p.run(`JSON.stringify({ now: Math.round(performance.now()), turns: window.turns, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, rows: document.querySelectorAll('.row[data-i]').length })`))\n")
+          writeFileSync('test/edge.mjs', s)
+          J
+          sed -i 's/\r$//' test/edge.mjs; node prep.mjs || exit 1
+          one() { # version, slower, number
+            export SAVRION_DEMO="$(cd .. && pwd -W 2>/dev/null || (cd .. && pwd))/$1" SLOWER=$2; [ -n "$2" ] || unset SLOWER
+            for f in follow motion-$1; do t=$SECONDS; if timeout 600 node test/$f.mjs > ../out/log.txt 2>&1; then r=good; else r=RED; mv ../out/log.txt "../out/$f-$1-${2:-1}x-$3.txt"; fi; echo "$r ${2:-1}x $1 ${f%%-*} $3 $((SECONDS-t))s" | tee -a ../out/table.txt; [ $r = good ] || grep -a "^BAD\|TURNS\|instead of\|Error:" "../out/$f-$1-${2:-1}x-$3.txt" | cut -c1-900 || true; done; }
+          for i in 1 2 3 4 5 6; do for s in "" 6; do if [ $((i % 2)) = 1 ]; then one with "$s" $i; one without "$s" $i; else one without "$s" $i; one with "$s" $i; fi; done; done
+          sort ../out/table.txt | awk '{k=$2" "$3" "$4; n[k]++; if($1=="RED") b[k]++} END {for(k in n) print k, (b[k]+0) " red of " n[k]}' | sort | tee ../out/sum.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
