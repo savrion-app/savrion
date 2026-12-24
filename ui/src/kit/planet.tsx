@@ -56,12 +56,12 @@ export const Planet = memo(({ w, h, top, R, cx = w / 2, sx = w / 2, k = 1, light
 /// `quiet`: a card above has the bright button, so Stop stays grey.
 const face = { 'aria-hidden': true, width: '16rem', height: '16rem', viewBox: '0 0 16 16', fill: 'none' } as const
 const arrow = <path d="M8 13V3.5M3.8 7.6 8 3.4l4.2 4.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-/// Stop comes where Send was, so the second press of a pair on it isn't meant for Stop. Escape stops at once, and so does the next press.
+/// Stop comes where Send was, so quick presses after Send on it aren't meant for Stop. Escape stops at once, and so does the next press.
 let went = -1e3
 export const SendButton = ({ run, halts = run, full, quiet, onClick }: { run: boolean; halts?: boolean; full: boolean; quiet?: boolean; onClick: () => void }) => {
   const stop = halts && !full, [sent, setSent] = useState(0)
   const press = (e: MouseEvent<HTMLButtonElement>) => {
-    if (stop && e.timeStamp - went < (e.detail === 2 ? 1000 : 500)) return
+    if (stop && e.timeStamp - went < (e.detail > 1 ? 1000 : 500)) return
     if (full) {
       went = e.timeStamp
       setSent(sent + 1)

@@ -85,13 +85,16 @@ await withEdge(async (p) => {
 
   const stop = `document.querySelector('.chat .box .send[aria-label=Stop]')`, sent = async (stops, why) => { assert.equal(await said('task.send'), 1, 'sent once'); assert.equal(await said('task.stop'), stops, why) }
   /// A task that is done, with a message of yours in its box.
-  const words = async (w) => { await open('?full'); await task('Fix double'); await press(await spot('.review .bar .b', 'Chat')); await there('.chat .box textarea'); await p.size(w, 760); await wait(400); await p.run(`document.querySelector('.chat .box textarea').focus()`); await p.type('Also log the order'); await there('.chat .box .send', 'Send') }
+  const words = async (w) => { await p.size(1100, 760); await open('?full'); await task('Fix double'); await press(await spot('.review .bar .b', 'Chat')); await there('.chat .box textarea'); await p.size(w, 760); await wait(400); await p.run(`document.querySelector('.chat .box textarea').focus()`); await p.type('Also log the order'); await there('.chat .box .send', 'Send') }
   for (const w of [1100, 560]) await test(`Send, a double click, ${w} wide: the agent works on, and Stop stops at once`, async () => {
     await words(w); const at = await spot('.chat .box .send', 'Send'); await twice(at, stop); await wait(150); await sent(0, 'the second press doesn’t stop it')
     await wait(500); await press(at); await wait(100); await sent(1, 'one press later stops at once')
     // Right on the button that comes, whatever the computer makes of the pair.
     await words(w); await atOnce(stop, async () => press(await spot('.chat .box .send', 'Send'))); await sent(0, 'pressed at once')
     await p.key('Escape'); await wait(100); await sent(1, 'Escape stops at once')
+    // Three quick clicks: the third comes after the half second. On a computer too slow for that it proves nothing, so it isn't pressed then.
+    await words(w); await p.run(`addEventListener('click', (e) => { window.sentAt ??= e.timeStamp }, true)`)
+    await atOnce(stop, async () => press(await spot('.chat .box .send', 'Send')), `setTimeout(() => { if (performance.now() - sentAt < 900) b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 3 })) }, Math.max(0, sentAt + 600 - performance.now()))`); await wait(700); await sent(0, 'three clicks')
   })
   await test('Send with keys: Enter twice or held down sends once and stops nothing', async () => {
     const button = `document.querySelector('.chat .box .send').focus()`
