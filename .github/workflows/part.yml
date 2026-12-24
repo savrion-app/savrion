@@ -1,0 +1,50 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: pull-page2"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / links and the pull request page"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "links and the pull request page"
+        run: |
+          set +e +o pipefail
+          mkdir -p out; end=0; cd ui; row() { echo "$1" | tee -a ../out/rows.txt; }
+          npm run demo > ../out/demo.txt 2>&1 || { row "NOT RIGHT demo"; exit 1; }
+          one() { node test/links-click.mjs > ../out/$1.txt 2>&1; }
+          for i in 1 2 3 4 5 6; do one n$i && row "ok $i" || { row "NOT RIGHT $i"; grep -m2 -E 'instead|Error:' ../out/n$i.txt | cut -c1-300 | tee -a ../out/rows.txt; end=1; }; done
+          python - <<'P'
+          import io
+          p='test/links-click.mjs'; s=io.open(p,encoding='utf8',newline='').read()
+          a="await press(button('.title button, .title [role=tab]', 'Pull requests'));"; assert s.count(a)==1
+          s=s.replace(a,"setTimeout(() => { console.log('held back: ' + p.held()); p.slow() }, 4000); "+a)
+          b="    await p.size(1366, 820); await p.open('?full&still'); await until(p, `[...document.querySelectorAll('.nav.task')].length`, 'tasks')"; assert s.count(b)==1,s.count(b)
+          s=s.replace(b,"    p.slow(/[\\\\/]pulls-[^\\\\/]*[.]js$/)\n"+b)
+          io.open(p,'w',encoding='utf8',newline='').write(s)
+          P
+          [ $? = 0 ] && row "ok the hold is in" || { row "NOT RIGHT the hold"; exit 1; }
+          for i in 1 2 3; do one h$i && row "ok held $i, $(grep -m1 'held back' ../out/h$i.txt)" || { row "NOT RIGHT held $i"; grep -m2 -E 'instead|Error:' ../out/h$i.txt | cut -c1-300 | tee -a ../out/rows.txt; end=1; }; done
+          sed -i "s/:has(.gh-by)//" test/links-click.mjs; grep -c "'.ov-need.open .ov-n'" test/links-click.mjs | tee -a ../out/rows.txt
+          for i in 1 2; do if one o$i; then row "NOT RIGHT the old one stayed green, $(grep -m1 'held back' ../out/o$i.txt)"; end=1; else row "old one red, as it should be: $(grep -m1 Error: ../out/o$i.txt | cut -c1-120), $(grep -m1 'held back' ../out/o$i.txt)"; fi; done
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
