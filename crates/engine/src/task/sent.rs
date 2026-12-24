@@ -45,7 +45,7 @@ impl Worker {
             Ok(None) => None,
             // The agent of this version never got it.
             Ok(Some((Body::User { .. }, true))) => Some(Err(problem(
-                "This message is in an earlier version of this chat, so Savrion didn't send it again.",
+                "This message is in an earlier version of this chat, so the agent didn't get it here. Send it as a new message.",
                 None,
             ))),
             Ok(Some((
@@ -104,7 +104,12 @@ impl Worker {
         for (chat, kept) in std::iter::once((&self.task.chat, false)).chain(kept) {
             let (mut before, mut lines) = (None, 1);
             loop {
-                let (events, more) = self.e.store.read(chat, before, lines).map_err(disk)?;
+                let (events, more) = match self.e.store.read(chat, before, lines) {
+                    Ok(page) => page,
+                    // The agent of this version never got what is in there, so nothing can go twice.
+                    Err(_) if kept => break,
+                    Err(p) => return Err(disk(p)),
+                };
                 let hit = events.iter().rev().find(|e| {
                     matches!(&e.body, Body::User { id: i, .. } | Body::Unsent { id: i, .. } if i == id)
                 });

@@ -633,6 +633,46 @@ async fn a_message_in_a_version_you_left_does_not_count_as_sent() {
     assert_eq!(times(&p, &task, "and this").await, (1, 0, 0));
 }
 
+#[tokio::test]
+async fn a_version_that_cant_be_read_stops_no_new_message() {
+    let p = Place::new();
+    let engine = p.start("20");
+    let mut w = p.window().await;
+    let task = ready(&p, &mut w).await;
+    w.ask(say(&task, "and this", Some(&crate::time::new_id())))
+        .await
+        .unwrap();
+    w.until("the message in the chat", |w| {
+        w.events
+            .iter()
+            .any(|e| matches!(&e.body, Body::User { text, .. } if text == "and this"))
+    })
+    .await;
+    w.allow_all(&task, TaskState::Ready).await;
+    crate::back::back(&mut w, &task, "and this", false).await;
+    let kept = w.task(&task).kept[0].id.clone();
+    drop((w, engine));
+    // A folder with that name can't be read as a file on any system.
+    let file = p.data().join("chats").join(&kept).join("events.jsonl");
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+
+    let _engine = p.start("20");
+    let mut w = p.window().await;
+    let new = crate::time::new_id();
+    w.ask(say(&task, "something new", Some(&new)))
+        .await
+        .unwrap();
+    w.until("the message in the chat", |w| {
+        w.events
+            .iter()
+            .any(|e| matches!(&e.body, Body::User { id, .. } if *id == new))
+    })
+    .await;
+    w.allow_all(&task, TaskState::Ready).await;
+    assert_eq!(times(&p, &task, "something new").await, (1, 0, 0));
+}
+
 /// The worst fault would be a message that counts as sent and never went.
 #[tokio::test]
 async fn equal_words_of_two_presses_are_two_messages() {
