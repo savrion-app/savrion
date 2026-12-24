@@ -21,6 +21,15 @@ await withEdge(async (p) => {
   await net(false); assert.equal(await comes('a chat'), first); await p.type('ence')
   assert.equal(await p.run(() => document.activeElement.value), 'half a sentence', 'typing goes on'); await net(true); await goes('back online'); console.log('ok  a chat')
 
+  // The internet goes just before a chat that opens starts to listen: it still says so.
+  await box('full'); await p.run(() => {
+    const real = window.addEventListener; window.addEventListener = function (k, ...a) {
+      if (k === 'online' || k === 'offline') { window.addEventListener = real; Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }); dispatchEvent(new Event('offline')); window.gone = true }
+      return real.call(this, k, ...a)
+    }
+  })
+  await by('.nav.task', 'Upgrade'); await until(p, 'window.gone', 'something that listens'); await comes('gone while the chat opened'); console.log('ok  gone while a chat opens')
+
   for (const [t, rest] of [[null, /Agents need the internet to answer/], ['Pull requests', /This is how it was at/], ['Issues', /This is how it was at/]]) {
     await box('full'); await view(t); await wait(400); await goes(t); await net(false); const s = await comes(t ?? 'Overview'); assert.match(s, /^You’re offline /); assert.match(s, rest); await net(true); await goes(t); console.log('ok ', t ?? 'Overview')
   }
