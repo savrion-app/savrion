@@ -222,7 +222,12 @@ jobs:
       - name: Test bundle fixtures and interface behavior
         run: |
           node --test --test-isolation=none --test-concurrency=1 packaging/mac/test.mjs packaging/mac/test-notices.mjs
-          node --test ui/test/mac-*.mjs
+          # Tests that click in a page need Edge, which this Mac doesn't have.
+          # Checks runs those. Every other mac test runs here.
+          list=$(grep -L 'edge\.mjs' ui/test/mac-*.mjs || true)
+          test -n "$list"
+          echo "$list"
+          node --test $list
       - name: Test profile isolation and build both programs
         run: |
           set -euo pipefail
