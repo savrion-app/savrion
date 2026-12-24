@@ -1,0 +1,50 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: late-enter"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / its own test, rounds, red without"
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "its own test, rounds, red without"
+        run: |
+          cd ui; set +e; npm run demo; go() { for i in $(seq $1); do if node test/late-enter.mjs > o.txt 2>&1; then echo "GREEN $2"; else echo "RED $2"; grep -v '^ok ' o.txt | grep 'instead\|Error' | cut -c1-500; fi; done; }; go 8 repaired; LABEL=late-enter node test/letter.mjs 30 | cut -c1-600; for h in 200 400; do HOLD=$h SLOW=8 GAPS=20 node test/enter-hold.mjs 5 | grep VERDICT; done; sed -i 's/if (late) flushSync(go); else go()/go()/; s/^    const late = .*//' src/composer.tsx; git diff --stat -- src; npm run demo; go 2 WITHOUT; true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / around it"
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "around it"
+        run: |
+          cd ui; set +e; npm run build | grep 'index-.*js'; npm run demo; for t in first-enter first-send first-quota first-crash first-accepted first-navigation send-restart subagent-model-attachment account-attachment offline-send box files overview-handoff overview-owner schedule-remount schedule-retry update-drafts palette-draft chat kept-letter; do if node test/$t.mjs > o.txt 2>&1; then echo "OK $t"; else echo "NOT OK $t"; grep -v '^ok ' o.txt | tail -25; fi; done; npm test 2>&1 | grep -E '^(✖|ℹ (tests|pass|fail))'; true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
