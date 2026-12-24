@@ -44,6 +44,8 @@ await withEdge(async (p) => {
   const send = async (t) => { await p.run(`document.querySelector('.box textarea').focus()`); await p.type(t); await p.key('Enter') }
   const wheel = async (dy, n = 1) => { const [x, y] = await p.run(`(() => { const r = document.querySelector('[data-chat]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`); for (let i = 0; i < n; i++) { await p.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy }); await wait(40) } }
   const click = (sel, i = -1) => p.run(`[...document.querySelectorAll(${str(sel)})].at(${i}).click()`)
+  // The turn of `Why one key?` is over in 0.7 seconds. On a busy computer Stop may not have been drawn by then, so its whole answer counts too.
+  const turn = () => until(p, `document.querySelector('.send.run') || (() => { const l = [...document.querySelectorAll('.row[data-i]')], i = l.findLastIndex((r) => r.querySelector('.bubble')?.innerText.includes('Why one key?')); return i >= 0 && l.slice(i + 1).some((r) => r.querySelector('.foot') || r.matches('.foot')) })()`, 'the turn', 15_000)
   const idle = () => until(p, `!document.querySelector('.send.run')`, 'the end of the turn', 40_000)
   // What a restart needs is written down every 2 seconds.
   const kept = () => until(p, `localStorage.view?.includes('"chat"') && localStorage.world?.includes(JSON.parse(localStorage.view).task)`, 'the place is kept')
@@ -59,9 +61,9 @@ await withEdge(async (p) => {
     })
   }
 
-  await part('a message and its answer', async (film) => { await p.open('?full&speed=2'); await open('Fix double'); await film(async () => { await send('Why one key?'); await until(p, `document.querySelector('.send.run')`, 'the turn', 15_000); await idle() }) })
-  await part('a message while you read higher up', async (film) => { await p.open('?full&speed=2'); await open('Fix double'); await wheel(-200, 3); await wait(500); await film(async () => { await send('Why one key?'); await until(p, `document.querySelector('.send.run')`, 'the turn', 15_000); await idle() }) })
-  await part('a message after opening steps at the end', async (film) => { await p.open('?full&speed=2'); await open('Fix double'); await click('.row .sum'); await wait(400); await film(async () => { await send('Why one key?'); await until(p, `document.querySelector('.send.run')`, 'the turn', 15_000); await idle() }) })
+  await part('a message and its answer', async (film) => { await p.open('?full&speed=2'); await open('Fix double'); await film(async () => { await send('Why one key?'); await turn(); await idle() }) })
+  await part('a message while you read higher up', async (film) => { await p.open('?full&speed=2'); await open('Fix double'); await wheel(-200, 3); await wait(500); await film(async () => { await send('Why one key?'); await turn(); await idle() }) })
+  await part('a message after opening steps at the end', async (film) => { await p.open('?full&speed=2'); await open('Fix double'); await click('.row .sum'); await wait(400); await film(async () => { await send('Why one key?'); await turn(); await idle() }) })
   await part('a long turn, with questions', async (film) => {
     await p.open('?full&speed=3'); await open('Fix double'); await film(async () => {
       await send('Do it all again'); await until(p, `document.querySelector('.card .answer')`, 'the question', 30_000); await wait(400); await p.key('1', { alt: true }); await wait(300)
@@ -85,7 +87,7 @@ await withEdge(async (p) => {
     await p.open('?full&speed=1'); await open('Fix double'); await film(async () => {
       // As when a card comes and goes while steps fold: the view gets taller, so the place is cut off, and lower again before anybody looks.
       await p.run(async () => { const d = document.querySelector('.dock'), frame = () => new Promise(requestAnimationFrame); for (let i = 0; i < 12; i++) { d.style.paddingTop = i % 2 ? '' : '180px'; await frame(); if (i % 3 === 0) await frame() } d.style.paddingTop = '' })
-      await send('Why one key?'); await until(p, `document.querySelector('.send.run')`, 'the turn', 15_000); await idle()
+      await send('Why one key?'); await turn(); await idle()
     })
   })
 
