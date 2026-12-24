@@ -32,6 +32,7 @@ It’s on by default. Turn it off in **Settings → Agents and models**.
 - **Codex can search the web** with **Full access** and **Automatic**. With **Ask me** and **Plan first** it can’t.
 - **Aider** doesn’t start in a project with settings that Savrion doesn’t accept from a project. The message names the file and, where it can, the line.
 - **A command** such as `/review` that you send together with an issue, a file’s text or a page note can reach the agent as ordinary words. Send the command alone to run it.
+- **An automation** with such a command gives the agent ordinary words when it starts at news on GitHub, at changed files or after another task, or when a command of yours looks first. Started at a time or by hand, with nothing added, it still runs the command. This goes for every agent.
 
 ## Repaired
 
