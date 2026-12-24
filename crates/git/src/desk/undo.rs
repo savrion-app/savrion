@@ -127,7 +127,9 @@ impl Git {
             let full = room.top.join(&f.path);
             let has = |b: &Option<Vec<u8>>| b.as_ref().is_some_and(|b| b.contains(&b'\r'));
             // A copy has the line ends of Git, and on Windows the folder often has others.
-            if f.before.is_some() && !has(&f.before) && has(&fs::read(&full).ok()) {
+            // Only of a file: reading a pipe can wait forever.
+            let is = || fs::symlink_metadata(&full).is_ok_and(|m| m.is_file()).then(|| fs::read(&full).ok()).flatten();
+            if f.before.is_some() && !has(&f.before) && has(&is()) {
                 let with = |b: Vec<u8>| with_returns(&without_returns(&b));
                 (f.before, f.after) = (f.before.map(with), f.after.map(with));
             }
