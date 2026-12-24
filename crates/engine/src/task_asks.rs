@@ -345,3 +345,43 @@ async fn less_access_stops_codex_on_another_computer() {
         );
     }
 }
+
+/// In Full access the agent decides a question itself after a while. Not whether there is a plan.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_missing_plan_waits_for_the_user() {
+    for (id, waits) in [("a", true), ("plan-again", false)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        w.task.setting = Setting::OnItsOwn;
+        let answer = Answer {
+            id: id.into(),
+            label: "x".into(),
+            line: None,
+            main: false,
+            preview: None,
+            picture: None,
+        };
+        let part = Part {
+            title: "x".into(),
+            line: None,
+            answers: vec![answer],
+            many: false,
+            free: true,
+        };
+        let question = Question {
+            id: "q".into(),
+            kind: QuestionKind::Choice,
+            asked: time::now(),
+            parts: vec![part],
+            step: None,
+            steps: vec![],
+            plan: None,
+        };
+        w.hear(Out::Ask {
+            ask: "q".into(),
+            helper: None,
+            question,
+        });
+        assert_eq!(w.away_at().is_some(), waits, "{id}");
+    }
+}

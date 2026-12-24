@@ -166,9 +166,13 @@ impl Added {
         Ok(())
     }
 
-    /// Changes with everything that is added, taken out or said yes to.
+    /// Changes with everything that is added, taken out or said yes to. Empty when nothing was added.
     pub fn stamp(&self) -> String {
-        serde_json::to_string(&*lock(&self.kept)).unwrap_or_default()
+        let kept = lock(&self.kept);
+        if kept.skills.is_empty() && kept.plugins.is_empty() {
+            return String::new();
+        }
+        serde_json::to_string(&*kept).unwrap_or_default()
     }
 
     /// Rows that are off for an agent, whatever the switches say: they changed since the yes.

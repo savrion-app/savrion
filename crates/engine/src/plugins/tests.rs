@@ -615,6 +615,31 @@ async fn checking_tells_of_the_ones_that_were_asked_for() {
     assert!(row(&mail, "server:claude.ai mail").of[0].stuck.is_some());
 }
 
+/// A message that was planned keeps this number. With another one after an update, its first Send is refused.
+#[test]
+fn the_stamp_is_the_one_of_an_older_savrion_while_nothing_new_is_used() {
+    let p = Place::new();
+    let plugins = p.plugins();
+    let project = "p".to_string();
+    // As Savrion 0.1.1 and 0.1.2 make it.
+    let old = {
+        let kept = lock(&plugins.kept);
+        let mut h = DefaultHasher::new();
+        (
+            &kept.off,
+            &kept.on,
+            kept.projects.get(&project),
+            plugins.brought.stamp(&project),
+        )
+            .hash(&mut h);
+        serde_json::to_string(&kept.added).unwrap().hash(&mut h);
+        h.finish()
+    };
+    assert_eq!(plugins.stamp(&project), old);
+    plugins.signs.fetch_add(1, Ordering::Relaxed);
+    assert_ne!(plugins.stamp(&project), old);
+}
+
 #[tokio::test]
 async fn a_sign_in_is_remembered_and_goes_with_the_server() {
     let p = Place::new();

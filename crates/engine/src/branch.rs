@@ -102,9 +102,9 @@ pub fn branch(e: &Arc<Engine>, id: &Id, upto: Option<Id>) -> Result<Reply, Probl
     .and_then(|()| {
         // They are in both chats now, so they stay as long as one of the two.
         let both = events.iter().filter(|e| e.seq <= part.upto);
-        files::belongs(
+        files::belongs_to(
             &e.data,
-            &new.id,
+            &new,
             &both.flat_map(files_of).cloned().collect::<Vec<_>>(),
         );
         if copy && let Ok(seen) = Ground::Copy.files(e, &new.id, &extra.start) {

@@ -89,7 +89,7 @@ impl Git {
         // As after a fetch of the user. It's only what they know of GitHub, so it isn't bad when it doesn't work.
         point(&mirror, KNOWN, new)?;
         let name = format!("+{KNOWN}:refs/remotes/{from}");
-        let _ = self.git.user(&top).args(crate::FETCH).arg(&mirror).args([name]).hold(&hold).run();
+        let _ = crate::between(self.git.user(&top), &mirror, &[], &name).hold(&hold).run();
         Ok(Brought { commits, files, from })
     }
 }

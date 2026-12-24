@@ -111,8 +111,9 @@ mod mac {
     /// Something that the system made for us. It goes back when this goes.
     struct Own(Ref);
     impl Own {
+        /// None when the system gave nothing. An `Own` of nothing must never exist: giving that back ends the program.
         fn of(it: Ref) -> Option<Own> {
-            (!it.is_null()).then_some(Own(it))
+            if it.is_null() { None } else { Some(Own(it)) }
         }
     }
     impl Drop for Own {

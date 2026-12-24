@@ -614,3 +614,46 @@ fn sorted(text: &str) -> String {
     l.sort_by_key(|l| l.split_once(' ').unwrap().1);
     l.into_iter().map(|l| format!("{l}\n")).collect()
 }
+
+/// A clone without its files, as `git clone --filter=blob:none` makes it. What isn't written anyway may be missing.
+#[test]
+fn a_branch_whose_files_arent_downloaded_waits_and_a_sparse_one_opens() {
+    let w = World::new();
+    let away = w.dir.path().join("away.git");
+    sh(&w.user, &["switch", "-qc", "side"]);
+    write(&w.user, "src/a.ts", lines(&[(5, "side")]));
+    write(&w.user, "far/new.txt", "new\n");
+    write(&w.user, "far/more.txt", "more\n");
+    commit_all(&w.user, "side");
+    sh(&w.user, &["switch", "-q", "main"]);
+    sh(&w.user, &["clone", "-q", "--bare", ".", &away.to_string_lossy()]);
+    sh(&away, &["config", "uploadpack.allowFilter", "true"]);
+    let url = format!("file:///{}", away.to_string_lossy().replace('\\', "/").trim_start_matches('/'));
+    let mut small = World::empty();
+    fs::remove_dir(&small.user).unwrap();
+    let to = small.user.to_string_lossy().into_owned();
+    sh(small.dir.path(), &["-c", "protocol.file.allow=always", "clone", "-q", "--filter=blob:none", &url, &to]);
+    small.project.base = Some("main".into());
+    sh(&small.user, &["branch", "-q", "side", "origin/side"]);
+
+    let before = all(&small);
+    let p = open(&small, &here("side")).unwrap_err();
+    assert!(p.text.contains("hasn't downloaded") && p.text.contains("git switch side"), "{p:?}");
+    assert_eq!(p.detail.as_deref(), Some("far/more.txt"));
+    assert_eq!(before, all(&small));
+    // Nobody should copy a command with such a name in it.
+    for name in ["side;echo", "side$(echo)", "side&echo"] {
+        sh(&small.user, &["branch", "-q", name, "origin/side"]);
+        let p = open(&small, &here(name)).unwrap_err();
+        assert!(p.text.contains("hasn't downloaded") && !p.text.contains("git switch"), "{p:?}");
+    }
+
+    // Only `src/a.ts` is written here, and Git gets that one as the text says.
+    sh(&small.user, &["sparse-checkout", "set", "src"]);
+    assert_eq!(open(&small, &here("side")).unwrap_err().detail.as_deref(), Some("src/a.ts"));
+    sh(&small.user, &["cat-file", "blob", "side:src/a.ts"]);
+    let done = open(&small, &here("side")).unwrap();
+    assert!(done.stuck.is_empty(), "{done:?}");
+    assert_eq!(read_text(&small.user, "src/a.ts"), lines(&[(5, "side")]));
+    assert!(!small.user.join("far").exists());
+}

@@ -124,6 +124,15 @@ const events = new Map<string, Event[]>(), outputs = new Map<string, string>()
 type File = FileChange & { diff: string }
 const files = new Map<string, File[]>()
 let send: (p: Push) => void = () => {}, ids = 1
+/// A new task comes twice: as the answer of `task.start` and as a change for everyone. ?replylate: the change is there 400 ms before the
+/// answer. ?replyfirst: the answer is there 400 ms before the change. Without these the two come right after each other.
+let late: Push[] | null = null
+async function inOrder<T>(r: Request, answer: Promise<T>): Promise<T> {
+  if (r.cmd !== 'task.start' || !(on('replylate') || on('replyfirst'))) return answer
+  if (on('replylate')) { const a = await answer; await wait(400); return a }
+  late = []
+  return answer.finally(() => setTimeout(() => { const l = late ?? []; late = null; for (const p of l) send(p) }, 400))
+}
 const id = (p: string) => p + ids++
 
 const changes = (...c: Change[]) => { if (!past) { send({ t: 'changes', changes: c }); if (c.some((x) => x.is === 'task' || x.is === 'task_files')) panel.look() } }
@@ -250,7 +259,12 @@ const choice = (): Question => ({ id: id('q'), kind: 'choice', asked: now(), ste
 const two = (): Question => ({ id: id('q'), kind: 'choice', asked: now(), step: null, steps: [], parts: [{ title: 'How should cancelled lessons look?', line: 'I’d cross them out. Then a coach sees why there’s a gap, and doesn’t have to call the office.', many: false, free: true, answers: [a('1', 'Crossed out', null, true), a('2', 'Hidden', 'How it is today')].map((x, i) => (on('answerpics') ? { ...x, picture: ['design/week-crossed.png', 'design/week-hidden.png'][i] } : on('answerpreview') ? { ...x, preview: ['This week\n---------------------\nMon 17:00  Swim\nTue 16:00  x cancelled\nWed 17:00  Swim', 'This week\n---------------------\nMon 17:00  Swim\nWed 17:00  Swim'][i] } : x)) }] })
 /// What a task that began with Plan first goes on with.
 const afters = new Map<string, Setting>()
-const plan = (): Question => ({ id: id('q'), kind: 'plan', asked: now(), step: null, steps: [], plan: on('bareplan') ? null : { done_when: '- A parent can pause for 1 to 8 weeks\n- No payment is taken while paused, also by `payments/retry.ts`\n- It starts again by itself', will_change: ['migrations/0044_pauses.sql', path('payments/retry.ts'), 'billing/resume.ts', 'classes/places.ts', 'emails/parent.ts', 'pages/BillingPage.tsx'] }, parts:[{ title: 'Five steps, in this order', many: false, free: true, answers: [a('start', 'Start with this plan', null, true)],
+/// `shortplan` and `noplan`: Claude asks to start with a few words, or with nothing.
+const again = (main: boolean) => a('plan-again', 'Ask for the plan again', null, main)
+const plan = (): Question => on('noplan') ? { id: id('q'), kind: 'choice', asked: now(), step: null, steps: [], parts: [{ title: 'Claude is ready to start, but no plan came with its question', line: null, many: false, free: true, answers: [again(false)] }] }
+  : on('shortplan') ? { id: id('q'), kind: 'plan', asked: now(), step: null, steps: [], plan: null, parts: [{ title: 'This is short for a plan. Start with it?', line: 'The plan is ready.', many: false, free: true, answers: [a('start', 'Start with this plan'), again(true)] }] }
+  : wholePlan()
+const wholePlan = (): Question => ({ id: id('q'), kind: 'plan', asked: now(), step: null, steps: [], plan: on('bareplan') ? null : { done_when: '- A parent can pause for 1 to 8 weeks\n- No payment is taken while paused, also by `payments/retry.ts`\n- It starts again by itself', will_change: ['migrations/0044_pauses.sql', path('payments/retry.ts'), 'billing/resume.ts', 'classes/places.ts', 'emails/parent.ts', 'pages/BillingPage.tsx'] }, parts:[{ title: 'Five steps, in this order', many: false, free: true, answers: [a('start', 'Start with this plan', null, true)],
   line: 'Pausing moves the next payment date, so most of the work is in billing. The page is small.\n\n1. **Save the pause** in a new table, tried on a copy first: `migrations/0044_pauses.sql`\n2. **`payments/retry.ts`** skips payments while paused and moves the next date\n3. **Start again by itself** every morning at 06:00: `billing/resume.ts`\n4. **Hold the place in the class**, also when the waitlist moves\n5. **Add it to the billing page** with both emails' }] })
 const problem = (kind: Problem['kind'], text: string, detail: string | null = null): Problem => ({ kind, text, detail })
 
@@ -863,6 +877,8 @@ export function demo(): Link {
         files.set(t.id, files.get(t.id)!.map((f) => (f.path === path ? { ...f, added: f.added + 1, diff: f.diff.replace(/\n$/, '') + '\n+// added while you looked' } : f))); sneaked.set(t.id, [...(sneaked.get(t.id) ?? []), path])
       },
     },
+    // What the engine really has: its chats, and every message that an agent was given.
+    given: () => ({ chats: world.tasks.length, messages: [...events.values()].flat().flatMap((e) => (e.type === 'message.user' ? [e.data.text] : [])) }),
     restart: () => send({ t: 'snapshot', snapshot: world }), dropFiles: (f: string[]) => dropped(f, false), holdFiles: (x: number, y: number) => dropped(null, true, undefined, [x, y]), dropFolder: (f: string) => dropped([f], false, f),
     failed: (title: string, p: Problem) => { const t = world.tasks.find((x) => x.title.startsWith(title))!; ev(t, { type: 'turn.failed', data: { problem: p } }); set(t, { state: 'failed', problem: p }) },
     answered: (title: string, text: string) => says(world.tasks.find((t) => t.title.startsWith(title))!, text),
@@ -872,8 +888,8 @@ export function demo(): Link {
   return {
     ...(on('nobrowser') ? {} : { browser: web.do, onBrowser: web.on }),
     ...(on('backup') ? { onBackup: backup.onBackup } : {}),
-    attach(f) { send = (p) => queueMicrotask(() => f(structuredClone(p))); const first = () => send({ t: 'snapshot', snapshot: world }); if (on('backup')) void backup.ready.then(first); else first() },
-    send(r) { (window as { heard?: (r: Request) => void }).heard?.(r); void answer(r).then((ok) => send({ t: 'reply', id: r.id, result: { ok } }), (err: Problem) => send({ t: 'reply', id: r.id, result: { err } })) },
+    attach(f) { send = (p) => { if (late && p.t === 'changes') late.push(p); else queueMicrotask(() => f(structuredClone(p))) }; const first = () => send({ t: 'snapshot', snapshot: world }); if (on('backup')) void backup.ready.then(first); else first() },
+    send(r) { (window as { heard?: (r: Request) => void }).heard?.(r); void inOrder(r, answer(r)).then((ok) => send({ t: 'reply', id: r.id, result: { ok } }), (err: Problem) => send({ t: 'reply', id: r.id, result: { err } })) },
     ...windowsOf(), ...dictationOf(on), ...updatesOf(on, () => world.tasks.find((t) => t.state === 'working')?.title),
     appIcon: async (x) => { ((window as { icons?: Uint8Array[] }).icons ??= []).push(x) },
     pickFolder: async () => 'C:\\Projects\\tidepool', pickFiles: async () => ['C:\\Users\\sam\\Pictures\\screenshot.png'], showFolder: async (at) => { ((window as { shown?: object[] }).shown ??= []).push(at) }, openEditor: async (at) => { ((window as { edited?: object[] }).edited ??= []).push(at) }, see: on('seefiles') ? demoSee : undefined, picture: (p, task) => { const a = address(p, task); return a && (on('realpics') ? a : a.endsWith('.mp3') ? sound() : scene(a) ?? drawn(a) ?? a.replace('http://pic.localhost', location.origin + '/pic')) }, cameBack: async () => (on('cameback') ? 'page' : null), onSpelling: (f) => { (window as { spelled?: (w: string[]) => void }).spelled = f }, editors: async () => (on('noeditor') ? [] : [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['webstorm', 'WebStorm']]), openUrl: (u) => { ((window as { opened?: string[] }).opened ??= []).push(u) },

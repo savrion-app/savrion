@@ -892,6 +892,7 @@ mod tests {
                 projects: vec![],
                 tasks,
                 agents: vec![],
+                looking: false,
                 allowed: vec![],
                 terms: vec![],
                 autos: vec![],

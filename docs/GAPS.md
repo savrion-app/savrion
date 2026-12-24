@@ -86,6 +86,7 @@ Tests cover simulated requests for information from tools and simulated provider
 
 - The brief status line uses simulated messages. A summary can be mistaken for an update, and the note before a question may appear only after the answer.
 - Savrion supplies plan mode and skills directly. How well a live model uses these instructions over long conversations is unverified.
+- Plan first asks Claude to write its plan as an answer. That was tested with the real Claude Code and a pretend model only: whether a live model follows it is unverified. When it writes its own plan file instead, or gives the plan in the question, that plan shows. When neither has a plan, you can ask for it again. One rare case can still show an older plan: Claude already has a plan file, gives a new plan only in the question, and its answer comes in one piece instead of bit by bit, for example after a broken connection. Claude Code then hands over the old plan, and Savrion can't see that there is a newer one. What you see is still what Start approves, so read the plan before you start it.
 
 ## Suggested messages, questions on the side and going on after a restart
 - Tested with the test agent only. With a real account still has to be seen: that a copy of a long chat really starts from the cache, what one question costs, that Claude Code and Codex leave no trace of the copy in their lists, and that a copy works while the chat itself is busy.
@@ -614,8 +615,8 @@ If setup falls back to an older version, that version still uses its own startup
 - Keys and passwords are found by how they look or what they're called. A password in an ordinary sentence stays in a saved chat. Read it before you share it.
 - A saved chat has no pictures, only their names, and not what commands printed.
 - Edit and send again was only tried on the recording, not with a real agent.
+- What you changed in a message is kept until you send or cancel it. When you go back to a message before that one, it leaves the chat with your changes and comes back with **Bring the newer part back**. Until then nothing shows it, and a quiet update doesn't wait for it. If the page crashes in the moment between Send and the answer, the changed words can still be lost: the engine can't say yet whether such a message still comes, so offering it again could send it twice. That needs an ID for every send, as a new task has. Moving to a window of its own was tested with a pretend desktop window.
 - On a French keyboard Ctrl 6 makes everything smaller, so the sixth chat has no key there until you change one of the two.
-- A chat was once seen twice in the sidebar for a moment, on a busy computer. It never happened in 9 runs on GitHub, also not with the page six times slower. The cause isn't known.
 
 ## Chats in their own window, and side by side
 - Layout presets are unavailable. Use “Back to the main window” or “Put beside the main chat” to return a chat.
