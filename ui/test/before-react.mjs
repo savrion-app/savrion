@@ -8,6 +8,8 @@ await withEdge(async (p) => {
   const letters = async (t) => { for (const c of t) { await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: c, text: c }); await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: c }); await wait(15) } }
   await p.size(1200, 800); await p.open('?full&still'); await until(p, 'document.documentElement.dataset.parts !== undefined', 'every screen')
   await until(p, () => document.activeElement?.matches('.start:not(.leaving) textarea') && document.querySelector('.start .fr-ex:not(.away) button'), 'New task with its examples')
+  // Once there was a letter in the message box, and it's empty again. Before that, asking the examples changes nothing, so nothing is drawn.
+  await letters('x'); await until(p, () => !document.querySelector('.start .fr-ex'), 'the examples are away'); await p.key('Backspace'); await until(p, () => document.querySelector('.start .fr-ex:not(.away) button'), 'they are back')
   await p.key('k', { ctrl: true }); await until(p, () => document.activeElement?.matches('.find-h input') && document.querySelectorAll('.hit').length > 1, 'Search')
   // Right before a letter goes in, the mouse comes over another result. That is drawn a moment later.
   await p.run(() => { window.moved = 0; addEventListener('beforeinput', () => { const h = document.querySelector('.hit:not(.on)'); if (h) { window.moved++; h.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })) } }, true) })
