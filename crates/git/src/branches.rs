@@ -36,6 +36,7 @@ struct Seen {
     at: Option<String>,
     /// Files with work that isn't committed.
     changed: HashSet<String>,
+    planted: Planted,
 }
 
 const HEADS: &str = "refs/heads/";
@@ -129,7 +130,8 @@ impl Git {
         }
         let hold = self.hold("project", &project.id)?;
         let top = plain_path(Path::new(&project.folder))?;
-        self.here(project, &top, branch, &hold)?;
+        let all = self.all_branches(project, &top)?;
+        self.here(&all, &top, self.find(&all, &top, branch)?, &hold)?;
         Ok(branch.name.clone())
     }
 
@@ -150,9 +152,7 @@ impl Git {
     }
 
     /// Makes sure that this branch is on this computer. Another folder can have it open.
-    fn here(&self, project: &Project, top: &Path, branch: &BranchRef, hold: &Hold) -> Result<BranchInfo, Problem> {
-        let all = self.all_branches(project, top)?;
-        let found = self.find(&all, top, branch)?;
+    fn here(&self, all: &[BranchInfo], top: &Path, found: BranchInfo, hold: &Hold) -> Result<BranchInfo, Problem> {
         let Some(remote) = &found.remote else { return Ok(found) };
         if branch_name(&found.name).is_err() {
             let text = format!(
@@ -161,7 +161,7 @@ impl Git {
             );
             return Err(problem(ProblemKind::Git, &text, None));
         }
-        self.free_name(&all, &found.name)?;
+        self.free_name(all, &found.name)?;
         let from = format!("{REMOTES}{remote}/{}", found.name);
         let make = self.git.user(top).args(["branch", "-q", "--track", "--", &found.name, &from]).hold(hold).run()?;
         if make.code != 0 {
@@ -213,7 +213,20 @@ impl Git {
         free()?;
         self.repair_held(project, &hold)?;
         let top = plain_path(Path::new(&project.folder))?;
-        let Seen { open, all, branch, to, at, changed } = self.see(project, &top, &what)?;
+        let seen = self.see(project, &top, &what)?;
+        self.open_seen(project, &top, what, seen, &hold)
+    }
+
+    /// The rest of [`Git::open_branch`], once this is known.
+    fn open_seen(
+        &self,
+        project: &Project,
+        top: &Path,
+        what: Open,
+        seen: Seen,
+        hold: &Hold,
+    ) -> Result<BranchOpened, Problem> {
+        let Seen { open, all, branch, to, at, changed, planted } = seen;
         let done = |branch: &str, stuck: Vec<String>| BranchOpened {
             branch: branch.into(),
             along: changed.len() as u32,
@@ -222,10 +235,10 @@ impl Git {
         let branch = match (what, branch) {
             (Open::New(name), _) => {
                 self.free_name(&all, name)?;
-                let make = self.git.user(&top).args(["switch", "-q", "--no-track", "-c", name]);
+                let make = self.git.user(top).args(["switch", "-q", "--no-track", "-c", name]);
                 // Without a commit yet there is nothing to begin at.
-                let out = make.args(&at).hold(&hold).run()?;
-                if self.open_ref(&top)?.as_deref() != Some(name) {
+                let out = make.args(&at).hold(hold).run()?;
+                if self.open_ref(top)?.as_deref() != Some(name) {
                     return Err(as_it_was("make", &out));
                 }
                 return Ok(done(name, vec![]));
@@ -233,7 +246,6 @@ impl Git {
             (Open::There(branch), None) => return Err(gone(&branch.name)),
             (_, Some(branch)) => branch,
         };
-        let branch = &BranchRef { name: branch.name, remote: branch.remote };
         if branch.remote.is_none() && open.as_deref() == Some(&*branch.name) {
             return Ok(done(&branch.name, vec![]));
         }
@@ -250,41 +262,30 @@ impl Git {
             return Err(problem(ProblemKind::Git, text, None));
         };
         if open.is_none() {
-            self.nothing_loose(&top, &at)?;
+            self.nothing_loose(top, &at)?;
         }
 
         let to = to.ok_or_else(|| gone(&branch.name))?;
         let ask = ["diff-tree", "-r", "-z", "--no-renames", "--raw", &at, &to];
-        let files = self.git.user(&top).args(ask).list()?;
+        // This one only compares two commits, and opens no file of the folder.
+        let files = self.git.user(top).knowing(planted).args(ask).list()?;
         let files: Vec<Entry> = files.chunks_exact(2).filter_map(|c| Entry::new(&c[0], &c[1])).collect();
         run::both(
-            || self.nothing_lost(&top, &branch.name, &files, &changed),
-            || self.all_here(&top, &branch.name, &files),
+            || self.nothing_lost(top, &branch.name, &files, &changed),
+            || self.all_here(top, &branch.name, &files),
         )?;
         // A file that isn't there has nobody that holds it: with a sparse checkout Git leaves many out.
-        let there: Vec<Entry> = files.iter().filter(|e| is_there(&top, &e.path)).cloned().collect();
-        not_open(&top, &there)?;
-        let found = self.no_planted(&top, &files, Some(&to), &hold)?;
+        let there: Vec<Entry> = files.iter().filter(|e| is_there(top, &e.path)).cloned().collect();
+        not_open(top, &there)?;
+        let found = self.no_planted(top, &files, Some(&to), hold)?;
 
         // Only now, so a refusal leaves nothing behind.
-        let info = self.here(project, &top, branch, &hold)?;
-        if let Some(folder) = info.elsewhere {
-            let text = match Path::new(&folder).is_dir() {
-                true => format!(
-                    "{} is open in another folder: {folder}. Work on it there, or open another branch there first.",
-                    info.name
-                ),
-                false => format!(
-                    "Git still has {} open in a folder that is gone: {folder}. Run \"git worktree prune\" here, then try again.",
-                    info.name
-                ),
-            };
-            return Err(problem(ProblemKind::FolderBusy, &text, None));
-        }
-        let out = self.switch(&top, &info.name, found, &hold)?;
-        if self.open_ref(&top)?.as_deref() == Some(&*info.name) {
+        open_elsewhere(&branch)?;
+        let info = self.here(&all, top, branch, hold)?;
+        let out = self.switch(top, &info.name, found, hold)?;
+        if self.open_ref(top)?.as_deref() == Some(&*info.name) {
             // Git also goes on when another program holds a file.
-            let stuck = self.catch_up(&top, &files, &hold)?;
+            let stuck = self.catch_up(top, &files, hold)?;
             return Ok(done(&info.name, stuck));
         }
         // Git looks at the files too, and someone can have saved one just now.
@@ -293,8 +294,11 @@ impl Git {
             let names = out.err.lines().filter_map(|l| l.strip_prefix('\t')).map(|l| l.trim().to_string()).collect();
             return Err(would_lose(&info.name, names, vec![]).unwrap_or_else(|| as_it_was("open", &out)));
         }
-        let stuck = self.put_back(&top, &files, &hold)?;
+        let stuck = self.put_back(top, &files, hold)?;
         if stuck.is_empty() {
+            // Another folder can have opened it since the look, and then Git says no by itself.
+            let now = self.all_branches(project, top).unwrap_or_default();
+            now.iter().filter(|b| b.name == info.name && b.remote.is_none()).try_for_each(open_elsewhere)?;
             return Err(as_it_was("open", &out));
         }
         let text = format!(
@@ -321,6 +325,10 @@ impl Git {
         if let Open::New(name) = what {
             branch_name(name)?;
         }
+        let files = || {
+            let planted = self.git.planted(top)?;
+            Ok((self.changed_with(top, Some(planted.clone()))?, planted))
+        };
         let names = || {
             let (open, all) = self.open_and_all(project, top)?;
             let Open::There(branch) = what else { return Ok((open, all, None, None)) };
@@ -337,8 +345,8 @@ impl Git {
             self.commit_of(top, "HEAD")
         };
         // When more than one of them says no, the first one here is told.
-        let (at, (changed, (open, all, branch, to))) = run::both(here, || run::both(|| self.changed(top), names))?;
-        Ok(Seen { open, all, branch, to, at, changed })
+        let (at, ((changed, planted), (open, all, branch, to))) = run::both(here, || run::both(files, names))?;
+        Ok(Seen { open, all, branch, to, at, changed, planted })
     }
 
     fn not_halfway(&self, top: &Path) -> Result<(), Problem> {
@@ -381,8 +389,17 @@ impl Git {
 
     /// Files with changes that aren't committed, staged or not. Without new files that Git doesn't know.
     fn changed(&self, top: &Path) -> Result<HashSet<String>, Problem> {
+        self.changed_with(top, None)
+    }
+
+    fn changed_with(&self, top: &Path, planted: Option<Planted>) -> Result<HashSet<String>, Problem> {
         let ask = ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=no", "--ignore-submodules=all"];
-        Ok(self.git.user(top).args(ask).list()?.iter().filter_map(|l| l.get(3..)).map(lower).collect())
+        let ask = self.git.user(top).args(ask);
+        let ask = match planted {
+            Some(p) => ask.knowing(p),
+            None => ask,
+        };
+        Ok(ask.list()?.iter().filter_map(|l| l.get(3..)).map(lower).collect())
     }
 
     fn nothing_lost(&self, top: &Path, to: &str, files: &[Entry], changed: &HashSet<String>) -> Result<(), Problem> {
@@ -577,6 +594,21 @@ impl Git {
     }
 }
 
+fn open_elsewhere(branch: &BranchInfo) -> Result<(), Problem> {
+    let Some(folder) = &branch.elsewhere else { return Ok(()) };
+    let text = match Path::new(folder).is_dir() {
+        true => format!(
+            "{} is open in another folder: {folder}. Work on it there, or open another branch there first.",
+            branch.name
+        ),
+        false => format!(
+            "Git still has {} open in a folder that is gone: {folder}. Run \"git worktree prune\" here, then try again.",
+            branch.name
+        ),
+    };
+    Err(problem(ProblemKind::FolderBusy, &text, None))
+}
+
 /// People copy the command, so it's only there for a name that means nothing else in a terminal.
 fn not_here(branch: &str, partial: bool) -> String {
     if !partial {
@@ -678,6 +710,52 @@ fn as_it_was(what: &str, out: &Out) -> Problem {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_branch_that_another_folder_opens_after_the_look() {
+        let dir = tempfile::tempdir().unwrap();
+        let top = dir.path().join("shop");
+        fs::create_dir(&top).unwrap();
+        let users = |args: &[&str]| {
+            let who = ["-c", "user.name=Jan", "-c", "user.email=jan@example.invalid"];
+            let o = crate::sys::command(Path::new("git")).current_dir(&top).args(who).args(args).output().unwrap();
+            assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+            String::from_utf8(o.stdout).unwrap()
+        };
+        users(&["init", "-q", "-b", "main"]);
+        users(&["config", "core.autocrlf", "false"]);
+        fs::write(top.join("a.txt"), "of main\n").unwrap();
+        users(&["add", "-A"]);
+        users(&["commit", "-qm", "base"]);
+        users(&["switch", "-qc", "release"]);
+        fs::write(top.join("a.txt"), "of release\n").unwrap();
+        users(&["commit", "-qam", "release"]);
+        users(&["switch", "-q", "main"]);
+
+        let git = Git::new(dir.path().join("data")).unwrap();
+        let project = Project {
+            id: "p".into(),
+            name: "P".into(),
+            folder: top.to_string_lossy().into_owned(),
+            base: Some("main".into()),
+            tasks: 0,
+            used: String::new(),
+            works: None,
+        };
+        let hold = git.hold("project", &project.id).unwrap();
+        let branch = BranchRef { name: "release".into(), remote: None };
+        let top = plain_path(&top).unwrap();
+        let seen = git.see(&project, &top, &Open::There(&branch)).unwrap();
+        assert!(seen.branch.as_ref().unwrap().elsewhere.is_none());
+        let other = dir.path().join("other folder");
+        users(&["worktree", "add", "-q", &other.to_string_lossy(), "release"]);
+        let p = git.open_seen(&project, &top, Open::There(&branch), seen, &hold).unwrap_err();
+        assert_eq!(p.kind, ProblemKind::FolderBusy, "{p:?}");
+        assert!(p.text.contains("open in another folder") && p.text.contains("other folder"), "{p:?}");
+        assert_eq!(fs::read_to_string(top.join("a.txt")).unwrap(), "of main\n");
+        assert_eq!(users(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
+        assert_eq!(users(&["status", "--porcelain"]), "");
+    }
 
     #[test]
     fn only_empty_folders_make_room() {
