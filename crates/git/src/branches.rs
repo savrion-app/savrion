@@ -323,7 +323,8 @@ impl Git {
 
     /// All that has to be known before the two branches are compared. These only read, so they go beside each other: the look
     /// at all files takes longer than the rest together. It begins after the look for programs that only this repository
-    /// names, as each `status` of ours does.
+    /// names, as each `status` of ours does. That one makes no lock (`GIT_OPTIONAL_LOCKS`), or `not_halfway` could take it for
+    /// a Git of somebody else.
     fn see(&self, project: &Project, top: &Path, what: &Open) -> Result<Seen, Problem> {
         if let Open::New(name) = what {
             branch_name(name)?;
@@ -395,9 +396,13 @@ impl Git {
         self.changed_with(top, None, &[])
     }
 
-    /// The same, when only these files count. With a few, Git looks at no other one.
+    /// Which of these files, that are in both branches, have changes. With a few, Git looks at no other one.
     fn changed_of(&self, top: &Path, files: &[Entry]) -> Result<HashSet<String>, Problem> {
-        let only: Vec<&str> = files.iter().filter(|e| e.state != 'A').map(|e| e.path.as_str()).collect();
+        let only: Vec<&str> = files.iter().filter(|e| !matches!(e.state, 'A' | 'D')).map(|e| e.path.as_str()).collect();
+        // Without a name, Git would look at all of them.
+        if only.is_empty() {
+            return Ok(HashSet::new());
+        }
         // Windows takes about 32,000 letters in one command.
         let few = only.len() <= FEW && only.iter().map(|n| n.len()).sum::<usize>() < 20_000;
         self.changed_with(top, None, if few { &only } else { &[] })
@@ -762,6 +767,12 @@ mod tests {
             String::from_utf8(o.stdout).unwrap()
         }
 
+        fn differ(&self, from: &str, to: &str) -> Vec<Entry> {
+            let ask = ["diff-tree", "-r", "-z", "--no-renames", "--raw", from, to];
+            let all = self.git.git.user(&self.top).args(ask).list().unwrap();
+            all.chunks_exact(2).filter_map(|c| Entry::new(&c[0], &c[1])).collect()
+        }
+
         fn write(&self, i: usize, text: &str) {
             fs::write(self.top.join(format!("{i}.txt")), text).unwrap();
         }
@@ -803,9 +814,7 @@ mod tests {
     fn files_that_change_while_a_branch_opens() {
         for files in [3, FEW, FEW + 1] {
             let s = Shop::new(files);
-            let ask = ["diff-tree", "-r", "-z", "--no-renames", "--raw", "main", "release"];
-            let all = s.git.git.user(&s.top).args(ask).list().unwrap();
-            let all: Vec<Entry> = all.chunks_exact(2).filter_map(|c| Entry::new(&c[0], &c[1])).collect();
+            let all = s.differ("main", "release");
             assert_eq!(all.len(), files);
             s.users(&["switch", "-q", "release"]);
             s.write(0, "0 of main\n");
@@ -816,6 +825,25 @@ mod tests {
             assert_eq!(s.git.catch_up(&s.top, &all, &hold).unwrap(), Vec::<String>::new());
             assert_eq!((s.read(0), s.read(files - 1)), ("0 of release\n".into(), "of the user\n".into()));
         }
+    }
+
+    /// No file is in both branches then, so there is nothing to ask about changes.
+    #[test]
+    fn a_file_that_stayed_behind_goes_when_the_other_branch_only_has_fewer() {
+        let s = Shop::new(2);
+        s.users(&["switch", "-qc", "fewer"]);
+        s.users(&["rm", "-q", "0.txt"]);
+        s.users(&["commit", "-qm", "fewer"]);
+        s.write(0, "0 of main\n");
+        let all = s.differ("main", "fewer");
+        assert_eq!(all.iter().map(|e| e.state).collect::<Vec<_>>(), ['D']);
+        let hold = s.git.hold("project", &"p".to_string()).unwrap();
+        assert_eq!(s.git.catch_up(&s.top, &all, &hold).unwrap(), Vec::<String>::new());
+        assert!(!s.top.join("0.txt").exists());
+        // One that the user made there since stays.
+        s.write(0, "of the user\n");
+        s.git.catch_up(&s.top, &all, &hold).unwrap();
+        assert_eq!(s.read(0), "of the user\n");
     }
 
     #[test]
