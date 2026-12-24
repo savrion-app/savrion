@@ -475,25 +475,19 @@ fn a_task_can_begin_at_any_name_and_at_one_that_was_a_folder_before() {
     sh(&old.folder, &["fsck", "--connectivity-only"]);
 }
 
-/// A program for files that fails, such as Git LFS without internet. Git stops then with half of the files written.
+/// A program for files that fails (`own_settings`), such as Git LFS without internet. It's of the user: one that only the
+/// repository names never starts. Git stops then with half of the files written.
 #[test]
 fn what_git_wrote_halfway_goes_back() {
     let w = two();
     sh(&w.user, &["switch", "-q", "release"]);
-    write(&w.user, ".gitattributes", "*.big filter=big\n");
+    write(&w.user, ".gitattributes", "*.big filter=stops\n");
     write(&w.user, "z.big", "large\n");
     commit_all(&w.user, "large");
     sh(&w.user, &["switch", "-q", "main"]);
-    // Of the user, as LFS is. One that only the repository names never starts.
-    for (k, v) in [("clean", "cat"), ("smudge", "false"), ("required", "true")] {
-        sh(&w.user, &["config", "--global", &format!("filter.big.{k}"), v]);
-    }
     write(&w.user, "src/c.ts", "mine\n");
     let p = refused(&w, &here("release"), &["Git couldn't open this branch", "Your folder is as it was"]);
     assert!(p.detail.unwrap().contains("z.big"));
-    for k in ["clean", "smudge", "required"] {
-        sh(&w.user, &["config", "--global", "--unset", &format!("filter.big.{k}")]);
-    }
 }
 
 /// `main` with `Readme.md`, `Lib/a.ts`, `Lib/b.ts` and `Only.md`, and `release` with all but the last one in other capitals.
@@ -545,19 +539,11 @@ fn names_in_other_capitals_go_back_too() {
     for (from, to) in [("main", "release"), ("release", "main")] {
         let w = other_capitals();
         sh(&w.user, &["switch", "-q", to]);
-        write(&w.user, ".gitattributes", "*.big filter=huge\n");
+        write(&w.user, ".gitattributes", "*.big filter=stops\n");
         write(&w.user, "z.big", "large\n");
         commit_all(&w.user, "large");
         sh(&w.user, &["switch", "-q", from]);
-        // Of the user, as LFS is. Another name than in the test above: the settings are the same for all of them.
-        let own = [("clean", "cat"), ("smudge", "false"), ("required", "true")];
-        for (k, v) in own {
-            sh(&w.user, &["config", "--global", &format!("filter.huge.{k}"), v]);
-        }
         refused(&w, &here(to), &["Git couldn't open this branch", "Your folder is as it was"]);
-        for (k, _) in own {
-            sh(&w.user, &["config", "--global", "--unset", &format!("filter.huge.{k}")]);
-        }
         assert_eq!(sh(&w.user, &["status", "--porcelain"]), "");
     }
 }
