@@ -343,6 +343,8 @@ export function Composer(p: Props) {
     putHold(h)
   }
   useEffect(() => { if ((menu || open || hold) && !lists) void readLists().then(again, () => {}) }, [menu, open, hold])
+  // Read before the first Enter. Read at Enter, the box was emptied only after it, and a letter typed in between could bring the old words back and lose the new ones.
+  useEffect(() => { if (newTask && !follow) void import('./follow-start').then((m) => { follow = m }, () => {}) }, [])
   const save = () => { clearTimeout(timer.current); timer.current = 0; return persist() }
   /// `typed`: the browser can undo it. `undone`: it is an undo itself.
   const put = (c: Partial<Draft>, how?: 'typed' | 'undone') => {
