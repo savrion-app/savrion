@@ -278,6 +278,10 @@ async fn a_quoted_home_folder_stays_where_it_is() {
         ("rm -rf './~/old'", false),
         ("rm -rf ~/old", true),
         ("rm -rf \"$HOME/old\"", true),
+        ("bash -c \"rm -rf '$HOME/old'\"", true),
+        ("D=~/old; eval \"rm -rf \\\"$D\\\"\"", true),
+        #[cfg(windows)]
+        ("cmd /c \"rd /s /q $HOME\\old\"", true),
     ] {
         let p = Place::new();
         let home = p.data().with_file_name("home");
@@ -287,15 +291,20 @@ async fn a_quoted_home_folder_stays_where_it_is() {
         let _engine = Engine(c.spawn().unwrap());
         let mut w = p.window().await;
         let task = begin(&p, &mut w, true).await;
+        // One with the same name in the project, that Git leaves out.
+        std::fs::write(p.project().join(".gitignore"), "raw/\n/~/\n").unwrap();
+        let own = p.project().join("~/old");
+        large(&own.join("film.mov"));
         let (no, went) = run(&mut w, &task, command).await;
         println!("{command}: {no:?} {went:?}");
+        assert_eq!(own.exists(), home_goes, "{command}: {no:?} {went:?}");
         assert_eq!(
             !home.join("old").exists(),
             home_goes,
             "{command}: {no:?} {went:?}"
         );
         assert!(
-            no.is_empty() && went.is_empty() != home_goes,
+            no.is_empty() && went.len() == 1,
             "{command}: {no:?} {went:?}"
         );
     }

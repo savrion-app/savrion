@@ -391,7 +391,7 @@ impl Walk<'_> {
         if name == "create" && begins.contains("scriptblock") {
             for a in self.net_args(inner, &own).concat() {
                 match a.known() {
-                    true => drop(self.text(&a.text, &mut at.clone())),
+                    true => drop(self.again(&a.text, &mut at.clone())),
                     false => self.out.unknown(&a.text, None),
                 }
             }
