@@ -205,9 +205,9 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
     const b = el.current!
     if (wants.current) { const e = b.querySelector<HTMLElement>(`[data-key="${CSS.escape(wants.current)}"]`); if (e) { wants.current = ''; e.focus({ preventScroll: true }) } }
   })
-  // When the line with the focus scrolls away, the list keeps it, so that the arrows still work.
-  const had = useRef(false)
-  useLayoutEffect(() => { if (had.current && document.activeElement === document.body) el.current!.focus({ preventScroll: true }); had.current = el.current!.contains(document.activeElement) })
+  // When the line with the focus scrolls away, the list keeps it, so that the arrows still work. Focus that went elsewhere isn't taken back.
+  const had = useRef<Element | null>(null)
+  useLayoutEffect(() => { if (had.current && !had.current.isConnected && document.activeElement === document.body) el.current!.focus({ preventScroll: true }); const a = document.activeElement; had.current = el.current!.contains(a) ? a : null })
 
   const key = (e: Key) => {
     if (!appShortcut(e.nativeEvent) || e.ctrlKey || e.altKey) return
@@ -245,7 +245,9 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
     }
   }
   return (
-    <nav ref={el} className="side-l" aria-label="Your tasks" tabIndex={-1} onKeyDown={key} onFocus={(e) => { const k = (e.target as HTMLElement).dataset.key; if (k && k !== cur) setCur(k) }}>
+    <nav ref={el} className="side-l" aria-label="Your tasks" tabIndex={-1} onKeyDown={key} onFocus={(e) => { had.current = e.target; const k = (e.target as HTMLElement).dataset.key; if (k && k !== cur) setCur(k) }}
+      // Not when the window itself loses the focus. A row that is taken away says nothing here.
+      onBlur={(e) => { if (document.activeElement !== e.target) had.current = null }}>
       <div style={{ paddingTop: pos[from], paddingBottom: pos[n] - pos[to] }}>{lines.slice(from, to).map((l, i) => <div key={l.key} data-line={l.k} data-i={from + i} data-new={rise?.has(l.key) || undefined}>{row(l)}</div>)}</div>
       <Horizon />
     </nav>
@@ -263,8 +265,11 @@ function Projects() {
 /// How much of a plan is used stands in side-usage.tsx. Until that is there its row already stands in its place, with the name, and works.
 const known = (a: Seen) => a.found && a.signed_in !== false && (a.limits.some((l) => !l.resets || Date.parse(l.resets) > Date.now()) || !(a.acp || a.kind === 'fake' || a.version === null || (a.key?.used && !a.key.plan)))
 export const Usage = piece<{ a: Seen }>(() => import('./side-usage').then((m) => m.Usage), ({ a }) => {
+  // The row with the ring is another button. When the keyboard stood on this one, it stands on that one.
+  const el = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => () => { if (el.current && el.current === document.activeElement) queueMicrotask(() => document.querySelector<HTMLElement>(`[data-plan="${CSS.escape(rateKey(a))}"]`)?.focus()) }, [])
   const name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
-  return known(a) ? <button type="button" className="nav use" onClick={() => go({ at: 'settings', page: 'usage' })}><i className="use-mark"><AgentLogo a={a.kind} z={12} /></i><span title={name}>{name}</span></button> : null
+  return known(a) ? <button ref={el} type="button" className="nav use" onClick={() => go({ at: 'settings', page: 'usage' })}><i className="use-mark"><AgentLogo a={a.kind} z={12} /></i><span title={name}>{name}</span></button> : null
 })
 /// Turns a little after every finished step, and brightens once when something is ready.
 function Horizon() {
