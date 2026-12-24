@@ -8,12 +8,18 @@ import { shortcutLabel } from '../command'
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
 
+let rest: Record<string, string> | null = null
+export const sIcons = new Signal()
+export const moreIcons = () => import('./icons-more').then((m) => { rest = m.more; sIcons.fire() })
 /// How thick the lines of an icon are, on its grid of 24. On the screen they look the same at every size: 1.5 px at 18, 1.35 at 14.
 /// A tiny arrow only says that something opens, so it stays thinner.
 export const lineOf = (z: number, n = '') => (z < 15 && /^(chevron|arrow)/.test(n) ? 2 : Math.round((19.8 / z + 0.9) * 100) / 100)
-export const Icon = ({ n, z = 16, className, label, s }: { n: IconName; z?: number; className?: string; label?: string; s?: Sign }) => (
+export const Icon = (p: IconProps) => (rest || p.n in icons ? <Drawn {...p} /> : <Late {...p} />)
+function Late(p: IconProps) { useSignal(sIcons); return <Drawn {...p} /> }
+type IconProps = { n: IconName; z?: number; className?: string; label?: string; s?: Sign }
+const Drawn = ({ n, z = 16, className, label, s }: IconProps) => (
   <svg data-s={s} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className={cx('i', className)} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth={lineOf(z, n)} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: icons[n] }} />
+    strokeWidth={lineOf(z, n)} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: (icons as Record<string, string>)[n] ?? rest?.[n] ?? '' }} />
 )
 let brands: typeof import('../agent-brands').brands | null = null, loading = false
 const sBrands = new Signal()

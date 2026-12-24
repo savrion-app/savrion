@@ -11,7 +11,7 @@ import { ChecksHost } from './checks-open'
 import { SetupHost } from './setup-open'
 import { Chips } from './files'
 import { part, piece } from './part'
-import { Menu } from './kit/kit'
+import { Menu, moreIcons } from './kit/kit'
 // Of the code in a message (md.tsx). In the first styles, or a chat would wait for them before its own file is even asked for.
 import './codebox.css'
 import { readLists } from './composer'
@@ -137,5 +137,6 @@ async function draw() {
 const first = view().at === 'chat' ? Promise.all([screens.wait?.(view()), History.read().catch(() => {})]) : screens.wait?.(view())
 // md.tsx needs its reader the moment it is there, so that an answer isn't shown as plain paragraphs first.
 void import('./reader').catch(() => {})
+void moreIcons().catch(() => {})
 if (first) void Promise.race([first, new Promise((r) => setTimeout(r, 500))]).then(draw, draw); else draw()
 void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); followClock(l); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone', { bad: true }) }) })
