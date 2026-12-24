@@ -7,7 +7,8 @@
 //! so such a file doesn't wait for the others:
 //! - a name that isn't valid text,
 //! - a file in the place of a folder, or the other way around: Git then also gives what was in that folder,
-//! - what comes after the first [`MOST`] bytes.
+//! - what comes after the first [`MOST`] bytes. Only the file that was asked for first may be larger than that. Who asked
+//!   gets it, and it isn't kept.
 //!
 //! It reads two fixed trees, so nothing that happens in the folder can change the answer, and nobody has to wait for it. Only
 //! who takes the Git folder itself away ends it first: see [`Sheets::forget`].
@@ -130,6 +131,14 @@ impl Sheets {
         to.fetch_add(1, Ordering::Relaxed);
     }
 
+    /// Only for tests: how many bytes are kept, once no Git reads any longer.
+    pub fn kept(&self) -> usize {
+        while !lock(&self.busy).is_empty() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        lock(&self.list).iter().map(|(_, s)| lock(&s.inner).size).sum()
+    }
+
     /// Only for tests.
     pub fn came(&self) -> (usize, usize) {
         (self.here.load(Ordering::Relaxed), self.alone.load(Ordering::Relaxed))
@@ -173,6 +182,9 @@ impl Sheets {
                 Ok(_) => {}
                 // The Git for one file says what is wrong.
                 Err(_) => all.drop_one(&one),
+            }
+            if lock(&one.inner).size > MOST {
+                all.drop_one(&one);
             }
             all.keep_few();
         });
@@ -290,8 +302,15 @@ fn read(out: &mut dyn Read, sheet: &Sheet, enough: &mut bool, last: &mut Option<
                     return Ok(());
                 }
                 text.append(&mut line);
+                let left = if n == 0 { usize::MAX } else { MOST.saturating_sub(size + text.len()) };
+                // One line can be as long as the whole file.
+                let long = (&mut out).take((left as u64).saturating_add(1)).read_until(b'\n', &mut line)?;
+                if long > left {
+                    *enough = true;
+                    return Ok(());
+                }
                 // Every line of a file has a sign in front of it, so this is always the next change.
-                if out.read_until(b'\n', &mut line)? == 0 || line.starts_with(HEAD) {
+                if long == 0 || line.starts_with(HEAD) {
                     break;
                 }
             }

@@ -375,6 +375,37 @@ fn very_large_changes() {
     assert!(w.git.came().1 > 0);
 }
 
+/// Of all changes 20 MB is kept. A larger one is only for who asks for it, also when it's one long line.
+#[test]
+fn a_very_large_change_is_not_kept() {
+    let many = "a line of a log\n".repeat(4_000_000);
+    let one = "x".repeat(60_000_000);
+    for (what, large) in [("many lines", many), ("one line", one)] {
+        let (w, t) = (World::new(), TASK.to_string());
+        let c = w.copy(TASK);
+        write(&c.folder, "a.txt", "small\n");
+        write(&c.folder, "b.log", large);
+        write(&c.folder, "c.txt", "small too\n");
+        let (_, state) = w.git.files(&t, &c.start).unwrap();
+        let ask = |f: &str| w.git.diff_in(&t, &c.start, &state, f).unwrap().len();
+        for (first, came) in [("a.txt", (1, 1)), ("b.log", (1, 0))] {
+            w.git.all_at_once(true);
+            let before = w.git.came();
+            assert!(ask(first) > 0);
+            let kept = w.git.kept();
+            println!("{what}, {first} first: {kept} bytes are kept");
+            assert!(kept < 20_000_000, "{what}, {first} first: {kept} bytes are kept");
+            if first == "a.txt" {
+                assert!(ask("b.log") > 60_000_000);
+                assert!(w.git.kept() < 20_000_000);
+            }
+            let now = w.git.came();
+            assert_eq!((now.0 - before.0, now.1 - before.1), came, "{what}, {first} first");
+            assert!(ask("c.txt") > 0);
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn names_that_are_no_text() {

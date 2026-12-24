@@ -565,6 +565,12 @@ impl Git {
         self.sheets.came()
     }
 
+    /// For tests: how many bytes of changes are kept, once no Git reads any longer.
+    #[doc(hidden)]
+    pub fn kept(&self) -> usize {
+        self.sheets.kept()
+    }
+
     fn diff_of(&self, t: &Task, from: &str, now: &str, file: &str) -> Result<String, Problem> {
         let tree = self.tree(t);
         let renamed = ["diff-tree", "-r", "-z", "-M", "--diff-filter=R", "--raw", from, now];
