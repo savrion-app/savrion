@@ -1,0 +1,32 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: before-react"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / own test, red without, around it"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "own test, red without, around it"
+        run: |
+          cd ui; set +e; bad=0; npm run build | grep 'index-.*js'; npm run demo; go() { for i in $(seq $1); do if node test/$3.mjs > o.txt 2>&1; then echo "GREEN $2 $3"; [ $4 = green ] || bad=1; else echo "RED $2 $3"; [ $4 = red ] || bad=1; grep -v '^ok ' o.txt | grep 'instead\|Error\|NOT' | cut -c1-400; fi; done; }; go 6 normal before-react green; for t in firstrun palette-draft palette-draft first-send first-enter typing-starts kept-letter late-enter box files exact search-sidebar chat update-drafts account-attachment speak a11y; do go 1 around $t green; done; npm test > n.txt 2>&1 || bad=1; grep -E '^(✖|ℹ (tests|pass|fail))' n.txt; sed -i "s/addEventListener('input', f); return/addEventListener('input', f, true); return/; s/removeEventListener('input', f) }/removeEventListener('input', f, true) }/" src/firstrun.tsx; git diff --stat -- src; npm run demo; go 3 WITHOUT before-react red; exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
