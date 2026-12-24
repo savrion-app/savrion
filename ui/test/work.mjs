@@ -77,18 +77,30 @@ await withEdge(async (p) => {
     await until(p, () => { if (typeof window.askTyped !== 'function') return false; window.askTyped(900); return window.updatesAsked.some((w) => w.probe === 900) }, 'the question of Quit')
     // Opening the file started that timer too. It has to be over, or it would write what is typed below.
     await wait(600)
-    const kept = await p.run(() => new Promise((yes) => {
+    const quit = (words, probe) => p.run((words, probe) => new Promise((yes) => {
       // Its own timer of 0.3 s doesn't come, so only the question can make it write.
-      const l = window.updatesAsked, push = l.push, timer = window.setTimeout; window.setTimeout = (f, ms, ...a) => timer(f, ms === 300 ? 60_000 : ms, ...a)
+      const l = window.updatesAsked, push = l.push, timer = window.setTimeout; let began = 0; window.setTimeout = (f, ms, ...a) => timer(f, ms === 300 ? 60_000 : ms, ...a)
       l.push = function (w) {
-        if (w.probe === 901) { const r = indexedDB.open('unsaved', 1); r.onsuccess = () => { const all = r.result.transaction('drafts').objectStore('drafts').getAll(); all.onsuccess = () => { r.result.close(); window.setTimeout = timer; yes({ saving: !!w.saving, text: all.result.map((d) => d.text).join() }) } } }
+        if (w.probe === probe) {
+          window.setTimeout = timer; l.push = push; const took = performance.now() - began, r = indexedDB.open('unsaved', 1)
+          r.onsuccess = () => { const all = window.reading(r.result).objectStore('drafts').getAll(); all.onsuccess = () => { r.result.close(); yes({ took, saving: !!w.saving, text: all.result.map((d) => d.text).join() }) } }
+        }
         return push.call(this, w)
       }
-      document.querySelector('.ed .cm-content').focus(); document.execCommand('insertText', false, ' LAST WORDS')
+      document.querySelector('.ed .cm-content').focus(); if (words) document.execCommand('insertText', false, words)
       // The editor sees what was typed a moment later.
-      timer(() => window.askTyped(901), 200)
-    }))
-    assert.match(kept.text, /One more line LAST WORDS/); assert.equal(kept.saving, false); await p.key('z', ctrl); await until(p, `!${DOC}.includes('LAST WORDS')`, 'taken back')
+      timer(() => { began = performance.now(); window.askTyped(probe) }, 200)
+    }), words, probe)
+    await p.run(() => { const was = IDBDatabase.prototype.transaction; window.reading = (db) => was.call(db, 'drafts') })
+    const kept = await quit(' LAST WORDS', 901); assert.match(kept.text, /One more line LAST WORDS/); assert.equal(kept.saving, false)
+    // The disk is full: it says so once, and a second Quit goes through.
+    await p.run(() => { const was = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = () => { throw new DOMException('Full', 'QuotaExceededError') }; window.again = () => { IDBObjectStore.prototype.put = was } })
+    const full = await quit(' FULL', 902); assert.equal(full.saving, true, 'a write that fails is not saved'); assert.doesNotMatch(full.text, /FULL/); assert.equal((await quit('', 903)).saving, false, 'nobody gets stuck'); await p.run(() => window.again())
+    // The database never answers: the desktop window still hears it within its three seconds.
+    await p.run(() => { const was = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = () => ({ objectStore: () => ({ put() {}, delete() {} }) }); window.again = () => { IDBDatabase.prototype.transaction = was } })
+    const slow = await quit(' SLOW', 904); assert.equal(slow.saving, true); assert.ok(slow.took < 2900, `${slow.took} ms`); await p.run(() => window.again())
+    for (let i = 0; i < 9 && await p.run(`/LAST WORDS|FULL|SLOW/.test(${DOC})`); i++) { await p.key('z', ctrl); await wait(60) }
+    assert.equal(await p.run(`/LAST WORDS|FULL|SLOW/.test(${DOC})`), false, 'taken back'); await holds('One more line')
     // Back to what is in the file with Ctrl Z, and forward again.
     await p.key('z', ctrl); await until(p, `!document.querySelector('.fp header').innerText.includes('Not saved')`, 'as in the file'); await until(p, `!${DOC}.includes('One more line')`, 'without the new line'); await p.key('y', ctrl); await sees('Not saved', '.fp header')
     await p.key('s', ctrl); await sees('Saved', '.fp header'); assert.equal(await inFile('README.md'), was + 'One more line'); await until(p, `!document.querySelector('.ft-r').innerText.includes('not saved')`, 'no mark')

@@ -38,7 +38,7 @@ export function begin() {
     const saving = savingDraft() || !editing.saved(), files = lastWords.write?.()
     const answer = (late = false) => void l.updates?.({ do: 'typed', probe, any: unsentText(), now: recentInput(), saving: saving || late || undefined })
     // The text of a file goes into a database, and that takes a moment. The desktop window waits three seconds for this answer.
-    if (files) void Promise.race([files.then(() => false), new Promise<boolean>((y) => setTimeout(y, 2000, true))]).then(answer)
+    if (files) void Promise.race([files.then((ok) => !ok), new Promise<boolean>((y) => setTimeout(y, 2000, true))]).then(answer)
     else answer()
   }))
   if (!mine) void update({ do: 'state' })
