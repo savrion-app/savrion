@@ -590,3 +590,18 @@ async fn packages_are_installed_and_then_kept_ready_for_the_next_task() {
     assert!(w.extra.copy.join("node_modules/a/i.js").is_file());
     assert!(!world.data.join("ready/x").exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_pipe_is_not_copied() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (from, to) = (tmp.path().join("from"), tmp.path().join("to"));
+    fs::create_dir_all(&from).unwrap();
+    fs::create_dir_all(&to).unwrap();
+    crate::fifo::make(&from.join(".env"));
+    let said = crate::fifo::in_time(move || {
+        let _tmp = tmp;
+        copy_file(&from, &to, ".env")
+    });
+    assert_eq!(said.unwrap_err(), "isn't a file.");
+}

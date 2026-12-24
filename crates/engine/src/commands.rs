@@ -1134,7 +1134,7 @@ impl Look<'_> {
             _ => return Err(UNKNOWN),
         }
         // A setting that the copy takes from another file can change without this one.
-        match std::fs::read_to_string(self.copy.join(".git/config")) {
+        match computer::read_plain_text(&self.copy.join(".git/config")) {
             Ok(c) if !c.to_lowercase().contains("include") => {
                 self.out.seals.insert(".git/config".into());
             }

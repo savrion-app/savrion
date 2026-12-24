@@ -30,6 +30,8 @@ mod connect;
 mod dir;
 mod engine;
 mod errand;
+#[cfg(all(test, unix))]
+mod fifo;
 mod files;
 mod find;
 mod format;

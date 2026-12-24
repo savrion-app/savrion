@@ -306,7 +306,7 @@ fn command(
 fn seals(copy: &Path, files: BTreeSet<&String>) -> Option<BTreeMap<String, Option<String>>> {
     let one = |f: &String| {
         let fine = f == ".git/config" || agents::place(copy, f) == Place::Inside;
-        let mark = match std::fs::read(copy.join(f)) {
+        let mark = match computer::read_plain(&copy.join(f)) {
             _ if !fine => return None,
             Ok(bytes) => Some(
                 Sha256::digest(&bytes)

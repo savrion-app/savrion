@@ -420,7 +420,7 @@ pub fn on_disk(folder: &Path) -> Option<Result<Files, String>> {
                 if files.len() >= get::FILES || size > get::BYTES {
                     return Some(Err("It has too many files, or they are too big.".into()));
                 }
-                match std::fs::read(&path) {
+                match computer::read_plain(&path) {
                     Ok(bytes) => files.push((full, bytes)),
                     Err(_) => return Some(Err("One of its files can’t be read.".into())),
                 }
@@ -460,4 +460,15 @@ pub fn licence(text: &str) -> Option<String> {
         return None;
     };
     Some(name.into())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    #[test]
+    fn a_skill_with_a_pipe_in_it_waits_for_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        crate::fifo::make(&tmp.path().join("run.sh"));
+        let said = crate::fifo::in_time(move || super::on_disk(tmp.path()));
+        assert_eq!(said, Some(Err("One of its files can’t be read.".into())));
+    }
 }

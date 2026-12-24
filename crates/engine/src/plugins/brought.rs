@@ -205,8 +205,8 @@ fn contents(i: &Item, top: &Path) -> Result<Files, String> {
         if size > MOST || all.len() >= FILES {
             return Err("It has too many files, or they are too big.".into());
         }
-        let bytes =
-            std::fs::read(file).map_err(|_| "One of its files can’t be read.".to_string())?;
+        let bytes = computer::read_plain(file)
+            .map_err(|_| "One of its files can’t be read.".to_string())?;
         all.push((name, bytes));
         Ok(())
     };

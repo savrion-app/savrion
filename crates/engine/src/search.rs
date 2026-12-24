@@ -10,7 +10,6 @@ use memchr::{memchr, memchr_iter, memchr2, memrchr};
 use protocol::{Change, Id, Problem, Reply, SearchEnd, SearchFile, SearchLine};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
-use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
@@ -241,10 +240,10 @@ fn read(real: &Path, name: &str, room: &mut Vec<u8>) -> Got {
         }
         .as_ref(),
     );
-    let Ok(open) = File::open(&whole) else {
+    let Ok((open, is)) = computer::look_plain(&whole) else {
         return Got::Nothing;
     };
-    let size = open.metadata().map_or(0, |m| m.len());
+    let size = is.len();
     if size == 0 {
         return Got::Nothing;
     }
@@ -630,5 +629,15 @@ mod tests {
                 began.elapsed()
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_is_passed_by() {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path().canonicalize().unwrap();
+        crate::fifo::make(&top.join("pipe"));
+        let got = crate::fifo::in_time(move || read(&top, "pipe", &mut vec![]));
+        assert!(matches!(got, Got::Nothing));
     }
 }

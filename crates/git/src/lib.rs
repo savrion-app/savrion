@@ -957,7 +957,7 @@ fn notes(t: &Task, tracked: &scan::Tracked, found: &Scan, links: usize) -> Vec<S
 /// If one of these words is in a file with rules for Git, in the copy or of the user.
 fn has_word(t: &Task, rules: &[String], words: &[&str]) -> bool {
     let files = rules.iter().map(|r| t.copy.join(r)).chain([t.snaps.join("clean.git").join("info").join("attributes")]);
-    files.into_iter().any(|f| match fs::read(f) {
+    files.into_iter().any(|f| match computer::read_plain(&f) {
         Ok(text) => words.iter().any(|w| String::from_utf8_lossy(&text).contains(w)),
         Err(e) => e.kind() != std::io::ErrorKind::NotFound,
     })
