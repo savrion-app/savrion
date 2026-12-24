@@ -9,7 +9,7 @@ import { ask, busy, shell, terms, sTerms, useSignal, world } from './store'
 import { keyOf, onRight } from './theme'
 import { spotName } from './spots'
 import type { Spot, Task } from './types'
-import { bigPanel, dragEdge, DUR, go, medium, move, openTab, panelWidth, set, tabs, togglePanel, type Tab, useLayer, useUi } from './ui'
+import { bigPanel, dragEdge, DUR, go, medium, move, openTab, panels, panelWidth, set, tabs, togglePanel, type Tab, useLayer, useUi } from './ui'
 import { direct } from './works'
 
 const elsewhereWords = (x: Spot) => (x.kind === 'cloud' ? 'This task runs in the cloud. You see its files on chatgpt.com/codex, or in the pull request that you ask it for.' : `This task runs on ${spotName(x)}, so its files are there. Ask the agent what it changed.`)
@@ -54,7 +54,9 @@ export function Panel({ task, open, children }: { task: Task; open: Opened | nul
   const l = files ? files.reduce((n, f) => ({ files: n.files + 1, added: n.added + f.added, removed: n.removed + f.removed }), { files: 0, added: 0, removed: 0 }) : task.lines, ready = task.state === 'ready'
   // Until something changed there is nothing to show beside the chat. Opened by hand over a small window, it still says so.
   const bare = !l.files && !files?.length, goal = goalOf(task)
-  if (bare && !over && !children && !goal && !bySelf && !tabs.of.has(task.id)) return null
+  const none = bare && !over && !children && !goal && !bySelf && !tabs.of.has(task.id)
+  useLayoutEffect(() => { if (none) return; const n = (d: number) => { panels.n += d; panels.s.fire() }; n(1); return () => n(-1) }, [none])
+  if (none) return null
   return <>
     {over && <div className="scrim panel-scrim" onPointerDown={() => set('over', null)} />}
     <aside ref={el} className={cx('panel', over && 'over', big && 'big', bare && 'bare-p')} style={{ width: over ? undefined : panelWidth(tab === 'term' || tab === 'web' || (tab === 'files' && tabs.file.has(task.id)) ? 588 : undefined) }} aria-label={names.find(([k]) => k === tab)![1]} data-part="panel">

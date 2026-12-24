@@ -5,7 +5,7 @@ import { MergeLine, offer, useMerge } from './merge'
 import { type Diff, flowOf, Lines } from './diff'
 import { Finding, type Hit, type Look, spots } from './find'
 import { B, base, clock, count, cx, dir, Icon, Mark, Menu, type MenuItem, Over, Pm } from './kit/kit'
-import { fold, selected } from './nav'
+import { fold, late as rested, selected } from './nav'
 import { noDiff, readDiff, useDiff } from './changes'
 import { Ghost, useFiles } from './panel'
 import { Path } from './row-tools'
@@ -369,7 +369,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
             {unsent.length > 0 && <B k="pri" icon="undo-2" off={sending} keys={sending ? undefined : keyOf('send-back')} onClick={() => void send()}><span key={unsent.length} className="rv-roll">{backLabel}</span></B>}
             {/* Where it can go besides your own folder. Nothing is sent by this click: the page shows first what goes. */}
             {!waits && task.lines.files > 0 && !tight() && hubs.get(task.project)?.problem?.kind !== 'github_none' && <B k="gho" onClick={() => (task.github?.pull && !task.github.merged && task.github.state === state ? go({ at: 'pull', project: task.project, number: task.github.pull }) : go({ at: 'send', task: task.id }))}>{task.github?.pull && !task.github.merged ? (task.github.state === state ? `Pull request #${task.github.pull}` : `Push to #${task.github.pull}`) : 'Pull request'}</B>}
-            {files?.length === 0 && !since ? null : stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : ready && !run && !unsent.length ? 'def' : 'gho'} className={ready && !run && !unsent.length ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : calm ? undefined : [`${mergeLab} (${keyOf('merge')})`, notRead].filter(Boolean).join('\n')} keys={!ready || run || medium() || !calm ? undefined : keyOf('merge')} onClick={merge}>{mergeLab}</B>}</>}
+            {files?.length === 0 && !since ? null : stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : ready && !run && !unsent.length ? 'def' : 'gho'} className={ready && !run && !unsent.length ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : calm ? undefined : [`${mergeLab} (${keyOf('merge')})`, notRead].filter(Boolean).join('\n')} keys={!ready || run || medium() || !calm ? undefined : keyOf('merge')} onClick={rested(merge)}>{mergeLab}</B>}</>}
         </>}
       </footer>
     </div>

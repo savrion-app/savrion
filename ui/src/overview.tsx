@@ -443,7 +443,7 @@ export function Overview() {
   const away = mem.only ? [...all.needs, ...all.prog].filter((t) => !fits(t)) : [], you = away.filter(needsYou), files = (today.length ? today : merged).reduce((n, t) => n + t.lines.files, 0)
   const rest = (k: 'needs' | 'prog' | 'scheduled' | 'done', n: number) => { const left = n - PAGE - mem.more[k]; return left > 0 && <B k="gho" h={30} className="ov-all" onClick={() => put({ more: { ...mem.more, [k]: mem.more[k] + PAGE } })}>{left > PAGE ? `Show ${PAGE} more, ${left} are left` : `Show ${left} more`}</B> }
   const progress = <Fragment key="progress">
-    {prog.length > 0 && <Head title="In progress" n={prog.length} end="since start" k=":prog" />}
+    {prog.length > 0 && <Head title={prog.some((t) => t.state !== 'stopped') ? 'In progress' : 'Stopped'} n={prog.length} end="since start" k=":prog" />}
     <div data-part="prog">{prog.slice(0, PAGE + mem.more.prog).map((t) => <Run key={t.id} t={t} p={name(t)} tick={tick} menu={show} />)}</div>
     {rest('prog', prog.length)}
   </Fragment>
@@ -451,7 +451,7 @@ export function Overview() {
     <div className="ov" ref={box} data-part="chat">
       <div className="ov-in" style={clockWidth()}>
         <OfflineRow text="Agents need the internet to answer." />
-        {!needs.length && !asks && reviewDue ? null : needs.length || asks || mem.only ? <Head title="Needs you" n={needs.length + asks} end={needs.length + asks ? 'waiting' : undefined} k=":needs" /> : <Calm n={prog.length} />}
+        {!needs.length && !asks && reviewDue ? null : needs.length || asks || mem.only ? <Head title="Needs you" n={needs.length + asks} end={needs.length + asks ? 'waiting' : undefined} k=":needs" /> : <Calm n={prog.filter((t) => t.state !== 'stopped').length} />}
         {pairs.length > 0 && <Suspense fallback={null}><Pairs only={mem.only} /></Suspense>}
         <div data-part="needs">
           {needs.slice(0, PAGE + mem.more.needs).map((t, n) => <Need key={t.id} t={t} p={name(t)} open={n === i} tick={tick} pick={pick} step={step} first={n === 0} last={n === needs.length - 1} menu={show} keys={keys} />)}

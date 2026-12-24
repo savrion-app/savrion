@@ -37,7 +37,7 @@ await withEdge(async (p) => {
     // Back, and then with your own words.
     await press('Put it back', '.card'); await sees('Let Claude combine both changes?'); await wait(700); await press('Say how', '.card'); await p.type('Keep the waiting of Mira'); await p.key('Enter'); await sees('Putting 3 files')
     assert.equal((await asked('task.solve')).at(-1).args.text, 'Keep the waiting of Mira'); await sees('It fits on main again', 9000); await until(p, `[...document.querySelectorAll('.b.to-main')].some((b) => b.getAttribute('aria-disabled') !== 'true')`, 'Merge')
-    await p.run(`document.querySelector('.b.to-main').click()`); await sees('Nothing is merged yet'); await press('Undo', '.app'); await sees('It fits on main again'); await p.run(`document.querySelector('.b.to-main').click()`); await press('Merge now', '.app'); await sees('Go on here whenever you like')
+    await p.run(`document.querySelector('.b.to-main').click()`); await sees('Nothing is merged yet'); await press('Undo', '.app'); await sees('It fits on main again'); /* After Undo it rests at first, see second-press.mjs. */ await wait(700); await p.run(`document.querySelector('.b.to-main').click()`); await press('Merge now', '.app'); await sees('Go on here whenever you like')
   })
   await part('left', async () => {
     await open('?full&clash&unfinished&speed=4'); await toTask('Fix double'); await sees('Let Claude combine both'); await wait(700); await p.key('1', { alt: true }); await sees('Not everything is put together yet', 9000)

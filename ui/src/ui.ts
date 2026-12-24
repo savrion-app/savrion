@@ -174,6 +174,8 @@ export function dragEdge(e: Press, k: 'panelW' | 'sideW', to: (moved: number) =>
   t.addEventListener('lostpointercapture', () => { t.removeEventListener('pointermove', mv); if (frame) { cancelAnimationFrame(frame); draw() } dragging.on = false; keep.set(k, ui[k]) }, { once: true })
 }
 export const useUi = () => { useSignal(sUi); return ui }
+/// How many panels really stand on the screen. Until something changed there is none, although it isn't hidden either (panelview.tsx).
+export const panels = { n: 0, s: new Signal() }
 
 /// All text and everything that holds text is measured in rem, and 1 rem is 1 px at the normal text size.
 /// With text at 200% the window therefore counts as half as wide, and changes its layout by itself.

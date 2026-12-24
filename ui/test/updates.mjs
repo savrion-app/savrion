@@ -23,7 +23,9 @@ await withEdge(async (p) => {
     }
     assert.deepEqual(p.errors, [])
   }
-  const click = async (s, t = '') => { await p.run(`[...document.querySelectorAll(${JSON.stringify(s)})].find((b) => b.innerText.includes(${JSON.stringify(t)}) || b.ariaLabel === ${JSON.stringify(t)}).click()`); await wait(150) }
+  // What comes where you just pressed rests for 0.6 seconds, see second-press.mjs.
+  const rests = /Restart|Fine|Don’t/
+  const click = async (s, t = '') => { if (s === '.upd-d .b' && rests.test(t)) await wait(650); await p.run(`[...document.querySelectorAll(${JSON.stringify(s)})].find((b) => b.innerText.includes(${JSON.stringify(t)}) || b.ariaLabel === ${JSON.stringify(t)}).click()`); await wait(150) }
   const text = (s) => p.run(`document.querySelector(${JSON.stringify(s)})?.innerText ?? null`), asked = () => p.run(`updatesAsked.filter((w) => w.do !== 'state' && w.do !== 'typed')`)
   const shot = async (n) => { if (SHOTS) writeFileSync(join(SHOTS, n + '.png'), await p.shot()) }
   const general = async () => { await click('.side button', 'Settings'); await wait(200); await click('.set-n button, .side button', 'General'); await until(p, `document.querySelector('[aria-label=Updates]')`, 'the updates') }
@@ -40,7 +42,7 @@ await withEdge(async (p) => {
   await p.key('Escape'); await until(p, `!document.querySelector('[role=dialog]')`, 'the end of the window'); assert.deepEqual(await asked(), [])
   // Closing the dialog and restoring the wide sidebar are separate updates.
   await until(p, `document.querySelector('.nav.upd')`, 'the update line after widening the window')
-  await click('.upd'); await p.run(`(() => { const b = [...document.querySelectorAll('.upd-d .b')].find((b) => b.innerText.includes('Restart')); b.click(); b.click() })()`); await wait(150); assert.equal(await text('.upd-d .acts'), null, 'nothing to click while it restarts'); assert.deepEqual(await asked(), [{ do: 'install', anyway: false }], 'a second click does nothing'); assert.match(await text('.upd-d'), /installs 0\.2\.0 and opens again/)
+  await click('.upd'); await wait(650); await p.run(`(() => { const b = [...document.querySelectorAll('.upd-d .b')].find((b) => b.innerText.includes('Restart')); b.click(); b.click() })()`); await wait(150); assert.equal(await text('.upd-d .acts'), null, 'nothing to click while it restarts'); assert.deepEqual(await asked(), [{ do: 'install', anyway: false }], 'a second click does nothing'); assert.match(await text('.upd-d'), /installs 0\.2\.0 and opens again/)
 
   // A task works: it waits, says for what, and can be told not to.
   await load('?full&still&newversion&busywork'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); await click('.upd'); assert.match(await text('.upd-d .acts'), /Restart when agents finish/); await click('.upd-d .b', 'Restart'); assert.match(await text('.upd-d'), /isn’t done yet/); await shot('waits')
