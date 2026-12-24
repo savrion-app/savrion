@@ -52,6 +52,30 @@ await withWindow(() => '<!doctype html>', async (w) => {
   }
   const again = async (l) => { for (const c of l) { const row = `.nav.task[data-key="${c.task}"]`; if (!(await t.run(`!!document.querySelector(${str(row)})`))) continue; await t.click(row); await t.until(`document.querySelector('.nav.task.on')?.dataset.key === ${str(c.task)} && !!document.querySelector('[data-chat]')`, 'the chat'); await sleep(350); await t.run(`(() => { const c = document.querySelector('[data-chat]'); if (c) c.scrollTop = 0 })()`); await sleep(350) } }
   await t.engine('away.set', { waits: true }); await t.folder(dir, 'shop')
+  if (process.env.OPENS === 'hidden') {
+    // Answers that are written while the window is minimised. HIDDEN=0: the same with the window as it is.
+    const size = (how) => { if (process.env.HIDDEN === '0') return; if (windows) execFileSync('python', ['-I', '-c', `import ctypes as c, sys
+from ctypes import wintypes as w
+u = c.windll.user32; found = []
+@c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+def each(h, _):
+    p = w.DWORD(); u.GetWindowThreadProcessId(h, c.byref(p))
+    if p.value == int(sys.argv[1]) and u.IsWindowVisible(h) and u.GetWindowTextLengthW(h): found.append(h)
+    return True
+u.EnumWindows(each, 0); print(len(found)); [u.ShowWindow(h, int(sys.argv[2])) for h in found]`, String(w.pid), how === 'away' ? '6' : '9'], { encoding: 'utf8' })
+      else execFileSync('bash', ['-c', `id=$(xdotool search --all --pid ${w.pid} --name '^Savrion$' | head -1); xdotool ${how === 'away' ? 'windowminimize' : 'windowactivate'} $id`]) }
+    const see = async (name) => log(name + ': ' + str(await t.run(`(() => { const l = document.getAnimations(), n = (s) => l.filter((a) => a.playState === s && a.effect.getComputedTiming().endTime !== Infinity).length; return { hidden: document.hidden, all: l.length, running: n('running'), finished: n('finished'), kept: document.querySelectorAll('.row').length } })()`)))
+    await measure('at the start')
+    for (let i = 1; i <= +(process.env.BLOCKS ?? 3); i++) {
+      for (let k = 0; k < 4; k++) {
+        await fresh(); if (!N) { await model('Soak', 'Soak one'); await t.mode('Full access') } const n = ++N; await t.say(`${tag(n)} soak stream 150`)
+        const task = await t.wait(() => t.events().find((e) => e.type === 'message.user' && e.data.text.startsWith(tag(n)))?.task, 'the message', 40_000); await sleep(800); size('away')
+        await t.wait(() => { look(); return ends.has(task) }, 'the answer', 180_000); await sleep(500); made.push({ task, n, words: 'stream 150' }); await see(`answer ${n}, before the window comes back`); if (k < 3) { size('back'); await sleep(1500); await see('a moment after it is back') }
+      }
+      await measure(`${i * 4} answers, still away`); size('back'); await sleep(1500); await fresh(); await measure(`${i * 4} answers, back`)
+    }
+    return
+  }
   if (process.env.OPENS === 'flow') {
     // Answers that are written while you look: every new line moves the page a little.
     await measure('at the start')
