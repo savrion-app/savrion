@@ -28,7 +28,7 @@ cat > "$work/source.sh" <<'SOURCE'
 set -euo pipefail
 IFS=: read -r _ version sum <<< "$1"
 apt-get update; apt-get install --yes --no-install-recommends zlib1g-dev; cd /tmp
-curl -sSfLO "https://mirrors.edge.kernel.org/pub/software/scm/git/git-$version.tar.xz"
+curl -sSfLO --retry 6 --retry-all-errors "https://mirrors.edge.kernel.org/pub/software/scm/git/git-$version.tar.xz"
 echo "$sum  git-$version.tar.xz" | sha256sum -c
 tar xf "git-$version.tar.xz"
 make -C "git-$version" -j4 prefix=/usr/local NO_GETTEXT=1 NO_TCLTK=1 NO_CURL=1 NO_EXPAT=1 all install
