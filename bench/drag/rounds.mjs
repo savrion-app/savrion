@@ -7,6 +7,7 @@ import { wait, withEdge } from '../../ui/test/edge.mjs'
 const slow = +process.argv[2] || 1, rounds = +process.argv[3] || 20
 let seed = +process.argv[4] || 7
 const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n }
+let window_told = false
 const T = 'Upgrade to Vite 8', out = [], sum = {}
 const add = (k) => { sum[k] = (sum[k] ?? 0) + 1 }
 
@@ -36,7 +37,7 @@ await withEdge(async (p) => {
   const rows = () => p.run('window.rowsNow()'), order = async () => (await rows()).map((r) => r.n).join('')
   const more = () => p.run(() => document.querySelector('.q-more')?.getAttribute('aria-expanded') ?? null), turn = () => p.run(() => document.querySelector('.q-more').click())
   /// Everything stands still: the same places in five looks, and nothing on its way.
-  const still = async () => { for (let was = '', n = 0, i = 0; n < 5 && i < 200; i++) { const now = JSON.stringify([await rows(), await p.run(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity && a.effect.target?.closest?.('[data-chat]')).length)]); n = now === was && now.endsWith(',0]') ? n + 1 : 0; was = now; await wait(40) } }
+  const still = async () => { for (let was = '', n = 0, i = 0; i < 60; i++) { const now = JSON.stringify(await rows()), moves = await p.run(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity && a.effect.target?.closest?.('[data-chat]')).map((a) => a.effect.target.className + ' ' + Object.keys(a.effect.getKeyframes()[0] ?? {}))); n = now === was ? n + 1 : 0; was = now; if (n >= 12 && !window_told) { window_told = true; console.log('never at rest, but the rows stand still:', JSON.stringify(moves).slice(0, 300)) } if ((n >= 5 && !moves.length) || n >= 12) return; await wait(40) } }
   const put = async (texts) => {
     if (await more() === 'true') await turn()
     await p.run((t, l) => { window.asked = []; window.late = undefined; window.heard = (r) => { if (/^queue\./.test(r.cmd)) window.asked.push({ cmd: r.cmd, before: r.args.before }) }; savrionDemo.wait(t, ...l) }, T, texts)
