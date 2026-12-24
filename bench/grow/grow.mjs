@@ -61,6 +61,7 @@ await withWindow(() => '<!doctype html>', async (w) => {
   if (process.env.MANY) for (const upTo of [20, 40, 60]) { for (let i = 0; i < 20; i++) await chat(['stream 40', 'long 300', 'steps', 'file', 'visual'][i % 5]); await again(made.slice(-20)); await fresh(); await measure(`${upTo} chats more, closed`) }
   if (process.env.MANY && windows) await objects(p, join(out, 'objects-many.json'))
   }
+  for (const [f, from] of Object.entries(w.logs)) try { copyFileSync(from, join(out, f)) } catch { /* it wrote nothing */ }
   // How fast it is with this way of drawing, and what it looks like.
   const smooth = async () => { const l = made.filter((c) => /300/.test(c.words)).slice(-6), clicks = []; let frames = null
     for (const c of l) { if (!await t.run(`!!document.querySelector('.nav.task[data-key="${c.task}"]')`)) continue; /* folded away under Older */ clicks.push(await t.run(`new Promise((ok) => { const t0 = performance.now(); document.querySelector('.nav.task[data-key="${c.task}"]').click(); const look = () => (document.querySelector('.nav.task.on')?.dataset.key === '${c.task}' && document.querySelector('[data-chat] .row') ? requestAnimationFrame(() => { const m = new MessageChannel(); m.port1.onmessage = () => ok(Math.round(performance.now() - t0)); m.port2.postMessage(0) }) : requestAnimationFrame(look)); look() })`)); await sleep(500) }
