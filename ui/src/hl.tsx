@@ -192,9 +192,13 @@ export function code(text: string, name: string): ReactNode {
   return text.split('\n').map((s, i) => { const r = line(s, l, inside); inside = r[1]; return <span key={i}>{i ? '\n' : ''}{paint(s, r[0])}</span> })
 }
 /// Colours lines that are drawn one by one, such as the lines of a block in an answer. Each keeps where the last one ended.
-export function lines(texts: string[], name: string): ReactNode[] {
+/// `was`: what this gave for the same block before. The lines at its begin that are still the same objects aren't coloured again.
+export type Painted = { name: string; lines: { text: string }[]; nodes: ReactNode[]; ends: Inside[] }
+export function lines(all: { text: string }[], name: string, was?: Painted | null): Painted {
   const l = langOf(name)
-  if (l.text) return texts
-  let inside = ''
-  return texts.map((s) => { const r = line(s, l, inside); inside = r[1]; return paint(s, r[0]) })
+  let n = was?.name === name ? Math.min(was.lines.length, all.length) : 0
+  while (n && was!.lines[n - 1] !== all[n - 1]) n--
+  const nodes = was?.nodes.slice(0, n) ?? [], ends = was?.ends.slice(0, n) ?? []
+  for (let i = n; i < all.length; i++) { const s = all[i].text, r = line(s, l, ends[i - 1] ?? ''); ends.push(r[1]); nodes.push(l.text ? s : paint(s, r[0])) }
+  return { name, lines: all, nodes, ends }
 }
