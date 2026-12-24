@@ -1,0 +1,112 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: part-fails"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / leave a page while it loads"
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "leave a page while it loads"
+        run: |
+          set +e; cd ui; npm run demo > /dev/null; mkdir -p ../out
+          cat > test/patch.mjs <<'END_PATCH'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          let s = readFileSync('test/edge.mjs', 'utf8').replace(/\r\n/g, '\n')
+          const put = (a, b) => { if (s.split(a).length !== 2) throw Error('not once: ' + a); s = s.replace(a, () => b) }
+          put("        const m = JSON.parse(x)\n", "        const m = JSON.parse(x)\n        if (globalThis.order && ['Runtime.executionContextsCleared','Runtime.exceptionThrown','Page.loadEventFired'].includes(m.method)) globalThis.order.push(m.method.split('.')[1] + ` left=${left} ` + (m.params.exceptionDetails?.exception?.description ?? '').slice(0, 110))\n")
+          put("await ask('Page.navigate', { url });", "globalThis.order?.push(`GO ${url}`); await ask('Page.navigate', { url });")
+          writeFileSync('test/seen.mjs', s)
+          END_PATCH
+          cat > test/leave.mjs <<'END_LEAVE'
+          // Leaves a page while one of its parts is still loading, again and again.
+          const { withEdge, wait } = await import('./seen.mjs'); const N = +process.argv[2], HOLD = process.argv[3] !== 'free'
+          let through = 0, dropped = 0; const kinds = {}
+          await withEdge(async (p) => {
+            for (let i = 0; i < N; i++) {
+              if (HOLD) p.slow(/assets.shortcuts-/); await p.open('?empty'); if (HOLD) for (let k = 0; k < 60 && !p.held(); k++) await wait(25); else await wait(Math.random() * 1500)
+              const held = p.held(); await wait(Math.random() * 60); globalThis.order = []; const n = p.errors.length
+              await p.open('?empty&noagent'); await wait(300); p.slow()
+              const o = globalThis.order; globalThis.order = null
+              const got = p.errors.slice(n), told = o.filter((x) => x.startsWith('exceptionThrown')).length
+              if (got.length) through++; else if (told) dropped++
+              const k = `held ${held}, told ${told}, came through ${got.length}: ${o.map((x) => x.replace(/127\.0\.0\.1:\d+/g, 'SITE').slice(0, 130)).join(' > ')}`; kinds[k] = (kinds[k] ?? 0) + 1
+            }
+          })
+          console.log(`${N} times: ${through} came through, ${dropped} dropped as meant`); for (const [k, n] of Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 6)) console.log(`${n}x ${k}`)
+          process.exit(0)
+          END_LEAVE
+          node test/patch.mjs || exit 1
+          for k in held free; do node test/leave.mjs 150 $k 2>&1 | cut -c1-900; done
+          # With both processors busy, as when other work runs beside it.
+          node -e 'for(;;);' & a=$!; node -e 'for(;;);' & b=$!; node -e 'for(;;);' & c=$!
+          for k in held free; do echo "busy, $k"; node test/leave.mjs 150 $k 2>&1 | cut -c1-900; done; kill $a $b $c; exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / a part that fails to load"
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "a part that fails to load"
+        run: |
+          set +e; cd ui; npm run demo > /dev/null; mkdir -p ../out
+          cat > test/fails.mjs <<'END_FAILS'
+          // What a person gets when a part of the page can't be read for a moment.
+          const { withEdge, until, wait } = await import('./edge.mjs')
+          let bad = null, limit = Infinity, asked = 0
+          const more = (q, a, u) => { if (!bad?.test(u.pathname)) return false; asked++; if (asked > limit) return false; q.socket.destroy(); return true }
+          const dialog = `!!document.querySelector('.shortcuts')`, text = `document.querySelector('.app')?.innerText.slice(0, 160).replace(/\\n+/g, ' | ')`
+          await withEdge(async (p) => {
+            const keys = async () => { await p.run(() => document.activeElement?.blur()); await p.key('/', { ctrl: true }); await wait(700); const on = await p.run(dialog); if (on) { await p.key('Escape'); await wait(400) } return on ? 'the list opens' : 'NOTHING happens' }
+            const away = async () => { await p.key(',', { ctrl: true }); await until(p, `document.querySelector('.set-page')`, 'settings'); await wait(500); await p.key('Escape'); await wait(900) }
+            const shows = async () => p.run(`[...document.querySelectorAll('.toast, [role=alert]')].map((x) => x.innerText.slice(0, 120)).join(' / ') || 'no message'`)
+            for (const [name, n] of [['file fails every time in the first seconds', Infinity], ['file fails only the first time', 1]]) {
+              bad = /assets\/shortcuts-/; limit = n; asked = 0
+              await p.open('?full&still'); await until(p, `document.querySelector('.side-b .nav')`, 'the app'); await wait(6000)
+              console.log(`== shortcuts: ${name}. Asked ${asked} time(s)`); bad = null
+              console.log(`file works again: Ctrl+/ -> ${await keys()}; ${await shows()}`)
+              await away(); console.log(`after going to Settings and back: ${await keys()}`)
+              console.log(`the browser itself, asked again: ${await p.run(async () => { const f = performance.getEntriesByType('resource').map((x) => x.name).find((x) => /assets\/shortcuts-/.test(x)); return f ? import(f).then(() => 'gets it', (e) => 'still refuses: ' + e.message) : 'no address known' })}`)
+              await p.open('?full&still', true); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the parts'); console.log(`window loaded again: ${await keys()}`)
+            }
+            bad = /assets\/settings-/; limit = Infinity; asked = 0
+            await p.open('?full&still'); await until(p, `document.querySelector('.side-b .nav')`, 'the app'); await wait(5000)
+            await p.key(',', { ctrl: true }); await wait(2500); console.log(`== settings: file fails. Asked ${asked} time(s). Screen: ${await p.run(text)}`)
+            bad = null
+            const again = async () => { const b = await p.run(() => { const x = [...document.querySelectorAll('button')].find((x) => x.innerText.includes('Open it again')); x?.click(); return !!x }); await wait(2000); return `${b ? 'pressed' : 'no such button'}, settings ${await p.run(`!!document.querySelector('.set-page')`) ? 'there' : 'NOT there'}` }
+            console.log(`file works again, Open it again: ${await again()}`); console.log(`once more: ${await again()}`)
+            await p.run(() => [...document.querySelectorAll('button')].find((x) => x.innerText.trim() === 'Back')?.click()); await wait(800); await p.key(',', { ctrl: true }); await wait(2500)
+            console.log(`Back, and Settings again: ${await p.run(`!!document.querySelector('.set-page')`) ? 'there' : 'NOT there'}`)
+          }, { more })
+          process.exit(0)
+          END_FAILS
+          node test/fails.mjs 2>&1 | cut -c1-600; exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
