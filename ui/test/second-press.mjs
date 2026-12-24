@@ -1,5 +1,5 @@
 // What comes where you just pressed isn't meant for the second press: nothing goes to GitHub before its page was seen, Undo doesn't
-// merge again, and a restart isn't taken back. A press after a moment works at once. With the real mouse and keys of Edge.
+// merge again, a restart isn't taken back, and Send doesn't stop the agent. A press after a moment works at once. With the real mouse and keys of Edge.
 import assert from 'node:assert/strict'
 import { until, wait, withEdge } from './edge.mjs'
 
@@ -82,5 +82,26 @@ await withEdge(async (p) => {
     await press(await spot('.upd-d .b', 'Restart anyway')); await wait(100); assert.deepEqual(await updates(), ['install', 'install anyway'])
     await open('?full&newversion'); await focus('.nav.upd', 'Restart to update'); await atOnce(one('.upd-d .b', 'Restart'), () => p.key('Enter')); await wait(200); assert.deepEqual(await updates(), [], 'the window was not seen yet')
   })
+
+  const stop = `document.querySelector('.chat .box .send[aria-label=Stop]')`, sent = async (stops, why) => { assert.equal(await said('task.send'), 1, 'sent once'); assert.equal(await said('task.stop'), stops, why) }
+  /// A task that is done, with a message of yours in its box.
+  const words = async (w) => { await open('?full'); await task('Fix double'); await press(await spot('.review .bar .b', 'Chat')); await there('.chat .box textarea'); await p.size(w, 760); await wait(400); await p.run(`document.querySelector('.chat .box textarea').focus()`); await p.type('Also log the order'); await there('.chat .box .send', 'Send') }
+  for (const w of [1100, 560]) await test(`Send, a double click, ${w} wide: the agent works on, and Stop stops at once`, async () => {
+    await words(w); const at = await spot('.chat .box .send', 'Send'); await twice(at, stop); await wait(150); await sent(0, 'the second press doesn’t stop it')
+    await wait(500); await press(at); await wait(100); await sent(1, 'one press later stops at once')
+    // Right on the button that comes, whatever the computer makes of the pair.
+    await words(w); await atOnce(stop, async () => press(await spot('.chat .box .send', 'Send'))); await sent(0, 'pressed at once')
+    await p.key('Escape'); await wait(100); await sent(1, 'Escape stops at once')
+  })
+  await test('Send with keys: Enter twice or held down sends once and stops nothing', async () => {
+    const button = `document.querySelector('.chat .box .send').focus()`
+    await words(1100); await p.key('Enter'); await p.key('Enter'); await until(p, `!!${stop}`, 'Stop'); await p.key('Enter'); await wait(100); await sent(0, 'in the box, twice')
+    await press(await spot('.chat .box .send', 'Stop')); await wait(100); await sent(1, 'Stop after Enter')
+    await words(1100); await holdEnter(); await wait(100); await sent(0, 'in the box, held down')
+    await words(1100); await p.run(button); await atOnce(stop, () => p.key('Enter')); await sent(0, 'on the button, twice')
+    await wait(500); await p.run(button); await p.key('Enter'); await wait(100); await sent(1, 'Enter on Stop, later')
+    await words(1100); await p.run(button); await holdEnter(); await wait(100); await sent(0, 'on the button, held down')
+  })
+  await test('Stop right after Enter stops at once', async () => { await words(1100); await atOnce(stop, () => p.key('Enter')); await sent(1) })
 })
 if (failed.length) { console.log(`${failed.length} failed`); process.exit(1) }

@@ -56,17 +56,21 @@ export const Planet = memo(({ w, h, top, R, cx = w / 2, sx = w / 2, k = 1, light
 /// `quiet`: a card above has the bright button, so Stop stays grey.
 const face = { 'aria-hidden': true, width: '16rem', height: '16rem', viewBox: '0 0 16 16', fill: 'none' } as const
 const arrow = <path d="M8 13V3.5M3.8 7.6 8 3.4l4.2 4.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+/// Stop comes where Send was, so the second press of a pair on it isn't meant for Stop. Escape stops at once, and so does the next press.
+let went = -1e3
 export const SendButton = ({ run, halts = run, full, quiet, onClick }: { run: boolean; halts?: boolean; full: boolean; quiet?: boolean; onClick: () => void }) => {
   const stop = halts && !full, [sent, setSent] = useState(0)
   const press = (e: MouseEvent<HTMLButtonElement>) => {
+    if (stop && e.timeStamp - went < (e.detail === 2 ? 1000 : 500)) return
     if (full) {
+      went = e.timeStamp
       setSent(sent + 1)
       if (!document.documentElement.dataset.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches) e.currentTarget.animate({ boxShadow: ['0 0 0 0 color-mix(in srgb, var(--pri) 45%, transparent)', '0 0 0 12px transparent'] }, { duration: 480, easing: 'ease-out' })
     }
     onClick()
   }
   return (
-    <button type="button" className={`send${run ? ' run' : ''}${full ? ' full' : ''}${stop ? ' stop' : ''}${quiet && stop ? ' quiet' : ''}`} aria-label={stop ? 'Stop' : 'Send'} title={stop ? 'Stop, Esc' : 'Send, Enter'} aria-disabled={(!halts && !full) || undefined} onClick={press}>
+    <button type="button" className={`send${run ? ' run' : ''}${full ? ' full' : ''}${stop ? ' stop' : ''}${quiet && stop ? ' quiet' : ''}`} aria-label={stop ? 'Stop' : 'Send'} title={stop ? 'Stop, Esc' : 'Send, Enter'} aria-disabled={(!halts && !full) || undefined} onClick={press} onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault() }}>
       {sent > 0 && <svg key={sent} className="off" {...face}>{arrow}</svg>}
       <svg key={stop ? 'stop' : `go${sent}`} className={stop || sent ? 'in' : undefined} {...face}>{stop ? <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" /> : arrow}</svg>
     </button>
