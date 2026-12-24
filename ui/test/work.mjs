@@ -73,6 +73,19 @@ await withEdge(async (p) => {
     // Closed, another task, the app closed: the text is still there.
     await click('.fp .b', 'Close the file'); await not('.fp'); await click('.ft-u', 'README.md isn’t saved yet'); await until(p, `document.querySelector('.ed .cm-content')`, 'the editor by itself'); await toEnd(); await holds('One more line'); await sees('Not saved', '.fp header')
     await wait(400); await open('&keep', 1440, 900, true); await files(); await sees('not saved', '.ft-r'); await row('README.md'); await until(p, `document.querySelector('.ed .cm-content')`, 'after a new start'); await toEnd(); await holds('One more line')
+    // Quit asks every window whether all is saved. The last words are in the database before it answers, not a moment later.
+    await until(p, () => { if (typeof window.askTyped !== 'function') return false; window.askTyped(900); return window.updatesAsked.some((w) => w.probe === 900) }, 'the question of Quit')
+    const kept = await p.run(() => new Promise((yes) => {
+      const l = window.updatesAsked, push = l.push
+      l.push = function (w) {
+        if (w.probe === 901) { const r = indexedDB.open('unsaved', 1); r.onsuccess = () => { const all = r.result.transaction('drafts').objectStore('drafts').getAll(); all.onsuccess = () => { r.result.close(); yes({ saving: !!w.saving, text: all.result.map((d) => d.text).join() }) } } }
+        return push.call(this, w)
+      }
+      document.querySelector('.ed .cm-content').focus(); document.execCommand('insertText', false, ' LAST WORDS')
+      // The editor sees what was typed a moment later. That is still long before it writes it by itself.
+      setTimeout(() => window.askTyped(901), 50)
+    }))
+    assert.match(kept.text, /One more line LAST WORDS/); assert.equal(kept.saving, false); await p.key('z', ctrl); await until(p, `!${DOC}.includes('LAST WORDS')`, 'taken back')
     // Back to what is in the file with Ctrl Z, and forward again.
     await p.key('z', ctrl); await until(p, `!document.querySelector('.fp header').innerText.includes('Not saved')`, 'as in the file'); await until(p, `!${DOC}.includes('One more line')`, 'without the new line'); await p.key('y', ctrl); await sees('Not saved', '.fp header')
     await p.key('s', ctrl); await sees('Saved', '.fp header'); assert.equal(await inFile('README.md'), was + 'One more line'); await until(p, `!document.querySelector('.ft-r').innerText.includes('not saved')`, 'no mark')
