@@ -28,23 +28,37 @@ async function change(f: (s: IDBObjectStore) => void) {
   const db = await open()
   await new Promise<void>((yes, no) => { const t = db.transaction('drafts', 'readwrite'); f(t.objectStore('drafts')); t.oncomplete = () => yes(); t.onerror = t.onabort = () => no(t.error) })
 }
+/// Texts that could not be written, so only this window has them.
+const lost = new Set<string>()
 /// False: these words aren't kept.
 async function put(k: string) {
   clearTimeout(late.get(k)); late.delete(k)
   const d = all.get(k)
-  try { await change((s) => (d ? s.put({ ...d }, k) : s.delete(k))); if (drafts.bad) { drafts.bad = false; sDrafts.fire() } return true }
-  catch { if (d && !drafts.bad) { drafts.bad = true; sDrafts.fire() } return !d }
+  try { await change((s) => (d ? s.put({ ...d }, k) : s.delete(k))); lost.delete(k); if (drafts.bad) { drafts.bad = false; sDrafts.fire() } return true }
+  catch { if (d) lost.add(k); else lost.delete(k); if (d && !drafts.bad) { drafts.bad = true; sDrafts.fire() } return !d }
 }
 
-let read: Promise<void> | null = null
-/// Reads them once. Those of a task that has been gone for two months go.
-export const loadDrafts = () => (read ??= (async () => {
+let read: Promise<void> | null = null, first = true, turn = 0
+/// Chats that had a window of their own and are here again. What was typed or saved there counts, not what this window still remembers.
+const back = new Set<Id>()
+/// Reads them once, and those of a chat that comes back once more. Those of a task that has been gone for two months go.
+/// Nothing is forgotten before the reading worked, and only the newest reading counts.
+const load = async (): Promise<void> => {
+  const mine = ++turn
   try {
     const db = await open(), got = await new Promise<Draft[]>((yes, no) => { const r = db.transaction('drafts').objectStore('drafts').getAll(); r.onsuccess = () => yes(r.result as Draft[]); r.onerror = () => no(r.error) })
-    for (const d of got) { const k = key(d.task, d.path); if (world.ready && !world.tasks.has(d.task) && Date.now() - d.at > LONG) void put(k); else if (!all.has(k)) all.set(k, d) }
-    if (got.length) sDrafts.fire()
-  } catch { drafts.bad = true; sDrafts.fire() }
-})())
+    if (mine !== turn) return read!
+    for (const [k, d] of all) if (back.has(d.task) && !late.has(k) && !lost.has(k)) all.delete(k)
+    for (const d of got) {
+      if (!first && !back.has(d.task)) continue
+      const k = key(d.task, d.path); if (world.ready && !world.tasks.has(d.task) && Date.now() - d.at > LONG) void put(k); else if (!all.has(k)) all.set(k, d)
+    }
+    const again = back.size > 0; first = false; back.clear(); if (got.length || again) sDrafts.fire()
+  } catch { if (mine !== turn) return read!; drafts.bad = true; sDrafts.fire() }
+}
+export const loadDrafts = () => (read ??= load())
+/// An editor waits for loadDrafts before it opens, so it never sees the time in between.
+lastWords.again = (task) => { if (read) { back.add(task); read = load() } }
 
 export const draftOf = (task: Id, path: string) => all.get(key(task, path))
 /// The ones of a file, or of everything in a folder. '' is all of them.
@@ -59,13 +73,6 @@ export function dropDraft(task: Id, path: string) { const k = key(task, path); i
 /// A file or a folder has another name now.
 export function moveDrafts(task: Id, from: string, to: string) {
   for (const d of draftsIn(task, from)) { const path = to + d.path.slice(from.length); dropDraft(task, d.path); keepDraft({ ...d, path }) }
-}
-/// A chat had a window of its own and is here again. What was typed or saved there counts, not what this window still remembers.
-/// An editor waits for loadDrafts before it opens, so it never sees the time in between.
-lastWords.again = (task) => {
-  if (!read) return
-  for (const [k, d] of all) if (d.task === task && !late.has(k)) all.delete(k)
-  read = null; void loadDrafts().then(() => sDrafts.fire())
 }
 /// Everything that still waits a moment, at once.
 export const flushDrafts = () => Promise.all([...late.keys()].map(put))
