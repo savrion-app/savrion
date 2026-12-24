@@ -720,6 +720,61 @@ fn where_the_time_of_an_undo_goes() {
     }
 }
 
+/// Ways to have 1000 files on the disk of Windows: now each file waits until the disk itself says that it's there. Measured,
+/// not judged. It says nothing about a sudden stop.
+#[cfg(windows)]
+#[test]
+#[ignore = "takes long"]
+fn ways_to_wait_for_the_disk() {
+    use std::io::{Read, Seek, Write};
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Wdk::Storage::FileSystem::NtFlushBuffersFileEx;
+    use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
+    // As the documentation of Windows has them for this function.
+    const ALL: u32 = 0;
+    const ONLY_DATA_NO_WAIT: u32 = 1;
+    const NO_WAIT: u32 = 2;
+    const DATA_AND_WAIT: u32 = 4;
+    let flush = |f: &File, how: u32| {
+        let mut said = IO_STATUS_BLOCK::default();
+        // SAFETY: the file is open for as long as this takes, and `said` is ours.
+        let code = unsafe { NtFlushBuffersFileEx(f.as_raw_handle(), how, std::ptr::null(), 0, &mut said) };
+        assert!(code >= 0, "way {how} isn't possible here: {code:#x}");
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let file = |i: usize| dir.path().join(name(i));
+    let ways = [
+        ("wait for each, as now", ALL, 0),
+        ("wait for each, only what is in it", DATA_AND_WAIT, 0),
+        ("no wait, then one for all", NO_WAIT, 1),
+        ("no wait and only what is in it, then one for all", ONLY_DATA_NO_WAIT, 1),
+        ("no wait at all, so not safe", NO_WAIT, 0),
+    ];
+    for turn in 1..4 {
+        for (what, how, waits) in ways {
+            (0..1000).for_each(|i| fs::write(file(i), format!("agent {i}\n").repeat(500)).unwrap());
+            // Nothing of before may count.
+            let last = File::create(dir.path().join("last")).unwrap();
+            last.sync_all().unwrap();
+            let begin = std::time::Instant::now();
+            for i in 0..1000 {
+                let new = format!("file {i}\n").repeat(500);
+                let mut f = sys::open_alone(&file(i)).unwrap();
+                f.read_to_end(&mut vec![]).unwrap();
+                f.set_len(new.len() as u64).unwrap();
+                f.rewind().unwrap();
+                f.write_all(new.as_bytes()).unwrap();
+                flush(&f, how);
+            }
+            for _ in 0..waits {
+                (&last).write_all(b"x").unwrap();
+                last.sync_all().unwrap();
+            }
+            println!("MEASURED turn {turn}, {what}: {} ms", begin.elapsed().as_millis());
+        }
+    }
+}
+
 /// Says how long a look takes with many files, to compare two versions. Measured, not judged.
 #[test]
 #[ignore = "takes long"]

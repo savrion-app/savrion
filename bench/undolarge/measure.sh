@@ -5,9 +5,10 @@
 #   speed   how long they take, in turns
 #   size    the two programs of the installer, and both packed together as the installer does it (LZMA)
 #   files   where the time goes when 1000 files go back
+#   wait    ways to wait for the disk on Windows, also without the rights of an administrator
 #   right   that the library gives the right numbers, and that the list of what we use is right
 set -euo pipefail
-what="${1:?speed, size, files or right}"
+what="${1:?speed, size, files, wait or right}"
 mkdir -p out
 out="$PWD/out/undolarge-$what.txt"
 {
@@ -64,6 +65,24 @@ size)
 files)
   cargo test --release --locked -p git --lib -- --ignored --nocapture --test-threads=1 --exact \
     desk::clock_tests::where_the_time_of_an_undo_goes 2>&1 | tee -a "$out"
+  grep -q '^test result: ok. 1 passed' "$out"
+  ;;
+wait)
+  test=desk::clock_tests::ways_to_wait_for_the_disk
+  cargo test --release --locked -p git --lib --no-run 2>&1 | tee out/build.txt
+  exe="$(sed -n 's/.*(\(target.*git-[0-9a-f]*\.exe\)).*/\1/p' out/build.txt | tail -1)"
+  [ -n "$exe" ]
+  exe="$(cygpath -ua "$exe")"
+  "$exe" --ignored --nocapture --exact "$test" 2>&1 | tee -a "$out"
+  # The same as somebody without those rights. Windows starts it by itself, so wait for its last line.
+  printf '@echo off\r\nwhoami /groups\r\n"%s" --ignored --nocapture --exact %s\r\necho OVER\r\n' "$(cygpath -wa "$exe")" "$test" >out/plain.cmd
+  MSYS_NO_PATHCONV=1 runas /trustlevel:0x20000 "cmd /c $(cygpath -wa out/plain.cmd) > $(cygpath -wa out/plain.txt) 2>&1" 2>&1 | tee -a "$out" || true
+  for _ in $(seq 1 120); do
+    grep -q '^OVER' out/plain.txt 2>/dev/null && break
+    sleep 2
+  done
+  echo "=== without the rights of an administrator" | tee -a "$out"
+  grep -E 'S-1-5-32-544|Mandatory Label|MEASURED|test result|panicked|denied|possible' out/plain.txt | tee -a "$out" || echo "it did not run" | tee -a "$out"
   grep -q '^test result: ok. 1 passed' "$out"
   ;;
 right)
