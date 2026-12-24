@@ -188,8 +188,42 @@ impl Git {
         if !hex {
             return Err(other("These changes don't exist.", state));
         }
-        let room = self.room(desk)?;
         let (was, now) = state.split_at(40);
+        // The bytes of the folder, so on Windows often with the line ends of Windows.
+        let plain = |text: &str| text.replace("\r\n", "\n");
+        let room = if self.sheets.off.load(std::sync::atomic::Ordering::Relaxed) || crate::sheet::no_name(file) {
+            self.room(desk)?
+        } else {
+            let (of, name) = (format!("desk {}", desk.key), to_tree(file));
+            let key = crate::sheet::Key { of, from: was.into(), to: now.into() };
+            file_name(&desk.key)?;
+            let top = plain_path(&desk.top)?;
+            let there = std::fs::symlink_metadata(&top).is_ok_and(|m| m.is_dir());
+            let (alone, quick) = self.sheets.plan(&key, &name);
+            let text = match self.sheets.find(&key).filter(|_| there) {
+                _ if alone => None,
+                Some(sheet) => sheet.wait(&name, quick)?,
+                None => {
+                    let room = self.room(desk)?;
+                    // Someone else can have asked while we waited for our turn.
+                    let (sheet, patient) = match self.sheets.find(&key) {
+                        Some(sheet) => (sheet, quick),
+                        None => {
+                            // Not in the folder itself, or on Windows nobody can delete that now.
+                            let git = room.tree().look().cwd(&room.dir.join("store.git"));
+                            (self.sheets.begin(key, git, was, &name), true)
+                        }
+                    };
+                    drop(room);
+                    sheet.wait(&name, patient)?
+                }
+            };
+            self.sheets.count(text.is_some());
+            if let Some(text) = text {
+                return Ok(plain(&text));
+            }
+            self.room(desk)?
+        };
         let (tree, names) = (room.tree(), [file.to_string()]);
         let renamed = ["diff-tree", "-r", "-z", "-M", "--diff-filter=R", "--raw", was, now];
         let renamed = tree.look().args(renamed).list()?;
@@ -198,8 +232,7 @@ impl Git {
         let show = ["diff-tree", "-p", "-r", "-M", "--no-color", "--no-ext-diff", "--no-textconv", was, now, "--"];
         let run = tree.run().env("GIT_LITERAL_PATHSPECS", "1").set("core.quotePath", "false");
         let text = run.args(show).args(names.into_iter().chain(old)).ok()?;
-        // The bytes of the folder, so on Windows often with the line ends of Windows.
-        Ok(String::from_utf8_lossy(&text).replace("\r\n", "\n"))
+        Ok(plain(&String::from_utf8_lossy(&text)))
     }
 
     /// If another task changed one of these files too.
@@ -232,6 +265,7 @@ impl Git {
         let mut names = tasks.filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".desk")?.to_string()));
         if names.all(|t| self.desk(&t).is_none_or(|d| d.key != desk.key)) {
             let _hold = self.hold("desk", &desk.key)?;
+            self.sheets.forget(&format!("desk {}", desk.key));
             let gone = self.data.join("trash").join(format!("desks-{}-{}", desk.key, book::now()));
             // Still there when something is open: then the next one that leaves takes it along.
             if computer::rename(self.desk_dir(&desk.key), &gone).is_ok() {
@@ -249,6 +283,7 @@ impl Git {
             return Ok(());
         }
         let _hold = self.hold("desk", task)?;
+        self.sheets.forget(&format!("desk {task}"));
         let gone = self.data.join("trash").join(format!("desks-{task}-{}", book::now()));
         let moved = computer::rename(self.desk_dir(task), &gone);
         moved.map_err(|e| other("The chat can't go to a new folder.", e))?;
@@ -379,7 +414,11 @@ impl Room<'_> {
         }
         let (was, now) = (self.tree_of(&was)?, self.tree_of(&now)?);
         if was != now {
+            let began = std::time::Instant::now();
             did.files = self.tree().changes(&was, &now)?;
+            let of = format!("desk {}", self.dir.file_name().unwrap_or_default().to_string_lossy());
+            let key = crate::sheet::Key { of, from: was.clone(), to: now.clone() };
+            self.git.sheets.know(key, &did.files, began.elapsed());
         }
         for f in &mut did.files {
             let there = |p: &mut String| *p = from_tree(p);

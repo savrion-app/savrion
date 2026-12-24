@@ -176,6 +176,11 @@ pub(crate) fn git(child: &Child, what: &str, folder: Option<&Path>) -> Going {
     })
 }
 
+/// For changes that a Git reads behind the scenes.
+pub(crate) fn reads() -> Going {
+    Going::new(None, || "Git has been busy with a project for a while. Maybe its drive doesn't answer.".into())
+}
+
 pub(crate) fn turn() -> Going {
     Going::new(None, || "Waiting for other work in the same project, and that takes long.".into())
 }

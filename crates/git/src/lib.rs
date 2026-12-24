@@ -54,6 +54,7 @@ mod push;
 mod ready;
 mod run;
 mod scan;
+mod sheet;
 mod shift;
 mod solve;
 mod some;
@@ -90,6 +91,8 @@ use tree::{EXACT, Entry, Tree, within};
 pub struct Git {
     data: PathBuf,
     git: Programs,
+    /// The changes that were read last.
+    sheets: std::sync::Arc<sheet::Sheets>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -205,7 +208,7 @@ impl Git {
         text_file(&empty, "")?;
         // No program in a copy is ever one of ours.
         computer::keep_out(&data.join("copies"));
-        Ok(Git { git: Programs::new(empty), data })
+        Ok(Git { git: Programs::new(empty), data, sheets: Default::default() })
     }
 
     /// If there is a Git to work with. Looks again each time there was none.
@@ -512,7 +515,11 @@ impl Git {
     pub fn files(&self, task: &Id, from: &str) -> Result<(Vec<FileChange>, String), Problem> {
         let t = self.task(task)?;
         let now = self.now(&t)?;
-        Ok((self.tree(&t).changes(&now.state_of(from)?.clean, &now.state.clean)?, now.state.clean))
+        let began = std::time::Instant::now();
+        let files = self.tree(&t).changes(&now.state_of(from)?.clean, &now.state.clean)?;
+        let key = sheet::Key { of: format!("task {task}"), from: from.into(), to: now.state.clean.clone() };
+        self.sheets.know(key, &files, began.elapsed());
+        Ok((files, now.state.clean))
     }
 
     /// The change of one file as `git diff` shows it. Empty when there is none.
@@ -529,9 +536,64 @@ impl Git {
         if state.is_empty() || !state.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(other("This state of the copy doesn't exist.", state));
         }
+        if !self.sheets.off.load(std::sync::atomic::Ordering::Relaxed) && !sheet::no_name(file) {
+            let key = sheet::Key { of: format!("task {task}"), from: from.into(), to: state.into() };
+            let (alone, quick) = self.sheets.plan(&key, file);
+            let there = self.sheets.find(&key);
+            let text = match there {
+                _ if alone => None,
+                Some(sheet) => {
+                    file_name(task)?;
+                    self.info(task)?.ok_or_else(|| other("This task has no copy of the project.", task))?;
+                    sheet.wait(file, quick)?
+                }
+                None => {
+                    let t = self.task(task)?;
+                    // Someone else can have asked while we waited for our turn.
+                    let (sheet, patient) = match self.sheets.find(&key) {
+                        Some(sheet) => (sheet, quick),
+                        None => {
+                            let from = self.clean_of(&t, from)?;
+                            // Not in the copy, or on Windows nobody can delete that folder now.
+                            let git = self.tree(&t).look().cwd(&t.snaps.join("raw.git"));
+                            (self.sheets.begin(key, git, &from, file), true)
+                        }
+                    };
+                    drop(t);
+                    sheet.wait(file, patient)?
+                }
+            };
+            self.sheets.count(text.is_some());
+            if let Some(text) = text {
+                return Ok(text);
+            }
+        }
         let t = self.task(task)?;
-        let now = Now { state: State { raw: String::new(), clean: String::new() }, snapshots: self.snapshots(&t)? };
-        self.diff_of(&t, &now.state_of(from)?.clean, state, file)
+        self.diff_of(&t, &self.clean_of(&t, from)?, state, file)
+    }
+
+    fn clean_of(&self, t: &Task, from: &str) -> Result<String, Problem> {
+        let now = Now { state: State { raw: String::new(), clean: String::new() }, snapshots: self.snapshots(t)? };
+        Ok(now.state_of(from)?.clean.clone())
+    }
+
+    /// For tests: false asks Git per file, as before.
+    #[doc(hidden)]
+    pub fn all_at_once(&self, on: bool) {
+        self.sheets.off.store(!on, std::sync::atomic::Ordering::Relaxed);
+        self.sheets.clear();
+    }
+
+    /// For tests: how many changes came from the one Git, and how many from a Git of their own.
+    #[doc(hidden)]
+    pub fn came(&self) -> (usize, usize) {
+        self.sheets.came()
+    }
+
+    /// For tests: how many bytes of changes are kept, once no Git reads any longer.
+    #[doc(hidden)]
+    pub fn bytes_kept(&self) -> usize {
+        self.sheets.kept()
     }
 
     fn diff_of(&self, t: &Task, from: &str, now: &str, file: &str) -> Result<String, Problem> {
@@ -559,6 +621,7 @@ impl Git {
     }
 
     fn gone(&self, task: &Id) -> Result<(), Problem> {
+        self.sheets.forget(&format!("task {task}"));
         let info = self.info_file(task);
         for file in [info.with_extension("merge"), info.with_extension("sent"), info.with_extension("solve"), info] {
             match fs::remove_file(&file) {
