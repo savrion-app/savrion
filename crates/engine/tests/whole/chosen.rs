@@ -126,7 +126,8 @@ async fn everything_stays_in_the_folder_that_was_chosen() {
     .await;
     w.ask(Call::TermClose { term }).await.unwrap();
     assert_eq!(all(&private), before);
-    std::fs::remove_file(top.join("from-terminal.txt")).unwrap();
+    std::fs::remove_file(top.join("from-terminal.txt"))
+        .expect("from-terminal.txt, after its terminal closed");
 
     // And a merge from a copy goes there.
     let copy = start_in(
