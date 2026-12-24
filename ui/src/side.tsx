@@ -2,17 +2,15 @@ import './side-shortcuts.css'
 import { appShortcut, selectMore } from './command'
 import { type KeyboardEvent as Key, memo, type MouseEvent as Click, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { dragChat, SideTop } from './frame'
-import { AgentLogo, B, count, cx, Icon, Mark, Menu, type MenuItem } from './kit/kit'
-import { Gauge } from './kit/gauge'
+import { B, count, cx, Icon, Mark, Menu, type MenuItem } from './kit/kit'
 import { Planet } from './kit/planet'
 import { OverviewNav } from './nav'
 import { shownName, shownText } from './shown'
 import { agentName, early, elsewhere, keep, needsYou, onMoment, sAny, shelved, Signal, useSignal, useTask, sWorld, useWorld, wins, world } from './store'
 import { chosen, laterBox } from './putaway'
 import { markOf, remove, rename } from './tasks'
-import { accountName, eachAccount, rateKey, type Seen } from './accounts'
-import { fullest, limitNow, unknownWhy, usagePeek, usageTitle, useUsageNow } from './usage'
-import { part } from './part'
+import { eachAccount, rateKey, type Seen } from './accounts'
+import { part, piece } from './part'
 import { away, byTop, CHATS, earlierCutoff, groupOf } from './works'
 import { keyOf, listTime, onRight, useSettings } from './theme'
 import { spotName } from './spots'
@@ -262,22 +260,8 @@ export const ProjectFilter = part(() => import('./project-filter').then((m) => m
 function Projects() {
   return <nav className="side-l" aria-label="Projects"><Suspense fallback={null}><ProjectFilter /></Suspense><Horizon /></nav>
 }
-/// How much of a plan is used, as a gauge, and only what matters next to it: when it runs out, or that it's used up. Pointing
-/// at it shows the number and the time until it starts again. A plan without a number says so, instead of leaving the row out.
-/// The words come from the same place as the Usage page. The name read out starts with the words you see (a11y.mjs).
-function Usage({ a }: { a: Seen }) {
-  useUsageNow()
-  const l = fullest(a), why = l ? null : unknownWhy(a), [, look] = useState(0)
-  const name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
-  // Only what is connected. How to install one or sign in is on the New task page and in Settings, Agents and models.
-  if (!a.found || a.signed_in === false) return null
-  if (!l && !why) return null
-  if (!l) return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={`${name}, usage not known. ${why}. Open usage`} className="nav use unknown" title={why!}>
-    <i className="use-mark"><Gauge p={null} z={22} /><AgentLogo a={a.kind} z={12} /></i><span title={name}>{name}</span>{' '}<small>Not known</small></button>
-  const u = limitNow(rateKey(a), l), details = usageTitle(a)
-  return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} onPointerEnter={() => look((x) => x + 1)} aria-label={`${name}, ${u.short || u.line}. ${details}. Open usage`} className={cx('nav use', u.tone && 'tight')} title={details}>
-    <i className="use-mark"><Gauge p={u.pct} z={22} /><AgentLogo a={a.kind} z={12} /></i><span title={name}>{name}</span>{u.short && <>{' '}<small className="use-w">{u.short}</small></>}<small className="use-peek" aria-hidden>{usagePeek(l)}</small></button>
-}
+/// How much of a plan is used (side-usage.tsx): read right after the first drawing. Its row is there before it.
+const Usage = piece<{ a: Seen }>(() => import('./side-usage').then((m) => m.Usage), ({ a }) => (a.found && a.signed_in !== false && a.limits.length ? <div className="nav use"><i className="use-mark" /><span>{agentName(a.kind)}</span></div> : null))
 /// Turns a little after every finished step, and brightens once when something is ready.
 function Horizon() {
   useUi()
