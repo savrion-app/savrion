@@ -474,6 +474,9 @@ jobs:
                           let a = check(&pair[0], &key, json!(format!("{tag}m")), &expect);
                           let b = check(&pair[1], &key, json!(format!("{tag}d")), &expect);
                           let c = check(&pair[0], &key, Value::Null, &expect);
+                          // WebKit writes localStorage to disk 500 ms after a change. Ending sooner can lose the
+                          // last word, and then a red would not say that two profiles were mixed up.
+                          std::thread::sleep(Duration::from_millis(700));
                           println!("{}", json!([a, b, c]));
                           handle.exit(0);
                       });
