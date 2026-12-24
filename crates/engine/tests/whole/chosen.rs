@@ -126,8 +126,15 @@ async fn everything_stays_in_the_folder_that_was_chosen() {
     .await;
     w.ask(Call::TermClose { term }).await.unwrap();
     assert_eq!(all(&private), before);
-    std::fs::remove_file(top.join("from-terminal.txt"))
-        .expect("from-terminal.txt, after its terminal closed");
+    // A shell that closes gets time to save, so on Windows it can hold the file for a moment.
+    let since = std::time::Instant::now();
+    while let Err(e) = std::fs::remove_file(top.join("from-terminal.txt")) {
+        assert!(
+            since.elapsed().as_secs() < 10,
+            "from-terminal.txt, long after its terminal closed: {e}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
 
     // And a merge from a copy goes there.
     let copy = start_in(
