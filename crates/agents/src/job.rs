@@ -105,10 +105,11 @@ pub async fn git_guard(top: &Path, real: bool) -> Vec<(String, String)> {
         return all;
     }
     let Some(said) = named(top, computer::GIT_PROGRAMS).await else {
-        // The dynamic names are unknown. Git rejects a nonnumeric count before it
-        // can run a helper. Other commands in the terminal can still work.
-        return vec![("GIT_CONFIG_COUNT".into(), "unreadable".into())];
+        return refuse();
     };
+    if cannot_be_off(&said) {
+        return refuse();
+    }
     let mut off = planted(&said);
     // These apply even when there were no local settings at startup.
     let fixed = [
@@ -128,6 +129,7 @@ pub async fn git_guard(top: &Path, real: bool) -> Vec<(String, String)> {
         ("log.showSignature", "false"),
         ("commit.gpgSign", "false"),
         ("tag.gpgSign", "false"),
+        ("protocol.ext.allow", "never"),
     ];
     off.extend(fixed.map(|(k, v)| (k.into(), v.into())));
     let proxy = off.iter().any(|(key, _)| key == "core.gitproxy");
@@ -137,6 +139,23 @@ pub async fn git_guard(top: &Path, real: bool) -> Vec<(String, String)> {
         env.push(("GIT_PROXY_COMMAND".into(), "false".into()));
     }
     env
+}
+
+/// For when the settings of a folder can't be left out. Git says no then, and other commands in the terminal still work.
+fn refuse() -> Vec<(String, String)> {
+    vec![("GIT_CONFIG_COUNT".into(), "unreadable".into())]
+}
+
+/// If the folder has a setting that can't be left out. An empty one is fine.
+fn cannot_be_off(said: &str) -> bool {
+    let mut parts = said.split('\0');
+    while let (Some(scope), Some(line)) = (parts.next(), parts.next()) {
+        let value = line.strip_prefix("gc.recentobjectshook");
+        if ["local", "worktree"].contains(&scope) && value.is_some_and(|v| v != "\n") {
+            return true;
+        }
+    }
+    false
 }
 
 /// What [`planted`] finds in this folder. Reading settings runs nothing.
@@ -214,6 +233,18 @@ fn planted(said: &str) -> Vec<(String, String)> {
             "core" if !matches!(name, "gitproxy" | "alternaterefscommand") => continue,
             "alias" => "!exit 1",
             "submodule" => "none",
+            // `ext` is always off, see `git_guard`. For the others the general value has to stay.
+            "protocol" => continue,
+            // See `cannot_be_off`.
+            "gc" => continue,
+            // The name of a computer can stay.
+            "sendemail"
+                if name == "smtpserver" && !computer::is_mail_program(here.unwrap_or_default()) =>
+            {
+                continue;
+            }
+            // It gets the changes, and Git shows what comes out.
+            "interactive" => "cat",
             "remote" if name == "uploadpack" => "git-upload-pack",
             "remote" if name == "receivepack" => "git-receive-pack",
             _ => "false",
@@ -779,6 +810,80 @@ mod tests {
             "git-lfs clean -- %f".to_string(),
         );
         assert_eq!(super::planted(&said("evil")), [back]);
+    }
+
+    #[tokio::test]
+    async fn a_folders_own_settings_are_left_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path();
+        let git = async |line: &str, guard: &[(String, String)]| {
+            let out = super::command(computer::git().unwrap())
+                .args(line.split(' '))
+                .current_dir(top)
+                .env("GIT_CONFIG_GLOBAL", top.join("none"))
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .envs(guard.iter().cloned())
+                .output()
+                .await
+                .unwrap();
+            let said = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            (out.status.success(), said)
+        };
+        assert!(git("init -q", &[]).await.0);
+        std::fs::write(top.join("run.sh"), "echo x >> ran\n").unwrap();
+        assert!(git("add run.sh", &[]).await.0);
+        let config = top.join(".git/config");
+        let before = std::fs::read_to_string(&config).unwrap()
+            + "[user]\nname = a\nemail = a@example.invalid\n";
+        let more = "[trailer \"x\"]\ncmd = sh run.sh\n[trailer \"y\"]\ncommand = sh run.sh\n\
+             [tar \"x\"]\ncommand = sh run.sh\n[interactive]\ndiffFilter = sh run.sh\n\
+             [protocol]\nallow = always\n[remote \"x\"]\nurl = ext::sh run.sh\n\
+             [sendemail]\nsmtpServer = mail.example.com\ntoCmd = sh run.sh\n\
+             [sendemail \"x\"]\nsmtpServer = /x\n[imap]\ntunnel = sh run.sh\n";
+        std::fs::write(&config, before.clone() + more).unwrap();
+        let guard = super::git_guard(top, false).await;
+        for (key, value) in [
+            ("trailer.x.cmd", "false"),
+            ("trailer.y.command", "false"),
+            ("tar.x.command", "false"),
+            ("interactive.diffFilter", "cat"),
+            ("protocol.allow", "always"),
+            ("protocol.ext.allow", "never"),
+            ("sendemail.smtpServer", "mail.example.com"),
+            ("sendemail.x.smtpServer", "false"),
+            ("sendemail.toCmd", "false"),
+            ("imap.tunnel", "false"),
+        ] {
+            let said = git(&format!("config --get {key}"), &guard).await;
+            assert_eq!(said, (true, value.to_string()), "{key}");
+        }
+        for line in [
+            "commit -q --allow-empty -m m --trailer x=1",
+            "commit -q --allow-empty -m m --trailer y=1",
+            "archive --format=x HEAD",
+            "fetch x",
+        ] {
+            git(line, &guard).await;
+            assert!(!top.join("ran").exists(), "{line}");
+            git(line, &[]).await;
+            assert!(top.join("ran").exists(), "{line}, with its own settings");
+            std::fs::remove_file(top.join("ran")).unwrap();
+        }
+
+        // An empty one is fine. With another one Git says no.
+        let hook = before + "[gc]\nrecentObjectsHook =\n";
+        std::fs::write(&config, &hook).unwrap();
+        let guard = super::git_guard(top, false).await;
+        assert!(git("gc -q", &guard).await.0);
+        std::fs::write(
+            &config,
+            hook.replace("Hook =", "Hook = sh run.sh\nrecentObjectsHook ="),
+        )
+        .unwrap();
+        let guard = super::git_guard(top, false).await;
+        assert_eq!(guard, super::refuse());
+        assert!(!git("gc", &guard).await.0);
+        assert!(!top.join("ran").exists());
     }
 
     /// Once hundreds of terminals opened on the screen, because one place forgot the flag.

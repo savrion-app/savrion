@@ -28,6 +28,12 @@ fn label(key: &str, value: &str) -> Option<String> {
     {
         return None;
     }
+    // What only forbids something, and the name of a computer that sends mail.
+    if (section == "protocol" && value.eq_ignore_ascii_case("never"))
+        || (section == "sendemail" && key.ends_with(".smtpserver") && !computer::is_mail_program(value))
+    {
+        return None;
+    }
     let what = match section {
         "credential" => return Some("A helper that can handle your Git sign-in".into()),
         "filter" => "When Git reads or saves files",
@@ -38,7 +44,17 @@ fn label(key: &str, value: &str) -> Option<String> {
         "alias" => "A shortcut that runs a command",
         "lfs" => "When Git transfers large files",
         "submodule" => "When Git updates another project",
-        "remote" => "When Git connects to another computer",
+        "remote" | "protocol" => "When Git connects to another computer",
+        "trailer" => "When Git adds a line to a commit message",
+        "gc" => "When Git cleans up old versions",
+        "interactive" => "When Git lets you choose between changes",
+        "tar" => "When Git packs files into an archive",
+        "man" => "When Git shows its manual",
+        "browser" => "When Git opens a page in a browser",
+        "guitool" => "A tool in the window of Git",
+        "sendemail" | "imap" => "When Git sends changes by email",
+        "instaweb" => "When Git shows a project in a browser",
+        "svn" => "When Git works with Subversion",
         "pager" => "When Git displays results",
         _ => match key {
             "core.hookspath" => "A custom folder of Git scripts",

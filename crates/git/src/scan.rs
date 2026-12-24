@@ -24,9 +24,10 @@ pub enum Mode {
 
 impl Mode {
     pub fn of(mode: &str) -> Mode {
-        match mode {
-            "120000" => Mode::Link,
-            "160000" => Mode::Submodule,
+        // The kind is in these bits.
+        match u32::from_str_radix(mode, 8).unwrap_or(0) & 0o170000 {
+            0o120000 => Mode::Link,
+            0o160000 => Mode::Submodule,
             _ => Mode::File,
         }
     }
@@ -170,5 +171,22 @@ pub fn env_files(dir: &Path, rel: &str, found: &mut Vec<String>) {
         } else if kind.is_file() && is_env(&name) {
             found.push(path);
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn each_entry_has_its_kind() {
+    let kind = |mode: &str| match Mode::of(mode) {
+        Mode::File => "file",
+        Mode::Link => "link",
+        Mode::Submodule => "submodule",
+    };
+    for mode in ["160000", "160644", "360000"] {
+        assert_eq!(kind(mode), "submodule", "{mode}");
+    }
+    assert_eq!(kind("120000"), "link");
+    for mode in ["100644", "100755", "000000", ""] {
+        assert_eq!(kind(mode), "file", "{mode}");
     }
 }
