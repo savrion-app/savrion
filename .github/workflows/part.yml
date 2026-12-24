@@ -1,0 +1,32 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: late-enter2"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / late Enter, last test"
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "late Enter, last test"
+        run: |
+          cd ui; set +e; npm run demo; for i in 1 2 3 4 5; do if node test/late-enter.mjs > o.txt 2>&1; then echo GREEN; else echo RED; grep -v '^ok ' o.txt | tail -20; fi; done; sed -i 's/if (late) flushSync(go); else go()/go()/; s/^    const late = .*//' src/composer.tsx; npm run demo; for i in 1 2; do echo WITHOUT; node test/late-enter.mjs 2>&1 | grep 'AssertionError\|Waited' | head -3; done; true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
