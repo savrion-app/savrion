@@ -1,5 +1,7 @@
 // By default run the complete list. Each hosted Windows machine takes every fourth file.
 import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const tests = [
@@ -27,11 +29,25 @@ const list = mode === '--list'
 const group = (list ? part : mode) ?? '0/1'
 const [index, count] = group.split('/').map(Number)
 if (!/^\d+\/\d+$/.test(group) || index >= count || count > tests.length) throw Error('Invalid click test group')
+// edge.mjs writes this file when the browser itself reports net::ERR_NO_BUFFER_SPACE.
+const mark = join(tmpdir(), `savrion-no-room-${process.pid}`)
 for (const name of tests.filter((_, n) => n % count === index)) {
   const file = 'test/' + name + '.mjs'
   console.log(file)
   if (list) continue
-  const result = spawnSync(process.execPath, [join(import.meta.dirname, name + '.mjs')], { windowsHide: true, stdio: 'inherit' })
-  if (result.error) throw result.error
-  if (result.status !== 0) process.exitCode = 1
+  const run = () => {
+    rmSync(mark, { force: true })
+    const result = spawnSync(process.execPath, [join(import.meta.dirname, name + '.mjs')], { windowsHide: true, stdio: 'inherit', env: { ...process.env, NO_ROOM: mark } })
+    if (result.error) throw result.error
+    return result.status === 0
+  }
+  if (run()) continue
+  // Only for this one reason, and only once. Every other red is red at once, and so is a second one.
+  if (existsSync(mark)) {
+    console.log(`AGAIN ${file}: it was red, and the browser said net::ERR_NO_BUFFER_SPACE for ${readFileSync(mark, 'utf8')}. This computer had no room for another connection, so it runs once more.`)
+    const good = run(); console.log(`AGAIN ${file}: ${good ? 'green' : 'red'} the second time`)
+    if (good) continue
+  }
+  process.exitCode = 1
 }
+rmSync(mark, { force: true })
