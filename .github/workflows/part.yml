@@ -1,0 +1,46 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: review-wait"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / review test"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "review test"
+        run: |
+          set +e +o pipefail
+          mkdir -p out; end=0; cd ui; row() { echo "$1" | tee -a ../out/rows.txt; }
+          npx tsc --noEmit > ../out/types.txt 2>&1 && row "ok types" || { row "NOT RIGHT types"; end=1; }
+          npm run demo > ../out/demo.txt 2>&1 || { row "NOT RIGHT demo"; exit 1; }
+          for i in 1 2 3 4 5; do node test/review-keys.mjs > ../out/r$i.txt 2>&1 && row "ok review-keys $i" || { row "NOT RIGHT review-keys $i"; grep -m2 -A6 -E 'Error|^NOT' ../out/r$i.txt | tee -a ../out/rows.txt; end=1; }; done
+          row "== red check: without the line"
+          python - <<'P'
+          import io
+          p='src/review.tsx'; s=io.open(p,encoding='utf8',newline='').read(); a=" off(); typed.current = { read: [], comments: [] } }"; assert s.count(a)==1
+          io.open(p,'w',encoding='utf8',newline='').write(s.replace(a," off() }"))
+          P
+          [ $? = 0 ] || { row "NOT RIGHT couldn't take it out"; exit 1; }
+          npm run demo > ../out/demo2.txt 2>&1 || { row "NOT RIGHT demo"; exit 1; }
+          for i in 1 2; do if node test/review-keys.mjs > ../out/red$i.txt 2>&1; then row "NOT RIGHT it stayed green"; end=1; else row "red, as it should be: $(grep -m2 -E 'Error|^NOT' ../out/red$i.txt | tr '\n' ' ' | cut -c1-260)"; fi; done
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
