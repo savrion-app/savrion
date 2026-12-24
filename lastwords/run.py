@@ -4,10 +4,10 @@ from pathlib import Path
 if os.getenv("GITHUB_ACTIONS") != "true": raise SystemExit("Only on a machine of GitHub.")
 folder, rounds = Path(sys.argv[1]).resolve(), int(sys.argv[2])
 lost1 = lost2 = seen = 0; bad = []; took = []
-with tempfile.TemporaryDirectory(dir="/private/tmp", prefix="lw-") as temp:
+with tempfile.TemporaryDirectory(dir="/private/tmp" if sys.platform == "darwin" else "/tmp", prefix="lw-") as temp:
     data = Path(temp) / "data"; data.mkdir(mode=0o700)
     env = dict(HOME=temp, TMPDIR=temp + "/", PATH="/usr/bin:/bin:/usr/sbin:/sbin", SAVRION_DATA=str(data), SAVRION_POS="-6000,60",
-               GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
+               GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0", **{k: v for k, v in os.environ.items() if k in ("DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")})
     before = None
     for i in range(rounds + 1):
         word = f"w{i}"; lines = []; at = {}
