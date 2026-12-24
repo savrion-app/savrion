@@ -38,7 +38,7 @@ export const hears = new Set<(c: Change | null) => void>()
 
 // ---------- the world
 
-export const world = { projects: new Map<Id, Project>(), tasks: new Map<Id, Task>(), agents: [] as AgentInfo[], /** Also the ones that are switched off in Settings, which nothing else shows. */ all: [] as AgentInfo[], /** The engine still looks for some, so one that isn't in the list can be there. */ looking: false, /** Why there is no Git to work with. */ git: null as Problem | null, /** Work that Savrion waits for, and that takes long. */ waits: [] as Wait[], /** Two tasks that change the same lines. */ clashes: [] as TaskClash[], ready: false }
+export const world = { /** The engine sends a message with the same number only once. */ once: false, projects: new Map<Id, Project>(), tasks: new Map<Id, Task>(), agents: [] as AgentInfo[], /** Also the ones that are switched off in Settings, which nothing else shows. */ all: [] as AgentInfo[], /** The engine still looks for some, so one that isn't in the list can be there. */ looking: false, /** Why there is no Git to work with. */ git: null as Problem | null, /** Work that Savrion waits for, and that takes long. */ waits: [] as Wait[], /** Two tasks that change the same lines. */ clashes: [] as TaskClash[], ready: false }
 /// A problem with a way out, such as a folder that moved. `again` does what you wanted once more. Drawn by computer.tsx.
 export const trouble = { now: null as { problem: Problem; folder: string; project?: Project; again?: () => void } | null }, sTrouble = new Signal()
 /// Which projects and tasks there are, and the agents. Not what happens inside a task.
@@ -134,8 +134,8 @@ export const seen = {
 /// couldn't be saved, why, and how often it was tried. It stays in the chat until you send it again, edit it or remove it.
 /// `seq`: the last event of the chat when it was sent, and `queued` the messages that waited then, so that only a newer one
 /// counts as this one. `failed.unsure`: no answer came, because Savrion restarted. It may have arrived all the same.
-/// `id`: the name it got in the queue.
-export type Mine = { key: string; id?: string; text: string; files: string[]; at: string; waits: boolean; when?: When; seq?: number; queued?: string[]; failed?: { why: string; tries: number; last: string; unsure?: boolean } }
+/// `id`: the name it got in the queue. `send`: its number (once.ts), which is also its name in the queue and in the chat.
+export type Mine = { key: string; id?: string; send?: string; text: string; files: string[]; at: string; waits: boolean; when?: When; seq?: number; queued?: string[]; failed?: { why: string; tries: number; last: string; unsure?: boolean } }
 export class Chat {
   id: Id
   task: Id
@@ -204,16 +204,18 @@ export class Chat {
   /// A message that got no answer because Savrion restarted may have reached it all the same: then it stands in the chat,
   /// came back to the box, or waits in the queue, and the card goes. `read`: when a reading of the chat began. One that
   /// began after the failure comes from the engine as it is now, so what it doesn't have never arrived.
+  /// With a number only that number counts, never the same words.
   private settle(read = 0) {
-    if (this.helper || !this.mine.some((m) => m.failed?.unsure)) return
+    if (this.helper || !this.mine.some((m) => m.failed?.unsure || m.send)) return
     const t = world.tasks.get(this.task), used = new Set<unknown>()
     let changed = false
     const next = this.mine.flatMap((m) => {
       const f = m.failed
+      if (m.send && (this.has(m.send) || (f && t?.queue.some((q) => q.id === m.send)))) { changed = true; return [] }
       if (!f?.unsure) return [m]
       const same = (x: { text: string; files: string[] }) => x.text === m.text && x.files.join('\n') === m.files.join('\n')
       const newer = (e: Event) => (m.seq !== undefined ? e.seq > m.seq : Date.parse(e.at) >= Date.parse(m.at) - 5000)
-      const hit = this.events.find((e) => (e.type === 'message.user' || e.type === 'message.unsent') && !used.has(e) && newer(e) && same(e.data))
+      const hit = m.send && world.once ? undefined : this.events.find((e) => (e.type === 'message.user' || e.type === 'message.unsent') && !used.has(e) && newer(e) && same(e.data))
         ?? t?.queue.find((q) => !used.has(q) && !m.queued?.includes(q.id) && same(q))
       if (hit) { used.add(hit); changed = true; return [] }
       if (read <= Date.parse(f.last)) return [m]
@@ -222,14 +224,16 @@ export class Chat {
     })
     if (changed) { this.mine = next; this.keepUnsent(); this.signal.fire() }
   }
+  /// The message with this number was read, or came back to the box.
+  has(send: string) { return this.events.some((e) => (e.type === 'message.user' || e.type === 'message.unsent') && e.data.id === send) }
   /// Messages the agent never read come back in the box, once, also when that happened while this window was closed.
   private back() {
     if (this.helper) return
     for (const e of this.events) if (e.type === 'message.unsent') returned(e)
   }
   /// Shows your message before the engine has it. Gives what takes it away again.
-  show(text: string, files: string[], waits: boolean, when?: When) {
-    const m: Mine = { key: 'p' + ++shownNow, text, files, at: new Date().toISOString(), waits, when, seq: this.state === 'ready' ? this.events.at(-1)?.seq ?? -1 : undefined, queued: world.tasks.get(this.task)?.queue.map((q) => q.id) }
+  show(text: string, files: string[], waits: boolean, when?: When, send?: string) {
+    const m: Mine = { key: 'p' + ++shownNow, ...(send && { send }), text, files, at: new Date().toISOString(), waits, when, seq: this.state === 'ready' ? this.events.at(-1)?.seq ?? -1 : undefined, queued: world.tasks.get(this.task)?.queue.map((q) => q.id) }
     this.mine = [...this.mine, m]; this.signal.fire()
     return () => { if (this.mine.includes(m)) { this.mine = this.mine.filter((x) => x !== m); this.signal.fire() } }
   }
@@ -240,9 +244,9 @@ export class Chat {
     const at = was ? this.mine.indexOf(was) : -1, rest = this.mine.filter((x) => x !== was)
     this.mine = !m ? rest : at >= 0 ? rest.toSpliced(at, 0, m) : [...rest, m]; this.signal.fire(); this.keepUnsent()
     // It may have come in before the failure did.
-    if (m?.failed?.unsure) this.settle()
+    if (m?.failed) this.settle()
   }
-  private keepUnsent() { keep.set(this.unsentKey(), this.mine.filter((x) => x.failed).map(({ text, files, at, when, seq, queued, failed }) => ({ text, files, at, when, seq, queued, failed }))) }
+  private keepUnsent() { keep.set(this.unsentKey(), this.mine.filter((x) => x.failed).map(({ send, text, files, at, when, seq, queued, failed }) => ({ send, text, files, at, when, seq, queued, failed }))) }
   private older = false
   async loadOlder() {
     if (!this.more || this.older || !this.events.length) return
@@ -258,7 +262,7 @@ export class Chat {
     if (this.state !== 'ready' || e.seq <= (this.events.at(-1)?.seq ?? -1)) return
     if (e.type === 'message.user') {
       // A message that couldn't be sent stays until you send it again: the same words sent later are another message.
-      const m = this.mine.find((x) => x.id === e.data.id) ?? this.mine.find((x) => !x.failed && !x.id && x.text === e.data.text)
+      const m = this.mine.find((x) => x.id === e.data.id || x.send === e.data.id) ?? this.mine.find((x) => !x.failed && !x.id && !(x.send && world.once) && x.text === e.data.text)
       // It keeps its name in the list, so the bubble you see stays the same one and nothing moves.
       if (m) { this.mine = this.mine.filter((x) => x !== m); this.keys.set(e.data.id, m.key) }
     }
@@ -426,7 +430,7 @@ function change(c: Change) {
 }
 function fill(w: World) {
   world.projects = new Map(w.projects.map((p) => [p.id, p])); world.tasks = new Map(w.tasks.map((t) => [t.id, t.put ? t : { ...t, put: { pinned: false } }]))
-  agentsAre(w.agents); world.looking = !!w.looking; world.git = w.git ?? null; world.waits = w.waits ?? []; world.clashes = w.clashes ?? []
+  agentsAre(w.agents); world.looking = !!w.looking; world.git = w.git ?? null; world.waits = w.waits ?? []; world.clashes = w.clashes ?? []; world.once = !!w.once
 }
 export function receive(p: Push) {
   if (p.t === 'reply') {

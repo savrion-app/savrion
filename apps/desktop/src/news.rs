@@ -901,6 +901,7 @@ mod tests {
                 waits: vec![],
                 clashes: vec![],
                 caps: vec![],
+                once: false,
             },
         }
     }

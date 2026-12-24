@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { tell, unanswered } from './ask'
+import { number } from './once'
 import { giveBack } from './composer'
 import { B, clock, Mark } from './kit/kit'
 import { CopyB } from './md'
@@ -19,7 +20,8 @@ export function NotSent({ m, chat }: { m: Mine; chat: Chat }) {
     if (going) return
     setGoing(true)
     let it = m
-    if (m.failed?.unsure) {
+    // The engine knows its number, so it can't go twice, and nothing has to be looked up first.
+    if (m.failed?.unsure && !(m.send && world.once)) {
       const read = await chat.recheck(), now = chat.mine.find((x) => x.key === m.key)
       if (!now) { say('It was sent already. It’s in the chat'); return }
       if (!read || now.failed?.unsure) { setGoing(false); say('Savrion can’t check yet whether it was sent. Try again in a moment', { bad: true }); return }
@@ -28,11 +30,11 @@ export function NotSent({ m, chat }: { m: Mine; chat: Chat }) {
     let why: Problem | null = null
     const t = world.tasks.get(chat.task), when = t && (busy(t) || t.state === 'question') ? (it.when === 'now' ? 'after_step' : it.when ?? 'after_step') : 'now'
     // It shows as sent at once, so that the real one can take its place even when it comes before the answer.
-    const off = chat.show(it.text, it.files, when !== 'now'), shown = chat.mine.at(-1)!
+    const send = world.once ? m.send ?? number() : undefined, off = chat.show(it.text, it.files, when !== 'now', undefined, send), shown = chat.mine.at(-1)!
     chat.unsent(null, it)
-    const r = await tell({ cmd: 'task.send', args: { task: chat.task, text: it.text, files: it.files, when, until: null, limit: null } }, undefined, (p) => { why = p })
+    const r = await tell({ cmd: 'task.send', args: { task: chat.task, text: it.text, files: it.files, when, until: null, limit: null, ...(send && { send }) } }, undefined, (p) => { why = p })
     setGoing(false)
-    if (r) { setTimeout(off, when === 'now' ? 5000 : 400); speak('Sent'); return }
+    if (r) { setTimeout(off, send && chat.has(send) ? 0 : when === 'now' ? 5000 : 400); speak('Sent'); return }
     const no = why as Problem | null, unsure = unanswered(no), now = new Date().toISOString()
     chat.unsent({ ...shown, waits: false, when: it.when, failed: { why: no?.text ?? it.failed!.why, tries: it.failed!.tries + 1, last: now, ...(unsure && { unsure }) } }, shown)
     speak(unsure ? 'Not confirmed as sent. Savrion restarted' : 'Not sent again. ' + (no?.text ?? ''))
@@ -44,7 +46,7 @@ export function NotSent({ m, chat }: { m: Mine; chat: Chat }) {
   const tries = f.tries === 1 ? `Tried at ${clock(f.last)}.` : `Tried ${f.tries} times, last at ${clock(f.last)}.`
   return <div className="ns" ref={el} role="group" aria-label={f.unsure ? 'Not confirmed as sent' : 'Not sent'}>
     <p className="ns-t"><Mark s={f.unsure ? 'warn' : 'fail'} z={14} /><b>{f.unsure ? 'Not confirmed as sent.' : `Couldn’t send. ${f.why.replace(/\.$/, '')}.`}</b></p>
-    <p className="ns-s">{tries} {f.unsure ? 'Savrion restarted while sending it, so it may have arrived. Retry checks the chat first, so it isn’t sent twice.' : `${who} didn’t get it, so Retry sends it once. Your words stay here until you send them.`}</p>
+    <p className="ns-s">{tries} {f.unsure ? 'Savrion restarted while sending it, so it may have arrived. ' + (m.send && world.once ? 'Retry can’t send it twice.' : 'Retry checks the chat first, so it isn’t sent twice.') : `${who} didn’t get it, so Retry sends it once. Your words stay here until you send them.`}</p>
     <div className="ns-a">
       <B k="pri" icon="retry" off={going} onClick={() => void retry()}>{going ? 'Sending…' : 'Retry'}</B>
       <B k="gho" icon="pencil" onClick={edit}>Edit</B>
