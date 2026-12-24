@@ -106,7 +106,7 @@ await withEdge(async (p) => {
   await test('Send with keys: Enter twice or held down sends once and stops nothing', async () => {
     const button = `document.querySelector('.chat .box .send').focus()`
     await words(1100); await p.key('Enter'); await p.key('Enter'); await until(p, `!!${stop}`, 'Stop'); await p.key('Enter'); await wait(100); await sent(0, 'in the box, twice')
-    await press(await spot('.chat .box .send', 'Stop')); await goes('task.stop'); await sent(1, 'Stop after Enter')
+    /* Stop takes a press by hand once it could be seen. */ await p.run(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 200))))); await press(await spot('.chat .box .send', 'Stop')); await goes('task.stop'); await sent(1, 'Stop after Enter')
     await words(1100); await holdEnter(); await wait(100); await sent(0, 'in the box, held down')
     await words(1100); await p.run(button); await p.run(watch); await atOnce(stop, () => p.key('Enter'), other(450, 0)); await sent(0, 'on the button, twice')
     await wait(500); await p.run(button); await p.key('Enter'); await goes('task.stop'); await sent(1, 'Enter on Stop, later')

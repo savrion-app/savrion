@@ -5,7 +5,9 @@ import { until, wait, withEdge } from './edge.mjs'
 await withEdge(async (p) => {
   const stop = `document.querySelector('.chat .box .send[aria-label=Stop]')`, stops = () => p.run(() => window.said.filter((c) => c === 'task.stop').length)
   /// `at`: when the hand pressed, in seconds. The page can hear of it much later.
-  const press = async ([x, y], at = Date.now() / 1000) => { for (const type of ['mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, timestamp: at }) }
+  const press = async ([x, y], at = Date.now() / 1000, up = at) => { for (const type of ['mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, timestamp: type === 'mousePressed' ? at : up }) }
+  /// Until Stop has been on the screen for a moment, counted by the page itself.
+  const seen = () => p.run(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 200)))))
   /// Sends a message by hand to a task that is done. The engine answers only after `ms`, so Stop comes that late. The turn itself is slow, so Stop stays.
   const send = async (ms) => {
     await p.size(1100, 760); await p.open('?full&speed=0.1'); await until(p, 'document.documentElement.dataset.parts !== undefined', 'every screen')
@@ -26,7 +28,9 @@ await withEdge(async (p) => {
   const { at, t } = await send(1500); await press(at, t + 0.7); await until(p, () => window.clicks.length > 1, 'the second press'); await wait(300)
   const [, second] = await p.run(() => window.clicks); assert.equal(second.on, 'Stop'); assert.ok(second.ago > 700, `the page heard of it later: ${second.ago} ms`)
   assert.equal(await stops(), 0, 'pressed before Stop was there: the agent works on'); assert.ok(await p.run(`!!${stop}`), 'Stop is still there')
-  await press(at); await until(p, () => window.said.includes('task.stop'), 'the next press stops'); assert.equal(await stops(), 1)
+  // The button went down before Stop was there, and is let go when it has been there for long.
+  await seen(); await press(at, t + 0.8, Date.now() / 1000); await until(p, () => window.clicks.length > 2, 'the third press'); await wait(300); assert.equal(await stops(), 0, 'begun before Stop was there: the agent works on')
+  await seen(); await press(at); await until(p, () => window.said.includes('task.stop'), 'the next press stops'); assert.equal(await stops(), 1)
 
   // Keys stay as they are: Enter on the button stops, also when Stop has only just come.
   await send(1000); await p.run(`${stop}.click()`); await until(p, () => window.said.includes('task.stop'), 'the button from the keyboard stops at once')

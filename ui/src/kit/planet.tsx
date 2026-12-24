@@ -60,7 +60,7 @@ const arrow = <path d="M8 13V3.5M3.8 7.6 8 3.4l4.2 4.2" stroke="currentColor" st
 /// seen: on a slow computer it can come much later than the press. Escape stops at once, and so does the next press.
 let went = -1e3
 export const SendButton = ({ run, halts = run, full, quiet, onClick }: { run: boolean; halts?: boolean; full: boolean; quiet?: boolean; onClick: () => void }) => {
-  const stop = halts && !full, [sent, setSent] = useState(0), seen = useRef(Infinity)
+  const stop = halts && !full, [sent, setSent] = useState(0), seen = useRef(Infinity), down = useRef(0)
   useEffect(() => {
     if (!stop) return
     // The second frame begins when the first one, with Stop in it, was drawn. 150 ms is about what an eye needs.
@@ -68,7 +68,9 @@ export const SendButton = ({ run, halts = run, full, quiet, onClick }: { run: bo
     return () => { cancelAnimationFrame(f); seen.current = Infinity }
   }, [stop])
   const press = (e: MouseEvent<HTMLButtonElement>) => {
-    if (stop && (e.timeStamp - went < (e.detail > 1 ? 1000 : 500) || (e.detail && e.timeStamp < seen.current))) return
+    // A press begins when the button goes down. A click has the time of letting go.
+    const from = down.current || e.timeStamp; down.current = 0
+    if (stop && (e.timeStamp - went < (e.detail > 1 ? 1000 : 500) || (e.detail && from < seen.current))) return
     if (full) {
       went = e.timeStamp
       setSent(sent + 1)
@@ -77,7 +79,7 @@ export const SendButton = ({ run, halts = run, full, quiet, onClick }: { run: bo
     onClick()
   }
   return (
-    <button type="button" className={`send${run ? ' run' : ''}${full ? ' full' : ''}${stop ? ' stop' : ''}${quiet && stop ? ' quiet' : ''}`} aria-label={stop ? 'Stop' : 'Send'} title={stop ? 'Stop, Esc' : 'Send, Enter'} aria-disabled={(!halts && !full) || undefined} onClick={press} onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault() }}>
+    <button type="button" className={`send${run ? ' run' : ''}${full ? ' full' : ''}${stop ? ' stop' : ''}${quiet && stop ? ' quiet' : ''}`} aria-label={stop ? 'Stop' : 'Send'} title={stop ? 'Stop, Esc' : 'Send, Enter'} aria-disabled={(!halts && !full) || undefined} onPointerDown={(e) => { down.current = e.timeStamp }} onClick={press} onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault() }}>
       {sent > 0 && <svg key={sent} className="off" {...face}>{arrow}</svg>}
       <svg key={stop ? 'stop' : `go${sent}`} className={stop || sent ? 'in' : undefined} {...face}>{stop ? <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" /> : arrow}</svg>
     </button>
