@@ -1,0 +1,101 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: second-press"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / new tests and the old page"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "new tests and the old page"
+        run: |
+          run() { for t in "$@"; do echo "== $t"; node test/$t.mjs || { echo "RED $t"; bad=1; }; done; }; bad=; cd ui; export SHOTS=; unset SHOTS; npm run demo
+          run second-press plain-words
+          git fetch -q --depth=1 https://github.com/savrion-app/savrion 23208ca75$(true) 2>/dev/null || true
+          git fetch -q --depth=1 https://github.com/savrion-app/savrion 23208ca73f0be0b62806530b7417249c89113cec
+          git checkout -q FETCH_HEAD -- src
+          npx vite build --mode demo --outDir node_modules/.demo-old --emptyOutDir --logLevel warn
+          export SAVRION_DEMO=$(cygpath -w "$PWD/node_modules/.demo-old")
+          echo OLD PAGE; node test/second-press.mjs && { echo 'NOT RED second-press'; bad=1; }; node test/plain-words.mjs && { echo 'NOT RED plain-words'; bad=1; }
+          [ -z "$bad" ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / update merge pull"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "update merge pull"
+        run: |
+          run() { for t in "$@"; do echo "== $t"; node test/$t.mjs || { echo "RED $t"; bad=1; }; done; }; bad=; cd ui; export SHOTS=; unset SHOTS; npm run demo
+          run updates update-looks update-drafts pulls merge review-keys merge-name clash
+          [ -z "$bad" ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / panel chat overview"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "panel chat overview"
+        run: |
+          run() { for t in "$@"; do echo "== $t"; node test/$t.mjs || { echo "RED $t"; bad=1; }; done; }; bad=; cd ui; export SHOTS=; unset SHOTS; npm run demo
+          run panel panel-once chat frame box overview-actions overview-helpers folder task-frame windows sidebar-design
+          [ -z "$bad" ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "windows / size keys"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "size keys"
+        run: |
+          run() { for t in "$@"; do echo "== $t"; node test/$t.mjs || { echo "RED $t"; bad=1; }; done; }; bad=; cd ui; export SHOTS=; unset SHOTS; npm run demo
+          npm test 2>&1 | tee test.log | tail -30; grep 'first script' test.log; grep -E '^(not ok|# fail)|✖' test.log | head -20
+          run a11y keyboard spots-click typing-starts search-sidebar no-gap
+          [ -z "$bad" ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
