@@ -1,0 +1,118 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: send-once-win2"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / engine"
+    runs-on: windows-2025
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "engine"
+        run: |
+          mkdir -p out; end=0
+          t() { local n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "ok $n" | tee -a out/rows.txt; else echo "NOT RIGHT $n" | tee -a out/rows.txt; tail -60 out/$n.txt; end=1; fi; grep -E "^test result|^running|FAILED$|failed$|already saved" out/$n.txt | tee -a out/rows.txt || true; }
+          t examples cargo build --workspace --examples --locked
+          t bins timeout 1500 cargo test -p engine --locked --bins
+          t store cargo test -p store --locked
+          t once cargo test -p engine --locked --test whole once:: -- --nocapture
+          t whole timeout 2400 cargo test -p engine --locked --test whole
+          echo "RED is right from here: the agent gets it before the disk knows" | tee -a out/rows.txt
+          sed -i 's/if !self.turn \&\& self.task.state != TaskState::Working {/if false {/' crates/engine/src/task.rs; git diff --stat | tee -a out/rows.txt
+          (timeout 900 cargo test -p engine --locked --bins the_agent_gets_nothing_before || true; timeout 900 cargo test -p engine --locked --test whole once::a_message_that_the_agent_just_got || true) 2>&1 | tee out/late.txt | grep -E "^test " | tee -a out/rows.txt || true
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / engine"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "engine"
+        run: |
+          mkdir -p out; end=0
+          t() { local n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "ok $n" | tee -a out/rows.txt; else echo "NOT RIGHT $n" | tee -a out/rows.txt; tail -60 out/$n.txt; end=1; fi; grep -E "^test result|^running|FAILED$|failed$|already saved" out/$n.txt | tee -a out/rows.txt || true; }
+          t format cargo fmt --all --check
+          t clippy cargo clippy --workspace --all-targets --locked -- -D warnings
+          t types cargo test -p protocol --locked
+          t same git diff --exit-code -- ui/src/protocol.ts
+          t examples cargo build --workspace --examples --locked
+          t bins cargo test -p engine --locked --bins
+          t store cargo test -p store --locked
+          t once cargo test -p engine --locked --test whole once:: -- --nocapture
+          t whole cargo test -p engine --locked --test whole
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / window"
+    runs-on: windows-2025
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "window"
+        run: |
+          mkdir -p out; end=0; cd ui
+          npm run demo > ../out/demo.txt 2>&1
+          npm test > ../out/unit.txt 2>&1 && echo "ok unit" >> ../out/rows.txt || { end=1; echo "NOT RIGHT unit" >> ../out/rows.txt; grep -E "^not ok" ../out/unit.txt | head; }
+          for n in send-restart review-keys check-results ai-review-click chat recovery-design; do if node test/$n.mjs > ../out/$n.txt 2>&1; then echo "ok $n" | tee -a ../out/rows.txt; else end=1; echo "NOT RIGHT $n" | tee -a ../out/rows.txt; tail -30 ../out/$n.txt; fi; done
+          for k in 2 3; do node test/send-restart.mjs > ../out/send-restart$k.txt 2>&1 && echo "ok send-restart $k" >> ../out/rows.txt || { end=1; echo "NOT RIGHT send-restart $k" >> ../out/rows.txt; }; done
+          grep -hE "^(ok|NOT)" ../out/send-restart.txt >> ../out/rows.txt || true
+          echo "RED is right from here: the window before the second review" >> ../out/rows.txt
+          git fetch -q --depth 1 origin 21cf67917373699fa7303cc037f4b2ccfda11e80; git checkout -q 21cf67917373699fa7303cc037f4b2ccfda11e80 -- src/review.tsx src/once.ts src/checks.tsx
+          npm run demo > ../out/demo2.txt 2>&1
+          node test/send-restart.mjs > ../out/old-send-restart.txt 2>&1 || true; grep -hE "^NOT" ../out/old-send-restart.txt >> ../out/rows.txt || true
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
