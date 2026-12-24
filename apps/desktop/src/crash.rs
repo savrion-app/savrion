@@ -152,7 +152,7 @@ fn replace(app: &AppHandle, times: Option<usize>) {
             .env(AGAIN, times.to_string());
         let _ = c.spawn();
     }
-    crate::shell::end(app);
+    crate::shell::end_at_once(app);
 }
 
 fn ask(app: &AppHandle) {

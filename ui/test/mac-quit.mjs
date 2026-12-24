@@ -17,7 +17,8 @@ test('Command-Q in the application menu follows the same safe quit path as the t
   assert.match(shell, /fn quit\([\s\S]*if !QUITTING.begin\(\)[\s\S]*Call::EngineStop/)
   const decision = shell.slice(shell.indexOf('.show(move |yes|'), shell.indexOf('reply =>', shell.indexOf('.show(move |yes|')))
   assert.match(decision, /if yes \{[\s\S]*?end\(&done\);[\s\S]*?\} else \{[\s\S]*?QUITTING.cancel\(\)/)
-  assert.match(shell, /fn end\([\s\S]*chats::keep\(app\)[\s\S]*app.exit\(0\)/)
+  assert.match(shell, /pub fn end\([^}]*tidy\(app\);[^}]*app.exit\(0\);\s+\}/)
+  assert.match(shell, /fn tidy\([\s\S]*?chats::keep\(app\)/)
 })
 
 test('Mac Dock quit keeps open chat positions before the runtime tears down', () => {
@@ -48,6 +49,19 @@ test('Mac quit saves before stopping the engine and checks again after waiting',
   assert.match(check, /spawn_blocking[\s\S]*update::windows_drafts[\s\S]*unwrap_or\(QuitDrafts::Unknown\)/)
   assert.match(check, /QUITTING.cancel\(\)/)
   assert.match(updates, /pub fn windows_drafts[\s\S]*\.typed\(app\)/)
+})
+
+test('Mac quit gives WebKit the time to write the last words to disk, and nothing can keep it from ending', () => {
+  const dock = source('mac_quit'), shell = source('shell')
+  const ms = Number(/const WRITES: Duration = Duration::from_millis\((\d+)\)/.exec(dock)[1])
+  // WebKit writes 500 ms after a change.
+  assert.ok(ms > 500 && ms < 1000, `${ms} ms`)
+  assert.match(shell, /pub fn end\([^}]*#\[cfg\(target_os = "macos"\)\]\s+crate::mac_quit::leave\(app\);/)
+  const leave = dock.slice(dock.indexOf('pub fn leave('), dock.indexOf('fn should_end('))
+  assert.match(leave, /window\.hide\(\)[\s\S]*thread::sleep\(WRITES\);\s+ends\.exit\(0\);[\s\S]*is_err\(\) \{\s+app\.exit\(0\);/)
+  assert.doesNotMatch(leave, /recv|join\(|await|lock\(/)
+  // The end of the session waits only for what is left of that time.
+  assert.match(dock, /sleep\(WRITES\.saturating_sub\(saved\.elapsed\(\)\)\)\.await;\s+return reply\(true\);/)
 })
 
 test('Quit in the Dock and the end of the session get an answer from Savrion', () => {
