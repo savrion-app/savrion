@@ -359,3 +359,14 @@ async fn an_unknown_name_behind_a_backslash_is_not_missed() {
     )])
     .await;
 }
+
+/// To Windows these two begin at the top of a disk.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_name_that_begins_like_a_disk_is_in_its_folder() {
+    keeps(&[
+        (r#"cd raw && rm '\a.mov'"#, r"raw/\a.mov", r"\a.mov"),
+        (r#"cd raw && rm 'a:b.mov'"#, r"raw/a:b.mov", r"a:b.mov"),
+    ])
+    .await;
+}

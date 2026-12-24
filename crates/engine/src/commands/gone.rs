@@ -9,7 +9,8 @@
 
 use super::Shell;
 use super::names::{
-    HOLE, MANY, TOP, braces, brackets, cmd_pieces, cmd_words, join, like, parted, straight, whole,
+    HOLE, MANY, TOP, braces, brackets, cmd_pieces, cmd_words, from_top, join, like, parted,
+    straight, whole,
 };
 use super::parts::{Join, List, Node, Part, Words, parts, plain};
 use std::collections::HashMap;
@@ -1854,7 +1855,7 @@ impl Walk<'_> {
     fn named(&self, text: &str, at: &State) -> Option<String> {
         match &at.cwd {
             Some(c) => Some(join(c, text, at.shell, self.world)),
-            None if whole(text) => Some(join("", text, at.shell, self.world)),
+            None if from_top(text, at.shell) => Some(join("", text, at.shell, self.world)),
             None => None,
         }
     }

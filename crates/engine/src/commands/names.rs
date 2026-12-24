@@ -145,9 +145,17 @@ pub fn cmd_words(text: &str) -> Option<Vec<String>> {
     (!quoted).then_some(all)
 }
 
-/// It doesn't matter for this name where the command is.
+/// It doesn't matter for this name where the command is, on one of the systems.
 pub fn whole(path: &str) -> bool {
     path.starts_with(['/', '\\', '~', TOP]) || path.as_bytes().get(1) == Some(&b':')
+}
+
+/// The same, but exactly as this shell on this system takes it.
+pub fn from_top(path: &str, shell: Shell) -> bool {
+    match cfg!(windows) || shell == Shell::PowerShell {
+        true => whole(path),
+        false => path.starts_with(['/', '~', TOP]),
+    }
 }
 
 /// Without `..`, as a shell does it when it goes somewhere.
@@ -206,7 +214,7 @@ pub fn join(cwd: &str, to: &str, shell: Shell, world: &dyn World) -> String {
     while let Some(rest) = to.strip_prefix("./") {
         to = rest.trim_start_matches('/').to_string();
     }
-    if whole(&to) || cwd.is_empty() {
+    if from_top(&to, shell) || cwd.is_empty() {
         to
     } else if to.is_empty() || to == "." {
         cwd.into()
