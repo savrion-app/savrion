@@ -1,0 +1,97 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: offline-ready3"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / old window"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "old window"
+        run: |
+          set +e +o pipefail; mkdir -p out; cd ui
+          say() { tee -a ../out/rows.txt; }
+          go() { node test/$1.mjs > ../out/$2-$1.txt 2>&1; echo "$2 $1: exit $?" | say; grep -E "^NOT|^FAIL|^Error" ../out/$2-$1.txt | cut -c1-230 | head -8 | say; }
+          at() { grep -E "^ok|^Error" ../out/$1-offline.txt | tail -1 | say; }
+          git fetch -q --depth 1 origin 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0; git checkout -q 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 -- src/firstrun.tsx; npm run demo > ../out/demo.txt 2>&1
+          echo "== the old window, the new test" | say; for i in 1 2 3 4 5 6; do go offline n$i; grep -c "^ok" ../out/n$i-offline.txt | say; done
+          echo "== the old window, only the new part first" | say
+          sed -i -e "/textarea').focus()); await p.type('half a sent')/d" -e "/await net(false); assert.equal(await comes('a chat'), first)/d" -e "/typing goes on/d" test/offline.mjs
+          for i in 1 2 3 4 5 6; do go offline p$i; grep -c "^ok" ../out/p$i-offline.txt | say; done
+          git checkout -q 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 -- test/offline.mjs
+          echo "== the old window, the old test" | say; for i in 1 2 3 4 5 6; do go offline o$i; grep -c "^ok" ../out/o$i-offline.txt | say; done
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / compare"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "compare"
+        run: |
+          set +e +o pipefail; mkdir -p out; cd ui
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          say() { tee -a ../out/rows.txt; }
+          go() { node test/$1.mjs > ../out/$2-$1.txt 2>&1; echo "$2 $1: exit $?" | say; grep -E "^NOT|^FAIL|^Error" ../out/$2-$1.txt | cut -c1-230 | head -8 | say; }
+          npm run demo > ../out/demo.txt 2>&1; echo "== the new window" | say
+          for n in offline offline-send firstrun pulls news chats offline offline; do go $n new; done
+          git fetch -q --depth 1 origin 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0; git checkout -q 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 -- src/firstrun.tsx; git diff --cached --stat | say
+          npm run demo > ../out/demo2.txt 2>&1; echo "== the old window: offline red, the rest the same as above" | say
+          for n in offline firstrun chats offline offline; do go $n old; done
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "intel / compare"
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "compare"
+        run: |
+          set +e +o pipefail; mkdir -p out; cd ui
+          sed -i '' "s#^const exe = \[#&'/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', #" test/edge.mjs
+          say() { tee -a ../out/rows.txt; }
+          go() { node test/$1.mjs > ../out/$2-$1.txt 2>&1; echo "$2 $1: exit $?" | say; grep -E "^NOT|^FAIL|^Error" ../out/$2-$1.txt | cut -c1-230 | head -8 | say; }
+          npm run demo > ../out/demo.txt 2>&1; echo "== the new window" | say
+          for n in offline offline-send firstrun pulls news chats offline offline; do go $n new; done
+          git fetch -q --depth 1 origin 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0; git checkout -q 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 -- src/firstrun.tsx; git diff --cached --stat | say
+          npm run demo > ../out/demo2.txt 2>&1; echo "== the old window: offline red, the rest the same as above" | say
+          for n in offline firstrun chats offline offline; do go $n old; done
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-intel, path: out, if-no-files-found: ignore, retention-days: 7 }
