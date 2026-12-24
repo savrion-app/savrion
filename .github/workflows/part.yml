@@ -1,0 +1,85 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: older-macs-1"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "intel / the Apple Silicon build"
+    runs-on: macos-15-intel
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-macos-15-intel-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-macos-15-intel-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "the Apple Silicon build"
+        run: |
+          rustup target add aarch64-apple-darwin
+          mkdir -p out "$RUNNER_TEMP/unpacked"
+          bash packaging/pack-for-test.sh "$RUNNER_TEMP/this" arm64 aarch64-apple-darwin
+          cp -R "$RUNNER_TEMP/this" out/this
+          tar -xzf "$RUNNER_TEMP/this/Savrion-macos-arm64.tar.gz" -C "$RUNNER_TEMP/unpacked"
+          node packaging/mac/oldest.mjs "$RUNNER_TEMP/unpacked/Savrion.app" out/oldest 2>&1 | tee out/oldest.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-intel, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "intel / from v0.1.2 on an old macOS"
+    runs-on: macos-15-intel
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-macos-15-intel-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-macos-15-intel-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "from v0.1.2 on an old macOS"
+        run: |
+          mkdir -p out released/v0.1.2 "$RUNNER_TEMP/unpacked"
+          for name in Savrion-macos-x64.tar.gz SHA256SUMS.txt; do curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "released/v0.1.2/$name" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v0.1.2/$name"; done
+          node packaging/test-self-update.mjs number v0.1.2
+          clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit -o "$RUNNER_TEMP/drive.dylib" ui/test/window/mac-drive.m
+          bash packaging/pack-for-test.sh "$RUNNER_TEMP/this" x64 x86_64-apple-darwin
+          cp -R "$RUNNER_TEMP/this" out/this
+          tar -xzf "$RUNNER_TEMP/this/Savrion-macos-x64.tar.gz" -C "$RUNNER_TEMP/unpacked"
+          failed=0
+          node packaging/mac/oldest.mjs "$RUNNER_TEMP/unpacked/Savrion.app" out/oldest 2>&1 | tee out/oldest.txt || failed=1
+          TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX); export TMPDIR SAVRION_DRIVE_LIBRARY="$RUNNER_TEMP/drive.dylib"
+          E2E_OUT="$PWD/out/older-mac" node packaging/test-self-update.mjs app released/v0.1.2/Savrion-macos-x64.tar.gz "$RUNNER_TEMP/this/Savrion-macos-x64.tar.gz" older-mac 2>&1 | tee out/older-mac.txt || failed=1
+          E2E_OUT="$PWD/out/update" node packaging/test-self-update.mjs app released/v0.1.2/Savrion-macos-x64.tar.gz "$RUNNER_TEMP/this/Savrion-macos-x64.tar.gz" 2>&1 | tee out/update.txt || failed=1
+          exit $failed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-intel, path: out, if-no-files-found: ignore, retention-days: 7 }
