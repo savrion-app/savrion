@@ -386,6 +386,21 @@ async fn a_loop_that_changes_a_name_is_not_followed() {
             r"raw/b.mov",
             r"raw/b.mov ",
         ),
+        (
+            r#"cd raw && ls old\\* | while read f; do rm "$f"; done"#,
+            r"raw/oldc.mov",
+            r"raw/old\c.mov",
+        ),
+        (
+            r#"cd raw && ls *z.mov | while read -r f; do rm "$f"; done"#,
+            r"raw/z.mov",
+            r"raw/ z.mov",
+        ),
+        (
+            r#"cd raw && printf '%s\n' ' z.mov' | while IFS= read -r f; do rm "$f"; done"#,
+            r"raw/ z.mov",
+            r"raw/z.mov",
+        ),
     ])
     .await;
 }

@@ -758,7 +758,7 @@ impl Walk<'_> {
                 let gets = reads(looks);
                 let same = |all: &Vec<Val>| {
                     let raw = gets.as_ref().is_some_and(|g| g.1);
-                    cfg!(windows) || !all.iter().any(|v| self.changes(v, raw))
+                    cfg!(windows) || !all.iter().any(|v| self.changes(v, raw, at))
                 };
                 let piped = piped.filter(same);
                 // `find … | while read -r f; do`
@@ -807,14 +807,16 @@ impl Walk<'_> {
     }
 
     /// Whether `read` makes another name of this. `raw`: with `-r`.
-    fn changes(&self, v: &Val, raw: bool) -> bool {
-        let slash = |t: &str| !raw && t.contains('\\');
-        let odd = |all: Vec<String>| all.iter().any(|n| slash(n) || n.trim() != n);
+    fn changes(&self, v: &Val, raw: bool, at: &State) -> bool {
+        let odd = |n: &str| !raw && n.contains('\\') || n.trim() != n;
         match v {
-            Val::Is(t) | Val::Text(t) => slash(t),
-            Val::Glob(t) => odd(self.world.fits(t)),
-            Val::Found(f) => odd(self.world.finds(f)),
-            Val::Out(all) => all.iter().any(|v| self.changes(v, raw)),
+            Val::Is(t) | Val::Text(t) => t.lines().any(odd),
+            Val::Glob(_) | Val::Found(_) => {
+                let names = self.now(&Arg::from(v.clone()), at);
+                // What is in front of a name isn't always in what `read` gets.
+                names.iter().any(|n| n.split('/').any(odd))
+            }
+            Val::Out(all) => all.iter().any(|v| self.changes(v, raw, at)),
             _ => false,
         }
     }
