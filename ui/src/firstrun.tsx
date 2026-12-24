@@ -157,7 +157,9 @@ export function Examples({ project }: { project: string | null }) {
     const box = () => document.querySelector<HTMLTextAreaElement>('.start .box textarea')
     const f = () => setEmpty(!box()?.value.trim())
     f(); const t = setTimeout(f, 200)
-    document.addEventListener('input', f, true); return () => { clearTimeout(t); document.removeEventListener('input', f, true) }
+    // After React has heard of the letter, so never with `true` here. Asked before that, it draws everything that waits with the older words, and
+    // writes them over the letter: in this box, in Search, in every box you type in while these stand behind it.
+    document.addEventListener('input', f); return () => { clearTimeout(t); document.removeEventListener('input', f) }
   }, [])
   if (!empty && !there) return null
   return <div className={empty ? 'fr-ex' : 'fr-ex away'} inert={!empty} role="group" aria-label="Examples for a first message">
