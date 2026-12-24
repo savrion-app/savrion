@@ -354,7 +354,12 @@ async function olderMac() {
   }
   /// Savrion runs, the message is there with both buttons, and nothing else happened: no engine, and the data doesn't change.
   const asking = async () => {
-    const said = await until(() => message(), 'the message', 90_000), [pid, ...others] = ids('savrion'), had = kept(); assert.ok(pid && !others.length, 'one Savrion asks')
+    const said = await until(() => message(), 'the message', 90_000), [pid, ...others] = ids('savrion'); assert.ok(pid && !others.length, 'one Savrion asks')
+    // The released window can start its engine once more while it closes. It has `--fake` then, which the new one never has. It goes on
+    // with its own data until it has had nothing to do for a while. Here it ends now, so that every change after this is of the new one.
+    const engines = ids('savrion-engine'); for (const id of engines) assert.match(run('ps', '-o', 'args=', '-p', String(id)), / --fake/, 'an engine of the new version')
+    if (engines.length) { assert.equal(JSON.parse(readFileSync(join(data, 'format.json'), 'utf8')).by, OLD); say(`An engine of ${OLD} still works, started by its window while that closed`); engines.forEach(kill); await until(() => !ids('savrion-engine').length, 'that engine is gone', 10_000) }
+    const had = kept()
     for (const text of MESSAGE) assert.match(said.words, text)
     await sleep(6000); assert.deepEqual(ids('savrion-engine'), [], 'no engine starts'); assert.deepEqual(kept(), had, 'nothing in the data changed'); assert.ok(!existsSync(join(data, 'older-mac.txt')))
     return { pid, had, said }
