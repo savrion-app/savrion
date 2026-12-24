@@ -31,7 +31,9 @@ export function run(el: Element | null, f: Keyframe[] | Keyframe, duration: numb
   if (!el) return
   const a = el.animate(f as Keyframe[], { duration, easing: EASE, ...o })
   live.set(a, tidy)
-  a.onfinish = () => { live.delete(a); tidy() }
+  // Taken off once it is done, except what has to stay as it ended: on Linux the page otherwise keeps more memory for every chat you open.
+  // Its end is told a moment later, and it can have started again by then.
+  a.onfinish = () => { live.delete(a); tidy(); if (a.playState === 'finished' && (o.fill !== 'forwards' || !el.isConnected)) a.cancel() }
   return a
 }
 const fade = (el: Element | null, ms: number, from = 0.3) => run(el, [{ opacity: from }, {}], ms)
