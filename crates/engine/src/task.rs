@@ -1159,7 +1159,8 @@ impl Worker {
                 return false;
             };
             (row.until, row.limit, row.offline) = (None, None, None);
-            if self.publish().is_err() {
+            // For a task at rest this goes in one save with "Working", see below. In between it would wait for nothing.
+            if (self.turn || self.task.state == TaskState::Working) && self.publish().is_err() {
                 return false;
             }
         }
@@ -5105,10 +5106,12 @@ mod tests {
 
     #[tokio::test]
     async fn due_follow_up_is_not_armed_again_after_interrupted_handoff() {
-        for worker_only in [false, true] {
+        // A chat that has had a turn, and one that hasn't.
+        for (worker_only, turn) in [(false, 0), (true, 0), (false, 1)] {
             let tmp = tempfile::tempdir().unwrap();
             let (mut w, mut orders, _says) = worker(tmp.path());
             w.task.state = TaskState::Answered;
+            w.extra.turn = turn;
             // A first-beta timer in an existing chat, not a scheduled new task.
             let mut q = message("Run once".into(), vec![], When::WhenDone).unwrap();
             q.until = Some("2020-01-01T00:00:00Z".into());
@@ -5116,11 +5119,18 @@ mod tests {
             w.publish_with(Some(q.clone())).unwrap();
             assert!(w.can_go(&q));
             w.snaps.insert(q.id.clone(), Ok("0".repeat(40)));
+            let saves = || std::fs::read_to_string(tmp.path().join("list.jsonl")).unwrap();
+            let before = saves().lines().count();
             assert!(w.give(q.clone()));
             assert!(
                 std::iter::from_fn(|| orders.try_recv().ok())
                     .any(|x| matches!(x, In::Send { id, .. } if id == q.id))
             );
+            // Never at rest without the timer, or a crash right then leaves it waiting for nothing.
+            let after = saves();
+            let mut new = after.lines().skip(before).peekable();
+            assert!(new.peek().is_some());
+            assert!(new.all(|l| l.contains(r#""state":"working""#)), "{after}");
             // The disk knew that it works before the agent got the message. Then the
             // worker or the whole engine ends before the agent says that it read it.
             assert_eq!(w.task.state, TaskState::Working);
@@ -5137,6 +5147,16 @@ mod tests {
             }
             assert!(!busy(task.state));
             assert!(!crate::hub::Hub::waits(&task), "old timer would wake again");
+            if turn > 0 {
+                // The words go back to the user.
+                let (events, _) = e.store.read(&"c".into(), None, 100).unwrap();
+                let back = |e: &&Event| matches!(&e.body, Body::Unsent { id, .. } if *id == q.id);
+                assert_eq!(
+                    (task.queue.len(), events.iter().filter(back).count()),
+                    (0, 1)
+                );
+                continue;
+            }
             let again = Worker::new(e, task, extra);
             assert_eq!(again.task.queue.len(), 1);
             let saved = &again.task.queue[0];
@@ -6005,6 +6025,8 @@ mod tests {
     async fn the_agent_gets_nothing_before_the_disk_knows_that_it_works() {
         let tmp = tempfile::tempdir().unwrap();
         let (mut w, mut orders, _says) = worker(tmp.path());
+        // Otherwise it starts another agent first.
+        w.plugs = w.stamp();
         let q = message("Go".into(), vec![], When::AfterStep).unwrap();
         w.auto.insert(q.id.clone());
         w.snaps.insert(q.id.clone(), Ok("0".repeat(40)));

@@ -547,8 +547,10 @@ async function answer(r: Request): Promise<Reply> {
   if ('args' in r && 'task' in r.args && r.args.task && !t) no('other', 'This task is gone')
   // ?restartsaved and ?restartlost: the engine restarts during the first message that is sent. Saved: after it kept the message,
   // and the new engine comes back with it. Lost: before, and the new engine isn't there yet. Either way no answer comes.
-  if ((on('restartsaved') || on('restartlost')) && !restarted && (r.cmd === 'task.send' || r.cmd === 'task.start')) {
+  // ?restartkept: as saved, but the new engine isn’t there yet.
+  if ((on('restartsaved') || on('restartlost') || on('restartkept')) && !restarted && (r.cmd === 'task.send' || r.cmd === 'task.start')) {
     restarted = true
+    if (on('restartkept')) await answer(r)
     if (on('restartsaved')) { await answer(r); await wait(300); setTimeout(() => send({ t: 'snapshot', snapshot: world }), 200) }
     no('engine_restarted', 'Savrion’s engine was restarted before this was done. Try it again.')
   }

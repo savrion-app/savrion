@@ -187,6 +187,24 @@ await withEdge(async (p) => {
     await back(1); const again = await p.run(() => window.sent[0]); assert.ok(again.send && again.send !== first)
     assert.match(again.text, /Why three times\?[\s\S]*One place for the key/)
   })
+  await part('with numbers: a comment that may only be answered now goes as it is now', async () => {
+    await twoComments('&restartlost'); await back(1); const first = await p.run(() => window.sent[0].send)
+    await p.run(() => { const k = Object.keys(localStorage).find((k) => k.startsWith('review:')), m = JSON.parse(localStorage[k]); m.comments[0].fix = false; localStorage[k] = JSON.stringify(m) })
+    await p.open('?full&still&once&keep', true); await press('.nav.task', 'Fix double charge'); await until(p, () => document.querySelector('.review .bar'), 'the changes', 20000)
+    await back(1); const again = await p.run(() => window.sent[0]); assert.ok(again.send && again.send !== first); assert.match(again.text, /Only answer this/)
+  })
+  await part('with numbers: when the first message did arrive, only the comment you changed goes', async () => {
+    await twoComments('&restartkept'); await back(1); await until(p, () => document.body.innerText.includes('was restarted before this was done'), 'no answer came', 40000)
+    await press('.review .comment [role=radio]', 'Answer only')
+    // While the chat can't be read nobody knows, so nothing goes and nothing is lost.
+    await p.run(() => { const was = window.heard; window.heard = (r) => { if (r.cmd === 'chat.read' && window.unreadable) throw { kind: 'other', text: 'The disk is gone' }; was(r) }; window.unreadable = true })
+    await press('.review .bar .b', 'Send back'); await until(p, () => document.body.innerText.includes('couldn’t look whether your comments arrived'), 'it says so')
+    assert.equal(await p.run(() => window.sent.length), 1); assert.equal((await reviews()).comments.length, 2)
+    await p.run(() => { window.unreadable = false }); await back(2); const [first, second] = await p.run(() => window.sent)
+    assert.match(first.text, /One place for the key/); assert.notEqual(second.send, first.send)
+    assert.match(second.text, /Why twice\?[\s\S]*Only answer this/); assert.doesNotMatch(second.text, /One place for the key/)
+    await wait(300); assert.equal(await reviews(), null, 'none is left')
+  })
   await part('with numbers: after a no of the engine your comments get a new number', async () => {
     await twoComments('&refuseonce'); await back(1); await until(p, () => document.body.innerText.includes('The disk is full'), 'why'); assert.equal((await reviews()).sent, undefined)
     await wait(300); await back(2); const [x, y] = await p.run(() => window.sent.map((s) => s.send)); assert.ok(x && y && x !== y); await p.size(1366, 820)
