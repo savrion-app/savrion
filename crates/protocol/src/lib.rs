@@ -981,7 +981,7 @@ pub enum Call {
     #[serde(rename = "github.quote")] GithubQuote { project: Id, part: GitHubPart },
     /// A new task from an issue, or on the branch of a pull request (`pull`). `quote`: the `path` of a `Quote`. The rest is
     /// as in `task.start`. Nothing is posted. The reply is `Task`.
-    #[serde(rename = "github.task")] GithubTask { project: Id, number: u32, pull: bool, title: String, quote: Option<String>, text: String, files: Vec<String>, agent: AgentKind, model: Option<String>, effort: Option<Effort>, setting: Setting, #[serde(default)] #[ts(optional = nullable)] after_plan: Option<Setting>, /** It clashes with the branch it goes into: the agent puts them together first, as `task.solve` does. */ #[serde(default)] #[ts(as = "Option<bool>", optional)] solve: bool },
+    #[serde(rename = "github.task")] GithubTask { project: Id, number: u32, pull: bool, title: String, quote: Option<String>, text: String, files: Vec<String>, agent: AgentKind, model: Option<String>, effort: Option<Effort>, setting: Setting, #[serde(default)] #[ts(optional = nullable)] after_plan: Option<Setting>, /** It clashes with the branch it goes into: the agent puts them together first, as `task.solve` does. */ #[serde(default)] #[ts(as = "Option<bool>", optional)] solve: bool, /** As in `task.start`. Only when `World::once` says so. */ #[serde(default)] #[ts(optional = nullable)] send: Option<String> },
     /// Suggests a branch, title and text for the pull request of a task. The reply is `PullDraft`.
     #[serde(rename = "github.draft")] GithubDraft { task: Id },
     /// Commits what `seen` names, pushes it to `branch_repo` and opens the pull request. `leave`: files that stay out. Only
@@ -1349,7 +1349,7 @@ pub struct World { pub projects: Vec<Project>, pub tasks: Vec<Task>, pub agents:
     #[serde(default)] pub waits: Vec<Wait>,
     /// Tasks that change the same lines.
     #[serde(default)] #[ts(as = "Option<Vec<TaskClash>>", optional)] pub clashes: Vec<TaskClash>,
-    /// This engine knows `send` in `task.send`, so a message that comes again isn't sent twice. An older one says nothing and
+    /// This engine knows `send` in `task.send` and `github.task`, so a message that comes again isn't sent twice. An older one says nothing and
     /// takes no notice of it.
     #[serde(default)] #[ts(as = "Option<bool>", optional)] pub once: bool }
 

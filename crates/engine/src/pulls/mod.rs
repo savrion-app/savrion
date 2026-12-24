@@ -13,7 +13,7 @@ pub use wait::run;
 
 use crate::engine::{Engine, disk, nobody};
 use crate::hub::lock;
-use crate::{files, problem, time};
+use crate::{files, once, problem, time};
 use github::{Gh, Github, Repo, SignIn};
 use protocol::*;
 use serde::{Deserialize, Serialize};
@@ -613,10 +613,19 @@ impl Pulls {
             setting,
             after_plan,
             solve,
+            send,
         } = call
         else {
             return Err(problem("This isn't a new task.", None));
         };
+        let all: Vec<String> = quote.iter().chain(&files).cloned().collect();
+        // First of all: what was quoted for it is used up.
+        if let Some(task) = e.started_with(
+            once::number(send.clone()).as_deref(),
+            Some(once::words(&text, &all)),
+        )? {
+            return Ok(Reply::Task { task });
+        }
         let p = e.hub.project(&project).ok_or_else(gone)?;
         let place = self.place(e, &p)?;
         let receipt = {
@@ -646,14 +655,13 @@ impl Pulls {
             // Atomically claim this preview after all slow checks. A second window cannot reuse it.
             lock(&self.quotes).remove(path).ok_or_else(quote::changed)?;
         }
-        let files = quote.iter().cloned().chain(files).collect();
         // A pull request needs a copy of its own.
         let works = Some(WorksIn::Copy);
         let start = Call::TaskStart {
             subagent_model: None,
             project,
             text,
-            files,
+            files: all,
             agent,
             model,
             effort,
@@ -661,7 +669,7 @@ impl Pulls {
             works,
             after_plan,
             account: None,
-            send: None,
+            send,
             from: None,
         };
         let title = agents::one_line(&title);
