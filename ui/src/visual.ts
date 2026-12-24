@@ -44,7 +44,18 @@ const allOf = (d: Document) => [...d.documentElement.querySelectorAll('*')]
 
 /// More than this isn't a small visual. One `use` can stand for thousands of shapes, so what it draws is counted, not what is written.
 /// Deeper than DEEP isn't one either: a browser stops nesting elements at 512, but a chain of `use` can be as long as its text.
-const LETTERS = 300_000, ELEMENTS = 5000, DRAWN = 20_000, DEEP = 600
+const LETTERS = 300_000, ELEMENTS = 5000, DRAWN = 20_000, DEEP = 600, COMMENTS = 2000
+/// Comments are counted before the browser reads any of it: the time it takes for those in front of a page grows with their square, and
+/// thirty thousand of them held the whole app up for seconds, each time their chat opened. Everything counts that can become one, wherever
+/// it stands (`<!`, `<?`, and `</` without a name), so also in a style or in another comment: that only refuses more.
+export function tooManyComments(t: string): boolean {
+  let n = 0
+  for (let i = t.indexOf('<'); i >= 0; i = t.indexOf('<', i + 1)) {
+    const c = t[i + 1]
+    if ((c === '!' || c === '?' || (c === '/' && !/[a-z]/i.test(t[i + 2] ?? ''))) && ++n > COMMENTS) return true
+  }
+  return false
+}
 /// Without a function that calls itself: a long chain would break it, and with it the whole chat.
 export function tooMuch(d: Pick<Document, 'documentElement' | 'getElementById'>): boolean {
   type At = { e: Element; to: Element[]; i: number; n: number; deep: number }
@@ -72,7 +83,7 @@ export function tooMuch(d: Pick<Document, 'documentElement' | 'getElementById'>)
 export type Ready = { body: string; css: string; title: string; svg: boolean; moves: boolean; own: boolean }
 const NOT = (s: string) => ({ why: `This visual can’t be shown: ${s}, so here is its code.` })
 export function ready(text: string): Ready | { why: string } {
-  if (text.length > LETTERS) return NOT('it’s too large')
+  if (text.length > LETTERS || tooManyComments(text)) return NOT('it’s too large')
   // Read apart from the page: nothing in it runs or is fetched.
   const parse = (s: string) => new DOMParser().parseFromString(s, 'text/html'), d = parse(text.replace(/^\s*<\?xml[^>]*>/i, '')), all = allOf(d)
   if (all.length > ELEMENTS || tooMuch(d)) return NOT('it’s too large')

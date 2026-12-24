@@ -42,6 +42,15 @@ test('how much a visual draws is counted without breaking', () => {
   assert.equal(v.tooMuch(page(el({ id: 'a' }, Array.from({ length: 4000 }, () => el({})))) ), false); assert.equal(v.tooMuch(page(el({ id: 'a' }, Array.from({ length: 4000 }, () => el({}))), ...Array.from({ length: 5 }, () => el({ filter: 'url(#a)' })))), true)
 })
 test('the colours and the movement of a visual', () => { for (const [name, t] of Object.entries(texts)) { quick(`colours: ${name}`, () => v.ownColours(t, false)); quick(`moves: ${name}`, () => v.answersMouse(t)); quick(`picture: ${name}`, () => v.isPicture('data:image/png;base64,' + t)) } })
+test('comments are counted before anything reads them', () => {
+  for (const [name, t] of Object.entries(texts)) quick(`comments: ${name}`, () => v.tooManyComments(t))
+  // Whatever a browser makes a comment of, and wherever it stands. Too many is refused, so counting one too many does no harm.
+  const kinds = { 'plain': '<!--a-->', 'empty': '<!-->', 'with a >': '<!-- > -->', 'closed otherwise': '<!--a--!>', 'never closed': '<!--', 'a declaration': '<!a>', 'a doctype': '<!doctype html>', 'CDATA': '<![CDATA[a]]>', 'an instruction': '<?a>', 'an end without a name': '</ >', 'an end with a digit': '</1>', 'the last letters': '</' }
+  for (const [name, one] of Object.entries(kinds)) for (const [where, a, b] of [['in front', '', '<p>x</p>'], ['behind a doctype', '<!doctype html>', '<p>x</p>'], ['in a style', '<style>', '</style>'], ['in a script', '<script>', '</script>'], ['in CDATA', '<svg><![CDATA[', ']]></svg>'], ['in a comment', '<!--', '-->']]) {
+    assert.equal(v.tooManyComments(a + (one + ' ').repeat(2001) + b), true, `${name}, ${where}`); assert.equal(v.tooManyComments(a + (one + ' ').repeat(1990) + b), false, `${name}, ${where}: few enough`)
+  }
+  assert.equal(v.tooManyComments('<p>a</p><br/>a < b <'.repeat(12_000)), false, 'elements are no comments')
+})
 test('the data of a chart', () => {
   for (const [name, t] of Object.entries(texts)) for (const x of [{ type: 'bar', title: t, unit: t, labels: [t], values: [1] }, { type: 'line', labels: ['a'], series: [{ name: t, values: [1] }] }, { type: t, labels: ['a'], values: [1] }]) {
     const text = JSON.stringify(x); quick(`read: ${name}`, () => { const r = c.read(text); if (!('why' in r)) { c.inWords(r); c.asMarkdown(r); c.rows(r); c.onAxis(1, 1, r.unit) } })
