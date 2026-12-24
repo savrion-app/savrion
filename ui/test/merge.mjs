@@ -19,8 +19,8 @@ await withEdge(async (p) => {
     window.old = null; window.notes?.disconnect(); let merged = document.body.innerText.includes('Go on here whenever')
     window.notes = new MutationObserver(() => {
       const now = document.body.innerText.includes('Go on here whenever'); if (!now || merged) { merged = now; return }
-      // Old news goes with the merge, within a few frames. It would also go by itself after 3 seconds, so waiting for it proves nothing.
-      merged = true; let n = 5; const look = () => { if (n--) return requestAnimationFrame(look); window.old = [...document.querySelectorAll('.toast-a')].some((x) => x.innerText.includes('Nothing was merged')) }; look()
+      // Old news goes with the merge, within a few frames. What fades out has gone: a copy without buttons, only for the eye (motion.ts). It would also go by itself after 3 seconds, so waiting for it proves nothing.
+      merged = true; let n = 5; const look = () => { if (n--) return requestAnimationFrame(look); window.old = [...document.querySelectorAll('.toast-a .toast:not(.leaving)')].some((x) => x.innerText.includes('Nothing was merged')) }; look()
     })
     window.notes.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] })
   })
@@ -75,7 +75,8 @@ await withEdge(async (p) => {
   assert.ok(!(await fold()), 'today nothing is put away')
   await p.run(() => { const was = Date.now; Date.now = () => was() + 2 * 864e5 }); await p.key('b', { ctrl: true }); await wait(300); await p.key('b', { ctrl: true }); await wait(400); assert.ok(await among(), 'open: it stays')
   // One that still needs you, because what was answered goes to Earlier as well.
-  await open('Fix double'); await until(p, `document.querySelector('.side-l .nav.quiet')`, 'Earlier'); await p.settled(); assert.ok(!(await among()), 'gone to Earlier')
+  // The one you leave stays open until the file of the next screen is there, and only then it goes.
+  assert.ok(await fold(), 'Earlier holds the others already'); await open('Fix double'); await until(p, `![...document.querySelectorAll('.nav.task')].some((b) => b.title.startsWith('Faster photo') && !b.closest('.leaving'))`, 'gone to Earlier')
   await p.run(`document.querySelector('.side-l .nav.quiet').click()`); await wait(300); await open('Faster photo'); await wait(300); if (!(await chat())) await press('.review .bar .b', 'Go on in the chat'); await there('.chat .box')
   await say('Why?'); await until(p, `(() => { const l = [...document.querySelectorAll('.side-l .nav')], i = l.findIndex((b) => b.title?.startsWith('Faster photo')), f = l.findIndex((b) => b.classList.contains('quiet')); return i >= 0 && (f < 0 || i < f) })()`, 'back among the others'); console.log('Merged, two days later, works')
 
