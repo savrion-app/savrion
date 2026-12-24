@@ -366,10 +366,11 @@ async fn a_run_survives_a_restart_in_the_middle() {
     p.first = Some(format!("{} && echo two", wait(2)));
     let look = w.auto(set(None, p, true)).await.id;
     w.auto(Call::AutoRunNow { id: look.clone() }).await;
+    // The answer can come before the automation itself.
     w.until("the look", |w| {
-        w.autos[&look]
-            .running
-            .as_ref()
+        w.autos
+            .get(&look)
+            .and_then(|a| a.running.as_ref())
             .is_some_and(|r| r.state == AutoState::Looking)
     })
     .await;

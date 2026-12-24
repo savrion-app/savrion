@@ -421,6 +421,9 @@ async fn what_was_said_is_found_in_every_chat() {
         ]
     );
     assert_eq!(said[0].task, task);
+    // The answers can come before the chat that was brought.
+    w.until("the chat", |w| w.tasks.contains_key(&said[1].task))
+        .await;
     let events = w.chat(&said[1].task).await;
     let at = events.iter().find(|e| e.seq == said[1].seq).unwrap();
     assert_eq!(
