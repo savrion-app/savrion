@@ -1,0 +1,97 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: remembers"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "linux / does WebKitGTK remember a refusal"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "does WebKitGTK remember a refusal"
+        run: |
+          set +e; sudo apt-get update > /dev/null; sudo apt-get install --yes --no-install-recommends gir1.2-webkit2-4.1 python3-gi xvfb > /dev/null 2>&1
+          mkdir -p /tmp/w; cat > /tmp/w/remember.mjs <<'END_A'
+          // Serves a page that asks for a module four times. The file is cut off the first two times it is asked for, and then works. Prints what the page says.
+          import http from 'node:http'; import { spawn } from 'node:child_process'
+          let asked = 0, done
+          const page = `<!doctype html><script type="module">const said = []; for (let i = 0; i < 6; i++) { await import('/part.js').then((m) => said.push('works ' + m.x), (e) => said.push('refused')); await new Promise((r) => setTimeout(r, 400)) } await fetch('/said?' + encodeURIComponent(said.join(', ')))</script>`
+          const s = http.createServer((q, a) => {
+            if (q.url === '/') return a.writeHead(200, { 'content-type': 'text/html' }).end(page)
+            if (q.url === '/part.js') { asked++; if (asked <= +process.argv[2]) return q.socket.destroy(); return a.writeHead(200, { 'content-type': 'text/javascript' }).end('export const x = 1') }
+            if (q.url.startsWith('/said?')) { a.end('ok'); return done(decodeURIComponent(q.url.slice(6))) }
+            a.writeHead(404).end()
+          }).listen(0, '127.0.0.1', async () => {
+            const c = spawn(process.argv[3], [...process.argv.slice(4), `http://127.0.0.1:${s.address().port}/`], { stdio: ['ignore', 'inherit', 'inherit'] })
+            const said = await Promise.race([new Promise((r) => { done = r }), new Promise((r) => setTimeout(() => r('NO ANSWER in 60 s'), 60_000))])
+            console.log(`cut off ${process.argv[2]} times; six tries in the page: ${said}; the server was asked ${asked} times`); c.kill(); process.exit(0)
+          })
+          END_A
+          cat > /tmp/w/gtk.py <<'END_B'
+          import sys, gi
+          gi.require_version('Gtk', '3.0'); gi.require_version('WebKit2', '4.1')
+          from gi.repository import Gtk, WebKit2
+          print('WebKitGTK', WebKit2.get_major_version(), WebKit2.get_minor_version(), WebKit2.get_micro_version(), flush=True)
+          w = Gtk.OffscreenWindow(); v = WebKit2.WebView(); w.add(v); v.load_uri(sys.argv[1]); w.show_all(); Gtk.main()
+          END_B
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          for n in 0 1 2 3; do xvfb-run -a node /tmp/w/remember.mjs $n /usr/bin/python3 /tmp/w/gtk.py 2>&1 | grep -v Warning | tail -4; done; exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "mac / does WKWebView remember a refusal"
+    runs-on: macos-15
+    timeout-minutes: 25
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "does WKWebView remember a refusal"
+        run: |
+          set +e; mkdir -p /tmp/w; cat > /tmp/w/remember.mjs <<'END_A'
+          // Serves a page that asks for a module four times. The file is cut off the first two times it is asked for, and then works. Prints what the page says.
+          import http from 'node:http'; import { spawn } from 'node:child_process'
+          let asked = 0, done
+          const page = `<!doctype html><script type="module">const said = []; for (let i = 0; i < 6; i++) { await import('/part.js').then((m) => said.push('works ' + m.x), (e) => said.push('refused')); await new Promise((r) => setTimeout(r, 400)) } await fetch('/said?' + encodeURIComponent(said.join(', ')))</script>`
+          const s = http.createServer((q, a) => {
+            if (q.url === '/') return a.writeHead(200, { 'content-type': 'text/html' }).end(page)
+            if (q.url === '/part.js') { asked++; if (asked <= +process.argv[2]) return q.socket.destroy(); return a.writeHead(200, { 'content-type': 'text/javascript' }).end('export const x = 1') }
+            if (q.url.startsWith('/said?')) { a.end('ok'); return done(decodeURIComponent(q.url.slice(6))) }
+            a.writeHead(404).end()
+          }).listen(0, '127.0.0.1', async () => {
+            const c = spawn(process.argv[3], [...process.argv.slice(4), `http://127.0.0.1:${s.address().port}/`], { stdio: ['ignore', 'inherit', 'inherit'] })
+            const said = await Promise.race([new Promise((r) => { done = r }), new Promise((r) => setTimeout(() => r('NO ANSWER in 60 s'), 60_000))])
+            console.log(`cut off ${process.argv[2]} times; six tries in the page: ${said}; the server was asked ${asked} times`); c.kill(); process.exit(0)
+          })
+          END_A
+          cat > /tmp/w/wk.swift <<'END_B'
+          import WebKit
+          let app = NSApplication.shared; app.setActivationPolicy(.prohibited)
+          let v = WKWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+          v.load(URLRequest(url: URL(string: CommandLine.arguments[1])!)); app.run()
+          END_B
+          sw_vers -productVersion; swiftc -o /tmp/w/wk /tmp/w/wk.swift 2>&1 | grep error; for n in 0 1 2 3; do node /tmp/w/remember.mjs $n /tmp/w/wk 2>&1 | tail -3; done; exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-mac, path: out, if-no-files-found: ignore, retention-days: 7 }
