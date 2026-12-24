@@ -36,7 +36,7 @@ await withEdge(async (p) => {
   ]) {
     await p.locale(locale)
     await p.open(query)
-    await see('document.querySelectorAll(".nav.use").length === 2', 'two plans in the sidebar')
+    await see('document.querySelectorAll(".nav.use .gauge").length === 2', 'two plans in the sidebar')
     const side = await p.run(() => Object.fromEntries([...document.querySelectorAll('.nav.use')].map((b) => [b.querySelector(':scope > span').innerText, b.querySelector('.use-w')?.innerText ?? ''])))
     assert.equal(/[AP]M/.test(side.Codex), locale === 'en-US', `${locale}: ${side.Codex}`)
     assert.equal(side.Claude, '', 'a plan with room is quiet')
