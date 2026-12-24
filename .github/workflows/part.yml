@@ -1,0 +1,48 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: skill-list2"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / skill list"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "skill list"
+        run: |
+          set +e +o pipefail
+          mkdir -p out; end=0; cd ui
+          row() { echo "$1" | tee -a ../out/rows.txt; }
+          npm run demo > ../out/demo.txt 2>&1 || { row "NOT RIGHT demo"; exit 1; }
+          for i in 1 2 3 4 5 6 7 8; do node test/addskill.mjs > ../out/a$i.txt 2>&1 && row "ok $i" || { row "NOT RIGHT $i"; grep -m1 -A6 Error ../out/a$i.txt | tee -a ../out/rows.txt; end=1; }; done
+          hold() { python - <<'P'
+          import io
+          p='test/addskill.mjs'; s=io.open(p,encoding='utf8',newline='').read(); a="  await open('x=1'); await p.run(() => document.querySelector('.pl-disc').scrollIntoView())"; assert s.count(a)==1
+          io.open(p,'w',encoding='utf8',newline='').write(s.replace(a,"  p.slow(/[\\\\/]skills-[^\\\\/]*[.]js$/); setTimeout(() => { console.log('held back: ' + p.held()); p.slow() }, 9000)\n"+a))
+          P
+          }
+          row "== with the file held back"; hold && row "ok the hold is in" || { row "NOT RIGHT the hold"; end=1; }
+          for i in 1 2 3; do node test/addskill.mjs > ../out/h$i.txt 2>&1 && row "ok held $i, $(grep -m1 'held back' ../out/h$i.txt)" || { row "NOT RIGHT held $i"; grep -m1 -A6 Error ../out/h$i.txt | tee -a ../out/rows.txt; end=1; }; done
+          row "== the old test, with the file held back"
+          sed -i "s/await until(p, \`document.querySelector('.pl-offers').children.length === 8\`, 'eight are recommended')/assert.equal(await p.run(() => document.querySelector('.pl-offers').children.length), 8, 'eight are recommended')/" test/addskill.mjs; grep -c "assert.equal(await p.run(() => document.querySelector('.pl-offers')" test/addskill.mjs | tee -a ../out/rows.txt
+          for i in 1 2; do if node test/addskill.mjs > ../out/o$i.txt 2>&1; then row "NOT RIGHT it stayed green"; end=1; else row "red, as it should be: $(grep -m1 Error ../out/o$i.txt | cut -c1-150)"; fi; done
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
