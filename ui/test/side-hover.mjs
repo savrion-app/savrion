@@ -18,5 +18,12 @@ await withEdge(async (p) => {
       console.log(`ok   ${name}: list ${off.list}, row ${off.row} → ${on.row}`)
     } catch (e) { failed.push(name); console.log(`NOT  ${name}: ${e.message.slice(0, 300)}`) }
   }
+  // Long text that is cut has the class too. A real button with it still answers the mouse.
+  try {
+    await mouse('mouseMoved', 5, 5); await p.run(() => { for (const [tag, cls, top] of [['div', 'sa-long cut more', 100], ['button', 'more', 300]]) { const e = document.createElement(tag); e.className = cls; e.id = tag + '-t'; e.style.cssText = `position: fixed; z-index: 999; left: 100px; top: ${top}px; width: 100px; height: 100px; transition: none`; document.body.append(e) } })
+    const color = (id) => p.run((id) => getComputedStyle(document.getElementById(id)).backgroundColor, id)
+    for (const [id, top, changes] of [['div-t', 150, false], ['button-t', 350, true]]) { const off = await color(id); await mouse('mouseMoved', 150, top); await wait(100); assert.equal(await color(id) !== off, changes, id) }
+    console.log('ok   text that is cut, and a real button')
+  } catch (e) { failed.push('cut'); console.log(`NOT  text that is cut, and a real button: ${e.message.slice(0, 300)}`) }
 })
 if (failed.length) process.exit(1)
