@@ -1,0 +1,41 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: drag-escape"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / Escape"
+    runs-on: windows-2025
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "Escape"
+        run: |
+          set +e
+          [ "$(uname)" = Linux ] && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm --prefix ui run demo >/dev/null
+          for i in 1 2; do node ui/test/waiting.mjs && echo "WHOLE $i green" || echo "WHOLE $i RED"; done
+          for t in windows keyboard chat motion files box click; do node ui/test/$t.mjs >one.txt 2>&1 && echo "TEST $t green" || { echo "TEST $t RED"; tail -30 one.txt; }; done
+          npm --prefix ui test >one.txt 2>&1 && echo "UNIT green" || { echo "UNIT RED"; tail -40 one.txt; }
+          git fetch -q --depth=1 origin c278671732184e7ffd52f91bf7c67048a54948d2
+          for f in queue keys; do cp ui/src/$f.tsx keep.tsx; git show c278671732184e7ffd52f91bf7c67048a54948d2:ui/src/$f.tsx > ui/src/$f.tsx; npm --prefix ui run demo >/dev/null
+          node ui/test/waiting.mjs 'Esc while' >one.txt 2>&1 && echo "WITHOUT $f.tsx green" || { echo "WITHOUT $f.tsx RED, as it should be"; grep -A9 FAIL one.txt | head -12; }; cp keep.tsx ui/src/$f.tsx; done
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
