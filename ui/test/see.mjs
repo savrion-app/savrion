@@ -175,7 +175,7 @@ await withEdge(async (p) => {
   })
 
   await part('play', async () => {
-    await kinds(); await file('Clip.mp4'); await until(p, `document.querySelector('.mp video')?.readyState >= 1 && document.querySelector('.mp-t').innerText.includes('0:08')`, 'the film'); assert.ok(ranges.length > 0, 'in parts'); assert.ok(await p.run(`document.querySelector('.mp video').paused`), 'nothing plays by itself')
+    await kinds(); await file('Clip.mp4'); await until(p, `document.querySelector('.mp video')?.readyState >= 1 && document.querySelector('.mp-t').innerText.includes('0:08')`, 'the film'); if (process.platform === 'linux') assert.equal(ranges.length, 0, 'the whole film at once: WebKit on Linux can’t play from our address'); else assert.ok(ranges.length > 0, 'in parts'); assert.ok(await p.run(`document.querySelector('.mp video').paused`), 'nothing plays by itself')
     await p.run(`document.querySelector('.mp video').muted = true`); await p.run(`document.querySelector('.mp').focus()`); await p.key('ArrowRight'); await until(p, `document.querySelector('.mp video').currentTime >= 4.9`, '5 seconds on'); await shot('film-dark'); await click('.mp-c [aria-label^=Play]'); await until(p, `!document.querySelector('.mp video').paused`, 'it plays'); await click('.mp-c [aria-label^=Pause]'); await until(p, `document.querySelector('.mp video').paused`, 'and stops')
     await click('.mp-f'); assert.equal(await p.run(`document.querySelector('.mp video').playbackRate`), 1.25)
     await file('Sea.wav'); await until(p, `document.querySelector('.mp-t')?.innerText.includes('0:06')`, 'the sound'); assert.ok(await p.run(`document.querySelector('.mp video').hidden`)); await shot('sound-dark')
