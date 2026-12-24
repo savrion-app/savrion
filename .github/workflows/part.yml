@@ -1,0 +1,73 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: macspeed-window"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "intel / title bar and dock"
+    runs-on: macos-15-intel
+    timeout-minutes: 150
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-macos-15-intel-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-macos-15-intel-1.97.0-
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: out-1-intel, path: from, run-id: '51208188158', github-token: '${{ github.token }}' }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "title bar and dock"
+        run: |
+          bash bench/halves.sh "a261490cb2f60a173644a26bedc7df8174726be7 484b7869cef6a782c784e322803b00fdaa1193dc" start:10
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-intel, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "intel / shell and before"
+    runs-on: macos-15-intel
+    timeout-minutes: 150
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-macos-15-intel-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-macos-15-intel-1.97.0-
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: out-1-intel, path: from, run-id: '51208188158', github-token: '${{ github.token }}' }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "shell and before"
+        run: |
+          bash bench/halves.sh "214ed00190a883523654ea46b77109077ba59229 40b0ca533d4ccd1e65244ac4d65b5a719e3a8c7c" start:10
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-intel, path: out, if-no-files-found: ignore, retention-days: 7 }
