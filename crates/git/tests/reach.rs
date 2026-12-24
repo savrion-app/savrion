@@ -117,6 +117,17 @@ fn ended(beat: &Path) {
     assert_eq!(size(), was, "it still runs");
 }
 
+/// The commit is new on the hub. If not, the test says what came instead.
+#[track_caller]
+fn arrived(said: Result<Pushed, Problem>) {
+    match said {
+        Ok(Pushed::Done { new: true, .. }) => {}
+        Ok(Pushed::Done { commit, .. }) => panic!("{commit} was there already"),
+        Ok(Pushed::Theirs(t)) => panic!("{t:?}"),
+        Err(p) => panic!("{p:?}"),
+    }
+}
+
 /// Says when each one that came to this port is gone again. It never says a word itself.
 fn silent_port() -> (u16, Receiver<()>) {
     let port = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -165,7 +176,7 @@ fn a_git_that_never_gets_an_answer_ends_with_all_that_it_started() {
     // Windows closes the connection once the last program that has it is gone.
     gone.recv_timeout(Duration::from_secs(2)).expect("a program of Git still runs");
     // The next one gets its turn, and it works again.
-    assert!(matches!(h.push(&c, None), Ok(Pushed::Done { new: true, .. })));
+    arrived(h.push(&c, None));
 }
 
 #[test]
@@ -212,7 +223,7 @@ fn a_push_that_hangs_ends_and_isnt_there_twice() {
         assert_eq!(h.on_hub(&["rev-list", "--count", "main..fix"]), "1");
         assert!(h.push(&c, None).is_err_and(|p| p.text.contains("nothing new")));
         write(&c.folder, "src/a.ts", lines(&[(3, "three!")]));
-        assert!(matches!(h.push(&c, None), Ok(Pushed::Done { new: true, .. })));
+        arrived(h.push(&c, None));
         assert_eq!(h.on_hub(&["diff", "--name-only", "main", "fix"]), "src/a.ts");
     }
 }
@@ -273,7 +284,7 @@ fn a_push_whose_answer_is_lost_and_then_someone_else_pushes() {
         let Ok(Pushed::Theirs(t)) = h.push(&c, None) else { panic!() };
         let titles: Vec<_> = t.commits.iter().map(|c| c.title.as_str()).collect();
         assert_eq!((titles, t.clash.len()), (vec!["Hers"], 0));
-        assert!(matches!(h.push(&c, Some(&t.head)), Ok(Pushed::Done { new: true, .. })));
+        arrived(h.push(&c, Some(&t.head)));
         assert_eq!(h.on_hub(&["rev-list", "--count", "main..fix"]), "3");
     }
 }
@@ -324,7 +335,7 @@ fn a_key_in_an_address_is_on_no_command_line_and_in_no_file() {
     write(&c.folder, "src/a.ts", lines(&[(3, "three")]));
     // A whole push, to see what is kept of it.
     let url = h.url(&format!("sam:{KEY}@"));
-    assert!(matches!(h.push_to(&c, &url, None, true), Ok(Pushed::Done { new: true, .. })));
+    arrived(h.push_to(&c, &url, None, true));
     assert_eq!(with(&h.w.dir.path().join("data"), KEY), Vec::<PathBuf>::new());
 
     // Over https Git starts a program for it, with the address. Both ways to write a token.
