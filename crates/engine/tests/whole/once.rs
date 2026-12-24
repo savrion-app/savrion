@@ -470,6 +470,101 @@ async fn a_message_that_was_cut_off_is_never_sent_twice() {
     }
 }
 
+/// The agent has it, and Savrion was cut off before it heard that. It can't know, so the words go back to the user and nothing
+/// goes by itself.
+#[tokio::test]
+async fn a_message_that_the_agent_just_got_is_not_sent_again() {
+    let p = Place::new();
+    let engine = p.start("20");
+    let mut w = p.window().await;
+    let task = ready(&p, &mut w).await;
+    drop((w, engine));
+    let mut engine = ends(&p, "after the agent got a message");
+    let mut w = p.window().await;
+    let call = say(&task, "and this", Some(&crate::time::new_id()));
+    w.send(1000, call.clone()).await;
+    while w.hear().await {}
+    assert_eq!(engine.0.wait().unwrap().code(), Some(9));
+
+    let _engine = p.start("20");
+    let mut w = p.window().await;
+    let no = w.ask(call).await.unwrap_err();
+    assert!(no.text.contains("back to the message box"), "{no:?}");
+    sleep(Duration::from_millis(500)).await;
+    assert_eq!(times(&p, &task, "and this").await, (0, 1, 0));
+}
+
+/// How long the engine takes to answer Send in a chat of 5,000 messages, just after a start and later, when the newest ones are
+/// of now and of yesterday. `SAVRION_TEST_ENGINE` gives another engine to compare with.
+#[tokio::test]
+#[ignore = "measures"]
+async fn how_long_send_takes_in_a_long_chat() {
+    let words = "The retry waits a little longer each time, so that the bank isn't asked twice. "
+        .repeat(25);
+    for (what, ago) in [("now", 0), ("yesterday", 86_400_000)] {
+        let p = Place::new();
+        let engine = p.start("1");
+        let mut w = p.window().await;
+        let task = ready(&p, &mut w).await;
+        let (chat, mut seq) = (w.task(&task).chat.clone(), 0);
+        drop((w, engine));
+        let file = p.data().join("chats").join(&chat).join("events.jsonl");
+        let mut all = std::fs::read_to_string(&file).unwrap();
+        let lines: Vec<serde_json::Value> = all
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        let of = |kind: &str| lines.iter().find(|l| l["type"] == kind).unwrap().clone();
+        for l in &lines {
+            seq = seq.max(l["seq"].as_u64().unwrap());
+        }
+        let both = [of("message.user"), of("message.agent")];
+        for n in 0..5000 {
+            let mut one = both[n % 2].clone();
+            seq += 1;
+            one["seq"] = seq.into();
+            // The last 400 are of the last minutes, like the steps of an agent that worked just now.
+            one["at"] = crate::time::ago(if n < 4600 { 86_400_000 } else { ago }).into();
+            one["data"]["id"] = format!("old {n}").into();
+            one["data"]["text"] = format!("{n} {words}").into();
+            all += &format!("{one}\n");
+        }
+        std::fs::write(&file, all).unwrap();
+
+        let (mut first, mut later) = (vec![], vec![]);
+        for _ in 0..8 {
+            let _engine = p.start("1");
+            let mut w = p.window().await;
+            // The engine first checks the chats. That isn't what is measured.
+            sleep(Duration::from_millis(1500)).await;
+            for n in 0..6 {
+                let call = say(&task, "go on", Some(&crate::time::new_id()));
+                let began = std::time::Instant::now();
+                w.ask(call).await.unwrap();
+                let took = began.elapsed().as_secs_f64() * 1000.0;
+                if n == 0 {
+                    first.push(took)
+                } else {
+                    later.push(took)
+                }
+                w.until("it works", |w| w.task(&task).state != TaskState::Ready)
+                    .await;
+                w.allow_all(&task, TaskState::Ready).await;
+            }
+        }
+        for (when, all) in [("first after a start", &mut first), ("later", &mut later)] {
+            all.sort_by(f64::total_cmp);
+            println!(
+                "newest of {what}, {when}: {} times, shortest {:.1} ms, middle {:.1} ms, longest {:.1} ms",
+                all.len(),
+                all[0],
+                all[all.len() / 2],
+                all[all.len() - 1]
+            );
+        }
+    }
+}
+
 /// It waited for the agent, and Savrion was cut off. Its words are in the box again, so the number doesn't send them too.
 #[tokio::test]
 async fn a_message_that_went_back_to_the_box_is_not_sent_again() {

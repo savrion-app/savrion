@@ -1166,6 +1166,14 @@ impl Worker {
         if q.schedule.is_some() && !self.confirm_handoff(&q) {
             return false;
         }
+        // First the disk knows that the agent works, and then it gets the message. So a message that waits in a task at rest
+        // never went to the agent, also after a crash. `lies_still` counts on that.
+        if !self.turn && self.task.state != TaskState::Working {
+            self.state(TaskState::Working, None);
+            if self.task.state != TaskState::Working {
+                return false;
+            }
+        }
         self.e.again.begins(&self.task.id);
         self.sent.insert(q.id.clone());
         (self.idle, self.unasked) = (false, false);
@@ -1202,6 +1210,7 @@ impl Worker {
             files,
             when: q.when,
         });
+        once::end_at(&self.e, "after the agent got a message");
         true
     }
 
@@ -5112,17 +5121,20 @@ mod tests {
                 std::iter::from_fn(|| orders.try_recv().ok())
                     .any(|x| matches!(x, In::Send { id, .. } if id == q.id))
             );
-            // Two crash points: before next() saves Working, or after it but
-            // before the provider acknowledges the message.
-            if worker_only {
-                w.state(TaskState::Working, None);
-            }
+            // The disk knew that it works before the agent got the message. Then the
+            // worker or the whole engine ends before the agent says that it read it.
+            assert_eq!(w.task.state, TaskState::Working);
             let e = w.e.clone();
             drop(w);
             if worker_only {
                 crate::recover::worker_broke(&e, &"t".into(), "interrupted".into());
             }
-            let (task, extra) = e.store.tasks().unwrap().pop().unwrap();
+            let (mut task, mut extra) = e.store.tasks().unwrap().pop().unwrap();
+            if !worker_only {
+                // As the engine does at its next start.
+                assert!(busy(task.state));
+                crate::recover::after_restart(&e, &mut task, &mut extra).unwrap();
+            }
             assert!(!busy(task.state));
             assert!(!crate::hub::Hub::waits(&task), "old timer would wake again");
             let again = Worker::new(e, task, extra);
@@ -5985,6 +5997,28 @@ mod tests {
         send(&mut w).unwrap();
         let texts: Vec<_> = w.task.queue.iter().map(|q| q.text.as_str()).collect();
         assert_eq!(texts, ["Earlier", "Retry me"]);
+    }
+
+    /// Otherwise a crash right then leaves a task at rest, and a message that seems to have gone nowhere.
+    #[tokio::test(flavor = "multi_thread")]
+    #[cfg(windows)]
+    async fn the_agent_gets_nothing_before_the_disk_knows_that_it_works() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        let q = message("Go".into(), vec![], When::AfterStep).unwrap();
+        w.auto.insert(q.id.clone());
+        w.snaps.insert(q.id.clone(), Ok("0".repeat(40)));
+        w.task.queue.push(q.clone());
+        w.publish().unwrap();
+        assert_eq!(w.task.state, TaskState::Ready);
+        let list = std::fs::File::open(tmp.path().join("list.jsonl")).unwrap();
+        list.lock().unwrap();
+        w.next();
+        drop(list);
+        let got = std::iter::from_fn(|| orders.try_recv().ok());
+        assert_eq!(got.filter(|o| matches!(o, In::Send { .. })).count(), 0);
+        assert_eq!(w.task.state, TaskState::Failed);
+        assert_eq!(w.task.queue, [q]);
     }
 
     #[tokio::test(flavor = "multi_thread")]

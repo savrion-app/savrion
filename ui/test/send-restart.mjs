@@ -162,6 +162,36 @@ await withEdge(async (p) => {
     const [a, b] = await p.run(() => window.sent.map((x) => x.send)); assert.ok(a); assert.equal(a, b); await p.size(1366, 820)
   })
 
+  // Your comments on the changes have no card, so they keep their number themselves, also when the window closes.
+  const twoComments = async (q) => {
+    await p.size(1440, 900); await p.open('?full&still&once' + q); await press('.nav.task', 'Fix double charge'); await until(p, () => document.querySelectorAll('.review .num').length > 7, 'the changes', 20000)
+    for (const [i, words] of [[3, 'Why twice?'], [6, 'One place for the key']]) {
+      const [x, y] = await p.run(`(() => { const r = document.querySelectorAll('.review .num')[${i}].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 })
+      await until(p, () => document.querySelector('.review textarea'), 'the field'); await p.type(words); await p.key('Enter'); await until(p, () => !document.querySelector('.review textarea'), 'written')
+    }
+  }
+  const back = async (n) => { await press('.review .bar .b', 'Send back'); await until(p, `window.sent.length === ${n}`, 'sent') }
+  const reviews = () => p.run(() => Object.keys(localStorage).filter((k) => k.startsWith('review:')).map((k) => JSON.parse(localStorage[k])).find((m) => m?.comments.length) ?? null)
+  await part('with numbers: comments keep their number when the window closes before the answer', async () => {
+    await twoComments('&restartlost'); await back(1)
+    const first = await p.run(() => window.sent[0]); assert.equal((await reviews()).sent.send, first.send)
+    await p.open('?full&still&once&keep', true); await press('.nav.task', 'Fix double charge'); await until(p, () => document.querySelector('.review .bar'), 'the changes', 20000)
+    await back(1); const again = await p.run(() => window.sent[0]); assert.equal(again.send, first.send); assert.equal(again.text, first.text)
+    await wait(300); assert.equal(await reviews(), null, 'they went')
+  })
+  await part('with numbers: a comment you changed since goes with a new number, and the other one with it', async () => {
+    await twoComments('&restartlost'); await back(1); const first = await p.run(() => window.sent[0].send)
+    await p.run(() => { const k = Object.keys(localStorage).find((k) => k.startsWith('review:')), m = JSON.parse(localStorage[k]); m.comments[0].text = 'Why three times?'; localStorage[k] = JSON.stringify(m) })
+    await p.open('?full&still&once&keep', true); await press('.nav.task', 'Fix double charge'); await until(p, () => document.querySelector('.review .bar'), 'the changes', 20000)
+    await back(1); const again = await p.run(() => window.sent[0]); assert.ok(again.send && again.send !== first)
+    assert.match(again.text, /Why three times\?[\s\S]*One place for the key/)
+  })
+  await part('with numbers: after a no of the engine your comments get a new number', async () => {
+    await twoComments('&refuseonce'); await back(1); await until(p, () => document.body.innerText.includes('The disk is full'), 'why'); assert.equal((await reviews()).sent, undefined)
+    await wait(300); await back(2); const [x, y] = await p.run(() => window.sent.map((s) => s.send)); assert.ok(x && y && x !== y); await p.size(1366, 820)
+  })
+
   await part('Search your chats fills Search when it is open already', async () => {
     await p.open('?full&still')
     await until(p, () => document.querySelector('.start .box'), 'New task')

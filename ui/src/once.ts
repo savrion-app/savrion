@@ -26,18 +26,18 @@ const again = (since: number) => new Promise<boolean>((yes) => {
 
 /// For a place that has no card for what isn't confirmed. When Savrion's engine restarted before it answered, this asks once
 /// more with the same number, so you hear what really came of it.
-async function asks(call: (send: { send?: string }) => Call): Promise<Reply | null> {
-  const send = number(), since = lists
+async function asks(call: (send: { send?: string }) => Call, send = number(), refused?: () => void): Promise<Reply | null> {
+  const since = lists
   let why: Problem | null = null
   const ask = () => { why = null; return tell(call({ ...(send && { send }) }), undefined, (p) => { why = p }) }
   let r = await ask()
   if (!r && send && unanswered(why) && await again(since) && world.once) r = await ask()
   const no = why as Problem | null
-  if (no) say(no.text, { bad: true })
+  if (no) { if (!unanswered(no)) refused?.(); say(no.text, { bad: true }) }
   return r
 }
 type Args<C extends Call['cmd']> = Omit<Extract<Call, { cmd: C }>['args'], 'send'>
-/// Sends a message, such as your comments.
-export const sendOnce = (args: Args<'task.send'>) => asks((send) => ({ cmd: 'task.send', args: { ...args, ...send } }))
+/// Sends a message, such as your comments. `send`: a number that you keep yourself. `refused`: the engine said no, so that number is done.
+export const sendOnce = (args: Args<'task.send'>, send?: string, refused?: () => void) => asks((s) => ({ cmd: 'task.send', args: { ...args, ...s } }), send, refused)
 /// Starts a task from an issue or a pull request.
 export const startOnce = (args: Args<'github.task'>) => asks((send) => ({ cmd: 'github.task', args: { ...args, ...send } }))
