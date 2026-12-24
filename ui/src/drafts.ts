@@ -60,6 +60,13 @@ export function dropDraft(task: Id, path: string) { const k = key(task, path); i
 export function moveDrafts(task: Id, from: string, to: string) {
   for (const d of draftsIn(task, from)) { const path = to + d.path.slice(from.length); dropDraft(task, d.path); keepDraft({ ...d, path }) }
 }
+/// A chat had a window of its own and is here again. What was typed or saved there counts, not what this window still remembers.
+/// An editor waits for loadDrafts before it opens, so it never sees the time in between.
+lastWords.again = (task) => {
+  if (!read) return
+  for (const [k, d] of all) if (d.task === task && !late.has(k)) all.delete(k)
+  read = null; void loadDrafts().then(() => sDrafts.fire())
+}
 /// Everything that still waits a moment, at once.
 export const flushDrafts = () => Promise.all([...late.keys()].map(put))
 lastWords.write = () => (late.size ? flushDrafts().then((a) => a.every(Boolean)) : null)

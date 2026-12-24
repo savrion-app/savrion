@@ -25,7 +25,8 @@ function read(v: string | null): Kept {
   return { on: typeof on === 'string' && all[on] ? on : null, all, away }
 }
 /// The text of files that isn't written yet: writes it now and says whether that worked, or null when nothing waits. Only there once a file was opened to change (drafts.ts).
-export const lastWords: { write?: () => Promise<boolean> | null } = {}
+/// `again`: reads the ones of this chat again, because another window could change them.
+export const lastWords: { write?: () => Promise<boolean> | null; again?: (task: string) => void } = {}
 /// Whether a field with changes stands open. A quiet update waits for that one, and not for what nobody sees: that is still there after it.
 export const inView = (v: string | null) => { const k = read(v); return k.on !== null && !k.away }
 /// `v`: what the storage had then. Another window may have changed it since, and then that counts.
@@ -59,6 +60,7 @@ export const editing = {
   saved(task?: string) { for (const t of [...full]) if (!task || t === task) { const { on, all, away } = of(t); put(t, on, all, away) } return task ? !full.has(task) : !full.size },
   /// The window of this chat closed and gave what stood in it. That counts, also when it can't be written down here.
   back(task: string, draft?: Record<string, string> | null) {
+    lastWords.again?.(task)
     chats.delete(task); full.delete(task)
     const v = draft?.[keyOf(task)]
     if (draft && v === undefined) keep.set(keyOf(task), null)
