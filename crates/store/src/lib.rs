@@ -88,6 +88,9 @@ pub struct Extra {
     /// The chat is back already, and the files aren't yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub going: Option<Going>,
+    /// A few bits of a hash of the words and files that `Task::send` came with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<u16>,
 }
 
 /// Only the destination. The handover text itself lives in the masked chat line.

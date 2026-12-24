@@ -584,6 +584,8 @@ after_plan?: Setting | null,
 account?: string | null, 
 /**
  * The window's own ID for this send, kept on the task as `Task::send`. The window finds the task by it after a crash.
+ * The same ID again starts nothing: the reply is the task that it started, also when that is deleted now. With other
+ * words or files it's refused.
  */
 send?: string | null, 
 /**
@@ -1979,6 +1981,8 @@ after_plan?: Setting | null,
 account?: string | null, 
 /**
  * The window's own ID for this send, kept on the task as `Task::send`. The window finds the task by it after a crash.
+ * The same ID again starts nothing: the reply is the task that it started, also when that is deleted now. With other
+ * words or files it's refused.
  */
 send?: string | null, 
 /**

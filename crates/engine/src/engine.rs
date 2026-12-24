@@ -5,7 +5,7 @@ use crate::subagents::{self, Subagents};
 use crate::task::{self, Worker};
 use crate::terms::Terms;
 use crate::tree::Trees;
-use crate::{checks, files};
+use crate::{checks, files, once};
 use crate::{problem, recover, time};
 use git::Git;
 use protocol::*;
@@ -1876,6 +1876,10 @@ impl Engine {
         solve: Option<Solve>,
         spot: Option<Spot>,
     ) -> Result<Reply, Problem> {
+        // First of all: what counted then, such as the time of a schedule, can be over now.
+        if let Some(task) = self.started(&call)? {
+            return Ok(Reply::Task { task });
+        }
         let (call, scheduled) = match call {
             Call::TaskSchedule {
                 project,
@@ -1975,6 +1979,8 @@ impl Engine {
             let text = "Choose if it works in the folder or in its own copy.";
             return Err(problem(text, None));
         }
+        let send = once::number(send);
+        let said = send.is_some().then(|| once::words(&text, &files));
         let first = task::message(text, files, When::AfterStep)?;
         let from = crate::branches::begin(self, project.as_ref(), works, from)?;
         let chat = time::new_id();
@@ -2057,7 +2063,7 @@ impl Engine {
             head: None,
             behind: None,
             // Only to find the task again. A send ID is short, so anything else is left out.
-            send: send.filter(|s| !s.is_empty() && s.len() <= 100),
+            send,
             spot,
             from,
         };
@@ -2078,6 +2084,7 @@ impl Engine {
             at: None,
             kept: vec![],
             going: None,
+            said,
         };
         // It waits from the first moment that it's saved, so nothing of it starts first.
         if scheduled.is_none()
@@ -2100,11 +2107,13 @@ impl Engine {
             }
             None => None,
         };
-        if let Err(p) = self.register_task(&task, extra, folder) {
-            if note.is_some() {
-                let _ = self.store.drop_chat(&task.chat);
-            }
-            return Err(p);
+        let there = self.register_task(&task, extra, folder);
+        if !matches!(there, Ok(None)) && note.is_some() {
+            let _ = self.store.drop_chat(&task.chat);
+        }
+        // The same send was a moment earlier, and this one was only getting ready.
+        if let Some(task) = there? {
+            return Ok(Reply::Task { task });
         }
         if let Some(event) = note {
             self.hub.change(Change::Event { event });
@@ -2114,13 +2123,17 @@ impl Engine {
     }
 
     /// Preparing the folder or branch can take time. Recheck before claiming any attachments.
+    /// Some: its number started that task meanwhile, and nothing was saved now.
     pub(crate) fn register_task(
         &self,
         task: &Task,
         extra: Extra,
         folder: Option<&str>,
-    ) -> Result<(), Problem> {
+    ) -> Result<Option<Task>, Problem> {
         let guard = lock(&self.project_changes);
+        if let Some(there) = self.started_with(task.send.as_deref(), extra.said)? {
+            return Ok(Some(there));
+        }
         if task.works != WorksIn::Alone {
             self.checked_project(&task.project, folder)?;
         }
@@ -2133,7 +2146,7 @@ impl Engine {
         self.hub.change(Change::Task { task: task.clone() });
         drop(guard);
         self.count_tasks(&task.project);
-        Ok(())
+        Ok(None)
     }
 }
 
@@ -2394,6 +2407,30 @@ mod tests {
         assert!(e.hub.task(&task.id).is_none());
         assert!(e.store.tasks().unwrap().is_empty());
         assert!(lock(&e.extras).is_empty());
+    }
+
+    /// Both starts looked before the other one was saved.
+    #[tokio::test]
+    async fn two_starts_with_one_number_that_got_ready_together_are_one_task() {
+        let data = tempfile::tempdir().unwrap();
+        let e = Engine::open(data.path(), true).unwrap();
+        let mut task = failed();
+        task.works = WorksIn::Alone;
+        task.project = String::new();
+        task.send = Some("one".into());
+        let said = |n| Extra {
+            said: Some(n),
+            ..Extra::default()
+        };
+        assert_eq!(e.register_task(&task, said(1), None).unwrap(), None);
+        let mut second = task.clone();
+        (second.id, second.chat) = ("second".into(), "second-chat".into());
+        let there = e.register_task(&second, said(1), None).unwrap();
+        assert_eq!(there.map(|t| t.id), Some(task.id.clone()));
+        assert!(e.register_task(&second, said(2), None).is_err());
+        assert!(e.hub.task(&second.id).is_none());
+        assert_eq!(e.store.tasks().unwrap().len(), 1);
+        assert_eq!(lock(&e.extras).len(), 1);
     }
 
     #[tokio::test]
