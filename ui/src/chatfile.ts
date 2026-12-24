@@ -79,7 +79,7 @@ export function chatFile(rows: Row[], from: From): string {
     case 'say': if (r.text.trim()) { agent(); out.push(closed(r.text)) } break
     case 'plan': agent(); out.push(`### ${shownName(r.title)}`, closed(r.text)); break
     case 'work': { const t = r.items.map(item).filter(Boolean).join('\n').replace(/\n{3,}/g, '\n\n').trim(); if (t) { if (!r.own) agent(); else out.push('Your own checks:'); out.push(t) } break }
-    case 'line': { const t = shownName(`${r.soft} ${r.text}`.trim()); if (t) out.push(`*${t.replace(/([*_`\\])/g, '\\$1')}*`); break }
+    case 'line': { const t = shownName(`${r.soft} ${r.text}`.trim()); if (t) out.push(`*${t.replace(/([*_`\\])/g, '\\$1')}*`); if (r.icon === 'note' && r.raw) out.push(closed(r.raw)); break }
     case 'pics': if (r.files.length) { agent(); out.push(`Pictures: ${names(r.files)}`) } break
     // Getting the copy ready and the times under an answer say nothing about the talk.
     case 'ready': case 'foot': break

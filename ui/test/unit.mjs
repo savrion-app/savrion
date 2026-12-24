@@ -137,7 +137,9 @@ test('getting the copy ready is one row, under your first message, and late outp
 })
 test('a note of Savrion is a quiet line, not the agent', () => {
   const r = new Rows(); r.add(e('note', { text: 'Links to folders outside the project are not in the copy.' }))
-  assert.deepEqual(r.list.map((x) => [x.k, x.k === 'line' && x.text]), [['line', 'Links to folders outside the project are not in the copy.']])
+  assert.deepEqual(r.list.map((x) => [x.k, x.k === 'line' && x.text, x.raw]), [['line', 'Links to folders outside the project are not in the copy.', undefined]])
+  const old = new Rows(); old.add(e('note', { text: 'The old one is kept here:\n\n# Steps:\n\n1. Sand' }))
+  assert.deepEqual(old.list.map((x) => [x.text, x.raw]), [['The old one is kept here:', '# Steps:\n\n1. Sand']], 'a long text opens with a click, and nothing of it is lost')
 })
 test('the change on a permission card hides nothing', async () => {
   const { changes, whereOf } = await load('wants.tsx'), to = (d, f = 'a.ts') => changes(d, f).map((c) => c.sign + c.text)

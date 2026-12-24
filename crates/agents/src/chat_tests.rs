@@ -516,6 +516,20 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
         t.done("a", true);
         t
     };
+    // A plan that was shown stands in the chat already, so it isn't saved there once more.
+    let mut t = asked_once();
+    t.streams_leaving("b", &json!({ "plan": two }));
+    t.permission("b", "ExitPlanMode", in_file(&one));
+    let note = |o: &Out| {
+        matches!(
+            o,
+            Out::Body {
+                body: Body::Note { .. },
+                ..
+            }
+        )
+    };
+    assert!(!t.told().iter().any(note));
     // The new one is an answer. Claude hears that its file is old, and writes it again.
     let mut t = asked_once();
     t.says(words(&two));
@@ -553,6 +567,19 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
         let (_, q) = t.leaves_plan("c", json!({}), in_file(&one));
         assert_eq!(plan_of(&q), whole(&both(&one, said)));
     }
+    // It says the plan of its file again, with a few words before it. That is no other plan, so it stands there once.
+    let again = format!("Here is the plan:\n\n{two}");
+    let mut t = asked_once();
+    t.writes_plan("w", &two);
+    t.says(words(&again));
+    let (_, q) = t.leaves_plan("b", json!({}), in_file(&two));
+    assert_eq!(plan_of(&q), whole(&again));
+    let again = format!("The plan is the same:\n\n{one}");
+    let mut t = asked_once();
+    t.sent_back_unseen("b", &one);
+    t.says(words(&again));
+    let (_, q) = t.leaves_plan("c", json!({}), in_file(&one));
+    assert_eq!(plan_of(&q), whole(&again));
     // It writes its file and sums it up. The summary never takes the place of the plan.
     let mut t = asked_once();
     t.writes_plan("w", &two);
@@ -575,6 +602,25 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
     assert_eq!(plan_of(&q), whole(&two));
     let yes = t.says_of_plan(ask, Some("start"), None);
     assert_eq!(yes["updatedInput"]["plan"], json!(two));
+    // The user never saw what is in that file. It's saved in the chat before anybody can press Start. After that it's there.
+    let mut t = Test::new(Setting::PlanFirst);
+    let unseen = "# Shed\n\n1. Clear the ground\n2. Pour the floor\n3. Put up the walls";
+    let input = json!({ "plan": "In short:\n\n1. Sand\n2. Paint" });
+    for (step, notes) in [("a", 1), ("b", 0)] {
+        t.streams_leaving(step, &input);
+        t.permission(step, "ExitPlanMode", in_file(unseen));
+        let told = t.told();
+        let note = |o: &Out| matches!(o, Out::Body { body: Body::Note { text }, .. } if text.ends_with(unseen));
+        assert_eq!(told.iter().filter(|o| note(o)).count(), notes);
+        let asks = told.iter().position(|o| matches!(o, Out::Ask { .. }));
+        assert!(told.iter().position(note) < asks);
+        let ask = told.into_iter().find_map(|o| match o {
+            Out::Ask { ask, .. } => Some(ask),
+            _ => None,
+        });
+        t.says_of_plan(ask.unwrap(), None, Some("other"));
+        t.done(step, true);
+    }
     // Its whole plan is in the file, and the input is only about it. Or the other way around: the plan is its answer.
     for words_in in ["See the file.", "In short:\n\n1. Sand\n2. Paint"] {
         let mut t = asked_once();
@@ -630,13 +676,16 @@ fn an_old_plan_file_never_hides_a_newer_plan() {
     );
     t.permission("c", "ExitPlanMode", in_file(&one));
     let shown = t.told().into_iter().find_map(|o| match o {
-        Out::Ask { question, .. } => Some(question),
+        Out::Ask { ask, question, .. } => Some((ask, question)),
         _ => None,
     });
-    let q = shown.unwrap();
+    let (ask, q) = shown.unwrap();
     let from_file = (QuestionKind::Plan, Some(one.as_str()), vec!["start", AGAIN]);
     assert_eq!(plan_of(&q), from_file);
     assert!(q.parts[0].title.contains("plan file"));
+    // There was a plan, so Claude doesn't hear that none came.
+    let no = t.says_of_plan(ask, Some(AGAIN), None);
+    assert!(text(&no["message"]).contains("the whole plan again"));
     // It says why the plan is the same. Start writes what shows over the file, so the plan stays in there.
     for (said, streams) in [
         ("The plan is the same.", false),

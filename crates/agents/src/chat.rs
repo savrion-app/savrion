@@ -129,6 +129,8 @@ pub struct Chat {
     plan_written: bool,
     /// A question was sent back because that file was older than what Claude said. Once, so nobody waits forever.
     plan_sent_back: bool,
+    /// The plan that the user saw last, so it stands in the chat.
+    plan_shown: String,
     /// What it said when that question went back. Never hidden, also when it doesn't write its file after all.
     plan_kept: Option<String>,
     /// Claude's own list of what it does. It tells one change at a time.
@@ -340,6 +342,7 @@ impl Chat {
             plan_write: None,
             plan_written: false,
             plan_sent_back: false,
+            plan_shown: String::new(),
             plan_kept: None,
             todos: Default::default(),
             there: None,
@@ -1637,6 +1640,12 @@ impl Chat {
                     Ok(now) => now,
                     Err(why) => return self.refuse(request, false, why),
                 };
+                // Start writes this plan over that file, so the old text is saved in the chat first.
+                let old = file.trim();
+                if !plan.contains(old) && !self.plan_shown.contains(old) {
+                    self.note(format!("{OLD_STAYS}\n\n{old}"));
+                }
+                self.plan_shown = plan.clone();
             }
             // Claude Code tells Claude the plan of its file on a yes. It takes another one from us, and saves that there.
             if !file.trim().is_empty() && file.trim() != plan.trim() {
@@ -1799,6 +1808,8 @@ impl Chat {
         let doubt = unknown.then_some(FROM_FILE);
         let now = match old {
             Some(old) if said.is_empty() || old == said || (written && lines < 3) => (old, doubt),
+            // It said that plan again with a few words around it. All of it stands in there, so nothing is lost.
+            Some(old) if said.contains(&old) => (said, doubt),
             // A few words after it can be about it, or replace it.
             Some(old) if lines < 3 => (both(&old, &said), doubt),
             Some(_) if file.is_some() && !self.plan_sent_back => {
@@ -1821,7 +1832,8 @@ impl Chat {
                 let again = given.iter().any(|g| g.answers.iter().any(|a| a == AGAIN));
                 let said: Vec<String> = given.into_iter().filter_map(|g| g.text).collect();
                 let why = match said.join("\n") {
-                    _ if again => NO_PLAN.into(),
+                    _ if again && text(&input["plan"]).trim().is_empty() => NO_PLAN.into(),
+                    _ if again => WHOLE_PLAN.into(),
                     s if s.trim().is_empty() => {
                         "The user doesn't want to start with this plan.".into()
                     }
@@ -2097,6 +2109,10 @@ const GAVE_NONE: &str = "Claude is ready to start, but no plan came with its que
 const IS_SHORT: &str = "This is short for a plan. Start with it?";
 const NO_PLAN: &str = "The user saw no plan, because none came with this. Write the whole plan as your answer, and right after \
 it call ExitPlanMode again, without input.";
+const OLD_STAYS: &str = "When you start with the plan below, it takes the place of the one in Claude's plan file. The old one is \
+kept here:";
+const WHOLE_PLAN: &str = "The user wants to see the whole plan again. Write it to your plan file. Then call ExitPlanMode again, \
+without input.";
 const FROM_FILE: &str = "This plan comes from Claude's plan file. Start with it?";
 const UNKNOWN_PLAN: &str = "The user was not asked yet. If your plan changed, write the whole new plan to your plan file. Then \
 call ExitPlanMode again, without input.";

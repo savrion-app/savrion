@@ -24,6 +24,10 @@ const rows = [
   { k: 'foot', key: 'f', at: '', ms: 1, commit: null, files: 1 },
   { k: 'me', key: 'm:2', id: '2', text: 'Thanks', files: [], at: '2026-12-22T09:20:00', commit: null },
 ]
+test('an old plan that Savrion kept goes along', () => {
+  const kept = { k: 'line', key: 'n', icon: 'note', soft: '', text: 'The old one is kept here:', at: '', raw: '1. Sand\n2. Paint' }
+  assert.ok(chatFile([kept], from).includes('*The old one is kept here:*\n\n1. Sand\n2. Paint'))
+})
 test('a chat becomes a file that anybody can read', () => {
   assert.equal(chatFile(rows, from), `# Fix the login
 
