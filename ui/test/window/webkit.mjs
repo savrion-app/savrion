@@ -99,6 +99,13 @@ const STRIKE = (key, m) => {
   if (e.dispatchEvent(new KeyboardEvent('keydown', k)) && key === 'Enter' && e.tagName === 'INPUT' && e.form) { const b = [...e.form.elements].find((x) => x.type === 'submit'); if (b) b.click(); else e.form.requestSubmit() }
   e.dispatchEvent(new KeyboardEvent('keyup', k))
 }
+/// Puts text in a box. A Mac makes other quotes, dashes and dots of what is typed there. A test that says exactly what an agent gets has
+/// to put those in as they are, without that.
+const PUT = (t) => {
+  const e = document.activeElement
+  if (!/["']|--|\.\.\./.test(t) || !['INPUT', 'TEXTAREA'].includes(e?.tagName)) return document.execCommand('insertText', false, t)
+  e.setRangeText(t, e.selectionStart, e.selectionEnd, 'end'); e.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: t }))
+}
 /// Talks to mac-drive.m: a line of JSON for each question and each answer.
 export function passed(socket) {
   let n = 0, rest = '', over = null; const wait = new Map(), all = (e) => { over = e; for (const w of wait.values()) w.no(e); wait.clear() }
@@ -106,6 +113,7 @@ export function passed(socket) {
   socket.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); for (const l of lines) { const m = JSON.parse(l), w = wait.get(m.id); wait.delete(m.id); if (m.wrong) w?.no(new Error(m.wrong)); else w?.ok(m.value) } })
   const tell = (m) => new Promise((ok, no) => { if (over) return no(over); const id = ++n, t = setTimeout(() => { wait.delete(id); no(new Error(`No answer to ${str(m).slice(0, 120)}`)) }, 30_000); wait.set(id, { ok: (v) => { clearTimeout(t); ok(v) }, no: (e) => { clearTimeout(t); no(e) } }); socket.write(str({ id, ...m }) + '\n') })
   const page = pageOf({ tell: (words, body) => tell({ do: 'run', code: body, ...(words !== null && { frame: words }) }), shot: (file) => tell({ do: 'shot', file }), front: () => tell({ do: 'front' }), mouse: (x, y, type = 'click') => page.run(PRESS, x, y, type !== 'click'), right: (x, y) => page.run(RIGHT, x, y), key: (key, m = {}) => page.run(STRIKE, key, m), close: () => socket.end() })
+  page.type = (text) => page.run(PUT, text)
   return page
 }
 async function onMac({ program, top, said, env }) {
