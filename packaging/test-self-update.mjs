@@ -337,7 +337,8 @@ function kept() {
   for (const name of readdirSync(data, { recursive: true }).sort()) { const s = lstatSync(join(data, name)); all[name] = [s.mode, s.size, s.mtimeMs, s.isFile() ? sum(join(data, name)) : ''].join() }
   return all
 }
-const MESSAGE = [/needs macOS 13\.3 or newer/, /This Mac has 12\.7\. Some parts won.?t work/]
+/// What is always read from the picture. A short second line can be missed, and the test in older_mac.rs has the whole text.
+const MESSAGE = [/Savrion needs macOS 13\.3/, /This Mac has 12\.7\. Some parts/]
 
 /// From a released version to this one, on a Mac that says that it has macOS 12.7. Quit leaves everything as it was, also for the
 /// released version when somebody puts that back. Open anyway opens Savrion, and isn't asked again for this version.
