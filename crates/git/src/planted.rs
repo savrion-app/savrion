@@ -92,9 +92,8 @@ pub fn stopped(name: &str, files: &[String]) -> Problem {
         [one, rest @ ..] => format!(" for {one} and {} more", rest.len()),
     };
     let text = format!(
-        "This repository has a program of its own{some}: the Git setting filter.{name}. Savrion doesn't start programs \
-         that a repository brings along, and without it the files would be saved wrong. Nothing was changed. Use Git itself \
-         for this."
+        "This repository has a program of its own{some}: the Git setting filter.{name}. Savrion didn't start \
+         it, and without it the files would be saved wrong. Nothing was changed. Use Git itself for this."
     );
     problem(ProblemKind::Git, &text, (!files.is_empty()).then(|| files.join("\n")))
 }

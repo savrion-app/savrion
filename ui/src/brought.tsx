@@ -29,7 +29,7 @@ export function BroughtWindow({ project, all, close }: { project: Id; all?: bool
   }
   const title = `What ${name} brings along`, turn = (id: string) => setOut((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n })
   return <Dialog label={title} close={() => close(false)} className="fold-d bro"><h2>{title}</h2>
-    <p>Whoever made this project made these too. A skill tells an agent what to do, and an app is a program that runs on this computer with your rights. Nothing of them is used until you say yes. When one changes, you’re asked about that one again.{list.some((i) => i.kind === 'server' && !/^https?:/.test(i.runs[0] ?? '')) && ' Of an app that covers how it starts and the files named there, not other files that those load.'}</p>
+    <p>Whoever made this project made these too. A skill tells an agent what to do, and an app is a program that runs on this computer with your rights. Claude Code and Codex start without them until you say yes. When one changes, you’re asked about that one again.{list.some((i) => i.kind === 'server' && !/^https?:/.test(i.runs[0] ?? '')) && ' Of an app that covers how it starts and the files named there, not other files that those load.'}</p>
     {b && !list.length && <p>There is nothing to answer now.</p>}
     <ul className="bro-l">{list.map((i) => <li key={i.id}><label><input type="checkbox" checked={!i.no && !out.has(i.id)} disabled={!!i.no} onChange={() => turn(i.id)} />
       <span><b dir="auto">{shownName(i.name)}</b><em>{i.kind === 'server' ? 'App' : 'Skill'}{i.state === 'changed' && ', changed since your yes'}</em>{i.about && <small dir="auto">{shownName(i.about)}</small>}</span>{i.agents.map((a) => <AgentLogo key={a} a={a} z={16} />)}</label>
