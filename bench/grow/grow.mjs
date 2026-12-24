@@ -25,6 +25,14 @@ await withWindow(() => '<!doctype html>', async (w) => {
     await t.main.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); if (await t.run('innerWidth') < 1200) await t.main.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 0, mobile: false })
   } else page = list().find((x) => x[1] === 'web-page')[0]
   if (process.env.PLAIN) await t.run(`(() => { const d = document.documentElement.dataset; delete d.glass; d.motion = 'off' })()`)
+  // HOW: one thing of the page changed, to see which one lets it grow.
+  const hows = {
+    glass: `delete document.documentElement.dataset.glass`, motion: `document.documentElement.dataset.motion = 'off'`, less: `document.documentElement.dataset.motion = 'less'`,
+    noanimate: `Element.prototype.animate = function (f, o) { const a = new Animation(), ms = typeof o === 'number' ? o : o?.duration ?? 0; setTimeout(() => a.onfinish?.(new Event('finish')), ms); return a }`,
+    cancel: `(() => { const was = Element.prototype.animate; Element.prototype.animate = function (...x) { const a = was.apply(this, x); a.addEventListener('finish', () => setTimeout(() => a.cancel())); return a } })()`,
+    nowill: `document.head.append(Object.assign(document.createElement('style'), { textContent: '* { will-change: auto !important }' }))`, nocss: `document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { animation: none !important; transition: none !important }' }))`,
+  }
+  for (const h of (process.env.HOW ?? '').split(' ').filter(Boolean)) { if (!hows[h]) throw new Error('no such way: ' + h); await t.run(`(() => { ${hows[h]}; return 1 })()`); log('changed: ' + h) }
   log('look: ' + str(await t.run(`({ ...document.documentElement.dataset, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, agent: navigator.userAgent, gc: typeof $vm !== 'undefined' && typeof $vm.gc })`).catch((e) => e.message)))
   const own = (what) => Object.fromEntries(list().filter((x) => /^(web|engine|window)/.test(x[1])).map((x) => [x[1], MB(x[3])])), counts = async () => { const m = windows && Object.fromEntries((await p.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value])); return { elements: await t.run(`document.getElementsByTagName('*').length`), ...(m && { heap: MB(m.JSHeapUsedSize), heap_all: MB(m.JSHeapTotalSize), nodes: m.Nodes, documents: m.Documents, listeners: m.JSEventListeners }) } }
   const measure = async (name) => {
@@ -47,9 +55,9 @@ await withWindow(() => '<!doctype html>', async (w) => {
   if (process.env.OPENS) {
     // The page opens its own chats, without a question of the test in between: does that go on growing, and does the size of a chat matter?
     for (const k of process.env.OPENS === 'small' ? Array(6).fill('stream 5') : ['stream 40', 'long 300', 'stream 40', 'long 300', 'stream 40', 'long 300']) await chat(k); await fresh(); await measure('six chats')
-    for (let i = 1; i <= 6; i++) {
+    for (let i = 1; i <= 4; i++) {
       const n = await t.run(`(() => { window.opens = 0; const l = ${str(made.map((c) => c.task))}; const go = () => { if (window.opens >= 300) return; document.querySelector('.nav.task[data-key="' + l[window.opens++ % l.length] + '"]')?.click(); setTimeout(() => { const c = document.querySelector('[data-chat]'); if (c) c.scrollTop = 0; setTimeout(go, 150) }, 150) }; go(); return l.length })()`)
-      await sleep(300 * 310 + 8000); log('opened ' + await t.run('window.opens') + ' of ' + n); await fresh(); await measure(`opened ${i * 300} times by the page itself`)
+      await sleep(300 * 310 + 8000); log(`opened ${await t.run('window.opens')} times, moving now: ${await t.run('document.getAnimations().length')}, look: ${str(await t.run('({ ...document.documentElement.dataset })'))}, of ` + n); await fresh(); await measure(`opened ${i * 300} times by the page itself`)
     }
     return
   }
