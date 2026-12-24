@@ -1,0 +1,56 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: text-back-full"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / Texts of a chat that comes back"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "Texts of a chat that comes back"
+        run: |
+          set +e; bad=0; cd ui; D="$PWD"; demo() { npx --no-install vite build --mode demo --outDir "$D/$1" --emptyOutDir --logLevel error; }
+          npx --no-install tsc --noEmit -p .; r=$?; echo "STEP types $r"; [ $r = 0 ] || bad=1
+          demo d-new; cp src/drafts.ts keep.ts; git fetch -q --depth=1 origin 13d14cc37624bca0ef09288917f47fcc3af25968; git show 13d14cc37624bca0ef09288917f47fcc3af25968:ui/src/drafts.ts > src/drafts.ts || echo "OLD NOT FOUND"; cmp -s src/drafts.ts keep.ts && echo "NOT CHANGED"; demo d-old; cp keep.ts src/drafts.ts
+          for t in 'own window' 'two back'; do for i in 1 2; do SAVRION_DEMO="$D/d-old" node test/work.mjs "$t"; echo "STEP must be red $t $i $?"; done; done
+          for t in 'own window' 'two back'; do for i in 1 2 3; do SAVRION_DEMO="$D/d-new" node test/work.mjs "$t"; r=$?; echo "STEP $t $i $r"; [ $r = 0 ] || bad=1; done; done
+          for t in work edit-kept windows; do SAVRION_DEMO="$D/d-new" node test/$t.mjs; r=$?; echo "STEP $t $r"; [ $r = 0 ] || bad=1; done
+          npm test; r=$?; echo "STEP npm test $r"; [ $r = 0 ] || bad=1; exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / npm test for the texts"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "npm test for the texts"
+        run: |
+          set +e; cd ui; npm test; r=$?; echo "STEP npm test $r"; exit $r
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
