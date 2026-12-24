@@ -155,3 +155,15 @@ fn an_undo_of_names_with_a_colon_or_a_backslash() {
         assert_same(&outside, &beside(&w));
     }
 }
+
+/// A space and a quote are letters in a name there.
+#[cfg(unix)]
+#[test]
+fn a_name_is_taken_as_it_is() {
+    let w = World::new();
+    let names = ["a.mov", "a.mov ", " a.mov", "'a.mov'"];
+    names.iter().for_each(|n| write(&w.user, n, "x"));
+    for n in names {
+        assert_eq!(git::matching(&w.user, n, true), [w.user.join(n)], "{n:?}");
+    }
+}

@@ -175,7 +175,8 @@ fn folders_that_have_the_name_of_packages() {
     large(&w.user.join("Pods/episode 1.wav"), 101_000_000);
     let r = Room::new(w);
     r.message(A);
-    let got = r.w.git.desk_rescue(&r.desk, &A.to_string(), "t", &["Pods".into()], false).unwrap();
+    let got =
+        r.w.git.desk_rescue(&r.desk, &A.to_string(), "t", &git::matching(&r.w.user, "Pods", true), false).unwrap();
     assert_eq!(got.went, ["Pods"]);
 }
 

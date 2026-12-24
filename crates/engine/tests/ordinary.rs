@@ -301,3 +301,49 @@ async fn the_file_with_a_backslash_in_its_name_is_kept() {
         );
     }
 }
+
+/// For each command the file that it deletes, and one with almost the same name. The first is kept, or the command doesn't
+/// run. The second stays where it is.
+#[cfg(unix)]
+async fn keeps(rows: &[(&str, &str, &str)]) {
+    let mut wrong = vec![];
+    for (command, first, second) in rows {
+        let p = Place::new();
+        let _engine = p.start("50");
+        let mut w = p.window().await;
+        let task = begin(&p, &mut w, true).await;
+        std::fs::write(p.project().join("name.txt"), "film.mov\n").unwrap();
+        let (first, second) = (p.project().join(first), p.project().join(second));
+        large(&first);
+        large(&second);
+        let (no, went) = run(&mut w, &task, command).await;
+        let kept = !first.exists() && went.iter().any(|f| first.ends_with(f))
+            || !no.is_empty() && first.exists();
+        if !kept || !second.exists() {
+            wrong.push(format!("{command}\n   {no:?} {went:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// On Mac and Linux these are letters in a name too.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_name_with_a_space_or_a_question_mark_is_kept() {
+    keeps(&[
+        (r#"rm "raw/a.mov ""#, r"raw/a.mov ", r"raw/a.mov"),
+        (r#"rm 'raw/ a.mov'"#, r"raw/ a.mov", r"raw/a.mov"),
+        (r#"cd raw && rm ' a.mov'"#, r"raw/ a.mov", r"raw/a.mov"),
+        (
+            r#"find raw -name 'Why\?.mov' -delete"#,
+            r"raw/Why?.mov",
+            r"raw/Why1.mov",
+        ),
+        (
+            r#"find raw -name 'a.mov ' -delete"#,
+            r"raw/a.mov ",
+            r"raw/a.mov",
+        ),
+    ])
+    .await;
+}
