@@ -1,0 +1,35 @@
+// A press by hand from before Stop was on the screen isn't meant for it, however late a slow computer comes to it. A press on a Stop that is seen works at once.
+import assert from 'node:assert/strict'
+import { until, wait, withEdge } from './edge.mjs'
+
+await withEdge(async (p) => {
+  const stop = `document.querySelector('.chat .box .send[aria-label=Stop]')`, stops = () => p.run(() => window.said.filter((c) => c === 'task.stop').length)
+  /// `at`: when the hand pressed, in seconds. The page can hear of it much later.
+  const press = async ([x, y], at = Date.now() / 1000) => { for (const type of ['mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, timestamp: at }) }
+  /// Sends a message by hand to a task that is done. The engine answers only after `ms`, so Stop comes that late.
+  const send = async (ms) => {
+    await p.size(1100, 760); await p.open('?full'); await until(p, 'document.documentElement.dataset.parts !== undefined', 'every screen')
+    await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Fix double')).click())
+    await until(p, `document.querySelector('.review .bar .b, .chat .box textarea')`, 'the task'); await p.run(() => [...document.querySelectorAll('.review .bar .b')].find((b) => b.innerText.startsWith('Chat'))?.click())
+    await until(p, `document.querySelector('.chat .box textarea')`, 'the box'); await p.settled(); await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.type('Also log the order'); await wait(300)
+    await p.run((ms) => {
+      const enqueue = window.queueMicrotask.bind(window), held = []; let hold = false; window.said = []; window.clicks = []
+      addEventListener('click', (e) => window.clicks.push({ on: e.target.closest('.send')?.ariaLabel, ago: Math.round(performance.now() - e.timeStamp) }), true)
+      window.queueMicrotask = (fn) => { if (hold && String(fn).includes('structuredClone')) held.push(fn); else enqueue(fn) }
+      window.heard = (r) => { window.said.push(r.cmd); if (r.cmd === 'task.send') { hold = true; setTimeout(() => { hold = false; for (const f of held.splice(0)) enqueue(f) }, ms) } }
+    }, ms)
+    const at = await p.run(() => { const r = document.querySelector('.chat .box .send[aria-label=Send]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })
+    const t = Date.now() / 1000; await press(at, t); await until(p, `!!${stop}`, 'Stop'); return { at, t }
+  }
+
+  // The second press, 0.7 s after Send, is a press of its own. Stop came only after it, and the page hears of the press later still.
+  let { at, t } = await send(1500); await wait(300); await press(at, t + 0.7); await wait(150)
+  const [, second] = await p.run(() => window.clicks); assert.equal(second.on, 'Stop'); assert.ok(second.ago > 700, `the page heard of it later: ${second.ago} ms`)
+  assert.equal(await stops(), 0, 'pressed before Stop was there: the agent works on')
+  await press(at); await until(p, () => window.said.includes('task.stop'), 'the next press stops', 5000); assert.equal(await stops(), 1)
+
+  // Keys stay as they are: Enter on the button stops, also when Stop has only just come.
+  await send(1000); await p.run(`${stop}.click()`); await until(p, () => window.said.includes('task.stop'), 'the button from the keyboard stops at once', 5000)
+  await send(1000); await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.key('Escape'); await until(p, () => window.said.includes('task.stop'), 'Escape stops at once', 5000)
+  console.log('a press from before Stop was seen doesn’t stop, the next one and the keys do')
+})
