@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { until, wait, withEdge } from './edge.mjs'
+import { late, until, wait, withEdge } from './edge.mjs'
 
 const str = JSON.stringify, shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
@@ -11,19 +11,19 @@ const csp = JSON.parse(readFileSync(join(import.meta.dirname, '../../apps/deskto
 await withEdge(async (p) => {
   const box = (title) => `[...document.querySelectorAll('[data-chat] .drawn')].find((b) => b.querySelector('figcaption')?.innerText.startsWith(${str(title)}))`
   const show = async (title) => {
-    // Only what can be seen is drawn. A chat that just opened may still settle at its end, so it looks from the top down a few times.
-    for (let t = 0; t < 4; t++) for (let y = 0; !(await p.run(`!!(${box(title)})`)) && y < 5000; y += 350) { await p.run((y) => { document.querySelector('[data-chat]').scrollTop = y }, y); await wait(y ? 60 : 250) }
-    await until(p, box(title), title); await p.run(`${box(title)}.scrollIntoView({ block: 'center' })`); await wait(250)
+    // Only what can be seen is drawn. A chat that just opened may still settle at its end, so it looks from the top down, again and again.
+    const t = Date.now(); for (let y = 0; !(await p.run(`!!(${box(title)})`)) && Date.now() - t < 25_000; y = y < 4900 ? y + 350 : 0) { await p.run((y) => { document.querySelector('[data-chat]').scrollTop = y }, y); await wait(y ? 60 : 250) }
+    await until(p, box(title), title, 1000); late(t, title); await p.run(`${box(title)}.scrollIntoView({ block: 'center' })`); await wait(250)
   }
   const at = (s) => p.run(`(() => { const r = ${s}.getBoundingClientRect(); return [r.x, r.y, r.width, r.height] })()`)
   const mouse = (type, x, y) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 })
   const click = async (s) => { const [x, y, w, h] = await at(s); await mouse('mouseMoved', x + w / 2, y + h / 2); await mouse('mousePressed', x + w / 2, y + h / 2); await mouse('mouseReleased', x + w / 2, y + h / 2); await wait(150) }
   const text = (s) => p.run(`${s}?.innerText.replace(/\\s+/g, ' ').trim() ?? ''`), shot = async (name) => { if (shots) { await wait(250); writeFileSync(join(shots, name + '.png'), await p.shot()) } }
   const open = async ({ w = 1366, h = 900, theme = 'dark', q = '' } = {}) => {
-    await p.size(w, h); await p.media({ 'prefers-color-scheme': theme }); await p.open(`?full&still&visuals${q}`)
+    const t = Date.now(); await p.size(w, h); await p.media({ 'prefers-color-scheme': theme }); await p.open(`?full&still&visuals${q}`)
     await until(p, `document.querySelector('.show-side, .nav.task')`, 'the window'); await p.run(() => { if (!document.querySelector('.nav.task')) document.querySelector('.show-side').click() })
     await until(p, `[...document.querySelectorAll('.nav.task')].some((b) => b.title.startsWith('Charts in answers'))`, 'the task'); await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Charts in answers')).click())
-    await until(p, `document.querySelector('[data-chat] :is(.drawn, .vz-no)')`, 'the answers'); await wait(300)
+    await until(p, `document.querySelector('[data-chat] :is(.drawn, .vz-no)')`, 'the answers'); late(t, 'the load'); await wait(300)
   }
   const part = async (name, f) => { await f(); assert.deepEqual(p.errors.splice(0), [], name); console.log(`ok  ${name}`) }
 

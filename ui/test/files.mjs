@@ -1,15 +1,15 @@
 // Files in the box: what they are, how large, a password, and what can't be read. node test/files.mjs, after npm run demo
 import assert from 'node:assert/strict'
-import { wait, withEdge } from './edge.mjs'
+import { late, until as waits, wait, withEdge } from './edge.mjs'
 
-const until = async (p, js, what) => { for (let i = 0; i < 100; i++) { if (await p.run(js)) return; await wait(50) } throw new Error(`${what} never came. Chips: ${await p.run(`document.querySelector('.box')?.innerText`)}`) }
+const until = (p, js, what) => waits(p, js, what).catch(async (e) => { if (!e.hung) e.message += `. Chips: ${await p.run(`document.querySelector('.box')?.innerText`)}`; throw e })
 await withEdge(async (p) => {
   const chips = () => p.run(() => [...document.querySelectorAll('.box .chip')].map((c) => c.innerText.replace(/\s+/g, ' ').trim())), lines = () => p.run(() => document.querySelector('.chip-l')?.innerText.replace(/\s+/g, ' ').trim() ?? '')
   const drop = (...f) => p.run(`dropFiles(${JSON.stringify(f.map((n) => 'C:\\Users\\sam\\Documents\\' + n))})`), chip = (t) => until(p, `[...document.querySelectorAll('.box .chip')].some((c) => c.innerText.replace(/\\s+/g, ' ').includes(${JSON.stringify(t)}))`, t)
   const sent = () => p.run(`heard.sent ?? null`)
   const open = async (restart = false) => {
     // Keep both the browser origin and the demo's saved data only for a restart.
-    await p.open(restart ? '?full&still&keep' : '?full&still', restart); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the window')
+    const t = Date.now(); await p.open(restart ? '?full&still&keep' : '?full&still', restart); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the window'); late(t, 'the load')
     await p.run(`[...document.querySelectorAll('.side .nav, .side button')].find((b) => b.innerText.includes('Where do')).click()`); await until(p, `document.activeElement?.matches('.box textarea')`, 'the box')
     await p.run(`window.heard = (r) => { if (/task.say|task.send|message/.test(r.cmd)) heard.sent = r.args; (heard.all ??= []).push(r) }`)
   }

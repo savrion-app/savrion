@@ -1,11 +1,10 @@
 // Feedback opens a prefilled GitHub draft. Only the user publishes it.
 import assert from 'node:assert/strict'
-import { wait, withEdge } from './edge.mjs'
+import { late, until, wait, withEdge } from './edge.mjs'
 
-const until = async (p, js, what) => { for (let i = 0; i < 100; i++) { if (await p.run(`!!(${js})`)) return; await wait(50) } throw new Error(`${what} never came`) }
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 await withEdge(async (p) => {
-  const load = async (q) => { await p.open(q); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the window') }
+  const load = async (q) => { const t = Date.now(); await p.open(q); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the window'); late(t, `the load of ${q}`) }
   const click = async (s, t) => { await p.run(`[...document.querySelectorAll(${JSON.stringify(s)})].find((b) => b.innerText.includes(${JSON.stringify(t)}) || b.ariaLabel === ${JSON.stringify(t)}).click()`); await wait(120) }
   const settings = () => click('.side button', 'Settings'), find = async (t) => { await p.key('k', { ctrl: true }); await wait(300); await p.type(t); await wait(300); return p.run(`document.querySelector('[role=dialog]')?.innerText ?? document.body.innerText`) }
   await p.size(1440, 900)
