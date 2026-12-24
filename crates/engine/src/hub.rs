@@ -77,6 +77,7 @@ impl Hub {
             git: s.git.clone(),
             waits: s.waits.clone(),
             clashes: s.clashes.clone(),
+            once: true,
         };
         window.send(&Push::Snapshot { snapshot });
         for l in &s.live {

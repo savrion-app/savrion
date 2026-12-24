@@ -119,6 +119,7 @@ impl Clashes {
                     when: When::AfterStep,
                     until: None,
                     limit: None,
+                    send: None,
                 };
                 e.call(send, nobody());
             }

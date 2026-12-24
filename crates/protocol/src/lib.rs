@@ -714,7 +714,10 @@ pub enum Call {
     /// Deletes it for good, after the user agreed. The reply is `Done`.
     #[serde(rename = "held.delete")] HeldDelete { id: Id },
     /// `until` and `limit` hold it back, as `queue.hold` does: also when the agent has nothing to do.
-    #[serde(rename = "task.send")] TaskSend { task: Id, text: String, files: Vec<String>, when: When, #[serde(default)] #[ts(optional = nullable)] until: Option<Time>, #[serde(default)] #[ts(optional = nullable)] limit: Option<String> },
+    /// `send`: the window's own ID for this message, 26 letters and digits that begin with the time, as the engine's own IDs.
+    /// It becomes the ID in the queue and in the chat. The same ID again sends nothing: the reply is the task when the message
+    /// is there, and a problem when the user has it back or when the words are others. Only when `World::once` says so.
+    #[serde(rename = "task.send")] TaskSend { task: Id, text: String, files: Vec<String>, when: When, #[serde(default)] #[ts(optional = nullable)] until: Option<Time>, #[serde(default)] #[ts(optional = nullable)] limit: Option<String>, #[serde(default)] #[ts(optional = nullable)] send: Option<Id> },
     /// The user types in this chat. When its agent isn't there it starts now, so that it's ready at `task.send`. No message
     /// goes and nothing of a plan is used, and nothing shows it. When that can't be, nothing happens. The reply is `Done`.
     #[serde(rename = "task.warm")] TaskWarm { task: Id },
@@ -1345,7 +1348,10 @@ pub struct World { pub projects: Vec<Project>, pub tasks: Vec<Task>, pub agents:
     #[serde(default)] pub git: Option<Problem>,
     #[serde(default)] pub waits: Vec<Wait>,
     /// Tasks that change the same lines.
-    #[serde(default)] #[ts(as = "Option<Vec<TaskClash>>", optional)] pub clashes: Vec<TaskClash> }
+    #[serde(default)] #[ts(as = "Option<Vec<TaskClash>>", optional)] pub clashes: Vec<TaskClash>,
+    /// This engine knows `send` in `task.send`, so a message that comes again isn't sent twice. An older one says nothing and
+    /// takes no notice of it.
+    #[serde(default)] #[ts(as = "Option<bool>", optional)] pub once: bool }
 
 #[serde(tag = "is", rename_all = "snake_case")]
 pub enum Change {

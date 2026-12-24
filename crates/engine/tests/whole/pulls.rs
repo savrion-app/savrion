@@ -1493,6 +1493,7 @@ async fn existing_issue_chat_checks_the_reviewed_quote_before_accepting_it() {
         when: When::AfterStep,
         until: None,
         limit: None,
+        send: None,
     };
     let (path, _) = quote(&mut w, &project, issue()).await;
     h.edit(|all| all["GET user"]["body"]["login"] = json!("another"));
@@ -1549,6 +1550,7 @@ async fn existing_pull_chat_rejects_a_new_head_even_if_the_page_is_stale() {
         when: When::AfterStep,
         until: None,
         limit: None,
+        send: None,
     };
     let (other, _) = quote(
         &mut w,

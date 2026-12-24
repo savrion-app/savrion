@@ -1,9 +1,10 @@
-//! One press of Send is one number (`send`), and one number starts one task. When the answer got lost and the window asks
-//! again, it gets the task that is there already.
+//! One press of Send is one number (`send`), and one number starts one task or sends one message. When the answer got lost
+//! and the window asks again, it hears what came of it the first time.
 
 use crate::engine::Engine;
 use crate::hub::lock;
-use crate::problem;
+use crate::task::KEEP;
+use crate::{problem, time};
 use protocol::*;
 use sha2::{Digest, Sha256};
 
@@ -65,9 +66,43 @@ impl Engine {
     }
 }
 
+/// As long as a deleted task stays, a number that was taken back stays.
+pub fn forget_old(gone: &mut Vec<Id>) {
+    let now = time::millis_now();
+    gone.retain(|id| time::made(id).is_some_and(|at| at + KEEP > now));
+}
+
+/// Only for tests: a pretend Savrion ends at exactly this place, as when the computer loses its power.
+pub fn end_at(e: &Engine, place: &str) {
+    if e.fake && std::env::var("SAVRION_FAKE_END").is_ok_and(|wanted| wanted == place) {
+        std::process::exit(9);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_id_tells_when_it_was_made() {
+        let now = time::millis_now();
+        let made = time::made(&time::new_id()).unwrap();
+        assert!(made >= now && made < now + 60_000);
+        for no in [
+            "",
+            "one",
+            "01MAJQPJRRVK8NHJAVFZ8KR6H",
+            "81MAJQPJRRVK8NHJAVFZ8KR6H3",
+            "01MAJQPJRRVK8NHJAVFZ8KR6HU",
+        ] {
+            assert_eq!(time::made(no), None, "{no}");
+        }
+        let old = time::ulid(u128::from(now - KEEP - 1) << 80);
+        let new = time::new_id();
+        let mut gone = vec![old, new.clone(), "odd".into()];
+        forget_old(&mut gone);
+        assert_eq!(gone, [new]);
+    }
 
     #[test]
     fn other_words_or_files_are_seen() {

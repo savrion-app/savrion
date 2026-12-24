@@ -32,7 +32,7 @@ export function waiting(task: Task, chat: Chat): Mine[] {
     // Sent without internet: it stood there as sent, and now it waits.
     if (m.id && task.queue.some((q) => q.id === m.id && q.offline)) m.waits = true
     if (m.id || m.failed) continue
-    const q = task.queue.find((q) => !m.queued?.includes(q.id) && !chat.mine.some((x) => x.id === q.id) && q.text === m.text && q.files.join('\n') === m.files.join('\n'))
+    const q = m.send && world.once ? task.queue.find((q) => q.id === m.send) : task.queue.find((q) => !m.queued?.includes(q.id) && !chat.mine.some((x) => x.id === q.id) && q.text === m.text && q.files.join('\n') === m.files.join('\n'))
     if (q) { m.id = q.id; chat.keys.set(q.id, m.key); if (q.offline) m.waits = true }
   }
   // A message that already stands in the chat isn't waiting anymore. One that couldn't be sent is another message.
