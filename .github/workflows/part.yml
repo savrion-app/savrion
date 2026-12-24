@@ -1,0 +1,75 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: page-buttons"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / page"
+    runs-on: windows-2025
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "page"
+        run: |
+          set +e +o pipefail; mkdir -p out
+          say() { tee -a out/rows.txt; }
+          npm --prefix ui run check > out/types.txt 2>&1 && echo ok types | say || echo NOT RIGHT types | say
+          npm --prefix ui run demo > out/demo.txt 2>&1
+          node ui/test/see.mjs > out/whole.txt 2>&1 && echo ok the whole file | say || { echo NOT RIGHT the whole file | say; grep -E '^Error|Assertion' out/whole.txt | say; }
+          for i in 1 2 3 4 5 6 7 8 9 10; do for n in page page-steady; do node ui/test/see.mjs $n > out/$n$i.txt 2>&1 && echo ok $n | say || { echo NOT RIGHT $n | say; grep -E '^Error|Assertion' out/$n$i.txt | say; }; done; done
+          echo RED is right from here | say
+          red() { npm --prefix ui run demo > out/demo2.txt 2>&1; echo "== $1" | say; for i in 1 2 3; do node ui/test/see.mjs page-steady > out/red$i.txt 2>&1 && echo GREEN | say || grep -E '^Error|Assertion' out/red$i.txt | say; grep -A12 'actual:' out/red$i.txt | tr -d '\n' | cut -c1-300 | say; echo | say; done; git checkout -q -- ui/src/pageview.tsx; }
+          sed -i 's/setHeld({ script: false, net: false }); setAllow(/setAllow(/' ui/src/pageview.tsx; red 'the line stays for the draw after a yes'
+          sed -i 's/^    hold()$//' ui/src/pageview.tsx; red 'without the rest'
+          sed -i 's/^    if (back.current).*//' ui/src/pageview.tsx; red 'the keyboard is not brought back'
+          git fetch -q --depth 1 origin 3e45a5a2502b9c1720c2ccf3fd6864236dc18133; git checkout -q 3e45a5a2502b9c1720c2ccf3fd6864236dc18133 -- ui/src/pageview.tsx; red 'the window before'
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "win22 / real window"
+    runs-on: windows-2022
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "real window"
+        run: |
+          set +e +o pipefail; mkdir -p out
+          python -m pip install --disable-pip-version-check --quiet psutil Pillow
+          cargo build --release --locked -j 4 -p engine -p savrion > out/build.txt 2>&1 && cargo build --release --locked -j 4 -p agents --example pretend-acp >> out/build.txt 2>&1 || tail -20 out/build.txt
+          E2E_OUT=$PWD/out/e2e node ui/test/e2e/run.mjs target/release --only files,frames > out/flows.txt 2>&1; echo "files and frames: exit $?" >> out/rows.txt; tail -40 out/flows.txt; grep -E '^(ok|NOT|FAIL)|Error' out/flows.txt | cut -c1-250 >> out/rows.txt
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-win22, path: out, if-no-files-found: ignore, retention-days: 7 }
