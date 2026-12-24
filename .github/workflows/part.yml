@@ -1,0 +1,65 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: plan-focus"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / keyboard on a plan"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "keyboard on a plan"
+        run: |
+          set +e +o pipefail
+          mkdir -p out; end=0; cd ui
+          row() { echo "$1" | tee -a ../out/rows.txt; }
+          npx tsc --noEmit > ../out/types.txt 2>&1 && row "ok types" || { row "NOT RIGHT types"; tail -20 ../out/types.txt; end=1; }
+          build() { npm run demo > ../out/demo.txt 2>&1 || { row "NOT RIGHT demo"; tail -20 ../out/demo.txt; exit 1; }; }
+          build; ls dist-demo/assets demo/assets dist/assets 2>/dev/null | grep side-usage | tee -a ../out/rows.txt || true
+          for i in 1 2 3 4 5 6 7 8 9 10; do node test/keyboard.mjs > ../out/k$i.txt 2>&1 && row "ok keyboard $i" || { row "NOT RIGHT keyboard $i"; grep -m1 -A12 Error ../out/k$i.txt | tee -a ../out/rows.txt; end=1; }; done
+          red() { row "== red check: $1"; python - "$2" "$3" <<'P'
+          import sys,io
+          p='src/side.tsx'; s=io.open(p,encoding='utf8',newline='').read(); assert s.count(sys.argv[1])==1,s.count(sys.argv[1]); io.open(p,'w',encoding='utf8',newline='').write(s.replace(sys.argv[1],sys.argv[2]))
+          P
+          [ $? = 0 ] || { row "NOT RIGHT couldn't take it out"; end=1; return; }
+          build; for i in 1 2; do if node test/keyboard.mjs > ../out/red.txt 2>&1; then row "NOT RIGHT it stayed green"; end=1; else row "red, as it should be: $(grep -m1 -E 'Error' ../out/red.txt | cut -c1-200)"; fi; done; git checkout -q src/side.tsx; }
+          red "the new row doesn't get the focus" "queueMicrotask(() => all()[i]?.focus())" "void i"
+          red "the list takes back what went elsewhere" "!had.current.isConnected && " ""
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / npm test"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "npm test"
+        run: |
+          mkdir -p out; npm --prefix ui test > out/unit.txt 2>&1 && echo ok unit >> out/rows.txt || { echo NOT RIGHT unit >> out/rows.txt; grep -aE '✖' out/unit.txt | head -20 >> out/rows.txt; cat out/rows.txt; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
