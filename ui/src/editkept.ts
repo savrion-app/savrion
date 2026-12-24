@@ -24,8 +24,8 @@ function read(v: string | null): Kept {
   } catch { /* Not readable, so there is nothing to show. */ }
   return { on: typeof on === 'string' && all[on] ? on : null, all, away }
 }
-/// The text of files that isn't written yet: writes it now, or null when nothing waits. Only there once a file was opened to change (drafts.ts).
-export const lastWords: { write?: () => Promise<unknown> | null } = {}
+/// The text of files that isn't written yet: writes it now and says whether that worked, or null when nothing waits. Only there once a file was opened to change (drafts.ts).
+export const lastWords: { write?: () => Promise<boolean> | null } = {}
 /// Whether a field with changes stands open. A quiet update waits for that one, and not for what nobody sees: that is still there after it.
 export const inView = (v: string | null) => { const k = read(v); return k.on !== null && !k.away }
 /// `v`: what the storage had then. Another window may have changed it since, and then that counts.

@@ -28,11 +28,12 @@ async function change(f: (s: IDBObjectStore) => void) {
   const db = await open()
   await new Promise<void>((yes, no) => { const t = db.transaction('drafts', 'readwrite'); f(t.objectStore('drafts')); t.oncomplete = () => yes(); t.onerror = t.onabort = () => no(t.error) })
 }
+/// False: these words aren't kept.
 async function put(k: string) {
   clearTimeout(late.get(k)); late.delete(k)
   const d = all.get(k)
-  try { await change((s) => (d ? s.put({ ...d }, k) : s.delete(k))); if (drafts.bad) { drafts.bad = false; sDrafts.fire() } }
-  catch { if (d && !drafts.bad) { drafts.bad = true; sDrafts.fire() } }
+  try { await change((s) => (d ? s.put({ ...d }, k) : s.delete(k))); if (drafts.bad) { drafts.bad = false; sDrafts.fire() } return true }
+  catch { if (d && !drafts.bad) { drafts.bad = true; sDrafts.fire() } return !d }
 }
 
 let read: Promise<void> | null = null
@@ -61,6 +62,6 @@ export function moveDrafts(task: Id, from: string, to: string) {
 }
 /// Everything that still waits a moment, at once.
 export const flushDrafts = () => Promise.all([...late.keys()].map(put))
-lastWords.write = () => (late.size ? flushDrafts() : null)
+lastWords.write = () => (late.size ? flushDrafts().then((a) => a.every(Boolean)) : null)
 addEventListener('pagehide', () => void flushDrafts())
 document.addEventListener('visibilitychange', () => { if (document.hidden) void flushDrafts() })
