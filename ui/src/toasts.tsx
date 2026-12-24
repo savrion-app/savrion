@@ -5,7 +5,7 @@ import { fit, merging, slots, toastPlace } from './frame'
 import { B, Mark } from './kit/kit'
 import { Ring } from './kit/more'
 import { keep, sAny, useSignal, world } from './store'
-import { Deleting, intoOf, mergeNow } from './tasks'
+import { Deleting, intoOf, mergeNow } from './tasks-more'
 import type { Task } from './types'
 import { say, speak, sToast, type Told, told, unsay, useCol, useUi, useView, view } from './ui'
 
