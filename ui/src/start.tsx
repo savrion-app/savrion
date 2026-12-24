@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { scheduledVersion, useSchedule } from './schedule-loader'
 import { readNewAgain, RecoveredStarts } from './start-recovery'
 import type { Hold } from './prompt'
@@ -12,7 +12,7 @@ import { Planet, SendButton } from './kit/planet'
 import { mic } from './mic'
 import { icons as modeIcons } from './mode'
 import { shownName } from './shown'
-import { piece } from './part'
+import { later, piece } from './part'
 import { agentTells } from './paysay'
 import { own as starts } from './starts'
 import { agentName, agentPrefs, drop, elsewhere, isEarly, keep, modelOf, modelShort, shell, Signal, startEffort, useSignal, useWorld, world } from './store'
@@ -58,7 +58,7 @@ export function addProject(): Promise<Project | null> {
 /// Once there is a project, the same three ways stay here: from the project menu of a new task.
 const adding2 = { on: false, s: new Signal() }
 export const openAdd = () => { adding2.on = true; adding2.s.fire() }
-const AddDialog = lazy(() => import('./addproject'))
+const AddDialog = later(() => import('./addproject'))
 export function AddProject({ done }: { done: (p: Project) => void }) {
   useSignal(adding2.s)
   if (!adding2.on) return null
@@ -72,14 +72,14 @@ const Welcome = piece(() => import('./set-old').then((m) => m.Welcome))
 /// The choice of how much agents may decide: only at the very first start, so it loads then. Its place is kept.
 const FirstMode = piece<{ value?: Setting; set?: (s: Setting) => void }>(() => import('./firstmode').then((m) => m.FirstMode), () => <div className="first-m" aria-hidden style={{ minHeight: '30rem' }} />)
 
-const NotReady = lazy(() => import('./notready').then((m) => ({ default: m.NotReady })))
+const NotReady = later(() => import('./notready').then((m) => ({ default: m.NotReady })))
 
 /// Asking two agents at once: the line above the box, and the start of both.
 const TwoLine = piece(() => import('./two').then((m) => m.TwoLine))
 const Brings = piece(() => import('./brought').then((m) => m.BroughtLine))
 const PayLine = piece(() => import('./pays').then((m) => m.PayLine))
 
-const NoGit = lazy(() => import('./computer').then((m) => ({ default: m.NoGit })))
+const NoGit = later(() => import('./computer').then((m) => ({ default: m.NoGit })))
 
 /// While Savrion is new to you: one line above the box when its agent needs you, and examples under the box.
 type AgentsProps = { chosen: AgentKind; account: string }

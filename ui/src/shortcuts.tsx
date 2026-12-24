@@ -9,8 +9,8 @@ import { go } from './ui'
 /// All shortcuts, with Ctrl /. It loads a moment after the start: nobody needs it in the first second.
 const Keys = ({ k }: { k: string }) => <span className="keys">{shortcutLabel(k).split(' ').map((x, i) => (x === 'or' || x === 'to' ? <i key={i}>{x}</i> : <kbd key={i}>{x}</kbd>))}</span>
 export function Shortcuts() {
-  const [on, setOn] = useState(false), [q, setQ] = useState('')
-  useEffect(() => { keysOpen.f = (x) => { setQ(''); setOn((o) => x ?? !o) }; return () => { keysOpen.f = undefined } }, [])
+  const [on, setOn] = useState(() => performance.now() - (keysOpen.wanted ?? -1e9) < 5000), [q, setQ] = useState('')
+  useEffect(() => { keysOpen.wanted = undefined; keysOpen.f = (x) => { setQ(''); setOn((o) => x ?? !o) }; return () => { keysOpen.f = undefined } }, [])
   if (!on) return null
   const f = q.trim().toLowerCase(), fits = (t: string, k: string) => !f || t.toLowerCase().includes(f) || k.toLowerCase().startsWith(f) || shortcutLabel(k).toLowerCase().startsWith(f)
   const cols = keyTable().map((c) => c.map(([h, l]) => [h, l.filter(([t, k]) => fits(t, k))] as const).filter(([, l]) => l.length)).filter((c) => c.length)

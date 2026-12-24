@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
+import { later } from './part'
 import { keep, Signal, useSignal } from './store'
 import type { AgentKind, Effort, Setting, WorksIn } from './types'
 import { say } from './ui'
@@ -163,7 +164,7 @@ export const unsure = (c: Copy) => shown(c) && !c.source && !c.unreadable && (c.
 // picture of the screen and nothing below them moves.
 let card: typeof import('./recovery-card') | undefined
 const view = () => import('./recovery-card').then(m => { if (!card) { card = m; changed.fire() } return m })
-const Cards = lazy(view), Check = lazy(() => view().then(m => ({ default: m.Check })))
+const Cards = later(view), Check = later(() => view().then(m => ({ default: m.Check })))
 try { if (typeof document === 'object' && localStorage.getItem(key) !== null) void view().catch(() => undefined) } catch { /* no storage */ }
 export function RecoveredStarts() {
   useSignal(changed)

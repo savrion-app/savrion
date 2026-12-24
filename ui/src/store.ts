@@ -11,6 +11,8 @@ export class Signal {
   private on = new Set<() => void>()
   sub = (f: () => void) => { this.on.add(f); return () => { this.on.delete(f) } }
   get = () => this.v
+  /// Whether something on the screen listens.
+  get heard() { return this.on.size > 0 }
   fire() { this.v++; for (const f of [...this.on]) f() }
 }
 export const useSignal = (s: Signal) => useSyncExternalStore(s.sub, s.get, s.get)

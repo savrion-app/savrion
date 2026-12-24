@@ -1,5 +1,6 @@
-import { lazy, Suspense, useState } from 'react'
+import { Suspense, useState } from 'react'
 import { B, Dialog, Icon } from './kit/kit'
+import { later } from './part'
 import { shownName } from './shown'
 import { addProject } from './start'
 import { ask, cloning, sCloning, shell, useSignal } from './store'
@@ -89,7 +90,7 @@ function FromNothing({ done }: { done?: (p: Project) => void }) {
     {err && <p className="first-e" role="alert">{err}</p>}
     <div className="first-a"><B h={34} k="gho" onClick={() => setOpen(false)}>Cancel</B><B h={34} k="pri" off={busy} onClick={() => void make()}>{busy ? 'Making it' : 'Make the folder'}</B></div></div>
 }
-const MoreToGet = lazy(() => import('./computer').then((m) => ({ default: m.MoreToGet })))
+const MoreToGet = later(() => import('./computer').then((m) => ({ default: m.MoreToGet })))
 export default function AddDialog({ took, close }: { took: (p: Project) => void; close: () => void }) {
   const [more, setMore] = useState<{ p: Project; extras: Extras } | null>(null)
   if (more) return <Dialog label="What the clone didn’t bring" close={() => took(more.p)} className="add-p ask"><Suspense fallback={null}><MoreToGet {...more} done={() => took(more.p)} /></Suspense></Dialog>

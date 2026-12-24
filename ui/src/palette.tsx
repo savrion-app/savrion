@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { tell } from './ask'
 import { openChecks } from './checks-open'
 import { fromSearch } from './composer'
-import { keysOpen } from './frame'
+import { openKeys } from './frame'
 import { B, clock, count, cx, Dialog, Icon, Mark, signOf } from './kit/kit'
 import { change, keyOf } from './theme'
 import type { IconName } from './kit/icons'
@@ -189,7 +189,7 @@ function actions(): Action[] {
     { t: 'Larger text', icon: 'plus', keys: keyOf('larger'), also: 'zoom in bigger size', do: () => zoom(0.1) },
     ...(ui.zoom !== 1 ? [{ t: 'Normal size', icon: 'search', keys: keyOf('size'), also: 'zoom reset text', do: () => zoom(0) } as const] : []),
     { t: 'Look for agents again', icon: 'refresh-cw', also: 'check install sign in claude codex', do: () => void tell({ cmd: 'agents.check', args: {} }, 'Looked for agents again') },
-    { t: 'All shortcuts', icon: 'keyboard', keys: keyOf('keys'), also: 'keys keyboard help', first: true, do: () => keysOpen.f?.(true) },
+    { t: 'All shortcuts', icon: 'keyboard', keys: keyOf('keys'), also: 'keys keyboard help', first: true, do: () => openKeys(true) },
   ]
 }
 /// The project you are working in: the one of the open task, or the one used last.

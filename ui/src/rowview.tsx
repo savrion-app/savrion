@@ -1,10 +1,10 @@
-import { lazy, memo, type ReactNode, Suspense, useState, useSyncExternalStore } from 'react'
+import { memo, type ReactNode, Suspense, useState, useSyncExternalStore } from 'react'
 import { B, base, clock, count, cx, fileIcon, Icon, Mark, Pm, took } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { CopyB, Markdown } from './md'
 import { brief, isTerm, pageLine } from './plain'
 import { type Item, readRun, type Row, type Work } from './rows'
-import { part, piece } from './part'
+import { later, part, piece } from './part'
 import { checkName, DiffBox, Path, Timer } from './row-tools'
 import { shown, shownName } from './shown'
 import { ask, type Chat, useSignal, world } from './store'
@@ -25,13 +25,13 @@ import { Said } from './quotes'
 import { allPictures, WithPictures } from './answerpic'
 import { Chips, isShot } from './files'
 // What you can do with a message that couldn't be sent comes when there is one.
-const NotSent = lazy(() => import('./unsent').then((m) => ({ default: m.NotSent })))
+const NotSent = later(() => import('./unsent').then((m) => ({ default: m.NotSent })))
 // A line of its height stands there until it's read, the first time.
 const HelperLine = part(() => import('./subagents-line').then((m) => m.HelperLine))
 // Files to use that were made in a project, under the last answer.
-const MadeCards = lazy(() => import('./made').then((m) => ({ default: m.MadeCards })))
-const Made = lazy(() => import('./connect-made').then((m) => ({ default: m.Made })))
-const ReadyRow = lazy(() => import('./ready').then((m) => ({ default: m.ReadyRow })))
+const MadeCards = later(() => import('./made').then((m) => ({ default: m.MadeCards })))
+const Made = later(() => import('./connect-made').then((m) => ({ default: m.Made })))
+const ReadyRow = later(() => import('./ready').then((m) => ({ default: m.ReadyRow })))
 
 // Pictures come when there is one.
 const Shots = piece(() => import('./shots').then((m) => m.Shots))

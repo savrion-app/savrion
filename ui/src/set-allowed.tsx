@@ -9,7 +9,7 @@ import { shown, shownName } from './shown'
 import { allowed, sAllowed, settingName, useSignal, useWorld } from './store'
 import type { AllowRule, Id } from './types'
 import { longDay, timeOf } from './times'
-import { go, say } from './ui'
+import { go, say, withUndo } from './ui'
 import './permissions.css'
 
 /// Settings, Permissions: what new tasks begin with, and everything that runs without a question because you said so once.
@@ -30,7 +30,7 @@ const Rule = ({ r }: { r: AllowRule }) => (
   <div className="allow" data-kind={r.kind}>
     <span>{r.kind === 'command' || r.kind === 'site' ? <code title={name(r)}>{name(r)}</code> : <b>{name(r)}</b>}{sub(r) && <small>{sub(r)}</small>}</span>
     <small className="allow-u" title={r.used ? `${count(r.uses, 'time')} in all. Allowed ${when(r.made)}` : `Allowed ${when(r.made)}`}>{r.used ? `used ${when(r.used)}` : 'not used yet'}</small>
-    <B k="gho" h={26} icon="x" onClick={() => void remove(r)} lab={`Remove ${name(r)}`} />
+    <B k="gho" h={26} icon="x" onClick={() => withUndo(() => remove(r))} lab={`Remove ${name(r)}`} />
   </div>
 )
 
