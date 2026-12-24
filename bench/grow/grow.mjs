@@ -44,6 +44,15 @@ await withWindow(() => '<!doctype html>', async (w) => {
   }
   const again = async (l) => { for (const c of l) { const row = `.nav.task[data-key="${c.task}"]`; if (!(await t.run(`!!document.querySelector(${str(row)})`))) continue; await t.click(row); await t.until(`document.querySelector('.nav.task.on')?.dataset.key === ${str(c.task)} && !!document.querySelector('[data-chat]')`, 'the chat'); await sleep(350); await t.run(`(() => { const c = document.querySelector('[data-chat]'); if (c) c.scrollTop = 0 })()`); await sleep(350) } }
   await t.engine('away.set', { waits: true }); await t.folder(dir, 'shop')
+  if (process.env.OPENS) {
+    // The page opens its own chats, without a question of the test in between: does that go on growing, and does the size of a chat matter?
+    for (const k of process.env.OPENS === 'small' ? Array(6).fill('stream 5') : ['stream 40', 'long 300', 'stream 40', 'long 300', 'stream 40', 'long 300']) await chat(k); await fresh(); await measure('six chats')
+    for (let i = 1; i <= 6; i++) {
+      const n = await t.run(`(() => { window.opens = 0; const l = ${str(made.map((c) => c.task))}; const go = () => { if (window.opens >= 300) return; document.querySelector('.nav.task[data-key="' + l[window.opens++ % l.length] + '"]')?.click(); setTimeout(() => { const c = document.querySelector('[data-chat]'); if (c) c.scrollTop = 0; setTimeout(go, 150) }, 150) }; go(); return l.length })()`)
+      await sleep(300 * 310 + 8000); log('opened ' + await t.run('window.opens') + ' of ' + n); await fresh(); await measure(`opened ${i * 300} times by the page itself`)
+    }
+    return
+  }
   if (process.env.WHY) {
     // Does my own asking make it grow? The page does nothing here. Then chats of one kind at a time.
     await measure('at the start'); let asks = 0; const ask = async (f) => { for (const s0 = Date.now(); Date.now() - s0 < 180_000; await sleep(20)) { await t.run(f(asks++)) } log(`asked ${asks} times`) }
