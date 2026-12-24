@@ -5,7 +5,7 @@ import { useLayer, useUi } from '../ui'
 import { piece } from '../part'
 import { icons, type IconName, logos } from './icons'
 import { shortcutLabel } from '../command'
-export { Card, Over, Ring } from './more'
+export { base, Card, dir, fileIcon, groups, Over, Pm, Ring } from './more'
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
 
@@ -83,14 +83,8 @@ export const signOf = (s: TaskState): Sign => ({ starting: 'work', working: 'wor
 /// something that loads. It doesn't turn; a new number glides to its place. `children`: the number in the middle, for a large one.
 export const Meter = ({ p, z = 16, tone, children }: { p: number; z?: number; tone?: '' | 'soon' | 'full'; children?: ReactNode }) =>
   <i aria-hidden className={cx('meter', tone)} style={{ '--p': p, '--z': z + 'rem' } as CSSProperties}>{children && <b>{children}</b>}</i>
-export const Pm = ({ a, d }: { a: number; d: number }) => (a || d) ? <span className="pm" aria-label={`${a} lines added, ${d} removed`}>{a > 0 && <i>+{a}</i>}{d > 0 && <u>−{d}</u>}</span> : null
 
 export type MenuItem = null | { t: ReactNode; sub?: ReactNode; icon?: IconName; lead?: ReactNode; r?: ReactNode; on?: boolean; radio?: boolean; red?: boolean; off?: boolean; do?: () => void; /** A second list, in the place of this one. */ into?: MenuItem[] }
-/// Groups of items, with a quiet line between groups and no empty group. Red items always stand last, in a group of their own.
-export const groups = (...g: (MenuItem[] | false | null | undefined)[]): MenuItem[] => {
-  const all = g.filter((x): x is MenuItem[] => !!x).map((x) => x.filter((m) => m !== null)), red = all.flatMap((x) => x.filter((m) => m!.red))
-  return [...all.map((x) => x.filter((m) => !m!.red)), red].filter((x) => x.length).flatMap((x, i) => (i ? [null, ...x] : x))
-}
 /// A menu that opens next to what you pressed. It comes in a file of its own (menu.tsx), read right after the first
 /// drawing, so that the first script stays small; the very first menu can open a moment later than the others.
 export const Menu = piece(() => import('./menu').then((m) => m.Menu))
@@ -155,9 +149,4 @@ export function ago(at: string) {
   return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`
 }
 export const count = (n: number, one: string, many = one + 's') => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
-export const fileIcon = (p: string): IconName => p.endsWith('/') ? 'folder' : /\.(png|jpe?g|gif|webp|bmp|svg|ico|avif)$/i.test(p) ? 'image' : /\.(mp4|m4v|webm|mov|mkv|avi)$/i.test(p) ? 'play' : /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i.test(p) ? 'volume' : /test|spec/.test(p) ? 'flask-conical' : /\.[jt]sx$/.test(p) ? 'component' : /\.sql$/.test(p) ? 'database' : /(^|\/)package.*json$|lock/.test(p) ? 'package' : /\.(docx?|pdf|md|txt|rtf|odt|pptx?)$/i.test(p) ? 'file-text' : /\.(xlsx?|csv|tsv|ods)$/i.test(p) ? 'file-sheet' : 'file-code'
-/// A folder has a / at its end, and that one belongs to its name.
-const cut = (p: string) => p.slice(0, -1).lastIndexOf('/') + 1
-export const base = (p: string) => p.slice(cut(p))
-export const dir = (p: string) => p.slice(0, cut(p))
 
