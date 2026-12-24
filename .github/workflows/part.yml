@@ -1,0 +1,93 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: server-load"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / the test server under load"
+    runs-on: windows-2025
+    timeout-minutes: 70
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "the test server under load"
+        run: |
+          set +e; cd ui; npm run demo > /dev/null; mkdir -p ../out
+          cat > test/load.mjs <<'END_LOAD'
+          // Asks the test server far more than a test does: page after page, left at any moment, and after a long quiet time.
+          import http from 'node:http'
+          const { withEdge, wait } = await import('./edge.mjs'); let n = 0, bad = 0
+          const said = console.log; console.log = (...a) => { if (String(a[0]).includes("DIDN'T LOAD")) bad++; said(...a) }
+          await withEdge(async (p) => {
+            await p.size(1440, 900); await p.media({ 'prefers-reduced-motion': 'reduce' })
+            const go = async (times, most) => { for (let i = 0; i < times; i++) { await p.open(['?empty', '?empty&noagent', '?full&still', '?empty&signedout'][i % 4]); n++; await wait(Math.random() * most) } }
+            await go(200, 400); said(`left within 0.4 s: ${n} pages, ${bad} parts didn't load, ${p.errors.length} errors`)
+            await go(60, 3000); said(`left within 3 s: ${n} pages in all, ${bad} parts, ${p.errors.length} errors`)
+            // The server ends connections that stay quiet, and the browser may use one at that very moment.
+            for (const s of [5, 30, 59, 60, 61, 65, 90]) { await wait(s * 1000); await go(4, 200) }
+            said(`after quiet times up to 90 s: ${n} pages in all, ${bad} parts, ${p.errors.length} errors`)
+            // Many at once, straight to the server.
+            const at = await p.run(() => location.origin), files = await p.run(() => performance.getEntriesByType('resource').map((x) => x.name).filter((x) => x.includes('/assets/'))), agent = new http.Agent({ keepAlive: true, maxSockets: 200 })
+            let ok = 0, not = {}; const get = (u) => new Promise((r) => http.get(u, { agent }, (a) => { a.resume(); a.on('end', () => { a.statusCode === 200 ? ok++ : (not[a.statusCode] = (not[a.statusCode] ?? 0) + 1); r() }) }).on('error', (e) => { not[e.code] = (not[e.code] ?? 0) + 1; r() }))
+            for (let k = 0; k < 20; k++) await Promise.all(Array.from({ length: 200 }, (_, i) => get(files[i % files.length])))
+            said(`200 at once from ${at}, 20 times: ${ok} good, not good: ${JSON.stringify(not)}`)
+            if (p.errors.length) said([...new Set(p.errors)].slice(0, 5).join('\n').slice(0, 900))
+          })
+          process.exit(0)
+          END_LOAD
+          node test/load.mjs 2>&1 | cut -c1-400; echo '== busy'; node -e 'for(;;);' & a=$!; node -e 'for(;;);' & b=$!; node test/load.mjs 2>&1 | cut -c1-400; kill $a $b; exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / a11y 1 of 2, 12 times"
+    runs-on: windows-2025
+    timeout-minutes: 70
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "a11y 1 of 2, 12 times"
+        run: |
+          set +e; cd ui; npm run demo > /dev/null; mkdir -p ../out
+          red=0; for i in $(seq 1 12); do node test/a11y.mjs > log.txt 2>&1; c=$?; grep -A2 "DIDN'T LOAD" log.txt; [ $c = 0 ] || { red=$((red+1)); echo "RED round $i"; tail -15 log.txt | cut -c1-300; }; done; echo "COUNT a11y: $red of 12 red, $((SECONDS/12)) s each"; exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / a11y 2 of 2, 12 times"
+    runs-on: windows-2025
+    timeout-minutes: 70
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "a11y 2 of 2, 12 times"
+        run: |
+          set +e; cd ui; npm run demo > /dev/null; mkdir -p ../out
+          red=0; for i in $(seq 1 12); do node test/a11y.mjs > log.txt 2>&1; c=$?; grep -A2 "DIDN'T LOAD" log.txt; [ $c = 0 ] || { red=$((red+1)); echo "RED round $i"; tail -15 log.txt | cut -c1-300; }; done; echo "COUNT a11y: $red of 12 red, $((SECONDS/12)) s each"; exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
