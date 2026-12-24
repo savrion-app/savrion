@@ -44,8 +44,9 @@ mod here {
             // SAFETY: an open file, and a struct that Windows fills in.
             let told = unsafe { GetFileInformationByHandle(f.as_raw_handle(), &mut is) } != 0;
             let index = u64::from(is.nFileIndexHigh) << 32 | u64::from(is.nFileIndexLow);
-            // Some shares have no numbers.
-            (told && index != 0).then_some((is.dwVolumeSerialNumber, index))
+            // Some shares have no numbers, and some disks can't say them this short: then it is 0, or all ones.
+            let known = told && is.dwVolumeSerialNumber != 0 && index != 0 && index != u64::MAX;
+            known.then_some((is.dwVolumeSerialNumber, index))
         };
         // Both stay open meanwhile, so no number goes to another folder in between.
         let (Some(a), Some(b)) = (open(a), open(b)) else { return false };
