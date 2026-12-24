@@ -26,11 +26,11 @@ defaults:
 jobs:
   free:
     name: Ask for a Mac
-    if: ((github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next') && !vars.MAC_RUNNER
+    if: ((github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next' || github.ref == 'refs/heads/test/ready-macdesktop3') && !vars.MAC_RUNNER
     uses: ./.github/workflows/mac-free.yml
   which:
     name: Which Mac
-    if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next'
+    if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next' || github.ref == 'refs/heads/test/ready-macdesktop3'
     permissions:
       contents: read
       actions: read
@@ -40,7 +40,7 @@ jobs:
 
   mac:
     needs: which
-    if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next'
+    if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next' || github.ref == 'refs/heads/test/ready-macdesktop3'
     runs-on: ${{ needs.which.outputs.label }}
     timeout-minutes: 90
     env:
