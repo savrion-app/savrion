@@ -37,5 +37,5 @@ export function HelperLine({ it, task }: { it: Extract<Item, { k: 'helper' }>; t
   const says = !s ? '' : run ? doing(s) : s.said ? shownText(flat(s.said)) : ''
   return <div className={cx('step', run && 'run')}><button type="button" className="line" title={says ? `${name}: ${says}` : name} onClick={() => showSubs(task, it.id)}>
     {s ? <Face subs={subs} s={s} size={16} /> : run ? <Mark s="work" /> : bad ? <Mark s="fail" /> : <Icon n="bot" z={14} />}<span className="line-t">{shownText(name)}{says && <small>{says}</small>}</span>
-    <span className="line-r">{s && (run || s.state === 'done') && <>{stateOf(s)}{(run || s.ended) && ' · '}</>}{run && s ? <Timer from={s.began} /> : bad ? 'failed' : (s ? s.state === 'stopped' : it.state === 'cut') ? 'stopped' : s?.ended ? took(Date.parse(s.ended) - Date.parse(s.began)) : null}</span><Icon n="chevron-right" z={14} /></button></div>
+    <span className="line-r">{s && (run || s.state === 'done') && <>{stateOf(s)}{(run || s.ended) && ' · '}</>}{run && s ? <Timer from={s.began} /> : bad ? 'Failed' : (s ? s.state === 'stopped' : it.state === 'cut') ? 'Stopped' : s?.ended ? took(Date.parse(s.ended) - Date.parse(s.began)) : null}</span><Icon n="chevron-right" z={14} /></button></div>
 }

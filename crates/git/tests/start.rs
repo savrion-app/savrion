@@ -4,6 +4,21 @@ mod common;
 use common::*;
 use std::sync::atomic::AtomicBool;
 
+/// `https://example.invalid/` leads to the folder with all test folders. All tests here begin with this, so nobody reads the
+/// settings yet when that goes in.
+fn world() -> World {
+    own_settings();
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let file = std::env::var("GIT_CONFIG_GLOBAL").unwrap();
+        let temp = std::env::temp_dir().to_string_lossy().replace('\\', "/");
+        let rule = format!("[url \"{}/\"]\n\tinsteadOf = https://example.invalid/\n", temp.trim_end_matches('/'));
+        let before = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(&file, before + &rule).unwrap();
+    });
+    World::new()
+}
+
 /// Nothing of a clone stays behind next to where it was going.
 fn only(dir: &std::path::Path) -> Vec<String> {
     let mut names: Vec<String> =
@@ -14,7 +29,7 @@ fn only(dir: &std::path::Path) -> Vec<String> {
 
 #[test]
 fn privacy_an_existing_folder_is_not_discarded_by_clone() {
-    let w = World::new();
+    let w = world();
     let into = w.dir.path().join("Projects");
     let half = into.join(".missing.savrion-clone");
     write(&half, "important.txt", "keep this");
@@ -26,7 +41,7 @@ fn privacy_an_existing_folder_is_not_discarded_by_clone() {
 
 #[test]
 fn a_clone_is_whole_or_nothing() {
-    let w = World::new();
+    let w = world();
     let bare = w.dir.path().join("shop.git");
     sh(w.dir.path(), &["clone", "-q", "--bare", &w.user.to_string_lossy(), &bare.to_string_lossy()]);
     let into = w.dir.path().join("Projects");
@@ -63,7 +78,7 @@ fn a_clone_is_whole_or_nothing() {
 
 #[test]
 fn a_new_folder_gets_a_first_commit_only_when_asked() {
-    let w = World::new();
+    let w = world();
     let into = w.dir.path().join("Projects");
     std::fs::create_dir(&into).unwrap();
     let plain = w.git.new_folder(&into, "notes", false).unwrap();
@@ -82,7 +97,7 @@ fn a_new_folder_gets_a_first_commit_only_when_asked() {
 
 #[test]
 fn a_clone_runs_no_helper_and_reads_no_file_it_was_not_given() {
-    let w = World::new();
+    let w = world();
     let marker = w.dir.path().join("ran");
     let into = w.dir.path().join("Projects");
     std::fs::create_dir(&into).unwrap();
@@ -102,23 +117,18 @@ fn a_clone_runs_no_helper_and_reads_no_file_it_was_not_given() {
     assert_eq!(only(&into), Vec::<String>::new());
 
     // The user's settings can't turn a web address into a local folder, and their filters don't run on the files.
-    write(&w.user, ".gitattributes", "* filter=evil\n");
+    write(&w.user, ".gitattributes", "* filter=stops\n");
     commit_all(&w.user, "attributes");
     let bare = w.dir.path().join("shop.git");
     sh(w.dir.path(), &["clone", "-q", "--bare", &w.user.to_string_lossy(), &bare.to_string_lossy()]);
-    let settings = std::env::var("GIT_CONFIG_GLOBAL").unwrap();
-    let before = std::fs::read_to_string(&settings).unwrap();
     // Without the protocol rule this would clone `<dir>/shop.git`, the same repository.
-    let bare_url = format!("{}/", w.dir.path().to_string_lossy().replace('\\', "/"));
-    let added = format!(
-        "[url \"{bare_url}\"]\n\tinsteadOf = https://example.invalid/\n[filter \"evil\"]\n\tsmudge = false\n\trequired = true\n"
+    let url = format!("https://example.invalid/{}/shop.git", w.dir.path().file_name().unwrap().to_string_lossy());
+    assert_eq!(
+        sh(&w.user, &["ls-remote", &url, "HEAD"]).split('\t').next(),
+        Some(&*sh(&w.user, &["rev-parse", "HEAD"]))
     );
-    // The other tests read this file at the same moment, so never half of it.
-    let put = |text: &str| computer::save(settings.as_ref(), text.as_bytes()).unwrap();
-    put(&format!("{before}{added}"));
-    let rewritten = w.git.clone_into("https://example.invalid/shop.git", &into, &go, |_, _| {});
+    let rewritten = w.git.clone_into(&url, &into, &go, |_, _| {});
     let typed = w.git.clone_into(&bare.to_string_lossy(), &into, &go, |_, _| {});
-    put(&before);
     let refused = rewritten.unwrap_err();
     assert!(refused.detail.as_deref().unwrap_or_default().contains("not allowed"), "{refused:?}");
     let folder = typed.unwrap();
@@ -129,7 +139,7 @@ fn a_clone_runs_no_helper_and_reads_no_file_it_was_not_given() {
 /// Such as a home folder that keeps its settings in Git, or a folder of projects that is a repository itself.
 #[test]
 fn a_clone_can_go_into_a_folder_that_has_git_itself() {
-    let w = World::new();
+    let w = world();
     let bare = w.dir.path().join("shop.git");
     sh(w.dir.path(), &["clone", "-q", "--bare", &w.user.to_string_lossy(), &bare.to_string_lossy()]);
     let from = bare.to_string_lossy().into_owned();

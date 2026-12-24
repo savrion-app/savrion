@@ -1,5 +1,5 @@
 import { battery } from './battery'
-import { busy, sAny, world } from './store'
+import { busy, early, sAny, world } from './store'
 import { settings, sSettings } from './theme'
 import { DUR, EASE, sUi, sView, ui, view } from './ui'
 import './motion.css'
@@ -31,7 +31,9 @@ export function run(el: Element | null, f: Keyframe[] | Keyframe, duration: numb
   if (!el) return
   const a = el.animate(f as Keyframe[], { duration, easing: EASE, ...o })
   live.set(a, tidy)
-  a.onfinish = () => { live.delete(a); tidy() }
+  // Taken off once it is done, except what has to stay as it ended: on Linux the page otherwise keeps more memory for every chat you open.
+  // Its end is told a moment later, and it can have started again by then.
+  a.onfinish = () => { live.delete(a); tidy(); if (a.playState === 'finished' && (o.fill !== 'forwards' || !el.isConnected)) a.cancel() }
   return a
 }
 const fade = (el: Element | null, ms: number, from = 0.3) => run(el, [{ opacity: from }, {}], ms)
@@ -97,8 +99,8 @@ function enter(o: NonNullable<typeof was>) {
     settle('.set-in', tab ? 8 * d : 0, tab ? 0 : 6 * d, ms)
     if (!tab) fade(title, ms)
   } else if (a.at === 'new' && b.at === 'new') {
-    // Only the project changed, so the sun doesn't rise again.
-    one('.sky')?.getAnimations({ subtree: true }).forEach((x) => x.finish())
+    // Only the project changed, so the sun doesn't rise again. While an agent works it glows without end, and that can't be finished.
+    one('.sky')?.getAnimations({ subtree: true }).forEach((x) => { if (x.effect?.getComputedTiming().endTime !== Infinity) x.finish() })
   } else if (task && 'task' in a) {
     if (a.task === task) return all('.body > *').forEach((x) => fade(x, ms))
     const A = world.tasks.get(a.task), B = world.tasks.get(task), to = row()
@@ -233,7 +235,8 @@ function closed(el: HTMLElement, into: HTMLElement, next: Node | null) {
   if (into.matches('.rows')) {
     if (went > 3 || !one('.waits', el)) return
     const v = into.closest('.scroll')!.getBoundingClientRect(), r = stay(el, into, next)
-    if (r.bottom < v.top || r.top > v.bottom) return el.remove()
+    // Marked as leaving, or taking it out again is seen as one more that went, and that never ends.
+    if (r.bottom < v.top || r.top > v.bottom) { el.classList.add('leaving'); return el.remove() }
     el.removeAttribute('data-i')
     return leave(el, into, { opacity: 0, transform: 'translateY(6px)' }, OUT.ms, OUT.easing, el.nextSibling)
   }
@@ -284,6 +287,8 @@ let went = 0, said = false
 function faded(el: HTMLElement, into: HTMLElement) {
   const l = list(), y = lines.get(el), like = into.querySelector<HTMLElement>('[data-line]')
   if (!l || l !== lined || y === undefined || !like || went > 3) return
+  // A chat that waited became the real one: its row stands there already, so the old one would be the same chat twice.
+  if (early.was.has(one('[data-key]', el)?.dataset.key ?? '')) return
   const top = y - l.scrollTop, from = l.offsetTop
   if (top < from || top > from + l.clientHeight) return
   for (const k of ['data-line', 'data-new']) el.removeAttribute(k)
@@ -475,6 +480,8 @@ export function beginMotion() {
   for (const e of ['keydown', 'input']) document.addEventListener(e, typing, true)
   document.addEventListener('visibilitychange', () => { if (document.hidden) { end(); root.removeAttribute('data-alive') } else alive() })
   sAny.sub(alive); battery.s.sub(alive); reduce.addEventListener('change', calmed)
+  // An agent can work already, and then no change may come for a while.
+  alive()
   new MutationObserver(calmed).observe(root, { attributes: true, attributeFilter: ['data-motion'] })
   // Not needed for the first picture, so it comes in a file of its own a moment later.
   requestIdleCallback(() => void import('./light').then((m) => { m.beginLight(); light = m }), { timeout: 1500 })

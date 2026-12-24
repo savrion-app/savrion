@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { B, Icon } from './kit/kit'
 import { Ghost } from './panel'
 import type { FromFrame, Place, ToFrame } from './pdf/said'
@@ -21,21 +21,25 @@ export default function Pdf({ path, size, stamp, add }: Seen) {
   const file = `${task} ${path}`, version = `${file} ${stamp}`, at = useRef<{ file: string; place: Place } | null>(null), shows = useRef(version), hadFocus = useRef(false)
   if (shows.current !== version) { shows.current = version; hadFocus.current = !!el.current && document.activeElement === el.current }
   const [no, setNo] = useState<string | null>(see ? null : 'A PDF can’t be shown in this window.'), [pages, setPages] = useState(0), [n, setN] = useState(1), [z, setZ] = useState({ k: 1, whole: true })
-  const [locked, setLocked] = useState<{ wrong: boolean } | null>(null), [find, setFind] = useState(0), [found, setFound] = useState<{ at: number; of: number; busy: boolean } | null>(null), [visit, ask] = useLinks()
+  const [locked, setLocked] = useState<{ wrong: boolean; busy: boolean } | null>(null), [find, setFind] = useState(0), [found, setFound] = useState<{ at: number; of: number; busy: boolean } | null>(null), [visit, ask] = useLinks()
   const tell = (m: ToFrame) => port.current?.postMessage(m), v = useRef({ visit }); v.current = { visit }
+  // The text box that somebody wrote in since this file was opened, and which file asks for a password now.
+  const wrote = useRef<EventTarget | null>(null), asks = useRef('')
+  useEffect(() => { wrote.current = null; const note = (e: Event) => { wrote.current = e.target }; document.addEventListener('input', note); return () => document.removeEventListener('input', note) }, [task, path])
   useEffect(() => {
     if (!see) return
     let on = true
-    setNo(null); setPages(0); setLocked(null)
+    // A new version of a locked file keeps its password box: without it, the rest of what you type would go to your message.
+    setNo(null); setPages(0); setLocked((l) => (l && asks.current === file ? { ...l, busy: true } : null))
     const f = el.current!, ch = new MessageChannel(), late = setTimeout(() => { if (on) setNo('This PDF takes too long to show here.') }, PATIENCE)
     port.current = ch.port1
     ch.port1.onmessage = ({ data: m }: MessageEvent<FromFrame>) => {
       if (!on) return
-      if (m.is === 'open') { clearTimeout(late); setLocked(null); setPages(m.pages); if (hadFocus.current) { hadFocus.current = false; f.focus(); ch.port1.postMessage({ do: 'focus' } satisfies ToFrame) } speak(`${m.pages} ${m.pages === 1 ? 'page' : 'pages'}`) }
+      if (m.is === 'open') { clearTimeout(late); if (asks.current === file && document.activeElement?.closest('.see-p')) hadFocus.current = true; asks.current = ''; setLocked(null); setPages(m.pages); speak(`${m.pages} ${m.pages === 1 ? 'page' : 'pages'}`) }
       else if (m.is === 'page') setN(m.n)
       else if (m.is === 'place') at.current = { file, place: m.at }
       else if (m.is === 'size') setZ({ k: m.k, whole: m.whole })
-      else if (m.is === 'locked') { clearTimeout(late); setLocked({ wrong: m.wrong }) }
+      else if (m.is === 'locked') { clearTimeout(late); asks.current = file; setLocked({ wrong: m.wrong, busy: false }) }
       else if (m.is === 'bad') { clearTimeout(late); setNo(m.why === 'damaged' ? 'This PDF is damaged, so it can’t be shown here.' : 'This PDF can’t be shown here.') }
       else if (m.is === 'link') v.current.visit(m.to)
       else if (m.is === 'found') setFound({ at: m.at, of: m.of, busy: m.busy })
@@ -54,9 +58,11 @@ export default function Pdf({ path, size, stamp, add }: Seen) {
   // The theme can change while it's open.
   useEffect(() => { const o = new MutationObserver(() => tell({ do: 'ground', ground: colour('--r'), mark: colour('--ion') })); o.observe(document.documentElement, { attributes: true }); return () => o.disconnect() }, [])
   const open = pages > 0 && !no
+  // Only now the frame can be seen, and a hidden one takes no keyboard.
+  useLayoutEffect(() => { if (open && hadFocus.current) { hadFocus.current = false; el.current!.focus(); tell({ do: 'focus' }) } }, [open])
   return <><div className="see-in" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f' && open) { e.preventDefault(); e.stopPropagation(); setFind((x) => x + 1) } }}>
     {see && <iframe key={version} ref={el} className="see-f fp-s" sandbox="allow-scripts" title={nameOf(path)} style={{ visibility: open ? undefined : 'hidden' }} />}
-    {!open && <div className="see-over">{no ? <No path={path}>{no}</No> : locked ? <Password wrong={locked.wrong} give={(text) => { setLocked(null); tell({ do: 'password', text }) }} /> : <div className="fp-g"><Ghost n={8} /></div>}</div>}
+    {!open && <div className="see-over">{no ? <No path={path}>{no}</No> : locked ? <Password {...locked} free={() => document.activeElement !== wrote.current} give={(text) => { setLocked({ ...locked, busy: true }); tell({ do: 'password', text }) }} /> : <div className="fp-g"><Ghost n={8} /></div>}</div>}
     {open && find > 0 && <Find key={find} found={found} tell={tell} close={() => { setFind(0); setFound(null); tell({ do: 'find', q: '' }); tell({ do: 'focus' }); el.current?.focus() }} />}
     {open && <div className="fp-z" role="group" aria-label="Pages and size">
       {pages > 1 && <><B k="gho" h={26} icon="chevrons-up" lab="Previous page" off={n <= 1} onClick={() => tell({ do: 'page', n: n - 1 })} /><span className="see-n"><Page n={n} of={pages} go={(x) => tell({ do: 'page', n: x })} /></span><B k="gho" h={26} icon="chevrons-down" lab="Next page" off={n >= pages} onClick={() => tell({ do: 'page', n: n + 1 })} /></>}
@@ -81,10 +87,13 @@ function Find({ found, tell, close }: { found: { at: number; of: number; busy: b
     <B k="gho" h={26} icon="chevrons-up" lab="Previous, Shift Enter" off={!found?.of} onClick={() => tell({ do: 'find', q, again: -1 })} /><B k="gho" h={26} icon="chevrons-down" lab="Next, Enter" off={!found?.of} onClick={() => tell({ do: 'find', q, again: 1 })} /><B k="gho" h={26} icon="x" lab="Close, Esc" onClick={close} /></div>
 }
 
-/// Goes to the frame once and is kept nowhere.
-function Password({ wrong, give }: { wrong: boolean; give: (text: string) => void }) {
+/// Goes to the frame once and is kept nowhere. In a chat, what you type without a text box goes to your message, and there a password
+/// would stand readable. So this box has the keyboard before it's drawn and stays while the password is checked. `free`: nobody is
+/// writing somewhere else at this moment, whose keyboard it would take.
+function Password({ wrong, busy, free, give }: { wrong: boolean; busy: boolean; free: () => boolean; give: (text: string) => void }) {
   const input = useRef<HTMLInputElement>(null)
-  useEffect(() => input.current!.focus(), [])
-  return <form className="ft-none big" onSubmit={(e) => { e.preventDefault(); if (input.current!.value) give(input.current!.value) }}><Icon n="lock" z={20} /><span role="status">{wrong ? 'That isn’t the password. Try again.' : 'This PDF has a password.'}</span>
-    <span className="see-p"><input ref={input} type="password" aria-label="Password" placeholder="Password" autoComplete="off" /><B k="pri" h={30} onClick={() => { if (input.current!.value) give(input.current!.value) }}>Open</B></span></form>
+  useLayoutEffect(() => { if (free()) input.current!.focus() }, [])
+  const send = () => { const i = input.current!, text = i.value; i.focus(); if (busy || !text) return; i.value = ''; give(text) }
+  return <form className="ft-none big" onSubmit={(e) => { e.preventDefault(); send() }}><Icon n="lock" z={20} /><span role="status">{wrong ? 'That isn’t the password. Try again.' : 'This PDF has a password.'}</span>
+    <span className="see-p"><input ref={input} type="password" aria-label="Password" placeholder="Password" autoComplete="off" /><B k="pri" h={30} onMouseDown={(e) => e.preventDefault()} onClick={send}>Open</B></span></form>
 }

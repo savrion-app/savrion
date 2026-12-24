@@ -163,6 +163,8 @@ pub fn straight(path: &str) -> String {
     let mut all: Vec<&str> = vec![];
     for p in path.split('/') {
         match p {
+            // `./~` isn't the home folder.
+            "." if all.is_empty() && path.starts_with("./~") => all.push(p),
             "." => {}
             ".." if all
                 .last()
@@ -211,10 +213,14 @@ pub fn join(cwd: &str, to: &str, shell: Shell, world: &dyn World) -> String {
             to = format!("{}{rest}", temp.replace('\\', "/").trim_end_matches('/'));
         }
     }
+    // Behind `./` a `~` is only a letter, so it has to stay there or be behind a folder.
+    let own = to.starts_with("./");
     while let Some(rest) = to.strip_prefix("./") {
         to = rest.trim_start_matches('/').to_string();
     }
-    if from_top(&to, shell) || cwd.is_empty() {
+    if own && cwd.is_empty() && to.starts_with('~') {
+        format!("./{to}")
+    } else if !own && from_top(&to, shell) || cwd.is_empty() {
         to
     } else if to.is_empty() || to == "." {
         cwd.into()

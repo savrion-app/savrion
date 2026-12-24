@@ -181,7 +181,7 @@ test('a terminal chord cannot merge a project or take back an answer', async () 
   const { readFileSync } = await import('node:fs')
   const { stripTypeScriptTypes } = await import('node:module')
   const code=readFileSync(new URL('../src/ask.tsx',import.meta.url),'utf8')
-  const listener=code.slice(code.indexOf("addEventListener('keydown'"),code.indexOf('/// The 10 seconds'))
+  const listener=code.slice(code.indexOf("addEventListener('keydown'"),code.indexOf('export const undoMerge'))
   let undo=0, capture
   new Function('addEventListener','canUndo','undoAnswer','appShortcut',stripTypeScriptTypes(listener))(
     (_,f)=>{capture=f},()=>true,()=>undo++,e=>keys.appShortcut(e,'Win32'))

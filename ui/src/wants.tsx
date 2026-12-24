@@ -93,7 +93,7 @@ export function Wants({ steps, who, seen }: { steps: Step[]; who: string; seen: 
       <span>{shownName(base(s.file ?? s.title))}</span>{all[i].length > 0 && <Pm a={all[i].filter((c) => c.sign === '+').length} d={all[i].filter((c) => c.sign === '-').length} />}</button>)}</div>}
     <Whole text={steps.map((s) => s.title + s.diff + s.more).join()} rest={total - drawn} guess={drawn > PART * LAZY} seen={seen} className={total ? 'has-c' : undefined}>
       {steps.map((step, i) => { const cmd = step.kind === 'command', where = whereOf(step), inner = <>
-        {where && <b className="where">{where}</b>}{cmd && <i>$ </i>}{/* A command always whole, never the short line about it. */}{cmd ? runs(shown(step.title)) : !step.file ? runs(shown(wished(step))) : shownName(wished(step))}
+        {where && <b className="far-l">{where}</b>}{cmd && <i>$ </i>}{/* A command always whole, never the short line about it. */}{cmd ? runs(shown(step.title)) : !step.file ? runs(shown(wished(step))) : shownName(wished(step))}
         {/* The engine's own words about everything else that goes with it. Each on its own line, and before the change. */}
         {step.more?.map((m, k) => <b key={k} className="also">{shownName(m)}</b>)}
         {now[i].length > 0 && <Change all={now[i]} file={step.file ?? step.title} />}
