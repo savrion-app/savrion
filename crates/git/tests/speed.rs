@@ -136,9 +136,7 @@ fn ten_thousand_files() {
 }
 
 /// 100,000 files. The two branches differ in 3 of them, or in 10,000.
-#[test]
-#[ignore = "measures"]
-fn opening_another_branch() {
+fn many_files() -> World {
     let w = World::new();
     let name = |i: usize| format!("packages/{}/src/{}/f{i}.ts", i % 100, i % 20);
     for i in 0..100_000 {
@@ -153,17 +151,25 @@ fn opening_another_branch() {
         commit_all(&w.user, branch);
         sh(&w.user, &["switch", "-q", "main"]);
     }
-    let open = |name: &str| {
-        let b = protocol::BranchRef { name: name.into(), remote: None };
-        w.git.open_branch(&w.project, git::Open::There(&b), &["p".to_string()], || Ok(())).unwrap();
-    };
+    w
+}
+
+fn open(w: &World, name: &str) {
+    let b = protocol::BranchRef { name: name.into(), remote: None };
+    w.git.open_branch(&w.project, git::Open::There(&b), &["p".to_string()], || Ok(())).unwrap();
+}
+
+#[test]
+#[ignore = "measures"]
+fn opening_another_branch() {
+    let w = many_files();
     for (branch, runs) in [("few", 21), ("lots", 9)] {
         let (mut a, mut b) = (vec![], vec![]);
         // There and back, both ours and plain Git.
         for i in 0..runs * 2 {
             let to = if i % 2 == 0 { branch } else { "main" };
             let t = Instant::now();
-            open(to);
+            open(&w, to);
             a.push(t.elapsed().as_secs_f64() * 1000.0);
             sh(&w.user, &["switch", "-q", if to == "main" { branch } else { "main" }]);
             let t = Instant::now();
@@ -183,5 +189,217 @@ fn opening_another_branch() {
             b[last],
             a.len()
         );
+    }
+}
+
+fn middle(mut all: Vec<f64>) -> f64 {
+    all.sort_by(f64::total_cmp);
+    all.get(all.len() / 2).copied().unwrap_or(f64::NAN)
+}
+
+/// One `git` of ours, from its own log. In milliseconds since the opening began.
+struct Step {
+    what: String,
+    from: f64,
+    took: f64,
+    parts: Vec<(String, f64)>,
+}
+
+/// Milliseconds of this day, of `2026-01-31T10:20:30.123456Z`.
+fn of_day(time: &str) -> f64 {
+    let clock = time.split_once('T').unwrap().1.trim_end_matches('Z');
+    clock.split(':').fold(0.0, |all, n| all * 60.0 + n.parse::<f64>().unwrap()) * 1000.0
+}
+
+fn steps(log: &str, began: f64) -> Vec<Step> {
+    let mut all: Vec<(String, Step)> = vec![];
+    for line in log.lines() {
+        let e: serde_json::Value = serde_json::from_str(line).unwrap();
+        let text = |k: &str| e[k].as_str().unwrap_or_default().to_string();
+        let (sid, ms) = (text("sid"), |k: &str| e[k].as_f64().unwrap_or_default() * 1000.0);
+        if text("event") == "start" {
+            let args: Vec<&str> = e["argv"].as_array().unwrap().iter().filter_map(|a| a.as_str()).skip(1).collect();
+            let mut rest = args.as_slice();
+            while let Some(first) = rest.first().filter(|a| a.starts_with('-')) {
+                rest = &rest[if *first == "-c" { 2 } else { 1 }..];
+            }
+            let short = |a: &&str| match *a {
+                a if a.len() == 40 && a.bytes().all(|b| b.is_ascii_hexdigit()) => "<id>".to_string(),
+                a => ["few", "lots", "main"].iter().fold(a.to_string(), |a, b| a.replace(b, "<branch>")),
+            };
+            let words: Vec<String> = rest.iter().map(short).collect();
+            let mut what: String = words.join(" ").chars().take(58).collect();
+            let before =
+                all.iter().filter(|(_, s)| s.what.trim_end_matches(|c: char| c == '#' || c.is_ascii_digit()) == what);
+            what += &format!("#{}", before.count() + 1);
+            let from = of_day(&text("time")) - ms("t_abs") - began;
+            all.push((sid, Step { what, from, took: 0.0, parts: vec![] }));
+        } else if let Some((_, step)) = all.iter_mut().find(|s| s.0 == sid) {
+            match text("event").as_str() {
+                "atexit" | "exit" => step.took = ms("t_abs"),
+                "region_leave" => step.parts.push((format!("{}/{}", text("category"), text("label")), ms("t_rel"))),
+                _ => {}
+            }
+        }
+    }
+    all.into_iter().map(|s| s.1).collect()
+}
+
+/// Each `git` that opening a branch starts, with how long it takes, and the same questions asked once or beside each other.
+#[test]
+#[ignore = "measures"]
+fn where_the_time_goes_when_a_branch_opens() {
+    let w = many_files();
+    let settings = std::env::var("GIT_CONFIG_GLOBAL").unwrap();
+    let set = |k: &str, v: &str| drop(sh(w.dir.path(), &["config", "--file", &settings, k, v]));
+    let unset = |k: &str| drop(sh(w.dir.path(), &["config", "--file", &settings, "--unset", k]));
+    // Git for Windows comes with this one on. Tests don't read the settings of the computer.
+    for cache in [false, true].into_iter().filter(|c| !c || cfg!(windows)) {
+        if cache {
+            set("core.fscache", "true");
+        }
+        for (branch, runs) in [("few", 20), ("lots", 6)] {
+            println!("\n==== {branch}, core.fscache {cache}");
+            one_by_one(&w, branch, runs, &set, &unset);
+            beside(&w, branch, runs);
+        }
+    }
+}
+
+fn one_by_one(w: &World, branch: &str, runs: usize, set: &dyn Fn(&str, &str), unset: &dyn Fn(&str)) {
+    let log = w.dir.path().join("steps.log");
+    let to = |i: usize| if i.is_multiple_of(2) { branch } else { "main" };
+    let quiet: Vec<f64> = (0..runs).map(|i| timed(|| open(w, to(i)))).collect();
+    set("trace2.eventNesting", "4");
+    let mut seen: std::collections::BTreeMap<String, Vec<Step>> = Default::default();
+    let (mut whole, mut last) = (vec![], vec![]);
+    for i in 0..runs {
+        let _ = fs::remove_file(&log);
+        set("trace2.eventTarget", &log.to_string_lossy().replace('\\', "/"));
+        let began = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+        let began = (began.as_micros() % 86_400_000_000) as f64 / 1000.0;
+        let took = timed(|| open(w, to(i)));
+        unset("trace2.eventTarget");
+        // The first one is that of `config`, which puts the log on.
+        let all: Vec<Step> = steps(&fs::read_to_string(&log).unwrap(), began)
+            .into_iter()
+            .filter(|s| s.from > -20.0 && s.from < took && !s.what.starts_with("config --file"))
+            .collect();
+        last.push(took - all.iter().map(|s| s.from + s.took).fold(0.0, f64::max));
+        whole.push(took);
+        for s in all {
+            seen.entry(s.what.clone()).or_default().push(s);
+        }
+    }
+    println!("open: {:.0} ms, with the log on {:.0} ms, {runs} runs", middle(quiet), middle(whole));
+    let mid = |s: &[Step], f: fn(&Step) -> f64| middle(s.iter().map(f).collect());
+    let mut rows: Vec<(f64, f64, &String, &Vec<Step>)> =
+        seen.iter().map(|(what, s)| (mid(s, |s| s.from), mid(s, |s| s.took), what, s)).collect();
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    println!("   begins   waited     took  times  (ms; waited: since the one before ended)");
+    let mut end = 0.0;
+    for (from, took, what, all) in rows {
+        println!("{from:9.1}{:9.1}{took:9.1}{:7}  {what}", from - end, all.len());
+        end = f64::max(end, from + took);
+        let mut parts: std::collections::BTreeMap<&str, Vec<f64>> = Default::default();
+        for (name, ms) in all.iter().flat_map(|s| &s.parts) {
+            parts.entry(name).or_default().push(*ms);
+        }
+        for (name, ms) in parts {
+            let n = ms.len();
+            let ms = middle(ms);
+            if ms >= 5.0 {
+                println!("{:>36}{ms:9.1} ({n}x)  {name}", "");
+            }
+        }
+    }
+    println!("after the last one: {:.1} ms", middle(last));
+}
+
+fn timed(f: impl FnOnce()) -> f64 {
+    let t = Instant::now();
+    f();
+    t.elapsed().as_secs_f64() * 1000.0
+}
+
+/// The same questions with plain `git`, in the ways they could be asked.
+fn beside(w: &World, branch: &str, runs: usize) {
+    const STATUS: &str = "status --porcelain=v1 -z --no-renames --untracked-files=no --ignore-submodules=all";
+    const UNMERGED: &str = "ls-files -u -z";
+    const PLANTED: &str = "config --show-scope --includes -z --get-regexp ^(filter|diff|merge|hook)\\..*";
+    const OPEN: &str = "symbolic-ref -q HEAD";
+    const HEAD: &str = "rev-parse -q --verify HEAD^{commit}";
+    const DIR: &str = "rev-parse --path-format=absolute --git-dir";
+    const REFS: &str = "for-each-ref --sort=-committerdate --format=%(refname)%00%(upstream)%00%(symref)%00%(worktreepath)%00 \
+                        refs/heads/ refs/remotes/";
+    const SETTINGS: &str = "config --list -z";
+    let to = format!("rev-parse -q --verify refs/heads/{branch}^{{commit}}");
+    let to = to.as_str();
+    let tree = format!("diff-tree -r -z --no-renames --raw main {branch}");
+    let tree = tree.as_str();
+    let ask = |what: &str| {
+        let mut c = program("git");
+        c.current_dir(&w.user).env("GIT_OPTIONAL_LOCKS", "0").args(what.split_whitespace());
+        // `config --get-regexp` says 1 when there is nothing.
+        assert!(c.output().unwrap().status.code().is_some_and(|c| c < 2), "{what}");
+    };
+    let line = |all: &[&str]| all.iter().for_each(|a| ask(a));
+    let ask = &ask;
+    let together = |all: &[&str]| {
+        std::thread::scope(|s| {
+            for a in all {
+                s.spawn(move || ask(a));
+            }
+        })
+    };
+    let small_now = [DIR, OPEN, HEAD, PLANTED, OPEN, REFS, SETTINGS, to, PLANTED, PLANTED, OPEN, REFS, SETTINGS];
+    let small_once = [DIR, OPEN, HEAD, PLANTED, REFS, SETTINGS, to];
+    let before = [DIR, UNMERGED, OPEN, HEAD, PLANTED, STATUS, OPEN, REFS, SETTINGS, to];
+    let before_once = [DIR, OPEN, HEAD, PLANTED, STATUS, REFS, SETTINGS, to];
+    let ways: [(&str, &dyn Fn()); 12] = [
+        ("one small question", &|| ask(OPEN)),
+        ("the small questions as now, in a row", &|| line(&small_now)),
+        ("the small questions once, in a row", &|| line(&small_once)),
+        ("the small questions once, beside each other", &|| together(&small_once)),
+        ("status", &|| ask(STATUS)),
+        ("status, then ls-files -u", &|| line(&[STATUS, UNMERGED])),
+        ("status beside ls-files -u", &|| together(&[STATUS, UNMERGED])),
+        ("diff-tree", &|| ask(tree)),
+        ("all before diff-tree as now, in a row", &|| line(&before)),
+        ("all before diff-tree as now, beside each other", &|| {
+            together(&[DIR, UNMERGED, OPEN, HEAD, PLANTED, STATUS, REFS, SETTINGS, to])
+        }),
+        ("all before diff-tree without ls-files -u, in a row", &|| line(&before_once)),
+        ("all before diff-tree without ls-files -u, beside each other", &|| together(&before_once)),
+    ];
+    let mut took = vec![vec![]; ways.len()];
+    for _ in 0..runs.max(10) {
+        for (way, all) in ways.iter().zip(&mut took) {
+            all.push(timed(way.1));
+        }
+    }
+    for (way, all) in ways.iter().zip(took) {
+        println!("{:7.0} ms  {}", middle(all), way.0);
+    }
+    // Right after another branch came, when Git reads again what it wrote in the same second as its list.
+    let files: Vec<String> = sh(&w.user, &["diff", "--name-only", "main", branch]).lines().map(String::from).collect();
+    let only = format!("{STATUS} -- {}", files.iter().take(50).cloned().collect::<Vec<_>>().join(" "));
+    let ways: [(&str, &dyn Fn()); 4] = [
+        ("after the switch: status", &|| ask(STATUS)),
+        ("after the switch: status of these files only (at most 50)", &|| ask(&only)),
+        ("after the switch: symbolic-ref, settings, status in a row", &|| line(&[OPEN, PLANTED, STATUS])),
+        ("after the switch: the same beside each other", &|| together(&[OPEN, PLANTED, STATUS])),
+    ];
+    let mut took = vec![vec![]; ways.len()];
+    let mut plain = vec![];
+    for i in 0..runs.max(8) * ways.len() {
+        // Four ways, and there and back: so each way is measured in both directions.
+        let n = (i / 2) % ways.len();
+        plain.push(timed(|| drop(sh(&w.user, &["switch", "-q", if i.is_multiple_of(2) { branch } else { "main" }]))));
+        took[n].push(timed(ways[n].1));
+    }
+    println!("{:7.0} ms  plain git switch", middle(plain));
+    for (way, all) in ways.iter().zip(took) {
+        println!("{:7.0} ms  {}", middle(all), way.0);
     }
 }
