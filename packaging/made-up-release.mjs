@@ -62,10 +62,11 @@ export function releaseFolder(root, dir) {
 }
 
 /// Gives the files of this folder at http://127.0.0.1:<port>/, also while the test itself waits for a program.
+/// One connection for each file: a kept one is closed here after 5 seconds, and a test that waited longer would use it once more.
 export async function serve(dir) {
   const worker = new Worker(`
     const { parentPort, workerData } = require('node:worker_threads'), fs = require('node:fs'), path = require('node:path')
-    const server = require('node:http').createServer((q, a) => { const f = path.join(workerData, path.basename(q.url)); fs.existsSync(f) ? a.end(fs.readFileSync(f)) : a.writeHead(404).end() })
+    const server = require('node:http').createServer((q, a) => { a.setHeader('connection', 'close'); const f = path.join(workerData, path.basename(q.url)); fs.existsSync(f) ? a.end(fs.readFileSync(f)) : a.writeHead(404).end() })
     server.listen(0, '127.0.0.1', () => parentPort.postMessage(server.address().port))`, { eval: true, workerData: dir })
   const port = await new Promise((y, n) => { worker.once('message', y); worker.once('error', n) })
   return { at: `http://127.0.0.1:${port}/`, end: () => worker.terminate() }
