@@ -52,12 +52,14 @@ await withEdge(async (p) => {
   const file = async (name) => { await p.run((n) => { const i = document.querySelector('.ft-f input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, n); i.dispatchEvent(new Event('input', { bubbles: true })) }, name); await until(p, `document.querySelector('.tr .tr-n')?.innerText.startsWith(${JSON.stringify(name)})`, name); await click('.tr .tr-n'); await until(p, `document.querySelector('.fp')?.dataset.path.endsWith(${JSON.stringify(name)})`, `${name} open`) }
   const files = async (q = '', w = 1440, h = 900) => { await p.size(1440, 900); await p.open('?full&still' + q); await task('Fix double')
     await until(p, () => { const r = document.querySelector('.review:not(.leaving)'); if (!r) return !!document.querySelector('.chat .box textarea'); [...r.querySelectorAll('.b')].find((b) => b.innerText.trim() === 'Chat')?.click() }, 'the chat'); await wait(150); if (w < 1000) { await p.size(w, h); await wait(300) } if (w > 1000) await click('[data-tab=files]'); else await p.key('p', { ctrl: true }); await there('.ft-f input') }
+  /// Its pictures are loaded and it stood in one place for ten frames. While they load, a chat still moves up and down.
+  const stands = async (s) => { for (let k = 0; k < 100; k++) if (await p.run(`(async () => { const e = document.querySelector(${JSON.stringify(s)}), at = () => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join() }, was = at(); for (let i = 0; i < 10; i++) { await new Promise((f) => requestAnimationFrame(f)); if (at() !== was) return false } return e.isConnected && [...document.querySelectorAll(${JSON.stringify(s)} + ' img')].every((x) => x.complete && x.naturalWidth) })()`)) return; throw new Error(`${s} never stood still`) }
   const part = async (name, f) => { if (only && only !== name) return; try { await f() } catch (e) { if (SHOTS) writeFileSync(join(SHOTS, `fail-${name}.png`), await p.shot()); throw e } assert.deepEqual(p.errors.splice(0), [], name); console.log(`ok  ${name}`) }
   const pct = (s) => p.run((s) => parseInt(document.querySelector(s + ' .fp-z > span:not(.see-n)').innerText), s)
 
   await part('zoom', async () => {
     // The large picture from a chat.
-    await p.size(1200, 800); await p.open('?full&still&pictures'); await task('A picture for the start'); await there('.pic-t img'); await click('.pic-t'); await there('.pic .fp-z')
+    await p.size(1200, 800); await p.open('?full&still&pictures'); await task('A picture for the start'); await there('.pic-t img'); await stands('.pic-t'); await click('.pic-t'); await there('.pic .fp-z')
     await until(p, `document.querySelector('.pic-s img').offsetWidth > 100 && !document.querySelector('.pic-s.big')`, 'it fits'); const fit = await pct('.pic'), head = await text('.pic header > span'); assert.ok(fit > 0 && fit <= 100, `${fit}`)
     await p.key('+'); await until(p, `parseInt(document.querySelector('.pic .fp-z span').innerText) > ${fit}`, 'larger with a key'); await click('.pic [aria-label^=Larger]'); await click('.pic [aria-label^=Larger]'); await there('.pic-s.big'); assert.ok(Math.abs(await pct('.pic') - fit * 1.728) < 4)
     // What is under the pointer stays there, with the wheel and with a drag.
@@ -93,8 +95,40 @@ await withEdge(async (p) => {
     // Keys of the app work while you read.
     await inPdf(`dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true }))`); await until(p, `document.querySelector('.palette, [role=dialog] input, .pal')`, 'Ctrl K'); await p.key('Escape'); await wait(150)
     // A password, wrong and right.
-    await file('Locked.pdf'); await sees('has a password'); await p.type('nope'); await p.key('Enter'); await sees('isn’t the password'); await shot('pdf-password-dark'); await p.type('geheim 12'); await p.key('Enter'); await drawn(); assert.ok(!(await p.run(`JSON.stringify({ ...localStorage })`)).includes('geheim'))
+    await file('Locked.pdf'); await sees('has a password'); await until(p, `document.activeElement?.type === 'password'`, 'the password box has the keyboard'); await p.type('nope'); await p.key('Enter'); await sees('isn’t the password'); await shot('pdf-password-dark'); await p.type('geheim 12'); await p.key('Enter'); await drawn(); assert.ok(!(await p.run(`JSON.stringify({ ...localStorage })`)).includes('geheim'))
     for (const [f, t] of [['Broken.pdf', 'damaged'], ['Empty.pdf', 'is empty'], ['Not.pdf', 'isn\'t a PDF']]) { await file(f); await sees(t); await own('files/' + f) }
+  })
+
+  await part('pdf-password', async () => {
+    // In a chat, what you type without a text box goes to your message. A password never may, at no moment.
+    const T = 'geheim 12', now = () => p.run(`({ message: document.querySelector('.chat .box textarea').value, search: document.querySelector('.ft-f input').value, box: document.querySelector('.see-p input')?.value ?? null, at: document.activeElement?.closest('.see-p') ? 'password' : document.activeElement?.closest('.box') ? 'message' : document.activeElement?.tagName })`)
+    const clean = async (what, more) => { const n = await now(); assert.deepEqual(n, { ...n, ...more }, what); assert.equal(n.message, more.message ?? '', `${what}: not in the message`); assert.equal(n.search, 'Locked.pdf', `${what}: not in the search field`); assert.ok(!(await p.run(`JSON.stringify({ ...localStorage })`)).includes('geheim'), `${what}: kept nowhere`) }
+    // A key or a paste as a person gives it, at a moment that no person can aim for: the key first, and then the text where the keyboard is by then.
+    const ready = async () => { await kinds(); await p.run((T) => {
+      window.gives = (paste) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: paste ? 'v' : T[0], ctrlKey: !!paste, bubbles: true, cancelable: true })); document.execCommand('insertText', false, T) }
+      // As soon as the box is there, before anything is drawn.
+      window.atOnce = (paste) => { const o = new MutationObserver(() => { if (document.querySelector('.see-p input')) { o.disconnect(); gives(paste) } }); o.observe(document.body, { childList: true, subtree: true }) }
+      window.sent = 0; const post = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function (m, ...x) { if (m?.do === 'password') window.sent++; return post.call(this, m, ...x) }
+    }, T) }
+    const held = async () => { for (let i = 0; !p.held(); i++) { assert.ok(i < 100, 'the frame is asked for'); await wait(50) } }
+    for (const paste of [false, true]) {
+      const how = paste ? 'pasted' : 'typed'
+      await ready(); await p.run((x) => atOnce(x), paste); await file('Locked.pdf'); await sees('has a password'); await clean(`${how} when the box appears`, { box: T, at: 'password' })
+      // Wrong, and typed again before the answer is there. It stays, and opens the PDF after that.
+      await p.run(() => document.querySelector('.see-p input').select()); await p.type('nope')
+      await p.run((x) => document.addEventListener('submit', () => setTimeout(() => gives(x)), { once: true }), paste); await p.key('Enter'); await sees('isn’t the password'); await clean(`${how} while it is checked`, { box: T, at: 'password' })
+      // Twice is once, also with the button.
+      const n = await p.run('sent'); await p.run(() => { const b = document.querySelector('.see-p .b'); b.click(); b.click() }); await drawn(); assert.equal(await p.run('sent'), n + 1, 'sent once')
+      // What was still being typed doesn't go to the message either.
+      await p.key('g'); await wait(100); await clean(`${how} after it opened`, { box: null })
+    }
+    // The file is written again while you type.
+    await ready(); await file('Locked.pdf'); await sees('has a password'); await p.key('g'); p.slow(/pdf.frame\.html/); await p.run(() => savrionDemo.touch('Fix double', 'files/Locked.pdf')); await held()
+    for (const k of 'eheim') await p.key(k); await clean('a new version', { box: 'geheim', at: 'password' }); p.slow(); await wait(800); await clean('a new version, read', { box: 'geheim', at: 'password' })
+    // Somebody who writes a message when the box appears keeps the keyboard.
+    await ready(); p.slow(/pdf.frame\.html/); await file('Locked.pdf'); await held(); await click('.chat .box textarea'); for (const k of 'Hel') await p.key(k); p.slow(); await sees('has a password'); await wait(200); for (const k of 'lo') await p.key(k); await clean('a message goes on', { message: 'Hello', box: '', at: 'message' })
+    // Only that the message has the keyboard isn't writing.
+    await ready(); p.slow(/pdf.frame\.html/); await file('Locked.pdf'); await held(); await click('.chat .box textarea'); p.slow(); await sees('has a password'); await clean('nobody wrote', { box: '', at: 'password' })
   })
 
   await part('pdf-no-worker', async () => {
@@ -173,7 +207,7 @@ await withEdge(async (p) => {
   })
 
   await part('play', async () => {
-    await kinds(); await file('Clip.mp4'); await until(p, `document.querySelector('.mp video')?.readyState >= 1 && document.querySelector('.mp-t').innerText.includes('0:08')`, 'the film'); assert.ok(ranges.length > 0, 'in parts'); assert.ok(await p.run(`document.querySelector('.mp video').paused`), 'nothing plays by itself')
+    await kinds(); await file('Clip.mp4'); await until(p, `document.querySelector('.mp video')?.readyState >= 1 && document.querySelector('.mp-t').innerText.includes('0:08')`, 'the film'); if (process.platform === 'linux') assert.equal(ranges.length, 0, 'the whole film at once: WebKit on Linux can’t play from our address'); else assert.ok(ranges.length > 0, 'in parts'); assert.ok(await p.run(`document.querySelector('.mp video').paused`), 'nothing plays by itself')
     await p.run(`document.querySelector('.mp video').muted = true`); await p.run(`document.querySelector('.mp').focus()`); await p.key('ArrowRight'); await until(p, `document.querySelector('.mp video').currentTime >= 4.9`, '5 seconds on'); await shot('film-dark'); await click('.mp-c [aria-label^=Play]'); await until(p, `!document.querySelector('.mp video').paused`, 'it plays'); await click('.mp-c [aria-label^=Pause]'); await until(p, `document.querySelector('.mp video').paused`, 'and stops')
     await click('.mp-f'); assert.equal(await p.run(`document.querySelector('.mp video').playbackRate`), 1.25)
     await file('Sea.wav'); await until(p, `document.querySelector('.mp-t')?.innerText.includes('0:06')`, 'the sound'); assert.ok(await p.run(`document.querySelector('.mp video').hidden`)); await shot('sound-dark')

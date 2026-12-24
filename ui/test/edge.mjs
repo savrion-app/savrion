@@ -55,7 +55,8 @@ async function drive(use, how) {
   const profile = mkdtempSync(join(tmpdir(), `savrion-ui-${process.pid}-`))
   // Edge talks through a pipe instead of a port: nothing else on this computer can reach it, and it closes by itself when this process is gone.
   // Without the skip, Edge starts itself a second time, and that one would stay behind after the test.
-  const edge = spawn(exe, ['--headless=new', '--edge-skip-compat-layer-relaunch', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--disable-features=msEdgeSidebarV2,Translate', '--force-color-profile=srgb', ...(how.apart ? [] : ['--renderer-process-limit=1']), 'about:blank'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] })
+  // Test machines have motion off, and then nobody sees a fault of something that moves. A test that wants it off says so with `p.media`.
+  const edge = spawn(exe, ['--headless=new', '--edge-skip-compat-layer-relaunch', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--disable-features=msEdgeSidebarV2,Translate', '--force-color-profile=srgb', '--force-prefers-no-reduced-motion', ...(how.apart ? [] : ['--renderer-process-limit=1']), 'about:blank'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] })
   // What it said last goes along in the error when it closes by itself. On a test machine with Ubuntu 24.04 it says that it has no sandbox:
   // `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` in the job lets it make one. Never start it without its sandbox.
   let heard = ''; edge.stderr.setEncoding('utf8'); edge.stderr.on('data', (d) => { heard = (heard + d).slice(-20_000) }); edge.stderr.on('error', () => {}); edge.stderr.unref?.()
@@ -108,9 +109,10 @@ async function drive(use, how) {
       } finally { clearTimeout(timer) }
     }
     const ask = async (method, params = {}, at = session, where = '') => { if (hung) throw hung; return inTime(cdp(method, params, at), () => `${method} ${where}${params.expression ?? JSON.stringify(params)}`) }
-    const late = setTimeout(() => { console.error('Edge did not start'); process.exit(1) }, 30_000)
+    // The very first start on GitHub's Linux takes 15 to 22 seconds, and now and then more than 30. After that it's about one.
+    const late = setTimeout(() => { console.error(`Edge did not start in 90 s. It said last: ${heard.trim().split(/\r?\n/).slice(-8).join('\n') || 'nothing'}`); process.exit(1) }, 90_000)
     let page
-    while (!(page = (await ask('Target.getTargets')).targetInfos.find((t) => t.type === 'page'))) await wait(50)
+    while (!(page = (await cdp('Target.getTargets')).targetInfos.find((t) => t.type === 'page'))) await wait(50)
     session = (await ask('Target.attachToTarget', { targetId: page.targetId, flatten: true })).sessionId; clearTimeout(late)
     await ask('Page.enable'); await ask('Runtime.enable')
     const run = async (f, ...args) => {
@@ -170,6 +172,15 @@ async function drive(use, how) {
       /// How this computer writes times and dates, from the next page on. Without a name: British, so a test reads the same on every computer.
       locale: async (locale = 'en-GB') => { await ask('Emulation.setLocaleOverride'); await ask('Emulation.setLocaleOverride', { locale }) },
       media: (f) => ask('Emulation.setEmulatedMedia', { features: Object.entries(f).map(([name, value]) => ({ name, value })) }),
+      /// Waits until everything that moves has arrived, by the end of each animation itself. What moves without end doesn't count.
+      settled: () => run(async () => {
+        const frame = () => new Promise((f) => requestAnimationFrame(f))
+        for (await frame(); ; await frame()) {
+          const moves = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity)
+          if (!moves.length) return
+          await Promise.allSettled(moves.map((a) => a.finished))
+        }
+      }),
       /// Every page starts like on a new computer. `keep`: with what the last one saved.
       open: async (query, keep = false) => {
         if (!keep || site < 0) site = (site + 1) % 4

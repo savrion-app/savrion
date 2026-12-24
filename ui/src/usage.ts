@@ -1,6 +1,6 @@
 import { clock, count, took } from './kit/kit'
-import { rateKey, type Seen } from './accounts'
-import { agentName, keep, Signal, useSignal } from './store'
+import type { Seen } from './accounts'
+import { keep, Signal, useSignal } from './store'
 import type { AgentInfo, Limit } from './types'
 
 /// How much of a plan is used. The fullest limit counts, and a number from before the last reset isn't true anymore.
@@ -78,21 +78,4 @@ export const usagePeek = (l: Limit, now = usageNow()) => `${Math.round(l.used)}%
 export const savedLine = ({ resets: r }: Pick<AgentInfo, 'resets'>) => { const by = r?.list[0]?.until; return r?.count ? `${count(r.count, 'saved reset')}${by ? `, ${r.count > 1 ? 'the first ' : ''}to use by ${clock(by)}` : ''}` : '' }
 /// Only current limits belong in the ring's title.
 export const usageTitle = (a: Pick<AgentInfo, 'limits' | 'resets'>) => [...a.limits.filter(current).map((x) => `${x.name}: ${Math.round(x.used)}% used${x.resets ? `, starts again at ${clock(x.resets)}` : ''}`), savedLine(a)].filter(Boolean).join('\n')
-/// An agent's plan as one ring: its fullest limit. Null: it reported none.
-/// The speed is kept per account, so that every place reads the same speed.
-export const planNow = (a: Seen): LimitNow | null => { const l = fullest(a); return l && limitNow(rateKey(a), l) }
-/// Match the engine's UTC timestamps. Date.parse alone silently rolls February 31 into March.
-export function validHoldTime(at?: string | null): boolean {
-  if (!at || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|\+00:00)$/.test(at)) return false
-  const ms = Date.parse(at)
-  return ms >= 0 && new Date(ms).toISOString().startsWith(at.slice(0, 19))
-}
-/// Even a damaged time keeps the message held until the user lets it go.
-export function heldWords(q: { until?: string | null; limit?: string | null }) {
-  if (q.until == null) return ''
-  if (!validHoldTime(q.until)) return 'Held · Invalid time'
-  return q.limit ? `Goes at ${clock(q.until)}, when the ${q.limit.toLowerCase()} limit starts again` : `Goes at ${clock(q.until)}`
-}
-
-/// When a move that waits happens, in words.
-export const movingWhen = (m: { at: string | null; limit: string | null }, from: string) => (m.at ? `at ${clock(m.at)}${m.limit ? `, or sooner when ${agentName(from as 'claude')} is used up` : ''}` : `when ${agentName(from as 'claude')} is used up`)
+export { heldWords, movingWhen, planNow, validHoldTime } from './usage-held'

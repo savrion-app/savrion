@@ -111,7 +111,7 @@ await withEdge(async (p) => {
     // Nothing that stays behind, only a file that can be yours. Leaving all of it out is no Undo.
     await press('.nav.task', 'Round the totals'); await there('.done-l'); await press('.panel .bar .b', 'Undo everything'); await sees('Undo 2 files?'); await sees('If you saved it yourself'); await shot('own-ask'); await asked(); await p.key('Enter'); await sees('2 files are as before'); assert.equal((await cmds('task.undo'))[0].files, null)
     // One file from the list has the words under its name, so there is no question.
-    await press('.info .b', 'Bring them back'); await sees('The changes are back'); await there('.file-u[aria-label="Undo total.ts"]'); await p.run(`document.querySelector('.file-u[aria-label="Undo total.ts"]').click()`); await sees('total.ts is as before'); assert.equal(await p.run(`document.querySelectorAll('.dialog').length`), 0)
+    await press('.info .b', 'Bring them back'); await sees('The changes are back'); await there('.file-u[aria-label="Undo total.ts"]'); await p.run(`document.querySelector('.file-u[aria-label="Undo total.ts"]').click()`); await sees('total.ts is as before'); await p.settled(); assert.equal(await p.run(`document.querySelectorAll('.dialog').length`), 0)
   })
   await part('keys', async () => {
     // With the keyboard alone: choose a folder, then where it works.

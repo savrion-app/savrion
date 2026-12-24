@@ -4,6 +4,7 @@
 //   node packaging/check-release.mjs upload <folder>      and everything that goes to GitHub
 //   node packaging/check-release.mjs draft <folder>       and the same files, downloaded again from the draft to draft/
 //   node packaging/check-release.mjs published <folder>   and what everybody gets now. It downloads that itself, without signing in
+// `--no-old-mac-lists` after the folder, for the last three: macos-arm64.txt and macos-x64.txt are left out. See docs/RELEASE.md.
 // Run it in a clean checkout of the commit that was built. The release folder holds:
 //   builds/     what the three runs on GitHub made, each in a folder with the name that GitHub gives it
 //   sign-in/, news.txt, signed/, upload/, draft/
@@ -24,8 +25,8 @@ async function get(url) {
 }
 
 /// Every reason why it isn't right, in plain sentences: none is good. `signed`: another folder than signed/, for signing itself.
-/// `offline`: without the question which version is out now.
-export async function check(stage, folder, { signed = join(folder, 'signed'), offline = false } = {}) {
+/// `offline`: without the question which version is out now. `noOldMac`: the lists for a Mac with 0.1.2 or older don't go to GitHub.
+export async function check(stage, folder, { signed = join(folder, 'signed'), offline = false, noOldMac = false } = {}) {
   const wrong = new Set(), no = (line) => { wrong.add(line) }, until = STAGES.indexOf(stage)
   const text = (file) => readFileSync(join(root, file), 'utf8').replaceAll('\r', '')
   const source = text('apps/desktop/src/update/source.rs'), NEW = /const KEYS: &\[&str\] = &\[\s*"([0-9a-f]{128})",?\s*\];/.exec(source)?.[1], LIST = /const LIST: &str = "([.\w]+)";/.exec(source)?.[1]
@@ -48,6 +49,7 @@ export async function check(stage, folder, { signed = join(folder, 'signed'), of
   const kinds = { 'windows-x64': setup, ...archive, 'linux-x64-appimage': 'Savrion-linux-x64.AppImage', 'linux-x64-deb': 'Savrion-linux-x64.deb' }, files = Object.values(kinds)
   const keys = [...OLD ? [['.txt', OLD, 'old']] : [], [LIST, NEW, 'new']]
   const lists = Object.entries(kinds).flatMap(([platform, file]) => keys.map(([end, key, age]) => ({ name: platform + end, platform, file, key, age })))
+  const goes = lists.filter((l) => !(noOldMac && l.age === 'old' && l.platform.startsWith('macos-')))
   const windows = `builds/savrion-${version}-windows-x64-unsigned`, mac = `builds/savrion-macos-${commit}`, linux = `builds/savrion-linux-x64-${commit}`
   const dmgs = ['Savrion-macos-arm64.dmg', 'Savrion-macos-x64.dmg'], rpm = `savrion-${version}-1.x86_64.rpm`, programs = ['savrion', 'savrion-engine', 'savrion-dictation'].map((p) => `programs/${p}.exe`)
   const at = (f) => f.startsWith('signed/') ? join(signed, f.slice(7)) : join(folder, f), read = (f) => existsSync(at(f)) ? readFileSync(at(f)) : null
@@ -92,6 +94,9 @@ export async function check(stage, folder, { signed = join(folder, 'signed'), of
     let inside = Buffer.alloc(0); try { inside = gunzipSync(bytes) } catch { no(`${dir}/${file} can’t be unpacked.`); continue }
     keyIn(`${dir}/${file}`, inside)
     if (dir === mac && !inside.includes(`<string>${version}</string>`)) no(`${dir}/${file} isn’t version ${version}.`)
+    // Copies up to 0.1.2 don't look which macOS a new version needs. Those on an old one may only get what starts there, and says what it needs.
+    const needs = dir === mac && /<key>LSMinimumSystemVersion<\/key>\s*<string>(\d+)\.(\d+)[.\d]*<\/string>/.exec(inside)
+    if (dir === mac && until >= 2 && goes.some((l) => l.age === 'old' && l.platform === platform) && (!needs || +needs[1] > 11 || (+needs[1] === 11 && +needs[2] > 0))) no(`${file} needs macOS ${needs ? `${needs[1]}.${needs[2]}` : '(it doesn’t say)'}, and ${platform}.txt gives it to copies that don’t look at that. It has to start on macOS 11, or use --no-old-mac-lists without macos-arm64.txt and macos-x64.txt.`)
     let j = {}; try { j = JSON.parse(said ?? '{}') } catch { /* said below */ }
     if (said && (j.what !== `savrion ${platform}` || j.version !== version || j.size !== bytes.length || j.sha256 !== hash(bytes))) no(`${dir}/${platform}.unsigned.json isn’t about ${file} of ${version}.`)
   }
@@ -121,10 +126,10 @@ export async function check(stage, folder, { signed = join(folder, 'signed'), of
   }
 
   // ---------- everything that goes to GitHub
-  const install = 'install.sh', others = { [dmgs[0]]: mac, [dmgs[1]]: mac, [debian]: linux, [rpm]: linux }, all = [...files, ...lists.map((l) => l.name), ...Object.keys(others), install, 'SHA256SUMS.txt']
+  const install = 'install.sh', others = { [dmgs[0]]: mac, [dmgs[1]]: mac, [debian]: linux, [rpm]: linux }, all = [...files, ...goes.map((l) => l.name), ...Object.keys(others), install, 'SHA256SUMS.txt']
   if (until >= 2) {
     only('upload', all)
-    for (const f of [...files, ...lists.map((l) => l.name)]) same(`upload/${f}`, `signed/${f}`)
+    for (const f of [...files, ...goes.map((l) => l.name)]) same(`upload/${f}`, `signed/${f}`)
     for (const [f, dir] of Object.entries(others)) same(`upload/${f}`, `${dir}/${f}`)
     const script = read(`upload/${install}`)
     if (script?.includes('\r')) no('upload/install.sh has the line ends of Windows, so it doesn’t run on a Mac.')
@@ -147,9 +152,9 @@ export async function check(stage, folder, { signed = join(folder, 'signed'), of
 }
 
 if (import.meta.main) {
-  const [stage, folder] = process.argv.slice(2)
-  if (!STAGES.includes(stage) || !folder) { console.error(`${STAGES.join(', ')}, and then the release folder. The first lines of packaging/check-release.mjs say more.`); process.exit(1) }
-  const wrong = await check(stage, resolve(folder))
-  console.log(wrong.length ? `NOT READY\n${wrong.map((l) => `- ${l}`).join('\n')}` : `READY: ${stage} is right.`)
+  const [stage, folder, extra, ...rest] = process.argv.slice(2), noOldMac = extra === '--no-old-mac-lists'
+  if (!STAGES.includes(stage) || !folder || rest.length || (extra && (!noOldMac || STAGES.indexOf(stage) < 2))) { console.error(`${STAGES.join(', ')}, and then the release folder. The first lines of packaging/check-release.mjs say more.`); process.exit(1) }
+  const wrong = await check(stage, resolve(folder), { noOldMac })
+  console.log(wrong.length ? `NOT READY\n${wrong.map((l) => `- ${l}`).join('\n')}` : `READY: ${stage} is right${noOldMac ? ', without the lists for a Mac with 0.1.2 or older' : ''}.`)
   process.exitCode = wrong.length ? 1 : 0
 }
