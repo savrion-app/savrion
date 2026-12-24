@@ -240,9 +240,16 @@ pub(super) async fn look(cwd: &Path, files: &[PathBuf]) -> Result<&'static [&'st
     if let Ok(real) = std::fs::canonicalize(cwd) {
         folders.extend([super::aider::top(&real), real]);
     }
+    let tops: Vec<PathBuf> = folders.iter().step_by(2).cloned().collect();
+    for folder in folders.iter().skip(1).step_by(2) {
+        plain_up_to(folder, &tops)?;
+    }
     for file in files {
         for file in [Some(cwd.join(file)), std::fs::canonicalize(file).ok()] {
             let folder = file.as_deref().and_then(Path::parent);
+            if let Some(folder) = folder {
+                plain_up_to(folder, &tops)?;
+            }
             folders.extend(
                 folder
                     .map(super::aider::top)
@@ -320,6 +327,31 @@ pub(super) async fn look(cwd: &Path, files: &[PathBuf]) -> Result<&'static [&'st
     } else {
         &[]
     })
+}
+
+/// To the Git library of Aider such a folder is one of Git, also without `.git`. What its `config` says is then the top.
+fn like_git(folder: &Path) -> bool {
+    ["HEAD", "objects", "refs"]
+        .iter()
+        .all(|n| std::fs::symlink_metadata(folder.join(n)).is_ok())
+}
+
+/// Refuses a folder that is [`like_git`], from this one up to and with its top, or the one of the project.
+fn plain_up_to(folder: &Path, tops: &[PathBuf]) -> Result<(), String> {
+    for folder in folder.ancestors() {
+        if like_git(folder) {
+            let shown = folder.display().to_string();
+            return Err(format!(
+                "Aider didn't start, because {} has the names HEAD, objects and refs, and Aider would take it for a folder \
+                 of Git. Rename one of them, or use another agent.",
+                shown.trim_start_matches(r"\\?\")
+            ));
+        }
+        if folder.join(".git").exists() || tops.iter().any(|t| t == folder) {
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// Whether Git keeps the folder with Aider's map, or can't tell. Aider then works without a map and leaves that folder
@@ -978,6 +1010,84 @@ mod tests {
         ] {
             assert!(matches!(try_it(&v), Err((1, Why::Key(_)))), "{v}");
         }
+    }
+
+    /// To Aider a folder with these three names is one of Git. Every ordinary project starts.
+    #[tokio::test]
+    async fn a_project_does_not_look_like_a_folder_of_git() {
+        let d = tempfile::tempdir().unwrap();
+        // Somebody can keep the folders of all branches in one of Git.
+        let bare = d.path().join("all");
+        let top = bare.join("project");
+        let sub = top.join("sub");
+        let module = top.join("module");
+        for folder in [
+            sub.join("in"),
+            module.join("src"),
+            top.join(".git/objects"),
+            top.join(".git/refs"),
+        ] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        std::fs::write(top.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(module.join(".git"), "gitdir: ../.git/modules/module\n").unwrap();
+        let files = [
+            sub.join("in/b.py"),
+            sub.join("a.py"),
+            module.join("src/c.py"),
+        ];
+        for file in &files {
+            std::fs::write(file, "").unwrap();
+        }
+        let make = |at: &Path| {
+            for name in ["objects", "refs"] {
+                std::fs::create_dir_all(at.join(name)).unwrap();
+            }
+            std::fs::write(at.join("HEAD"), "").unwrap();
+        };
+        let starts = async |cwd: &Path, files: &[PathBuf]| {
+            let why = look(cwd, files).await.err();
+            if let Some(why) = &why {
+                assert!(why.contains("HEAD, objects and refs"), "{why}");
+            }
+            why.is_none()
+        };
+        make(&bare);
+        for cwd in [&top, &sub, &sub.join("in"), &module, &module.join("src")] {
+            assert!(starts(cwd, &files).await, "{cwd:?}");
+        }
+        // The folder of another branch has a file in the place of `.git`.
+        std::fs::remove_dir_all(top.join(".git")).unwrap();
+        std::fs::write(top.join(".git"), "gitdir: ../worktrees/project\n").unwrap();
+        assert!(starts(&top, &files).await && starts(&sub, &files).await);
+
+        make(&sub);
+        assert!(starts(&top, &files[2..]).await, "not on the way");
+        assert!(!starts(&top, &files[..1]).await && !starts(&top, &files[1..2]).await);
+        assert!(!starts(&sub, &[]).await && !starts(&sub.join("in"), &[]).await);
+        for name in ["objects", "refs"] {
+            std::fs::remove_dir(sub.join(name)).unwrap();
+            assert!(starts(&top, &files).await, "without {name}");
+            std::fs::create_dir(sub.join(name)).unwrap();
+        }
+        std::fs::remove_file(sub.join("HEAD")).unwrap();
+        assert!(starts(&top, &files).await && starts(&sub, &files).await);
+        make(&top);
+        assert!(!starts(&top, &[]).await && !starts(&sub, &[]).await);
+        // One of them can be a link, also one that leads nowhere.
+        #[cfg(unix)]
+        {
+            std::fs::remove_file(top.join("HEAD")).unwrap();
+            std::os::unix::fs::symlink("refs/heads/main", top.join("HEAD")).unwrap();
+            assert!(!starts(&top, &[]).await);
+        }
+        // And without `.git` in the project.
+        std::fs::remove_file(top.join(".git")).unwrap();
+        assert!(!starts(&top, &[]).await);
+        std::fs::remove_file(top.join("HEAD")).unwrap();
+        assert!(starts(&top, &files).await);
+        make(&sub);
+        assert!(!starts(&top, &files[..1]).await && starts(&top, &files[2..]).await);
     }
 
     #[cfg(unix)]
