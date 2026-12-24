@@ -44,7 +44,10 @@ async fn it_knows_the_chat_and_the_chat_doesnt_know_it() {
     assert!(answer.starts_with("I know: "), "{answer}");
     assert!(answer.contains("fix it"), "{answer}");
     // While it was written this window heard it, and it's the same text.
-    w.until("all of it", |w| w.aside["one"].0 == answer).await;
+    w.until("all of it", |w| {
+        w.aside.get("one").is_some_and(|a| a.0 == answer)
+    })
+    .await;
 
     // What was asked on the side before goes along with the next one.
     let earlier = vec![AsideSaid {

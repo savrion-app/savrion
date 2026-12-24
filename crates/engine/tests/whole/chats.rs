@@ -388,6 +388,8 @@ async fn an_original_that_is_deleted_still_opens_once_it_is_copied() {
     bring(&mut w, &found.projects).await;
     assert_eq!(find(&mut w, "keep").await.len(), 1);
     fs::remove_file(mine).unwrap();
+    w.until("the chat in the list", |w| !w.tasks.is_empty())
+        .await;
     let id = w.tasks.keys().next().unwrap().clone();
     assert_eq!(texts(&w.chat(&id).await), ["me: Keep me", "agent: Kept"]);
 }
