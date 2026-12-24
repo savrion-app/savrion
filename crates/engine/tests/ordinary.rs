@@ -370,3 +370,22 @@ async fn a_name_that_begins_like_a_disk_is_in_its_folder() {
     ])
     .await;
 }
+
+/// `read` without `-r` takes a `\` out of the name, and spaces off its ends.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_loop_that_changes_a_name_is_not_followed() {
+    keeps(&[
+        (
+            r#"find raw -name 'old\\*' | while read f; do rm "$f"; done"#,
+            r"raw/oldc.mov",
+            r"raw/old\c.mov",
+        ),
+        (
+            r#"find raw -name 'b.mov*' | while read -r f; do rm "$f"; done"#,
+            r"raw/b.mov",
+            r"raw/b.mov ",
+        ),
+    ])
+    .await;
+}

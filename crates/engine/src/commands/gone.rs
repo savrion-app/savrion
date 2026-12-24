@@ -755,9 +755,15 @@ impl Walk<'_> {
                 self.calm += 1;
                 self.list(looks, at, below);
                 self.calm -= 1;
+                let gets = reads(looks);
+                let same = |all: &Vec<Val>| {
+                    let raw = gets.as_ref().is_some_and(|g| g.1);
+                    cfg!(windows) || !all.iter().any(|v| self.changes(v, raw))
+                };
+                let piped = piped.filter(same);
                 // `find … | while read -r f; do`
-                match (reads(looks), piped) {
-                    (Some(name), Some(found)) => {
+                match (gets, piped) {
+                    (Some((name, _)), Some(found)) => {
                         for v in lines(found) {
                             at.vars.insert(name.clone(), Some(vec![v]));
                             if self.list(does, at, below) && self.end != End::Turn {
@@ -798,6 +804,19 @@ impl Walk<'_> {
             }
         }
         false
+    }
+
+    /// Whether `read` makes another name of this. `raw`: with `-r`.
+    fn changes(&self, v: &Val, raw: bool) -> bool {
+        let slash = |t: &str| !raw && t.contains('\\');
+        let odd = |all: Vec<String>| all.iter().any(|n| slash(n) || n.trim() != n);
+        match v {
+            Val::Is(t) | Val::Text(t) => slash(t),
+            Val::Glob(t) => odd(self.world.fits(t)),
+            Val::Found(f) => odd(self.world.finds(f)),
+            Val::Out(all) => all.iter().any(|v| self.changes(v, raw)),
+            _ => false,
+        }
     }
 
     /// Something that may or may not run.
@@ -3386,8 +3405,8 @@ fn assigned(word: &[Part]) -> Option<(&str, &str)> {
     fine.then_some((name, value))
 }
 
-/// `read -r f` in what a loop looks at.
-fn reads(looks: &List) -> Option<String> {
+/// `read -r f` in what a loop looks at, and whether it has that `-r`.
+fn reads(looks: &List) -> Option<(String, bool)> {
     let (Node::One(w), _) = looks.first()? else {
         return None;
     };
@@ -3396,7 +3415,13 @@ fn reads(looks: &List) -> Option<String> {
     let mut names = words[n + 1..]
         .iter()
         .filter(|w| !w.starts_with('-') && !w.is_empty());
-    names.next().filter(|_| names.next().is_none()).cloned()
+    let name = names.next().filter(|_| names.next().is_none())?;
+    // What is behind one of these letters belongs to it: `-dr` ends each name at an `r`.
+    let raw = |w: &String| {
+        let mut letters = w.strip_prefix('-').unwrap_or_default().chars();
+        letters.find(|c| "radinNptuk".contains(*c)) == Some('r')
+    };
+    Some((name.clone(), words[n + 1..].iter().any(raw)))
 }
 
 /// The names of all variables that get another value in here.
