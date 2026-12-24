@@ -1,0 +1,104 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: offline-ready"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / window"
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "window"
+        run: |
+          mkdir -p out; end=0; cd ui
+          :
+          t() { local n=$1; shift; if "$@" > ../out/$n.txt 2>&1; then echo "ok $n" | tee -a ../out/rows.txt; else echo "NOT RIGHT $n" | tee -a ../out/rows.txt; grep -E "^not ok|^FAIL|Error" ../out/$n.txt | head -20 | tee -a ../out/rows.txt; tail -30 ../out/$n.txt; end=1; fi; }
+          t check npm run check
+          t demo npm run demo
+          t unit npm test
+          for n in offline offline-send firstrun pulls news chats offline offline; do t $n node test/$n.mjs; done
+          grep -h "^ok" ../out/offline.txt >> ../out/rows.txt || true
+          echo "RED is right from here: the window before, with the new test" | tee -a ../out/rows.txt
+          git fetch -q --depth 1 origin 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0; git checkout -q 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 -- src/firstrun.tsx; git diff --cached --stat | tee -a ../out/rows.txt
+          npm run demo > ../out/demo2.txt 2>&1
+          node test/offline.mjs > ../out/red.txt 2>&1 && echo "GREEN, so the test proves nothing" >> ../out/rows.txt || grep -E "^ok|Error" ../out/red.txt | head -8 | tee -a ../out/rows.txt
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / window"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "window"
+        run: |
+          mkdir -p out; end=0; cd ui
+          :
+          t() { local n=$1; shift; if "$@" > ../out/$n.txt 2>&1; then echo "ok $n" | tee -a ../out/rows.txt; else echo "NOT RIGHT $n" | tee -a ../out/rows.txt; grep -E "^not ok|^FAIL|Error" ../out/$n.txt | head -20 | tee -a ../out/rows.txt; tail -30 ../out/$n.txt; end=1; fi; }
+          t check npm run check
+          t demo npm run demo
+          t unit npm test
+          for n in offline offline-send firstrun pulls news chats offline offline; do t $n node test/$n.mjs; done
+          grep -h "^ok" ../out/offline.txt >> ../out/rows.txt || true
+          echo "RED is right from here: the window before, with the new test" | tee -a ../out/rows.txt
+          git fetch -q --depth 1 origin 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0; git checkout -q 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 -- src/firstrun.tsx; git diff --cached --stat | tee -a ../out/rows.txt
+          npm run demo > ../out/demo2.txt 2>&1
+          node test/offline.mjs > ../out/red.txt 2>&1 && echo "GREEN, so the test proves nothing" >> ../out/rows.txt || grep -E "^ok|Error" ../out/red.txt | head -8 | tee -a ../out/rows.txt
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "intel / window"
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "window"
+        run: |
+          mkdir -p out; end=0; cd ui
+          sed -i '' "s#^const exe = \[#&'/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', #" test/edge.mjs; grep -c 'Microsoft Edge.app' test/edge.mjs | tee -a ../out/rows.txt
+          t() { local n=$1; shift; if "$@" > ../out/$n.txt 2>&1; then echo "ok $n" | tee -a ../out/rows.txt; else echo "NOT RIGHT $n" | tee -a ../out/rows.txt; grep -E "^not ok|^FAIL|Error" ../out/$n.txt | head -20 | tee -a ../out/rows.txt; tail -30 ../out/$n.txt; end=1; fi; }
+          t check npm run check
+          t demo npm run demo
+          t unit npm test
+          for n in offline offline-send firstrun pulls news chats offline offline; do t $n node test/$n.mjs; done
+          grep -h "^ok" ../out/offline.txt >> ../out/rows.txt || true
+          echo "RED is right from here: the window before, with the new test" | tee -a ../out/rows.txt
+          git fetch -q --depth 1 origin 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0; git checkout -q 1a63f61405efc5ee2ae9d5a3224c16b7dfd7c1c0 -- src/firstrun.tsx; git diff --cached --stat | tee -a ../out/rows.txt
+          npm run demo > ../out/demo2.txt 2>&1
+          node test/offline.mjs > ../out/red.txt 2>&1 && echo "GREEN, so the test proves nothing" >> ../out/rows.txt || grep -E "^ok|Error" ../out/red.txt | head -8 | tee -a ../out/rows.txt
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-intel, path: out, if-no-files-found: ignore, retention-days: 7 }
