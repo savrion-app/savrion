@@ -8,8 +8,8 @@ const str = JSON.stringify
 await withEdge(async (p) => {
   await p.size(1366, 820)
   await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
-    window.starts = []
-    window.heard = r => { if (['task.start', 'task.send', 'task.schedule'].includes(r.cmd)) starts.push(r.cmd) }
+    window.starts = []; window.sent = []; window.reads = 0
+    window.heard = r => { if (r.cmd === 'task.send') sent.push(r.args); if (r.cmd === 'chat.read') reads++; if (['task.start', 'task.send', 'task.schedule'].includes(r.cmd)) starts.push(r.cmd) }
   ` })
   const spot = (s, t = '') => `[...document.querySelectorAll(${str(s)})].find((e) => e.checkVisibility() && [e.ariaLabel, e.innerText, e.title].some((x) => (x || '').trim().startsWith(${str(t)})))`
   const press = async (s, t) => { await until(p, spot(s, t), `${s} ${t}`); await p.run(`${spot(s, t)}.click()`) }
@@ -108,6 +108,55 @@ await withEdge(async (p) => {
     } else await wait(1500)
     await wait(300); assert.equal(await box(), ''); assert.equal(await p.run(() => document.querySelector('.ns')?.innerText ?? ''), '', 'no card'); assert.equal(await bubbles(words), 1)
     assert.deepEqual(await p.run(() => window.starts), how === 'lost' ? ['task.send', 'task.send'] : ['task.send'])
+  })
+
+  // An engine that knows numbers: one press is one number (once.ts).
+  const T = 'Where do we round prices?', W = 'Check the tax rounding too', card = () => p.run(() => document.querySelector('.ns')?.innerText ?? '')
+  await part('an older engine gets no number', async () => {
+    await chat('', T); await send(W); await until(p, () => window.sent.length === 1, 'sent'); assert.equal(await p.run(() => 'send' in window.sent[0]), false)
+  })
+  await part('with numbers: Retry sends the same number at once, without a look in the chat', async () => {
+    await chat('&once&restartlost', T); await send(W); await until(p, () => document.querySelector('.ns[aria-label]'), 'the card')
+    assert.match(await card(), /Not confirmed as sent[\s\S]*Retry can.t send it twice/)
+    const reads = await p.run(() => window.reads); await press('.ns .b', 'Retry')
+    await until(p, () => window.sent.length === 2, 'again'); assert.equal(await p.run(() => window.reads), reads, 'no look first')
+    let most = 0; for (let i = 0; i < 12; i++) { most = Math.max(most, await bubbles(W)); await wait(100) }
+    assert.equal(most, 1, 'one bubble'); await until(p, () => !document.querySelector('.ns'), 'the card goes')
+    const [a, b] = await p.run(() => window.sent.map((x) => x.send)); assert.match(a, /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/); assert.equal(a, b)
+  })
+  await part('with numbers: the number stays on the card after the window closes', async () => {
+    await chat('&once&restartlost', T); await send(W); await until(p, () => document.querySelector('.ns[aria-label]'), 'the card')
+    const first = await p.run(() => window.sent[0].send)
+    assert.ok(await p.run((n) => Object.keys(localStorage).some((k) => k.startsWith('notsent:') && localStorage[k].includes(n)), first), 'kept')
+  })
+  await part('with numbers: a message the engine kept shows once, without a card', async () => {
+    await chat('&once&restartsaved', T); await send(W); await until(p, () => window.starts.length === 1, 'sent'); await wait(1500)
+    assert.equal(await card(), ''); assert.equal(await bubbles(W), 1)
+  })
+  await part('with numbers: Edit on the card makes a new one', async () => {
+    await chat('&once&restartlost', T); await send(W); await until(p, () => document.querySelector('.ns[aria-label]'), 'the card')
+    await press('.ns .b', 'Edit'); await until(p, () => document.querySelector('.chat .box textarea').value === 'Check the tax rounding too', 'in the box')
+    await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.key('Enter'); await until(p, () => window.sent.length === 2, 'sent')
+    const [a, b] = await p.run(() => window.sent.map((x) => x.send)); assert.ok(a && b && a !== b)
+  })
+  await part('with numbers: the same words twice are two messages', async () => {
+    await chat('&once', 'Upgrade to Vite 8'); await until(p, () => document.querySelectorAll('.waits').length === 2, 'two waiting')
+    for (let n = 1; n <= 2; n++) { await send(W); await until(p, `window.sent.length === ${n}`, 'sent'); await wait(700) }
+    const all = await p.run(() => window.sent.map((x) => x.send)); assert.equal(new Set(all).size, 2); assert.equal(await bubbles(W), 2)
+  })
+  for (const button of ['Send', 'Send as a new message']) await part(`with numbers: a changed message, ${button}, keeps its number on Retry`, async () => {
+    await chat('&once&restartlost', T); await p.run(() => document.querySelector('[data-chat] [aria-label^="Edit and send again"]').click())
+    await until(p, () => document.querySelector('.me-ed .pri:not([aria-disabled=true]):not([disabled])'), 'the field')
+    await p.run(() => { const e = document.querySelector('.me-ed textarea'); e.focus(); e.setSelectionRange(e.value.length, e.value.length) }); await p.type(' And the tax too?'); await press('.me-ed button', button)
+    await until(p, () => document.querySelector('.ns')?.ariaLabel === 'Not confirmed as sent', 'the card'); await press('.ns .b', 'Retry'); await until(p, () => window.sent.length === 2 && !document.querySelector('.ns'), 'the card goes')
+    const [a, b] = await p.run(() => window.sent.map((x) => x.send)); assert.ok(a); assert.equal(a, b)
+  })
+  await part('with numbers: what has no card asks once more by itself, with the same number', async () => {
+    await p.size(1440, 900); await p.open('?full&still&once&restartlost'); await press('.nav.task', 'Fix double charge'); await until(p, () => document.querySelector('.ai-r .b'), 'the changes', 20000)
+    await press('.ai-r .b', 'Get a second opinion'); await press('.ai-who .mi', 'Codex'); await until(p, () => document.querySelector('.ai-f'), 'the list', 20000)
+    await press('.ai-f .b', 'Fix this'); await until(p, () => window.sent.length === 1, 'sent'); await wait(400); assert.equal(await p.run(() => window.sent.length), 1, 'it waits for the engine')
+    await p.run(() => window.restart()); await until(p, () => document.querySelector('.ai-f').innerText.includes('Sent to Claude'), 'sent')
+    const [a, b] = await p.run(() => window.sent.map((x) => x.send)); assert.ok(a); assert.equal(a, b); await p.size(1366, 820)
   })
 
   await part('Search your chats fills Search when it is open already', async () => {

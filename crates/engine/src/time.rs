@@ -36,6 +36,21 @@ pub fn ulid(n: u128) -> Id {
     (0..26).rev().map(letter).collect()
 }
 
+/// When an ID was made, in milliseconds since 1970. None: it isn't one.
+pub fn made(id: &str) -> Option<u64> {
+    let letter = |b| {
+        b"0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+            .iter()
+            .position(|l| *l == b)
+    };
+    // The first letter has only three bits left.
+    if id.len() != 26 || id.as_bytes()[0] > b'7' || !id.bytes().all(|b| letter(b).is_some()) {
+        return None;
+    }
+    let ten = id.bytes().take(10).filter_map(letter);
+    Some(ten.fold(0, |n, l| n << 5 | l as u64))
+}
+
 pub fn random() -> u128 {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).expect("Windows can always make random numbers");

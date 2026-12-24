@@ -1,6 +1,7 @@
 import './checks.css'
 import { useEffect, useRef, useState } from 'react'
 import { tell } from './ask'
+import { sendOnce } from './once'
 import { openChecks } from './checks-open'
 import { B, count, cx, Dialog, Icon, Mark, took } from './kit/kit'
 import { readNumber } from './number'
@@ -96,7 +97,7 @@ export function Checks({ task }: { task: Task }) {
   const failed = current.filter((c) => !c.ok), fixable = failed.length > 0 && !run && !busy(task) && task.state !== 'merging' && task.state !== 'merged' && !task.deleted
   const fix = async () => {
     const text = `${failed.length === 1 ? 'This check fails' : 'These checks fail'} on the newest changes:\n${failed.map((c) => `- ${checkName[c.kind]}: \`${c.command.replace(/`/g, "'")}\`${c.code !== null ? `, exit code ${c.code}` : ''}`).join('\n')}\n\nFind out why and fix it, then run ${failed.length === 1 ? 'it' : 'them'} again.`
-    const r = await tell({ cmd: 'task.send', args: { task: task.id, text, files: [], when: 'after_step' } })
+    const r = await sendOnce({ task: task.id, text, files: [], when: 'after_step' })
     if (r) { say(`Sent to ${agentName(task.agent)}`); go({ at: 'chat', task: task.id }) }
   }
   return <div className={cx('checks', run && 'running')}>

@@ -1,0 +1,39 @@
+import { tell, unanswered } from './ask'
+import { hears, world } from './store'
+import type { Call, Problem, Reply } from './types'
+import { say } from './ui'
+
+/// One press of Send is one number, and the engine sends each number once. So a press that got no answer can be asked again with
+/// the same number. An engine that doesn't know numbers doesn't say `once`: then there are none, and everything goes as before.
+
+const LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+/// A new one: ten letters of the time and sixteen that are random, as the engine's own IDs.
+export function number(): string | undefined {
+  if (!world.once) return
+  let time = Date.now(), first = ''
+  for (let n = 0; n < 10; n++) { first = LETTERS[time % 32] + first; time = Math.floor(time / 32) }
+  return first + [...crypto.getRandomValues(new Uint8Array(16))].map((b) => LETTERS[b % 32]).join('')
+}
+
+/// How many full lists the engine gave. After a restart the first one means that it's there again.
+let lists = 0
+hears.add((c) => { if (!c) lists++ })
+const again = (since: number) => new Promise<boolean>((yes) => {
+  if (lists > since) return yes(true)
+  const end = (is: boolean) => { hears.delete(hear); clearTimeout(late); yes(is) }, hear = (c: unknown) => { if (!c) end(true) }, late = setTimeout(() => end(false), 20_000)
+  hears.add(hear)
+})
+
+type Send = Omit<Extract<Call, { cmd: 'task.send' }>['args'], 'send'>
+/// Sends a message from a place that has no card for one that isn't confirmed, such as your comments. When Savrion's engine
+/// restarted before it answered, this asks once more with the same number, so you hear what really came of it.
+export async function sendOnce(args: Send): Promise<Reply | null> {
+  const send = number(), since = lists
+  let why: Problem | null = null
+  const ask = () => { why = null; return tell({ cmd: 'task.send', args: { ...args, ...(send && { send }) } }, undefined, (p) => { why = p }) }
+  let r = await ask()
+  if (!r && send && unanswered(why) && await again(since) && world.once) r = await ask()
+  const no = why as Problem | null
+  if (no) say(no.text, { bad: true })
+  return r
+}
