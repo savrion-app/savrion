@@ -122,7 +122,7 @@ await withEdge(async (p) => {
     const last = `[...document.querySelectorAll('[data-chat] .say')].at(-1)`; await until(p, `${last}?.innerText.startsWith('Heavy ${name}') && ${last}.querySelector('.drawn iframe, .vz-no .codebox')`, name)
     if (moves) assert.ok(await p.run(`(() => { const f = ${last}.querySelector('iframe'); f.scrollIntoView({ block: 'center' }); return !/animation:none/.test(f.srcdoc) })()`), 'it moves in the answer')
     const h = await p.run(`${last}.querySelector('iframe')?.getBoundingClientRect().height ?? 0`), after = await answers()
-    assert.equal(h, { high: 200, busy: 200, comments: 200, spaces: 200, 'as long a chain as goes': 300 }[name] ?? 0, `${name}: ${h}`)
+    assert.equal(h, { high: 200, busy: 200, spaces: 200, 'as long a chain as goes': 300 }[name] ?? 0, `${name}: ${h}`)
     let most = calm + 1500
     if (moves) {
       await p.cdp('Page.navigate', { url: 'data:text/html,' + encodeURIComponent(`<!doctype html><title>plain</title><div style="position:fixed;left:0;top:0;width:500px;height:300px;overflow:hidden">${html}</div>`) }); await wait(500)
