@@ -29,6 +29,10 @@ impl Git {
 fn read(says: &str) -> Option<Vec<String>> {
     let names = says.lines().filter_map(|l| l.strip_prefix("Would remove "));
     let names = names.map(|name| {
+        // One that isn't UTF-8. Linux can have those.
+        if name.contains('\u{fffd}') {
+            return None;
+        }
         // Git puts a name with a quote, a tab or a `\` in it between quotes. Windows has no such names.
         let plain = match name.strip_prefix('"').and_then(|n| n.strip_suffix('"')) {
             Some(quoted) => unquoted(quoted)?,
@@ -86,7 +90,7 @@ mod tests {
         ] {
             assert_eq!(super::read(&format!("Would remove {says}\n")).unwrap(), [is]);
         }
-        for says in [r#""a\qb""#, r#""a\30""#, r#""\377""#] {
+        for says in [r#""a\qb""#, r#""a\30""#, r#""\377""#, "caf\u{fffd}.mov"] {
             assert_eq!(super::read(&format!("Would remove {says}\n")), None);
         }
     }
