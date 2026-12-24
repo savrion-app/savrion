@@ -1,0 +1,82 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: chat-three"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "linux / three tests, news held back"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "three tests, news held back"
+        run: |
+          set +e
+          cargo fmt --all --check && echo "FMT good" || echo "FMT RED"
+          cargo build --workspace --examples --locked 2>&1 | tail -1
+          three() { for t in aside::it_knows_the_chat_and_the_chat_doesnt_know_it chats::an_original_that_is_deleted_still_opens_once_it_is_copied chats::what_was_said_is_found_in_every_chat pulls::a_pull_request_that_clashes_is_solved_here_and_goes_only_with_a_click; do bad=0; for i in $(seq 1 $2); do cargo test --locked -p engine --test whole -- --exact $t > out.txt 2>&1 || { bad=$((bad+1)); grep -E "panicked|no entry|^error" out.txt | head -2; }; grep -q "1 passed\|1 failed" out.txt || echo "NOT RUN"; done; echo "COUNT $1, $t: red $bad of $2"; done; }
+          sed -i 's/const BATCH: Duration = Duration::from_millis(16);/const BATCH: Duration = Duration::from_millis(300);/' crates/engine/src/hub.rs; grep -n "const BATCH" crates/engine/src/hub.rs
+          three "news 300 ms later" 5
+          git checkout crates/engine/src/hub.rs; three "as it is" 10
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / Rust, all of it as in Checks"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "Rust, all of it as in Checks"
+        run: |
+          set +e; bad=0
+          cargo clippy --workspace --all-targets --locked -- -D warnings; r=$?; echo "STEP lint $r"; [ $r = 0 ] || bad=1
+          cargo build --workspace --examples --locked; r=$?; echo "STEP pretend programs $r"; [ $r = 0 ] || bad=1
+          cargo test --workspace --locked --no-fail-fast; r=$?; echo "STEP tests $r"; [ $r = 0 ] || bad=1
+          git ls-files --error-unmatch ui/src/protocol.ts && git diff --exit-code -- ui/src/protocol.ts; r=$?; echo "STEP types $r"; [ $r = 0 ] || bad=1
+          cargo fmt --all --check; r=$?; echo "STEP format $r"; [ $r = 0 ] || bad=1
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
