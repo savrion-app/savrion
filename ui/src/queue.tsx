@@ -133,8 +133,13 @@ export function Waiting({ w, chat, edit, setEdit }: { w: Wait; chat: Chat; edit:
       const all = slides(list), above = seen().filter((r) => { const b = r.getBoundingClientRect(); return r !== me && b.top + b.height / 2 - all - slides(r.closest<HTMLElement>('.row')!) < m.clientY })
       before = put(above.length === was ? among.indexOf(q.id) : above.length ? rest.indexOf(above.at(-1)!.dataset.q!) + 1 : 0)
     }
-    const end = () => { removeEventListener('pointermove', at); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); me.classList.remove('lift'); if (before !== undefined) send(before); else dragged.delete(chat) }
-    addEventListener('pointermove', at); addEventListener('pointerup', end); addEventListener('pointercancel', end)
+    const off = () => { removeEventListener('pointermove', at); removeEventListener('pointerup', end); removeEventListener('pointercancel', back); removeEventListener('keydown', esc, true); me.classList.remove('lift') }
+    const end = () => { off(); if (before !== undefined) send(before); else dragged.delete(chat) }
+    // The engine heard nothing of it yet, so without the new order it stands where it stood.
+    const back = () => { off(); orders.delete(chat); dragged.delete(chat); chat.signal.fire(); speak('It stays where it was') }
+    // Before the rest of the page, where Esc stops the agent.
+    const esc = (k: KeyboardEvent) => { if (k.key === 'Escape') { k.preventDefault(); k.stopImmediatePropagation(); back() } }
+    addEventListener('pointermove', at); addEventListener('pointerup', end); addEventListener('pointercancel', back); addEventListener('keydown', esc, true)
   }
   const keys = (e: React.KeyboardEvent) => {
     const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0, to = among.indexOf(q.id) + d

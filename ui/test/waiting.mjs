@@ -3,7 +3,7 @@
 // node test/waiting.mjs [part]    LOG=1 shows the numbers, SLOW=4 is a processor that many times slower.
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
-import { until, wait, withEdge } from './edge.mjs'
+import { till, until, wait, withEdge } from './edge.mjs'
 
 const only = process.argv[2], str = JSON.stringify
 const WORDS = 'Keep the old config next to the new one, so that I can compare the two when something breaks'
@@ -144,6 +144,19 @@ await withEdge(async (p) => {
     assert.ok(stopped > 0 && mid < top - 6, `it slides from above the mouse: ${str([stopped, mid, top])}`); await mouse('mouseMoved', x, top - 6); assert.equal(await order(), 'BAF', 'still the first')
     await p.run(() => window.unslide()); await mouse('mouseReleased', x, top - 6, 0); await wait(350)
     await p.run(() => { if (document.querySelector('.q-more')?.getAttribute('aria-expanded') === 'false') document.querySelector('.q-more').click() }); await until(p, () => document.querySelectorAll('.waits').length === 6, 'all of them'); assert.equal(await order(), 'BACDEF')
+  })
+  await test('Esc while you drag one only ends the drag, also when you hold it down, and without a drag it stops the agent', async () => {
+    const esc = (type, more = {}) => p.cdp('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, ...more }), held = async () => { await esc('keyDown'); for (let i = 0; i < 9; i++) { await wait(100); await esc('keyDown', { autoRepeat: true }) } await esc('keyUp') }
+    const mouse = (type, x, y, buttons = 1) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: buttons ? 'left' : 'none', buttons, clickCount: 1 }), order = async () => (await waits()).join(''), state = (t = T) => p.run((t) => savrionDemo.state(t), t)
+    await open(T, '?full&still'); await put(T, 'A', 'B', 'C', 'D', 'E', 'F'); await p.settled(); assert.equal(await state(), 'working')
+    const [hx, hy, top] = await p.run(() => { const l = [...document.querySelectorAll('.waits .bubble')].map((x) => x.getBoundingClientRect()); return [l[2].x + l[2].width / 2, l[2].y + 8, l[0].y] }); await mouse('mouseMoved', hx, hy, 0); await wait(250)
+    const [x, y] = await p.run(() => { const r = document.querySelectorAll('.waits')[2].querySelector('.grab').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
+    await mouse('mousePressed', x, y); await mouse('mouseMoved', x, y - 6); await mouse('mouseMoved', x, top - 6); assert.equal(await order(), 'FAB'); await held(); assert.equal(await order(), 'ABF', 'back where it stood')
+    await mouse('mouseMoved', x, top - 8); await mouse('mouseReleased', x, top - 8, 0); await wait(350); assert.equal(await order(), 'ABF', 'letting go does nothing any more'); assert.deepEqual(await p.run(() => [window.asked.map((r) => r.cmd), !!document.querySelector('.lift')]), [[], false]); assert.equal(await state(), 'working', 'the agent works on')
+    // A chat that you drag out of the sidebar.
+    const [cx, cy] = await p.run(() => { const r = [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Rewrite the hosting guide')).getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2] })
+    await mouse('mouseMoved', cx, cy, 0); await mouse('mousePressed', cx, cy); let far = 12; await till(async () => { await mouse('mouseMoved', cx + far, cy + far++ % 2); return p.run(() => !!document.querySelector('.dc-held')) }, 'the chat is held'); await p.run(() => document.querySelector('.box textarea').focus()); await held(); assert.equal(await p.run(() => !document.querySelector('.dc-held')), true, 'the drag ended'); assert.equal(await state(), 'working', 'the agent works on after the chat too'); await mouse('mouseReleased', cx + far, cy, 0)
+    await p.run(() => document.querySelector('.box textarea').focus()); await p.key('Escape'); await until(p, `savrionDemo.state(${str(T)}) === 'stopped'`, 'stopped')
   })
   await test('a message you cancel is never the answer to the question that is open', async () => {
     const Q = 'Try the migration'; await open(Q, '?full&still'); await put(Q, 'Then update the docs'); assert.equal(await p.run(() => document.querySelector('.waits .q-when').innerText.trim()), 'After the question')

@@ -25,7 +25,8 @@ function termKey() { const v = view(); if (document.activeElement?.closest('.sh-
 function pressed(e: KeyboardEvent): boolean {
   if (!appShortcut(e)) { focusForTyping(e); return false }
   const k = e.key, c = e.ctrlKey && !e.altKey, only = !e.ctrlKey && !e.altKey && !e.shiftKey
-  if (k === 'Escape') { if (!closeTop() && (part() === 'chat' || part() === 'box')) escStops(); return true }
+  // Held down it repeats. What the first press ended, such as a drag, was all you meant: only a new press stops the agent.
+  if (k === 'Escape') { if (!closeTop() && !e.repeat && (part() === 'chat' || part() === 'box')) escStops(); return true }
   // The chats in the sidebar from the top. By the place of the key, and before everything that looks at its sign: on a Czech keyboard
   // the 1 is a +, and on a French one the 6 is a -.
   const n = c && !e.shiftKey && (/^Digit([1-9])$/.exec(e.code)?.[1] ?? /^[1-9]$/.exec(k)?.[0])
