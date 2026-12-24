@@ -1,0 +1,97 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: branch-speed"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / versions"
+    runs-on: windows-2025
+    timeout-minutes: 150
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "versions"
+        run: |
+          mkdir -p out exe; git version; new=$(git rev-parse HEAD); base=$(git rev-parse --show-toplevel); ways=''; end=''
+          if [ "$RUNNER_OS" = Windows ]; then end=.exe; base=$(cygpath -m "$base"); fi
+          build() { # build <commit> <name>
+            git checkout -q "$1" -- crates; git checkout -q "$new" -- crates/git/tests/speed.rs
+            exe=$(cargo test --locked -p git --test speed --no-run --message-format=json-render-diagnostics | grep '"name":"speed"' | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)
+            n=$1; cp "$(echo "$exe" | sed 's/\\\\/\//g')" "exe/$n$end"; ways="$ways$2"$'\t'"$base/exe/$n$end"$'\n'
+          }
+          git fetch -q --unshallow 2>/dev/null || true
+          build 432b564c4dbcc39970d1476136fbcf04a8a52735 'before'
+          build 8d1944572b5733315d4818ce047e5b49bec93a5f '1: beside each other before the comparison'
+          build 33b127f6b8bcd489ad4ccf8bb29b0ebe967b5182 '2: the list and the settings once'
+          build 7c1354962f32e5d26667afdd79b01923344cffb5 '4: afterwards only the files that differ, up to 10'
+          git checkout -q "$new" -- crates
+          export SAVRION_WAYS="$ways"; echo "$ways"
+          cargo test --locked -p git --test speed versions_of_opening_a_branch -- --ignored --nocapture 2>&1 | tee out/ways.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / versions"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "versions"
+        run: |
+          mkdir -p out exe; git version; new=$(git rev-parse HEAD); base=$(git rev-parse --show-toplevel); ways=''; end=''
+          if [ "$RUNNER_OS" = Windows ]; then end=.exe; base=$(cygpath -m "$base"); fi
+          build() { # build <commit> <name>
+            git checkout -q "$1" -- crates; git checkout -q "$new" -- crates/git/tests/speed.rs
+            exe=$(cargo test --locked -p git --test speed --no-run --message-format=json-render-diagnostics | grep '"name":"speed"' | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)
+            n=$1; cp "$(echo "$exe" | sed 's/\\\\/\//g')" "exe/$n$end"; ways="$ways$2"$'\t'"$base/exe/$n$end"$'\n'
+          }
+          git fetch -q --unshallow 2>/dev/null || true
+          build 432b564c4dbcc39970d1476136fbcf04a8a52735 'before'
+          build 8d1944572b5733315d4818ce047e5b49bec93a5f '1: beside each other before the comparison'
+          build 33b127f6b8bcd489ad4ccf8bb29b0ebe967b5182 '2: the list and the settings once'
+          build 7c1354962f32e5d26667afdd79b01923344cffb5 '4: afterwards only the files that differ, up to 10'
+          git checkout -q "$new" -- crates
+          export SAVRION_WAYS="$ways"; echo "$ways"
+          cargo test --locked -p git --test speed versions_of_opening_a_branch -- --ignored --nocapture 2>&1 | tee out/ways.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
