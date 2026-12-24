@@ -123,6 +123,27 @@ await withEdge(async (p) => {
     await until(p, `document.querySelector('.ed .cm-content')`, 'the editor'); await toEnd(); await holds('From the first window and the second')
     // And it stays that way in what is kept.
     await p.type('!'); await wait(700); await click('.fp .b', 'Close the file'); await not('.fp'); await click('.ft-u', 'README.md isn’t saved yet'); await until(p, `document.querySelector('.ed .cm-content')`, 'once more'); await toEnd(); await holds('and the second!')
+    // A text that could not be written is only in this window. So it is still here when the chat comes back.
+    await p.run(() => { const was = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = () => { throw new DOMException('Full', 'QuotaExceededError') }; window.room = () => { IDBObjectStore.prototype.put = was } })
+    await p.type(' Only here'); await holds('Only here'); await wait(700)
+    await p.run((task) => { window.fromWindow({ is: 'left', task, draft: null, then: 'open' }) }, id); await wait(300)
+    await click('.fp .b', 'Close the file'); await not('.fp'); await click('.ft-u', 'README.md isn’t saved yet'); await until(p, `document.querySelector('.ed .cm-content')`, 'and again'); await toEnd(); await holds('and the second! Only here')
+    await p.run(() => window.room()); await p.type('.'); await wait(700)
+  })
+
+  await part('two back', async () => {
+    // Two chats come back right after each other. The first reading still finds the older text of the second chat, and it doesn't count.
+    await open(); await files(); await edit('README.md'); await toEnd(); await p.type('Of the first chat'); await sees('Not saved', '.fp header')
+    await click('.nav.task', 'Upgrade to'); await until(p, `document.querySelector('.chat .box textarea') && !document.querySelector('.ed')`, 'the other chat'); if (!(await n('.tr'))) await files(); await edit('README.md'); await toEnd(); await p.type('The older words'); await sees('Not saved', '.fp header'); await wait(700)
+    const [one, two] = await p.run(() => new Promise((yes, no) => { const r = indexedDB.open('unsaved', 1); r.onerror = no; r.onsuccess = () => { const q = r.result.transaction('drafts').objectStore('drafts').getAll(); q.onsuccess = () => { r.result.close(); const of = (t) => q.result.find((d) => d.text.includes(t)).task; yes([of('Of the first chat'), of('The older words')]) } } }))
+    assert.notEqual(one, two); await click('.nav.task', 'Fix double'); await until(p, `document.querySelector('.ed .cm-content')`, 'the first chat')
+    // What a reading found is given later, in the order in which they were asked.
+    await p.run(() => { const was = IDBObjectStore.prototype.getAll; window.found = []; IDBObjectStore.prototype.getAll = function () { const q = was.call(this), o = {}; q.onsuccess = () => window.found.push(() => { o.result = q.result; o.onsuccess() }); return o }; window.give = () => { IDBObjectStore.prototype.getAll = was; for (const f of window.found) f() } })
+    await p.run((task) => window.fromWindow({ is: 'left', task, draft: null, then: 'nothing' }), one); await until(p, 'window.found.length === 1', 'the first reading')
+    await p.run((task) => new Promise((yes, no) => { const r = indexedDB.open('unsaved', 1); r.onerror = no; r.onsuccess = () => { const t = r.result.transaction('drafts', 'readwrite'), c = t.objectStore('drafts').openCursor(); c.onsuccess = () => { const x = c.result; if (!x) return; if (x.value.task === task) x.update({ ...x.value, text: x.value.text.replace('The older words', 'The newer words') }); x.continue() }; t.oncomplete = () => { r.result.close(); yes() } } }), two)
+    await p.run((task) => window.fromWindow({ is: 'left', task, draft: null, then: 'open' }), two); await until(p, 'window.found.length === 2', 'the second reading'); await p.run(() => window.give())
+    await until(p, `document.querySelector('.nav.task.on')?.innerText.includes('Upgrade to') && document.querySelector('.chat .box textarea')`, 'the second chat'); if (!(await n('.tr'))) await files(); if (!(await n('.ed .cm-content'))) await row('README.md')
+    await until(p, `document.querySelector('.ed .cm-content')`, 'its editor'); await toEnd(); await holds('The newer words')
   })
 
   await part('keys', async () => {
