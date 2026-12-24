@@ -958,7 +958,11 @@ impl Chat {
                 let block = &event["content_block"];
                 if block["name"] == "ExitPlanMode" {
                     let (id, at) = (text(&block["id"]).into(), event["index"].clone());
-                    self.plan_raw = Some((id, at, String::new()));
+                    // Some servers give all of it here at once, without pieces.
+                    let whole = Some(&block["input"])
+                        .filter(|i| i.as_object().is_some_and(|i| !i.is_empty()))
+                        .map(Value::to_string);
+                    self.plan_raw = Some((id, at, whole.unwrap_or_default()));
                 }
                 let kind = match text(&block["type"]) {
                     "text" => DeltaKind::Text,
@@ -1776,8 +1780,8 @@ impl Chat {
             self.plan_kept = Some(said).filter(|s| !s.is_empty());
             return Err(UNKNOWN_PLAN);
         }
-        // What went back still counts, unless it said a whole text again.
-        let kept = self.plan_kept.take().filter(|_| filled(&said) < 3);
+        // What went back still counts, unless it said the same again.
+        let kept = self.plan_kept.take().filter(|k| !said.contains(k));
         let again = kept.is_some();
         if let Some(kept) = kept {
             said = format!("{kept}\n\n{said}").trim().to_string();
@@ -1791,20 +1795,19 @@ impl Chat {
             Some((_, plan)) if !written || file.is_none() => Some(plan.trim().to_string()),
             _ => file.map(Into::into),
         };
+        // It is still only known what the file says, so the question says where the plan comes from.
+        let doubt = unknown.then_some(FROM_FILE);
         let now = match old {
-            // It is still only known what the file says, so the question says where the plan comes from.
-            Some(old) if said.is_empty() || old == said || (written && lines < 3) => {
-                (old, unknown.then_some(FROM_FILE))
-            }
+            Some(old) if said.is_empty() || old == said || (written && lines < 3) => (old, doubt),
             // A few words after it can be about it, or replace it.
-            Some(old) if lines < 3 => (both(&old, &said), None),
+            Some(old) if lines < 3 => (both(&old, &said), doubt),
             Some(_) if file.is_some() && !self.plan_sent_back => {
                 self.plan_sent_back = true;
                 self.plan_kept = Some(said);
                 return Err(OLD_PLAN);
             }
-            // It can be a new plan, or only more about this one.
-            Some(old) if again || written => (both(&old, &said), None),
+            // It can be a new plan, or only more about this one. Start writes what shows over that file, so its text stays.
+            Some(old) if file.is_some() || again || written => (both(&old, &said), doubt),
             _ => (said, short.then_some(IS_SHORT)),
         };
         self.plan_is_old();
@@ -2094,7 +2097,7 @@ const GAVE_NONE: &str = "Claude is ready to start, but no plan came with its que
 const IS_SHORT: &str = "This is short for a plan. Start with it?";
 const NO_PLAN: &str = "The user saw no plan, because none came with this. Write the whole plan as your answer, and right after \
 it call ExitPlanMode again, without input.";
-const FROM_FILE: &str = "This is the plan in Claude's plan file. Start with it?";
+const FROM_FILE: &str = "This plan comes from Claude's plan file. Start with it?";
 const UNKNOWN_PLAN: &str = "The user was not asked yet. If your plan changed, write the whole new plan to your plan file. Then \
 call ExitPlanMode again, without input.";
 const ADDED: &str = "Claude added this when it asked:";

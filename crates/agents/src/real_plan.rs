@@ -277,17 +277,19 @@ async fn old_file_and_the_new_plan_is_an_answer() {
     assert!(after_an_old_file(rest, NEW, false).await);
 }
 
-/// It doesn't write the file, and only says the plan again.
+/// It doesn't write the file, and only says the plan again. Nobody knows for sure that it is one, so the file keeps its own.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts the installed Claude Code"]
 async fn old_file_that_is_never_written_again() {
-    assert!(after_an_old_file(vec![plan(NEW), plan(NEW)], NEW, false).await);
+    let rest = vec![plan(NEW), plan(NEW)];
+    assert!(after_an_old_file(rest, &both(PLAN, NEW), false).await);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts the installed Claude Code"]
 async fn old_file_and_savrion_is_new() {
-    assert!(after_an_old_file(vec![plan(NEW), plan(NEW)], NEW, true).await);
+    let rest = vec![plan(NEW), plan(NEW)];
+    assert!(after_an_old_file(rest, &both(PLAN, NEW), true).await);
 }
 
 /// The model gives the new one in the input, as an older Savrion asked for. Claude Code puts its old file over it.
@@ -315,6 +317,17 @@ async fn old_file_and_an_answer_in_one_piece() {
     new.error = Some(CUT);
     let rest = vec![new, writes_new(), says(vec![leaves(json!({}))])];
     assert!(after_an_old_file(rest, NEW, false).await);
+}
+
+/// The same, but the plan didn't change and Claude says why. Those words never take the place of the plan in its file.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts the installed Claude Code"]
+async fn an_explanation_never_replaces_the_plan() {
+    let why = "The plan is the same.\n\nI only looked.\n\nNothing changed.";
+    let mut asks = says(vec![leaves(json!({}))]);
+    asks.error = Some(CUT);
+    let rest = vec![asks, says(vec![words(why), leaves(json!({}))])];
+    assert!(after_an_old_file(rest, &both(PLAN, why), false).await);
 }
 
 /// Claude's own way: it writes the file again and asks.
