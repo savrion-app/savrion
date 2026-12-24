@@ -1,6 +1,6 @@
 // What people do all day in a chat and what may never go wrong there. Every block is a mistake somebody found once.
 import assert from 'node:assert/strict'
-import { until, wait, withEdge } from './edge.mjs'
+import { late, until, wait, withEdge } from './edge.mjs'
 
 const only = process.argv[2], failed = []
 await withEdge(async (p) => {
@@ -20,7 +20,8 @@ await withEdge(async (p) => {
   const task = async (t) => { await until(p, `document.querySelector('.nav.task')`, 'the sidebar'); await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t)
     // On a busy computer the chat comes later than any fixed wait. A card only takes a press after 600 ms.
     await until(p, `document.documentElement.dataset.parts !== undefined && document.querySelector('.row[data-i], .review, .dock')`, 'the chat', 20_000); await wait(250) }
-  const open = async (q, t) => { await p.open(q); await wait(250); if (t) { await task(t); await wait(450) } }
+  // Until the sidebar and the box are there: a fixed wait alone was once too short.
+  const open = async (q, t) => { const from = Date.now(); await p.open(q); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the window'); late(from, `the load of ${q}`); await wait(250); if (t) { await task(t); await wait(450) } }
   const paste = (o) => p.run(({ text, picture }) => {
     const d = new DataTransfer()
     if (text) d.setData('text/plain', text)
