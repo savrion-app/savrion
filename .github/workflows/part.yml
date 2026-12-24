@@ -1,0 +1,50 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: kept-letter"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / its own test, red without, 60 rounds"
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "its own test, red without, 60 rounds"
+        run: |
+          cd ui; set +e; npm run demo; go() { for i in $(seq $1); do if node test/kept-letter.mjs > o.txt 2>&1; then echo "GREEN $2"; else echo "RED $2"; grep -v '^ok ' o.txt | grep 'instead\|Error\|stays\|once' | cut -c1-300; fi; done; }; go 6 repaired; LABEL=repaired RATES='8' node test/writer.mjs 60; cp src/composer.tsx keep.txt; sed -i 's/ \&\& el.current.value !== heard.current ?/ ?/' src/composer.tsx; git diff --stat -- src; npm run demo; go 2 FIRST-VERSION; cp keep.txt src/composer.tsx; sed -i 's/value={inBox} /value={rest} /' src/composer.tsx; npm run demo; go 2 WITHOUT; true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / around it"
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "around it"
+        run: |
+          cd ui; set +e; npm run build | grep 'index-.*js'; npm run demo; for t in box files chat first-send first-enter typing-starts subagent-model-attachment account-attachment aside speak palette-draft update-drafts edit-kept offline-send keyboard overview-handoff; do if node test/$t.mjs > o.txt 2>&1; then echo "OK $t"; else echo "NOT OK $t"; grep -v '^ok ' o.txt | tail -25; fi; done; npm test 2>&1 | grep -E '^(✖|ℹ (tests|pass|fail))'; true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
