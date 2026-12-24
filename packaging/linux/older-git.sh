@@ -12,7 +12,7 @@ cd "$(dirname "$0")/../.."
 image=${1:-ubuntu:24.04}
 case "$image" in
   ubuntu:24.04) first=1:2.43.0-1ubuntu7 more=software-properties-common ;;
-  ubuntu:22.04) first=1:2.34.1-1ubuntu1 more=software-properties-common ;;
+  ubuntu:22.04) first=1:2.34.1-1ubuntu1 more='gnupg software-properties-common' ;;
   # Debian doesn't have that one anymore, so it's built: the last official 2.39 without the update.
   debian:12) first=source:2.39.3:7aa19f7cd54df2edb9b66dd74c1acf9672ebfe1d018e0d88789450d31fdab7eb more='' ;;
   *) echo "Savrion doesn't work with the Git of $image yet." >&2; exit 1 ;;
