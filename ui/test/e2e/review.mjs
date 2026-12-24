@@ -45,7 +45,7 @@ export default [
     const head = git(dir, 'rev-parse', 'HEAD'), before = readFileSync(join(dir, 'src/cart.js'), 'utf8')
     await t.click('.b.to-main')
     await t.wait(() => t.events().some((e) => e.task === id && e.type === 'merge.waiting'), 'the merge waits')
-    await t.until(`!!${t.find('.macts .b', 'Undo')}`, 'Undo is offered'); await sleep(200)
+    await t.until(`!!${t.find('.macts .b', 'Undo')}`, 'Undo is offered'); await sleep(1000) // It comes where Merge was, and the second click of a pair doesn't count there.
     await t.click('.macts .b', 'Undo')
     await t.wait(() => t.events().some((e) => e.task === id && e.type === 'merge.undone'), 'the merge is taken back')
     await sleep(11_000) // Longer than the wait before a merge: nothing happens anyway.
