@@ -1,0 +1,92 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: chat-news"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "linux / chat test, news held back"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "chat test, news held back"
+        run: |
+          set +e
+          W=crates/engine/tests/whole/window.rs; T=chats::what_was_said_is_found_in_every_chat
+          cargo fmt --all --check && echo "FMT good" || echo "FMT RED"
+          cp $W new.rs
+          python3 - <<'P'
+          s=open('crates/engine/tests/whole/window.rs').read()
+          a='''        // An answer can name a task before the news about it is here.
+                  self.until("the task of the chat", |w| w.tasks.contains_key(id))
+                      .await;
+          '''
+          assert s.count(a)==1; open('old.rs','w').write(s.replace(a,''))
+          P
+          go() { n=0; bad=0; for i in $(seq 1 $2); do n=$((n+1)); cargo test --locked -p engine --test whole -- --exact $T > out.txt 2>&1 || { bad=$((bad+1)); grep -E "panicked|no entry|^error" out.txt | head -2; }; grep -q "1 passed\|1 failed" out.txt || echo "NOT RUN"; done; echo "COUNT $1: red $bad of $n"; }
+          sed -i 's/const BATCH: Duration = Duration::from_millis(16);/const BATCH: Duration = Duration::from_millis(1000);/' crates/engine/src/hub.rs; grep -n "const BATCH" crates/engine/src/hub.rs
+          cp old.rs $W; go "old, news 1 s later" 5
+          cp new.rs $W; go "new, news 1 s later" 5
+          git checkout crates/engine/src/hub.rs; go "new, as it is" 30
+          cargo clippy --locked -p engine --tests -- -D warnings > c.txt 2>&1 && echo "CLIPPY good" || { echo "CLIPPY RED"; tail -20 c.txt; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "linux / all engine tests, news held back"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "all engine tests, news held back"
+        run: |
+          set +e
+          cargo build --workspace --examples --locked 2>&1 | tail -1
+          sed -i 's/const BATCH: Duration = Duration::from_millis(16);/const BATCH: Duration = Duration::from_millis(300);/' crates/engine/src/hub.rs; grep -n "const BATCH" crates/engine/src/hub.rs
+          cargo test --locked -p engine --test whole --no-fail-fast > all.txt 2>&1; grep "test result" all.txt
+          echo "== missing from a list"; grep -B1 "no entry found for key" all.txt | grep panicked | sed 's/ ([0-9]*)//' | sort
+          echo "== other reds"; grep -A1 "panicked at" all.txt | grep -v "^--" | cut -c1-200 | head -80
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
