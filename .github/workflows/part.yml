@@ -1,0 +1,84 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: send-once-win"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "windows / engine"
+    runs-on: windows-2025
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "engine"
+        run: |
+          mkdir -p out; end=0
+          t() { local n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "ok $n" | tee -a out/rows.txt; else echo "NOT RIGHT $n" | tee -a out/rows.txt; tail -60 out/$n.txt; end=1; fi; grep -E "^test result|^running|FAILED$|failed$|already saved" out/$n.txt | tee -a out/rows.txt || true; }
+          t examples cargo build --workspace --examples --locked
+          t bins timeout 1500 cargo test -p engine --locked --bins
+          t store cargo test -p store --locked
+          t once cargo test -p engine --locked --test whole once:: -- --nocapture
+          t whole timeout 2400 cargo test -p engine --locked --test whole
+          echo "RED is right from here: the agent gets it before the disk knows" | tee -a out/rows.txt
+          sed -i 's/if !self.turn \&\& self.task.state != TaskState::Working {/if false {/' crates/engine/src/task.rs; git diff --stat | tee -a out/rows.txt
+          (timeout 900 cargo test -p engine --locked --bins the_agent_gets_nothing_before || true; timeout 900 cargo test -p engine --locked --test whole once::a_message_that_the_agent_just_got || true) 2>&1 | tee out/late.txt | grep -E "^test " | tee -a out/rows.txt || true
+          exit $end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "windows / measure"
+    runs-on: windows-2025
+    timeout-minutes: 110
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "measure"
+        run: |
+          mkdir -p out; root=$PWD
+          for x in base:efbd47449f414402ca16b2ee1d3951e4ad2c89c1 mid:21cf67917373699fa7303cc037f4b2ccfda11e80; do n=${x%%:*} c=${x#*:}; git fetch -q --depth 1 origin $c && git worktree add -q ../$n $c; mkdir -p ../$n/ui/dist; (cd ../$n && cargo build -p engine --locked --release) > out/build_$n.txt 2>&1; cp ../$n/target/release/savrion-engine.exe $root/../engine-$n.exe; rm -rf ../$n/target; done
+          cargo build --workspace --examples --locked --release > out/examples.txt 2>&1
+          cargo build -p engine --locked --release > out/build_new.txt 2>&1; cp target/release/savrion-engine.exe ../engine-new.exe
+          cargo test -p engine --locked --release --test whole --no-run > out/build_test.txt 2>&1
+          for round in 1 2; do for n in base mid new; do echo "== $n, round $round" | tee -a out/rows.txt; SAVRION_TEST_ENGINE=$(cygpath -w "$root/../engine-$n.exe") cargo test -p engine --locked --release --test whole once::how_long_send -- --ignored --nocapture > out/m_$n$round.txt 2>&1 || tail -30 out/m_$n$round.txt; grep -E "^newest|^test result" out/m_$n$round.txt | tee -a out/rows.txt || true; done; done
+          grep -q newest out/rows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
