@@ -111,7 +111,13 @@ pub fn set(id: Option<&Id>, plan: AutoPlan, on: bool) -> Call {
 impl Window {
     pub async fn auto(&mut self, call: Call) -> Automation {
         match self.ask(call).await {
-            Ok(Reply::Auto { auto }) => auto,
+            Ok(Reply::Auto { auto }) => {
+                // The answer comes at once, and the news about it goes out in batches.
+                self.autos
+                    .entry(auto.id.clone())
+                    .or_insert_with(|| auto.clone());
+                auto
+            }
             other => panic!("{other:?}"),
         }
     }
