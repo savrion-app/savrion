@@ -56,6 +56,7 @@ The search in Settings and **Ctrl K** also find most of them by the old name.
 - Undo now also brings back most of an agent’s edits when the clock of your computer or of a network drive is wrong. When Savrion can’t tell who changed a file, the file stays as it is and Savrion names it. You can still choose it by name. On a Mac, and on some drives of Linux, Undo can still miss what a command did when the clock of a drive is behind. [Known limitations](../GAPS.md).
 - With **Plan first** you see Claude’s newest plan before Savrion asks if it can start. If no plan came, choose **Ask for the plan again**. In one rare case an older plan can still show, so read the plan before you start it.
 - A message goes to the agent you picked, also when Savrion is still looking for it after the start.
+- In Bash, quotes around a name that starts with `~`, as in `rm -rf "~/old"`, mean a folder inside your project. Savrion took it for the one in your user folder and moved that one aside. Undo could bring it back. Now Savrion takes the right one.
 - A link whose address comes later in the answer works at once.
 - On Windows, Savrion finds an old Codex from npm and says that it’s too old. It used to say “Not installed”.
 - On Linux, **Settings → General → Look for new versions** says how your copy gets a new version: a .deb waits for the Restart button, and an .rpm you install yourself.

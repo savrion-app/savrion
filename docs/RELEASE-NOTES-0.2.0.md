@@ -42,6 +42,7 @@ It’s on by default. Turn it off in **Settings → Agents and models**.
 - **Undo:** it now also brings back most of an agent’s edits when the clock of your computer or of a network drive is wrong. When Savrion can’t tell who changed a file, it leaves the file as it is and names it.
 - **Plan first:** you see Claude’s newest plan before Savrion asks if it can start. If no plan came with the question, you can ask for it again.
 - **Your choice of agent:** a message goes to the agent you picked, also when Savrion is still looking for it after the start.
+- **Delete commands with `~` in quotes:** in Bash, `rm -rf "~/old"` means a folder inside your project. Savrion took it for the one in your user folder and moved that one aside. Undo could bring it back. Now Savrion takes the right one.
 - **Links in answers:** a link whose address comes later in the answer works at once.
 - **Windows:** Savrion finds an old Codex from npm and says that it’s too old. It used to say “Not installed”.
 - **Linux:** Settings says how your copy gets a new version. A `.deb` waits for the Restart button. An `.rpm` you install yourself.
