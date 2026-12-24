@@ -21,6 +21,8 @@ mod link;
 #[cfg(target_os = "linux")]
 mod linux_desktop;
 #[cfg(target_os = "linux")]
+mod linux_drawing;
+#[cfg(target_os = "linux")]
 mod linux_notify;
 #[cfg(target_os = "linux")]
 mod linux_reopen;
@@ -582,6 +584,8 @@ fn open(
         })
         .on_permission_request(|page, kind| dictation::allow(&page, kind))
         .build()?;
+    #[cfg(target_os = "linux")]
+    linux_drawing::ready(&window);
     dictation::ready(&window);
     std::sync::LazyLock::force(&WAYLAND);
     #[cfg(target_os = "macos")]
