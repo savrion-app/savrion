@@ -98,7 +98,8 @@ async function drive(use, how) {
         else if (m.method === 'Runtime.executionContextsCleared') { if (left >= 0) { errors.push(...errors.splice(left).filter((e) => !/^TypeError: Failed to fetch dynamically imported module/.test(e))); left = -1 } }
         else if (hooks.has(m.method)) hooks.get(m.method)(m.params)
         // A part of the page that didn't come: the browser's own reason, with its status or its net:: error, and what the server knows of it.
-        else if (m.method === 'Log.entryAdded') { const { source, level, text, url } = m.params.entry; if (source === 'network' && level === 'error' && url?.includes('/assets/')) console.log(`     DIDN'T LOAD: ${url}\n       the browser: ${text}\n       the server: ${served.get(url) ?? 'never got the request'}`) }
+        // When the computer had no room for another connection, click-groups.mjs is told too. Only the browser itself says this, never a page.
+        else if (m.method === 'Log.entryAdded') { const { source, level, text, url } = m.params.entry; if (source === 'network' && process.env.NO_ROOM && text.includes('net::ERR_NO_BUFFER_SPACE')) writeFileSync(process.env.NO_ROOM, url ?? ''); if (source === 'network' && level === 'error' && url?.includes('/assets/')) console.log(`     DIDN'T LOAD: ${url}\n       the browser: ${text}\n       the server: ${served.get(url) ?? 'never got the request'}`) }
         else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
         else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((x) => x.value ?? x.description).join(' ').slice(0, 600))
       }
