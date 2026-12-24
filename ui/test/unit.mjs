@@ -137,7 +137,18 @@ test('getting the copy ready is one row, under your first message, and late outp
 })
 test('a note of Savrion is a quiet line, not the agent', () => {
   const r = new Rows(); r.add(e('note', { text: 'Links to folders outside the project are not in the copy.' }))
-  assert.deepEqual(r.list.map((x) => [x.k, x.k === 'line' && x.text]), [['line', 'Links to folders outside the project are not in the copy.']])
+  assert.deepEqual(r.list.map((x) => [x.k, x.k === 'line' && x.text, x.raw]), [['line', 'Links to folders outside the project are not in the copy.', undefined]])
+  const long = new Rows(); long.add(e('note', { text: 'Claude Code says: Two things:\n\nOne' })); assert.deepEqual([long.list[0].text, long.list[0].raw], ['Claude Code says: Two things:\n\nOne', undefined])
+})
+test('an old plan that Savrion kept opens with a click, and copying and Find have it too', async () => {
+  // The first line is the one of the engine, so the two can't grow apart.
+  const { readFileSync } = await import('node:fs'), says = readFileSync(new URL('../../crates/agents/src/chat.rs', import.meta.url), 'utf8').match(/OLD_STAYS: &str = "([^"]+)"/)[1].replace(/\\\r?\n/g, '')
+  const { asText } = await load('rows-read.ts'), { piecesOf } = await load('find.tsx'), r = new Rows(), plan = '1. Sand\n2. Paint', step = { answers: [], many: false, free: true }
+  r.add(e('turn.started')); r.add(e('message.agent', { id: 'a', text: plan })); r.add(e('note', { text: `${says}\n\n# Steps:\n\n1. Dig` }))
+  r.add(e('question.asked', { question: { id: 'q', kind: 'plan', parts: [{ title: 'Start with this plan?', line: plan, ...step }], step: null } }))
+  assert.deepEqual(r.list.map((x) => [x.k, x.text, x.raw]), [['line', says, '# Steps:\n\n1. Dig'], ['plan', plan, undefined]], 'the new plan stands there once, under it')
+  assert.ok(asText(r.list, 'Claude').includes(`${says}\n\n# Steps:\n\n1. Dig`))
+  assert.deepEqual(piecesOf(r.list[0]).map((x) => [x.text.trim(), x.open]), [[says, []], ['# Steps:\n\n1. Dig', [r.list[0].key]]])
 })
 test('the change on a permission card hides nothing', async () => {
   const { changes, whereOf } = await load('wants.tsx'), to = (d, f = 'a.ts') => changes(d, f).map((c) => c.sign + c.text)

@@ -34,7 +34,7 @@ export const asText = (list: Row[], agent: string) => list.map((r) => {
     case 'me': return `You:\n${[r.text, ...r.files].filter(Boolean).join('\n')}`
     case 'say': return `${agent}:\n${r.text}`
     case 'plan': return `${agent}:\n${r.title}\n\n${r.text}`
-    case 'line': return `${r.soft} ${r.text}`.trim()
+    case 'line': return `${r.soft} ${r.text}`.trim() + (r.icon === 'note' && r.raw ? `\n\n${r.raw}` : '')
     case 'work': return r.items.flatMap((x) => (x.k === 'note' ? [x.text] : x.k === 'step' ? [`- ${x.step.why ? `${x.step.why}: ` : ''}${called(x.step)}${x.state === 'fail' ? ' (failed)' : x.state === 'not' ? ' (not done)' : ''}`] : x.k === 'helper' ? [`- Subagent: ${x.title}`] : [])).join('\n')
     case 'foot': return ''
     case 'ready': return r.items.map((x) => `- ${x.title}${x.state === 'done' ? '' : ` (${x.state})`}`).join('\n')
