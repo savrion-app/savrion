@@ -303,9 +303,9 @@ node packaging/release.mjs sign-all <folder> "E:\savrion-update.pem" news.txt --
 
 The version comes from `Cargo.toml` of the checkout; the Windows installer must say the same version. `node packaging/test-release-all.mjs` checks the tool with a key made in the test.
 
-The lists that end in `.txt` are read by copies up to 0.1.2, which don't look at `LSMinimumSystemVersion`. So as long as `macos-arm64.txt` and `macos-x64.txt` offer the newest version, `MACOSX_DEPLOYMENT_TARGET` in `mac-build.yml` stays 11.0, and `check-release.mjs` looks at that.
+The lists that end in `.txt` are read by copies up to 0.1.3, which don't look at `LSMinimumSystemVersion`. So as long as `macos-arm64.txt` and `macos-x64.txt` offer the newest version, `MACOSX_DEPLOYMENT_TARGET` in `mac-build.yml` stays 11.0, and `check-release.mjs` looks at that.
 
-The other way: after step 8, delete exactly `macos-arm64.txt` and `macos-x64.txt` from `upload` (22 files are left, `.2.txt` stays), and give `check-release.mjs` `--no-old-mac-lists` after the folder for `upload`, `draft` and `published`. No Mac with 0.1.2 or older then hears of the new version.
+The other way: after step 8, delete exactly `macos-arm64.txt` and `macos-x64.txt` from `upload` (22 files are left, `.2.txt` stays), and give `check-release.mjs` `--no-old-mac-lists` after the folder for `upload`, `draft` and `published`. No Mac with 0.1.3 or older then hears of the new version.
 
 What each system does with a list:
 
