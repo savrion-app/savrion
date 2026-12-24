@@ -629,3 +629,61 @@ fn no_command_breaks_the_reader() {
     let loops = "for a in 1 2 3 4 5 6 7 8 9; do ".repeat(9) + "rm x$a" + &"; done".repeat(9);
     gone(&loops, B, "", &Pretend);
 }
+
+/// Between quotes `~` is a letter to Bash. To PowerShell it's the home folder in both ways, but not
+/// behind `./`.
+#[test]
+fn a_home_folder_or_only_a_name() {
+    check(&[
+        (B, "rm -rf ~/old", "~/old -r"),
+        (B, "rm -rf ~", "~ -r"),
+        (B, "rm -rf \"$HOME/old\"", "~/old -r"),
+        (B, "D=~/old; rm -rf \"$D\"", "~/old -r"),
+        (B, "rm -rf \"~/old\"", "./~/old -r"),
+        (B, "rm -rf '~/old'", "./~/old -r"),
+        (B, "rm -rf \\~/old", "./~/old -r"),
+        (B, "rm -rf ./~/old", "./~/old -r"),
+        (B, "rm -rf \"~\"", "./~ -r"),
+        (B, "D=\"~/old\"; rm -rf \"$D\"", "./~/old -r"),
+        (B, "cd web && rm -rf \"~/old\"", "web/~/old -r"),
+        (B, "cd web && rm './~a.txt'", "web/~a.txt"),
+        (B, "rm -rf \"~/../old\"", "./~/../old -r"),
+        (
+            B,
+            "find '~/old' -name '*.log' -delete",
+            "find ./~/old:*.log",
+        ),
+        (B, "rm -rf ~name/old", "?"),
+        (P, "Remove-Item ~/old -Recurse", "~/old -r"),
+        (P, "Remove-Item \"~/old\" -Recurse", "~/old -r"),
+        (P, "Remove-Item -LiteralPath '~/old' -Recurse", "~/old -r"),
+        (P, "Remove-Item ./~/old -Recurse", "./~/old -r"),
+    ]);
+    // Read again by another shell. The first one can have made the `~` of `$HOME`, so there it's always the home folder.
+    check(&[
+        (B, "bash -c \"rm -rf '$HOME/old'\"", "~/old -r"),
+        (B, "bash -c \"rm -rf \\\"$HOME/old\\\"\"", "~/old -r"),
+        (B, "trap \"rm -rf '$HOME/old'\" EXIT", "~/old -r"),
+        (B, "D=~/old; eval \"rm -rf \\\"$D\\\"\"", "~/old -r"),
+        (B, "D='~/old'; eval \"rm -rf $D\"", "~/old -r"),
+        (B, "D='~/old'; bash -c \"rm -rf $D\"", "~/old -r"),
+        (B, "eval rm -rf '~/old'", "~/old -r"),
+        (
+            B,
+            "echo ~/old | xargs -I{} sh -c 'rm -rf \"{}\"'",
+            "~/old -r",
+        ),
+        (
+            B,
+            "powershell -Command Remove-Item -Recurse '~/old'",
+            "~/old -r",
+        ),
+        (P, "cmd /c \"rd /s /q $HOME\\old\"", "~/old -r"),
+        (P, "bash -c \"rm -rf '$HOME/old'\"", "~/old -r"),
+        (P, "iex \"Remove-Item -Recurse '$HOME/old'\"", "~/old -r"),
+        (B, "eval 'true'; rm -rf '~/old'", "./~/old -r"),
+        (B, "bash -c 'rm -rf ../~old'", "../~old -r"),
+        (B, "bash -c 'rm ./~a.txt'", "./~a.txt"),
+        (B, "bash -c 'rm -rf \"$1\"' _ '~/old'", "./~/old -r"),
+    ]);
+}

@@ -221,6 +221,7 @@ pub fn gone(command: &str, shell: Shell, folder: &str, world: &dyn World) -> Gon
         calm: 0,
         single: false,
         forked: false,
+        again: false,
         source: mentions(command),
     };
     let mut at = State {
@@ -243,6 +244,21 @@ pub fn gone(command: &str, shell: Shell, folder: &str, world: &dyn World) -> Gon
     w.traps(&mut at);
     w.out.paths.dedup();
     w.out
+}
+
+/// `./~` as `~`, where a word begins and nothing else is in that name.
+fn home_again(text: &str) -> String {
+    let (mut all, mut rest) = (String::new(), text);
+    while let Some(n) = rest.find("./~") {
+        all += &rest[..n];
+        rest = &rest[n + 3..];
+        let in_name = |c: char| c.is_alphanumeric() || "./\\_-".contains(c);
+        let more = |c: char| c.is_alphanumeric() || "$_-.".contains(c);
+        let inside =
+            all.chars().next_back().is_some_and(in_name) || rest.chars().next().is_some_and(more);
+        all += if inside { "./~" } else { "~" };
+    }
+    all + rest
 }
 
 /// In a command that can't be read: is there a word that deletes?
@@ -510,6 +526,8 @@ struct Walk<'a> {
     source: bool,
     /// It may have stopped halfway, so how it ends isn't known.
     forked: bool,
+    /// This text went through another shell first. A `~` in it can be what that one made of `$HOME`.
+    again: bool,
 }
 
 /// These only say or look at something, so they miss nothing when a file is gone already.
@@ -567,8 +585,16 @@ impl Walk<'_> {
     fn traps(&mut self, at: &mut State) {
         at.skips = false;
         for trap in std::mem::take(&mut at.traps) {
-            self.text(&trap, at);
+            self.again(&trap, at);
         }
+    }
+
+    /// A text that another shell filled in first, so a `~` is the home folder in it, also between quotes.
+    fn again(&mut self, text: &str, at: &mut State) -> bool {
+        let was = std::mem::replace(&mut self.again, true);
+        let ended = self.text(&home_again(text), at);
+        self.again = was;
+        ended
     }
 
     /// True: it stops there.
@@ -1319,7 +1345,7 @@ impl Walk<'_> {
             "invoke-expression" | "iex" if args.is_empty() => {
                 let piped = at.piped.take().unwrap_or_default();
                 match piped.vals.as_deref() {
-                    Some([Val::Is(t)]) => return self.text(t, at),
+                    Some([Val::Is(t)]) => return self.again(t, at),
                     _ if piped.says => {
                         self.vague("what comes through the | into Invoke-Expression", at);
                     }
@@ -1330,7 +1356,7 @@ impl Walk<'_> {
                 let text: Vec<&str> = args.iter().map(|a| a.text.as_str()).collect();
                 let text = text.join(" ");
                 match args.iter().all(Arg::known) {
-                    true => return self.text(&text, at),
+                    true => return self.again(&text, at),
                     false if mentions(&text) || self.doubtful(args, at) => self.vague(&text, at),
                     false => {}
                 }
@@ -1824,7 +1850,7 @@ impl Walk<'_> {
             std::mem::take(&mut self.calm),
             std::mem::take(&mut self.forked),
         );
-        self.text(text, own);
+        self.again(text, own);
         let ok = self.ok.filter(|_| !self.forked);
         (self.calm, self.forked) = (calm, was);
         self.traps(own);
@@ -1873,7 +1899,8 @@ impl Walk<'_> {
                 || last.ends_with(':')
                 || before.contains(['*', '?'])
             {
-                if p != "." {
+                // `./~` isn't the home folder.
+                if p != "." || all.is_empty() && path.starts_with("./~") {
                     all.push(p.into());
                 }
                 continue;
@@ -3081,7 +3108,7 @@ impl Walk<'_> {
             if let (Some(Sign::Is('~', q)), false, false) = (one.first(), value, power) {
                 let home = matches!(one.get(1), None | Some(Sign::Is('/' | '\\', _)));
                 if *q {
-                    a.text += "./";
+                    a.text += if self.again { "" } else { "./" };
                 } else if !home {
                     a.hole = Some(0);
                 }
