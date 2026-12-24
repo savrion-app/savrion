@@ -47,6 +47,28 @@ await withEdge(async (p) => {
   await p.run(() => document.querySelector('[aria-label=Files] .hit').click())
   await until(p, () => !document.querySelector('.find-h') && document.querySelector('[data-part=panel]')?.getAttribute('aria-label') === 'Files', 'file shown in the panel')
 
+  // A chat that waits shows its question under its name. A real click on that line opens the chat, and only its buttons answer.
+  const waiting = async (title) => { await p.open('?full&still'); await there('.side .nav.task'); await task('Where do we round'); await search(); await p.type(title); await until(p, `document.querySelector('.hit.on .hit-t')?.title.startsWith(${J(title)}) && document.querySelector('.hit.on .hit-q')`, `the question of ${title}`) }
+  const press = async (point, what) => {
+    const [x, y, hit] = await p.run(point); assert.equal(hit, what)
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 })
+  }
+  const spot = (js) => `(() => { const q = document.querySelector('.hit.on .hit-q'), [x, y] = (${js})(q); const e = document.elementFromPoint(x, y); return [x, y, e.closest('button') ? 'button' : q.contains(e) ? 'line' : 'outside'] })()`
+  const middle = (s) => spot(`(q) => { const r = document.createRange(); r.selectNodeContents(q.querySelector(${J(s)})); const b = r.getClientRects()[0]; return [b.left + b.width / 2, b.top + b.height / 2] }`)
+  const opens = async (title) => { await until(p, `!document.querySelector('.find-h') && document.querySelector('.title-l h1')?.innerText.startsWith(${J(title)})`, `${title} opens`, 5000) }
+  await waiting('Change the rules'); assert.match(await p.run(() => document.querySelector('.hit.on .hit-q').innerText), /Open it to see all of it and answer/)
+  await press(middle('small'), 'line'); await opens('Change the rules')
+  await waiting('Change the rules'); await press(middle('span'), 'line'); await opens('Change the rules')
+  // Next to the buttons, and then on one: that answers, and you stay where you were.
+  await waiting('Try the migration'); await until(p, () => document.querySelectorAll('.hit.on .hit-q button').length > 1, 'its answers')
+  await press(spot(`(q) => { const [a, b] = [...q.querySelectorAll('button')].map((x) => x.getBoundingClientRect()); return [(a.right + b.left) / 2, a.top + a.height / 2] }`), 'line'); await opens('Try the migration')
+  await waiting('Try the migration'); await until(p, () => document.querySelectorAll('.hit.on .hit-q button').length > 1, 'its answers')
+  // An answer that only just appeared doesn't listen for 0.6 seconds (nav.tsx).
+  await wait(800); assert.ok(await p.run(() => !!document.querySelector('.nav.task[title^="Try the migration"] [data-s=ask]')), 'it asks'); await press(spot(`(q) => { const b = q.querySelector('button').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2] }`), 'button')
+  await until(p, () => !document.querySelector('.find-h') && !document.querySelector('.nav.task[title^="Try the migration"] [data-s=ask]'), 'answered'); assert.match(await p.run(() => document.querySelector('.title-l h1').innerText), /^Where do we round/, 'an answer opens nothing')
+  // The keyboard as before.
+  await waiting('Change the rules'); await p.key('Enter'); await opens('Change the rules')
+
   // 5,000 tasks.
   await p.open('?full&tasks&still'); await there('.side .nav.older', 'Older')
   assert.equal(await p.run(() => document.querySelector('.ov-count').innerText), '99+')
