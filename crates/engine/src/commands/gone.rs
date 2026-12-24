@@ -1873,7 +1873,8 @@ impl Walk<'_> {
                 || last.ends_with(':')
                 || before.contains(['*', '?'])
             {
-                if p != "." {
+                // `./~` isn't the home folder.
+                if p != "." || all.is_empty() && path.starts_with("./~") {
                     all.push(p.into());
                 }
                 continue;
@@ -2501,7 +2502,11 @@ impl Walk<'_> {
         for (way, one) in pieces {
             // Behind `||` it only runs when the one before it didn't work.
             own.maybe |= way > 0;
-            let words = cmd_words(&one).unwrap_or_default();
+            let mut words = cmd_words(&one).unwrap_or_default();
+            // To `cmd` a `~` is always a letter.
+            for w in words.iter_mut().filter(|w| w.starts_with('~')) {
+                w.insert_str(0, "./");
+            }
             let mut words = &words[..];
             // `if exist a del a`
             if words.first().is_some_and(|w| w.eq_ignore_ascii_case("if")) {
