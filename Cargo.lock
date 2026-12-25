@@ -571,7 +571,7 @@ name = "connect"
 version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "libc",
  "serde_json",
  "tempfile",
@@ -1094,7 +1094,7 @@ dependencies = [
  "connect",
  "documents",
  "flate2",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "git",
  "github",
  "libc",
@@ -2983,7 +2983,7 @@ dependencies = [
 name = "proxy"
 version = "0.2.0"
 dependencies = [
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "protocol",
  "tokio",
  "windows-sys 0.61.2",
@@ -3240,7 +3240,7 @@ version = "0.2.0"
 dependencies = [
  "block2",
  "computer",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "gtk",
  "libc",
  "objc2",
