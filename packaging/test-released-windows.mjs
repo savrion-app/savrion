@@ -24,7 +24,7 @@ const state = () => page.run(() => window.__TAURI_INTERNALS__.invoke('updates', 
 const click = async (s, t = '') => { const f = `[...document.querySelectorAll(${JSON.stringify(s)})].find((b) => b.checkVisibility() && b.innerText.includes(${JSON.stringify(t)}))`; await page.until(f, `${s} ${t}`, 30_000); await page.run(`${f}.click()`) }
 const shot = async (n) => { try { writeFileSync(join(OUT, `windows ${n}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')) } catch { /* no page */ } }
 const checkNow = async () => {
-  await until(async () => !(await state()).doing, 'it is free', 180_000); await click('.nav', 'Settings'); await page.until(`document.querySelector('.set-version')`, 'Settings, General'); await sleep(1000)
+  await until(async () => !(await state()).doing, 'it is free', 180_000); await click('.nav', 'Settings'); await click('.side-l .nav', 'General'); await page.until(`document.querySelector('.set-version')`, 'Settings, General'); await sleep(1000)
   const by = !(await state()).ready; if (by) { await click('.set-version button', 'Check now'); await sleep(500) }
   const s = await until(async () => { const x = await state(); return !x.doing && x.looked && x }, 'the answer of GitHub', 180_000); await sleep(700)
   const words = (await page.run(`document.querySelector('.set-version').innerText`)).replace(/\s+/g, ' '); console.log(`     ${by ? 'Check now' : 'By itself'}: ${words}`); return { s, words }
@@ -38,7 +38,7 @@ try {
     for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined })
     await until(() => [...chats().values()].some((c) => c.includes('"turn.done"')), 'the answer', 90_000); had = chats()
   })
-  await step('0.1.2 finds 0.2.0 on GitHub, signed with the real key', async () => { const { s } = await checkNow(); await shot('1 found'); assert.equal(s.problem, null, JSON.stringify(s)); assert.equal(s.ready?.version, '0.2.0', JSON.stringify(s)) })
+  await step('0.1.2 finds 0.2.0 on GitHub, signed with the real key', async () => { const { s } = await checkNow(); await shot('1 found'); assert.equal(s.problem, null, JSON.stringify(s)); assert.equal(s.ready?.version, '0.2.0', JSON.stringify(s)); await click('.nav', 'Back') })
   await step('0.1.2 becomes 0.2.0 after a click, and opens again by itself', async () => {
     const was = runs().find((r) => r.name === 'savrion.exe').pid; if (!await page.run(`!!document.querySelector('.upd-d')`)) await click('.nav.upd'); await sleep(1000); await click('.upd-d .acts .b', 'Restart')
     await until(() => !runs().some((r) => r.pid === was), 'the old window goes', 120_000); page.close(); page = null; await until(() => runs().some((r) => r.name === 'savrion.exe' && r.pid !== was) && JSON.stringify(sums()) !== JSON.stringify(old), 'Savrion opens again by itself', 180_000)

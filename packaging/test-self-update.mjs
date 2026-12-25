@@ -212,7 +212,7 @@ async function byHand() {
 
 /// Settings, General: the button that a user presses. Savrion may have looked by itself already. Then it has the new version, or a time.
 async function checkNow(t) {
-  await until(async () => !(await state()).doing, 'it is free', 180_000); await t.click('.nav', 'Settings'); await page.until(`document.querySelector('.set-version')`, 'Settings, General')
+  await until(async () => !(await state()).doing, 'it is free', 180_000); await t.click('.nav', 'Settings'); await t.click('.side-l .nav', 'General'); await page.until(`document.querySelector('.set-version')`, 'Settings, General')
   const by = !(await state()).ready; if (by) { await t.click('.set-version button', 'Check now'); await sleep(500) }
   const s = await until(async () => { const x = await state(); return !x.doing && x.looked && x }, 'the answer of GitHub', 180_000); await sleep(700)
   return { s, by, words: await page.run(`document.querySelector('.set-version').innerText`) }
